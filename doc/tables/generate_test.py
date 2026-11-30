@@ -244,7 +244,8 @@ def test_the_edge_cases_table_has_a_row_per_case_and_a_column_per_verdict(_: Pat
     data = {'backends': {'sodium': {'title': 'libsodium'}}}
     cases = {'source': {'repository': 'novifinancial/ed25519-speccheck', 'commit': '65519336',
                         'file': 'cases.json'},
-             'backends': {'sodium': {'raw': ['reject', 'accept'], 'canonical': ['reject', 'accept']}},
+             'backends': {'sodium': {'raw': ['reject', 'accept'],
+                                     'canonical': ['reject', 'accept']}},
              'outside': {'webcrypto-node': {'node': '26.13.0', 'openssl': '4.1.0',
                                             'verdicts': ['accept', 'accept']}},
              'cases': ['`S` = 0', '`A` non-canonical']}

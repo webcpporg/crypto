@@ -649,11 +649,12 @@ crypto-run ed25519_speccheck : ed25519_speccheck_test.cpp
     [ webcpp.data $(CRYPTO_TEST_META) ]
     <dependency>../meta/ed25519_cases.json
     <toolset>emscripten:<linkflags>-sJSPI ;
-# The verification policies (design D9): P-256's low_s_only and any_s on BearSSL,
-# the RFC's high S and every Wycheproof P1363 case under both, a refusal before
-# the engine; secp256k1's low_s_only against Wycheproof's Bitcoin and P1363
-# files; recover's low_s_only under both recoverable schemes; Ed25519's and
-# BIP340's canonical; the asynchronous forms on Ed25519 and P-256.
+# The verification policies (design D9): P-256's low_s_only and any_s on
+# BearSSL, the RFC's high S and every Wycheproof P1363 case under both, a
+# refusal before the engine; secp256k1's low_s_only against Wycheproof's
+# Bitcoin and P1363 files; recover's low_s_only under both recoverable
+# schemes; Ed25519's and BIP340's canonical; the asynchronous forms on
+# Ed25519 and P-256.
 crypto-run verification_policies : verification_policies_test.cpp
   : <library>/third_party//bearssl <library>/third_party//secp256k1
     <library>/third_party//xkcp <library>/third_party//sodium

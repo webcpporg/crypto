@@ -823,24 +823,25 @@ public:
             "crypto::signing_schemes::ecdsa_sha256_recoverable or a "
             "crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to "
             "curves::secp256k1::recover.");
-        if constexpr (!is_ecdsa && !is_schnorr) {
+        if constexpr (is_ecdsa || is_schnorr) {
+            if constexpr (!webcpp::crypto::detail::check_policy<Policy, Scheme, public_key>()) {
+                // Never compiled into a program: check_policy stopped the build.
+                return error::invalid_signature;
+            } else if constexpr (is_ecdsa) {
+                return webcpp::crypto::detail::secp256k1_verify_ecdsa<Backend>(
+                    webcpp::crypto::detail::checked_signature_bytes<
+                        ecdsa_signature, signing_schemes::ecdsa_sha256_t>(signature_value),
+                    signing_input, point_value_);
+            } else {
+                return webcpp::crypto::detail::secp256k1_verify_schnorr_key<Backend>(
+                    webcpp::crypto::detail::checked_signature_bytes<schnorr_signature,
+                                                                    signing_schemes::schnorr_t>(
+                        signature_value),
+                    signing_input, point_value_);
+            }
+        } else {
             // Never compiled into a program: an assertion above stopped the build.
             return error::invalid_signature;
-        } else if constexpr (!webcpp::crypto::detail::check_policy<Policy, Scheme, public_key>()) {
-            // Never compiled into a program: check_policy stopped the build.
-            return error::invalid_signature;
-        } else if constexpr (is_ecdsa) {
-            return webcpp::crypto::detail::secp256k1_verify_ecdsa<Backend>(
-                webcpp::crypto::detail::checked_signature_bytes<ecdsa_signature,
-                                                                signing_schemes::ecdsa_sha256_t>(
-                    signature_value),
-                signing_input, point_value_);
-        } else {
-            return webcpp::crypto::detail::secp256k1_verify_schnorr_key<Backend>(
-                webcpp::crypto::detail::checked_signature_bytes<schnorr_signature,
-                                                                signing_schemes::schnorr_t>(
-                    signature_value),
-                signing_input, point_value_);
         }
     }
 

@@ -250,19 +250,20 @@ public:
         static_assert(!detail::asynchronous_backend_v<Backend>,
                       "webcpp::crypto: verify on this backend completes asynchronously: call "
                       "async_verify.");
-        if constexpr (!std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
-                      detail::asynchronous_backend_v<Backend>) {
+        if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t> &&
+                      !detail::asynchronous_backend_v<Backend>) {
+            if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_t, public_key>()) {
+                return detail::ed25519_verify<Backend, Policy>(
+                    detail::checked_signature_bytes<signature, signing_schemes::eddsa_t>(
+                        signature_value),
+                    message_input, bytes_);
+            } else {
+                // Never compiled into a program: check_policy stopped the build.
+                return error::invalid_signature;
+            }
+        } else {
             // Never compiled into a program: an assertion above stopped the build.
             return error::invalid_signature;
-        } else if constexpr (!detail::check_policy<Policy, signing_schemes::eddsa_t,
-                                                   public_key>()) {
-            // Never compiled into a program: check_policy stopped the build.
-            return error::invalid_signature;
-        } else {
-            return detail::ed25519_verify<Backend, Policy>(
-                detail::checked_signature_bytes<signature, signing_schemes::eddsa_t>(
-                    signature_value),
-                message_input, bytes_);
         }
     }
 
@@ -303,15 +304,15 @@ public:
             detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
             // Never compiled into a program: the assertion above stopped the build.
             return error::invalid_signature;
-        } else if constexpr (!detail::check_policy<Policy, signing_schemes::eddsa_prehashed_t,
-                                                   public_key>()) {
-            // Never compiled into a program: check_policy stopped the build.
-            return error::invalid_signature;
-        } else {
+        } else if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_prehashed_t,
+                                                  public_key>()) {
             return detail::ed25519ph_verify<Backend, Policy>(
                 detail::checked_signature_bytes<signature, signing_schemes::eddsa_prehashed_t>(
                     signature_value),
                 digest_input, bytes_);
+        } else {
+            // Never compiled into a program: check_policy stopped the build.
+            return error::invalid_signature;
         }
     }
 
@@ -1024,19 +1025,21 @@ template <class Backend = default_backend_t<families::ed25519>, class Policy, cl
     static_assert(!detail::asynchronous_backend_v<Backend>,
                   "webcpp::crypto: verify on this backend completes asynchronously: call "
                   "async_verify.");
-    if constexpr (detail::asynchronous_backend_v<Backend>) {
+    if constexpr (!detail::asynchronous_backend_v<Backend>) {
+        if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_t,
+                                           curves::ed25519::public_key>()) {
+            auto const key_bytes = public_key.bytes();
+            return detail::ed25519_verify<Backend, Policy>(
+                detail::checked_signature_bytes<curves::ed25519::signature,
+                                                signing_schemes::eddsa_t>(signature_value),
+                message_input, key_bytes);
+        } else {
+            // Never compiled into a program: check_policy stopped the build.
+            return error::invalid_signature;
+        }
+    } else {
         // Never compiled into a program: the assertion above stopped the build.
         return error::invalid_signature;
-    } else if constexpr (!detail::check_policy<Policy, signing_schemes::eddsa_t,
-                                               curves::ed25519::public_key>()) {
-        // Never compiled into a program: check_policy stopped the build.
-        return error::invalid_signature;
-    } else {
-        auto const key_bytes = public_key.bytes();
-        return detail::ed25519_verify<Backend, Policy>(
-            detail::checked_signature_bytes<curves::ed25519::signature, signing_schemes::eddsa_t>(
-                signature_value),
-            message_input, key_bytes);
     }
 }
 
@@ -1077,16 +1080,16 @@ template <class Backend = default_backend_t<families::ed25519>, class Policy, cl
         detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
         // Never compiled into a program: the assertion above stopped the build.
         return error::invalid_signature;
-    } else if constexpr (!detail::check_policy<Policy, signing_schemes::eddsa_prehashed_t,
-                                               curves::ed25519::public_key>()) {
-        // Never compiled into a program: check_policy stopped the build.
-        return error::invalid_signature;
-    } else {
+    } else if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_prehashed_t,
+                                              curves::ed25519::public_key>()) {
         auto const key_bytes = public_key.bytes();
         return detail::ed25519ph_verify<Backend, Policy>(
             detail::checked_signature_bytes<curves::ed25519::signature,
                                             signing_schemes::eddsa_prehashed_t>(signature_value),
             digest_input, key_bytes);
+    } else {
+        // Never compiled into a program: check_policy stopped the build.
+        return error::invalid_signature;
     }
 }
 

@@ -580,10 +580,9 @@ auto initiate_verify_ed25519(Executor const& completion_executor, Signature cons
             refused_v<Scheme>,
             "webcpp::crypto: an Ed25519 public key verifies crypto::signing_schemes::eddsa or "
             "crypto::signing_schemes::eddsa_prehashed.");
-    } else if constexpr (!check_policy<Policy, Scheme, curves::ed25519::public_key>()) {
-        // Never compiled into a program: check_policy stopped the build.
-    } else if constexpr (!check_signature<curves::ed25519::signature, Signature, Scheme>()) {
-        // Never compiled into a program: check_signature stopped the build.
+    } else if constexpr (!check_policy<Policy, Scheme, curves::ed25519::public_key>() ||
+                         !check_signature<curves::ed25519::signature, Signature, Scheme>()) {
+        // Never compiled into a program: check_policy or check_signature stopped the build.
     } else if constexpr (!input_valid_v<Scheme, Input, Backend>) {
         check_input<Scheme, Input, Backend>();
     } else if constexpr (asynchronous_backend_v<Backend>) {
@@ -1649,11 +1648,10 @@ auto curves::p256::basic_public_key<Backend>::async_verify(
             detail::refused_v<Scheme>,
             "webcpp::crypto: a P-256 public key verifies crypto::signing_schemes::ecdsa_sha256.");
     } else if constexpr (!detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
-                                               basic_public_key>()) {
-        // Never compiled into a program: check_policy stopped the build.
-    } else if constexpr (!detail::check_signature<ecdsa_signature, Signature,
+                                               basic_public_key>() ||
+                         !detail::check_signature<ecdsa_signature, Signature,
                                                   signing_schemes::ecdsa_sha256_t>()) {
-        // Never compiled into a program: check_signature stopped the build.
+        // Never compiled into a program: check_policy or check_signature stopped the build.
     } else if constexpr (!detail::input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
         detail::check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
     } else if constexpr (detail::asynchronous_backend_v<Backend>) {

@@ -267,19 +267,22 @@ public:
         static_assert(!detail::asynchronous_backend_v<Backend>,
                       "webcpp::crypto: verify on this backend completes asynchronously: call "
                       "async_verify.");
-        if constexpr (!std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> ||
-                      detail::asynchronous_backend_v<Backend>) {
+        if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> &&
+                      !detail::asynchronous_backend_v<Backend>) {
+            if constexpr (detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
+                                               basic_public_key>()) {
+                return detail::p256_verify<Backend, Policy>(
+                    detail::checked_signature_bytes<ecdsa_signature,
+                                                    signing_schemes::ecdsa_sha256_t>(
+                        signature_value),
+                    signing_input, point_);
+            } else {
+                // Never compiled into a program: check_policy stopped the build.
+                return error::invalid_signature;
+            }
+        } else {
             // Never compiled into a program: an assertion above stopped the build.
             return error::invalid_signature;
-        } else if constexpr (!detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
-                                                   basic_public_key>()) {
-            // Never compiled into a program: check_policy stopped the build.
-            return error::invalid_signature;
-        } else {
-            return detail::p256_verify<Backend, Policy>(
-                detail::checked_signature_bytes<ecdsa_signature, signing_schemes::ecdsa_sha256_t>(
-                    signature_value),
-                signing_input, point_);
         }
     }
 
@@ -916,18 +919,20 @@ template <class Backend, class Policy, class Signature, class Input>
     static_assert(!detail::asynchronous_backend_v<Backend>,
                   "webcpp::crypto: verify on this backend completes asynchronously: call "
                   "async_verify.");
-    if constexpr (detail::asynchronous_backend_v<Backend>) {
+    if constexpr (!detail::asynchronous_backend_v<Backend>) {
+        if constexpr (detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
+                                           curves::p256::basic_public_key<Backend>>()) {
+            return detail::p256_verify<Backend, Policy>(
+                detail::checked_signature_bytes<curves::p256::ecdsa_signature,
+                                                signing_schemes::ecdsa_sha256_t>(signature_value),
+                signing_input, detail::p_curve_access::point(public_key));
+        } else {
+            // Never compiled into a program: check_policy stopped the build.
+            return error::invalid_signature;
+        }
+    } else {
         // Never compiled into a program: the assertion above stopped the build.
         return error::invalid_signature;
-    } else if constexpr (!detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
-                                               curves::p256::basic_public_key<Backend>>()) {
-        // Never compiled into a program: check_policy stopped the build.
-        return error::invalid_signature;
-    } else {
-        return detail::p256_verify<Backend, Policy>(
-            detail::checked_signature_bytes<curves::p256::ecdsa_signature,
-                                            signing_schemes::ecdsa_sha256_t>(signature_value),
-            signing_input, detail::p_curve_access::point(public_key));
     }
 }
 

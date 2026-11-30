@@ -142,9 +142,9 @@ json::value wycheproof(std::string const& name) {
 
 // Reports a case that went wrong, by its file and its number.
 void report(std::string const& name, json::value const& tested, std::string_view what) {
-    std::string message = name + " tcId " +
-                          std::to_string(tested.at("tcId").to_number<std::int64_t>()) + ": " +
-                          std::string(what);
+    std::string const message = name + " tcId " +
+                                std::to_string(tested.at("tcId").to_number<std::int64_t>()) + ": " +
+                                std::string(what);
     BOOST_ERROR(message.c_str());
 }
 
@@ -153,8 +153,9 @@ scalar half_of(scalar const& order) {
     scalar half{};
     unsigned carried = 0;
     for (std::size_t index = 0; index < order.size(); ++index) {
-        half[index] = static_cast<std::uint8_t>((carried << 7U) | (order[index] >> 1U));
-        carried = order[index] & 1U;
+        unsigned const byte = order[index];
+        half[index] = static_cast<std::uint8_t>((carried << 7U) | (byte >> 1U));
+        carried = byte & 1U;
     }
     return half;
 }
@@ -228,6 +229,42 @@ void p256_rfc6979() {
     BOOST_TEST_EQ(engine_calls, 0U);
 }
 
+// The verdicts of one case of the P-256 P1363 file under both policies, reported where they
+// differ from the expected ones: the file's under any_s; under low_s_only, invalid_signature for a
+// valid case whose s is above `half`, the file's for the others. Whether it is a valid high S.
+bool p256_case(std::string const& name, json::value const& tested, p256::public_key const& key,
+               scalar const& half) {
+    auto const message = test::from_hex(str(tested.at("msg")));
+    auto const encoded = test::from_hex(str(tested.at("sig")));
+    auto const verdict = str(tested.at("result"));
+    if (verdict != "valid" && verdict != "invalid") {
+        report(name, tested, verdict + ", not expected");
+        return false;
+    }
+    bool const valid = verdict == "valid";
+    auto const signature = p256::ecdsa_signature::from_bytes(encoded);
+    if (!signature) {
+        if (valid) {
+            report(name, tested, "a valid signature of another size");
+        }
+        return false;
+    }
+    bool const any_s =
+        crypto::verify(schemes::ecdsa_sha256, policies::any_s, *signature, message, key)
+            .has_value();
+    bool const low_s_only =
+        crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, *signature, message, key)
+            .has_value();
+    bool const high = high_s(encoded, half);
+    if (any_s != valid) {
+        report(name, tested, "any_s does not give the file's verdict");
+    }
+    if (low_s_only != (valid && !high)) {
+        report(name, tested, "low_s_only does not give the expected verdict");
+    }
+    return valid && high;
+}
+
 void p256_wycheproof() {
     std::string const name = "ecdsa_secp256r1_sha256_p1363_test";
     auto const document = wycheproof(name);
@@ -243,37 +280,7 @@ void p256_wycheproof() {
         }
         for (auto const& tested : group.at("tests").as_array()) {
             ++cases;
-            auto const message = test::from_hex(str(tested.at("msg")));
-            auto const encoded = test::from_hex(str(tested.at("sig")));
-            auto const verdict = str(tested.at("result"));
-            if (verdict != "valid" && verdict != "invalid") {
-                report(name, tested, verdict + ", not expected");
-                continue;
-            }
-            bool const valid = verdict == "valid";
-            auto const signature = p256::ecdsa_signature::from_bytes(encoded);
-            if (!signature) {
-                if (valid) {
-                    report(name, tested, "a valid signature of another size");
-                }
-                continue;
-            }
-            bool const any_s =
-                crypto::verify(schemes::ecdsa_sha256, policies::any_s, *signature, message, *key)
-                    .has_value();
-            bool const low_s_only = crypto::verify(schemes::ecdsa_sha256, policies::low_s_only,
-                                                   *signature, message, *key)
-                                        .has_value();
-            if (any_s != valid) {
-                report(name, tested, "any_s does not give the file's verdict");
-            }
-            bool const high = high_s(encoded, half);
-            if (valid && high) {
-                ++high_valid;
-            }
-            if (low_s_only != (valid && !high)) {
-                report(name, tested, "low_s_only does not give the expected verdict");
-            }
+            high_valid += p256_case(name, tested, *key, half) ? 1 : 0;
         }
     }
     std::cout << name << ": cases=" << cases << " valid_high_s=" << high_valid << '\n';
@@ -308,6 +315,28 @@ void secp256k1_bitcoin() {
     BOOST_TEST(cases > 0);
 }
 
+// One valid case of the secp256k1 P1363 file under low_s_only: refused with invalid_signature
+// when its s is above `half`, verified otherwise, reported where not. Whether its S is high.
+bool secp256k1_p1363_case(std::string const& name, json::value const& tested,
+                          secp::public_key const& key, scalar const& half) {
+    auto const message = test::from_hex(str(tested.at("msg")));
+    auto const encoded = test::from_hex(str(tested.at("sig")));
+    auto const signature = secp::ecdsa_signature::from_bytes(encoded);
+    if (!BOOST_TEST(signature.has_value())) {
+        return false;
+    }
+    auto const verified =
+        crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, *signature, message, key);
+    bool const high = high_s(encoded, half);
+    if (high && (verified || verified.error() != crypto::error::invalid_signature)) {
+        report(name, tested, "a high S not refused under low_s_only");
+    }
+    if (!high && !verified) {
+        report(name, tested, "a valid low S refused");
+    }
+    return high;
+}
+
 void secp256k1_p1363() {
     std::string const name = "ecdsa_secp256k1_sha256_p1363_test";
     auto const document = wycheproof(name);
@@ -325,24 +354,10 @@ void secp256k1_p1363() {
             if (str(tested.at("result")) != "valid") {
                 continue;
             }
-            auto const message = test::from_hex(str(tested.at("msg")));
-            auto const encoded = test::from_hex(str(tested.at("sig")));
-            auto const signature = secp::ecdsa_signature::from_bytes(encoded);
-            if (!BOOST_TEST(signature.has_value())) {
-                continue;
-            }
-            auto const verified = crypto::verify(schemes::ecdsa_sha256, policies::low_s_only,
-                                                 *signature, message, *key);
-            if (high_s(encoded, half)) {
+            if (secp256k1_p1363_case(name, tested, *key, half)) {
                 ++high_refused;
-                if (verified || verified.error() != crypto::error::invalid_signature) {
-                    report(name, tested, "a high S not refused under low_s_only");
-                }
             } else {
                 ++low_verified;
-                if (!verified) {
-                    report(name, tested, "a valid low S refused");
-                }
             }
         }
     }
@@ -360,7 +375,8 @@ secp::recoverable_signature high_form(secp::recoverable_signature const& signatu
         test::negate_s(std::span<std::uint8_t const, 64>(signature_bytes.data(), 64));
     std::array<std::uint8_t, 65> out{};
     std::ranges::copy(negated, out.begin());
-    out[64] = static_cast<std::uint8_t>(signature_bytes[64] ^ 1U);
+    unsigned const recovery_id = signature_bytes[64];
+    out[64] = static_cast<std::uint8_t>(recovery_id ^ 1U);
     return secp::recoverable_signature::from_bytes(out).value();
 }
 
@@ -400,7 +416,7 @@ void recover_low_s(Scheme scheme) {
     std::array<std::uint8_t, 33> compressed{};
     std::size_t length = compressed.size();
     BOOST_TEST(secp256k1_ec_pubkey_serialize(secp256k1_context_static, compressed.data(), &length,
-                                             &point, SECP256K1_EC_COMPRESSED) == 1);
+                                             &point, crypto::detail::secp256k1_compressed) == 1);
     BOOST_TEST(compressed == public_key->compressed());
 }
 
@@ -412,15 +428,21 @@ struct speccheck_case {
 };
 
 speccheck_case speccheck(json::value const& cases, std::size_t index) {
-    auto const& entry = cases.as_array().at(index).as_object();
-    return {test::from_hex(str(entry.at("message"))), test::from_hex(str(entry.at("pub_key"))),
-            test::from_hex(str(entry.at("signature")))};
+    auto const& entries = cases.as_array();
+    auto const& entry = entries.at(index).as_object();
+    return {
+        .message = test::from_hex(str(entry.at("message"))),
+        .public_key = test::from_hex(str(entry.at("pub_key"))),
+        .signature = test::from_hex(str(entry.at("signature"))),
+    };
 }
 
 void ed25519_canonical() {
     auto const cases = load_json(WEBCPP_TEST_ED25519_SPECCHECK "/cases.json");
     auto const committed = load_json(WEBCPP_TEST_CRYPTO_META "/ed25519_cases.json");
-    auto const& canonical_row = committed.at("backends").at("sodium").at("canonical").as_array();
+    auto const& backends = committed.at("backends");
+    auto const& sodium = backends.at("sodium");
+    auto const& canonical_row = sodium.at("canonical").as_array();
     for (std::size_t const index : {std::size_t{3}, std::size_t{8}}) {
         auto const tested = speccheck(cases, index);
         auto const key = ed25519::public_key::from_bytes(tested.public_key);

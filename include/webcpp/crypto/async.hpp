@@ -1209,7 +1209,9 @@ void async_verify([[maybe_unused]] Executor const& completion_executor,
 /**
  * Stops the build: an `async_verify` of the arity before the verification policies,
  * `async_verify(executor, scheme, signature, input, public_key, token)`, with no policy after the
- * scheme. The message names the policies the scheme takes on the key (design D9).
+ * scheme.
+ *
+ * The message names the policies the scheme takes on the key (design D9).
  *
  * @tparam Backend Ignored: the first template parameter, as on every `async_verify`.
  * @tparam Executor The executor's type.

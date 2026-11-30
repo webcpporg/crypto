@@ -402,9 +402,11 @@ namespace verification_policies {
 /**
  * ECDSA's verification that refuses a signature whose S is above (n - 1) / 2, as
  * `invalid_signature` before any backend call on P-256 and before recovery in
- * `curves::secp256k1::recover`: Bitcoin's rule (BIP 146), Ethereum's for a transaction (EIP-2), and
- * libsecp256k1's own. secp256k1's ECDSA, the recoverable schemes included, takes it alone; P-256's
- * takes it or `any_s`.
+ * `curves::secp256k1::recover`.
+ *
+ * It is Bitcoin's rule (BIP 146), Ethereum's for a transaction (EIP-2), and libsecp256k1's own.
+ * secp256k1's ECDSA, the recoverable schemes included, takes it alone; P-256's takes it or
+ * `any_s`.
  */
 inline constexpr low_s_only_t low_s_only{};
 
@@ -1068,10 +1070,14 @@ template <class Scheme, class Policy, class Signature, class Input, class Public
 }
 
 /**
- * Stops the build: a `verify` of the arity before the verification policies,
- * `verify(scheme, signature, input, public_key)`, with no policy after the scheme. The message
- * names the policies the scheme takes on the key (design D9).
+ * Stops the build: a `verify` of the arity before the verification policies, with no policy after
+ * the scheme.
  *
+ * It takes `verify(scheme, signature, input, public_key)` and, with the backend named first, as
+ * every curve's verify takes it, `verify<Backend>(scheme, signature, input, public_key)`; the
+ * message names the policies the scheme takes on the key (design D9).
+ *
+ * @tparam Named The backend, when the call names one first; nothing otherwise.
  * @tparam Scheme A scheme tag.
  * @tparam Signature The signature's type, which is no policy.
  * @tparam Input The input's type.
@@ -1082,34 +1088,8 @@ template <class Scheme, class Policy, class Signature, class Input, class Public
  * @param public_key The public key.
  * @return Never: the call does not compile.
  */
-template <class Scheme, class Signature, class Input, class PublicKey>
-    requires(detail::is_scheme_v<Scheme> && !detail::is_policy_v<Signature>)
-[[nodiscard]] boost::system::result<void> verify(
-    [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,
-    [[maybe_unused]] Input const& signing_input,
-    [[maybe_unused]] PublicKey const& public_key) noexcept {
-    detail::refuse_missing_policy<Scheme, std::remove_cvref_t<PublicKey>>();
-    return {};
-}
-
-/**
- * Stops the build: a `verify` of the arity before the verification policies with its backend
- * named first, `verify<Backend>(scheme, signature, input, public_key)`, as the overload without
- * the backend.
- *
- * @tparam Backend The backend named, which is no scheme.
- * @tparam Scheme A scheme tag.
- * @tparam Signature The signature's type, which is no policy.
- * @tparam Input The input's type.
- * @tparam PublicKey The public key's type.
- * @param signing_scheme The scheme.
- * @param signature_value The signature.
- * @param signing_input The message or the marker.
- * @param public_key The public key.
- * @return Never: the call does not compile.
- */
-template <class Backend, class Scheme, class Signature, class Input, class PublicKey>
-    requires(!detail::is_scheme_v<Backend> && detail::is_scheme_v<Scheme> &&
+template <class... Named, class Scheme, class Signature, class Input, class PublicKey>
+    requires(sizeof...(Named) <= 1 && detail::is_scheme_v<Scheme> &&
              !detail::is_policy_v<Signature>)
 [[nodiscard]] boost::system::result<void> verify(
     [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,

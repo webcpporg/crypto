@@ -278,21 +278,22 @@ void ed25519_forms() {
         return;
     }
     auto const public_key = made->public_key();
-    auto const member_signed = made->sign(crypto::eddsa, message);
-    auto const free_signed = crypto::sign(*made, crypto::eddsa, message);
+    auto const member_signed = made->sign(crypto::signing_schemes::eddsa, message);
+    auto const free_signed = crypto::sign(*made, crypto::signing_schemes::eddsa, message);
     static_assert(std::is_same_v<decltype(free_signed), decltype(member_signed)>);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(member_signed.has_value()) ||
         !BOOST_TEST(free_signed.has_value())) {
         return;
     }
     BOOST_TEST(*free_signed == *member_signed);
-    verify_forms(crypto::eddsa, *member_signed, message, *public_key);
+    verify_forms(crypto::signing_schemes::eddsa, *member_signed, message, *public_key);
     BOOST_TEST(public_key
-                   ->verify<crypto::backends::sodium>(crypto::eddsa, *member_signed, message,
-                                                      ed25519::strict)
+                   ->verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa,
+                                                      *member_signed, message, ed25519::strict)
                    .has_value());
-    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::eddsa, *member_signed, message,
-                                                        *public_key, ed25519::strict)
+    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa,
+                                                        *member_signed, message, *public_key,
+                                                        ed25519::strict)
                    .has_value());
     // A key's 32 bytes, where the signature goes, are no signature.
     BOOST_TEST(ed25519::signature::from_bytes(public_key->bytes()).error() ==
@@ -307,10 +308,10 @@ void p256_forms() {
     }
     auto const public_key = made->public_key();
     auto const digest = digest_of_message();
-    auto const member_signed = made->sign(crypto::ecdsa_sha256, message);
-    auto const free_signed = crypto::sign(*made, crypto::ecdsa_sha256, message);
-    auto const free_prehashed =
-        crypto::sign(*made, crypto::ecdsa_sha256, crypto::prehashed{digest});
+    auto const member_signed = made->sign(crypto::signing_schemes::ecdsa_sha256, message);
+    auto const free_signed = crypto::sign(*made, crypto::signing_schemes::ecdsa_sha256, message);
+    auto const free_prehashed = crypto::sign(*made, crypto::signing_schemes::ecdsa_sha256,
+                                             crypto::signing_schemes::prehashed{digest});
     static_assert(std::is_same_v<decltype(free_signed), decltype(member_signed)>);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(member_signed.has_value()) ||
         !BOOST_TEST(free_signed.has_value()) || !BOOST_TEST(free_prehashed.has_value())) {
@@ -319,8 +320,9 @@ void p256_forms() {
     // RFC 6979's nonce: the same key and input give the same signature.
     BOOST_TEST(*free_signed == *member_signed);
     BOOST_TEST(*free_prehashed == *member_signed);
-    verify_forms(crypto::ecdsa_sha256, *member_signed, message, *public_key);
-    verify_forms(crypto::ecdsa_sha256, *member_signed, crypto::prehashed{digest}, *public_key);
+    verify_forms(crypto::signing_schemes::ecdsa_sha256, *member_signed, message, *public_key);
+    verify_forms(crypto::signing_schemes::ecdsa_sha256, *member_signed,
+                 crypto::signing_schemes::prehashed{digest}, *public_key);
 }
 
 /** secp256k1: every sign, member and free, the same signatures and types. */
@@ -331,15 +333,16 @@ void secp256k1_sign_forms() {
     }
     auto const digest = digest_of_message();
     std::array<std::uint8_t, 32> const extra = secret_bytes(7);
-    auto const ecdsa = made->sign(crypto::ecdsa_sha256, message);
-    same_result(ecdsa, crypto::sign(*made, crypto::ecdsa_sha256, message));
-    same_result(ecdsa, crypto::sign(*made, crypto::ecdsa_sha256, crypto::prehashed{digest}));
-    same_result(made->sign(crypto::ecdsa_sha256, message, extra),
-                crypto::sign(*made, crypto::ecdsa_sha256, message, extra));
-    same_result(made->sign(crypto::ecdsa_sha256_recoverable, message),
-                crypto::sign(*made, crypto::ecdsa_sha256_recoverable, message));
-    same_result(made->sign(crypto::schnorr, message, extra),
-                crypto::sign(*made, crypto::schnorr, message, extra));
+    auto const ecdsa = made->sign(crypto::signing_schemes::ecdsa_sha256, message);
+    same_result(ecdsa, crypto::sign(*made, crypto::signing_schemes::ecdsa_sha256, message));
+    same_result(ecdsa, crypto::sign(*made, crypto::signing_schemes::ecdsa_sha256,
+                                    crypto::signing_schemes::prehashed{digest}));
+    same_result(made->sign(crypto::signing_schemes::ecdsa_sha256, message, extra),
+                crypto::sign(*made, crypto::signing_schemes::ecdsa_sha256, message, extra));
+    same_result(made->sign(crypto::signing_schemes::ecdsa_sha256_recoverable, message),
+                crypto::sign(*made, crypto::signing_schemes::ecdsa_sha256_recoverable, message));
+    same_result(made->sign(crypto::signing_schemes::schnorr, message, extra),
+                crypto::sign(*made, crypto::signing_schemes::schnorr, message, extra));
 }
 
 /**
@@ -398,23 +401,28 @@ void secp256k1_verify_forms() {
     }
     auto const public_key = made->public_key();
     std::array<std::uint8_t, 32> const extra = secret_bytes(7);
-    auto const ecdsa = made->sign(crypto::ecdsa_sha256, message);
-    auto const hedged = made->sign(crypto::ecdsa_sha256, message, extra);
-    auto const schnorr = made->sign(crypto::schnorr, message, extra);
+    auto const ecdsa = made->sign(crypto::signing_schemes::ecdsa_sha256, message);
+    auto const hedged = made->sign(crypto::signing_schemes::ecdsa_sha256, message, extra);
+    auto const schnorr = made->sign(crypto::signing_schemes::schnorr, message, extra);
     // BIP340's auxiliary randomness drawn by the call: another signature.
-    auto const drawn = crypto::sign(*made, crypto::schnorr, message);
+    auto const drawn = crypto::sign(*made, crypto::signing_schemes::schnorr, message);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(ecdsa.has_value()) ||
         !BOOST_TEST(hedged.has_value()) || !BOOST_TEST(schnorr.has_value()) ||
         !BOOST_TEST(drawn.has_value())) {
         return;
     }
     auto const digest = digest_of_message();
-    verify_forms(crypto::ecdsa_sha256, *ecdsa, message, *public_key);
-    verify_forms(crypto::ecdsa_sha256, *hedged, crypto::prehashed{digest}, *public_key);
-    verify_forms(crypto::schnorr, *schnorr, message, *public_key);
-    verify_forms(crypto::schnorr, *drawn, message, *public_key);
-    BOOST_TEST(crypto::verify(crypto::schnorr, *schnorr, message, public_key->xonly()).has_value());
-    BOOST_TEST(public_key->verify<crypto::backends::secp256k1>(crypto::schnorr, *schnorr, message)
+    verify_forms(crypto::signing_schemes::ecdsa_sha256, *ecdsa, message, *public_key);
+    verify_forms(crypto::signing_schemes::ecdsa_sha256, *hedged,
+                 crypto::signing_schemes::prehashed{digest}, *public_key);
+    verify_forms(crypto::signing_schemes::schnorr, *schnorr, message, *public_key);
+    verify_forms(crypto::signing_schemes::schnorr, *drawn, message, *public_key);
+    BOOST_TEST(
+        crypto::verify(crypto::signing_schemes::schnorr, *schnorr, message, public_key->xonly())
+            .has_value());
+    BOOST_TEST(public_key
+                   ->verify<crypto::backends::secp256k1>(crypto::signing_schemes::schnorr, *schnorr,
+                                                         message)
                    .has_value());
     // BIP340's x-only key takes the typed signature too, made from bytes received; 63 bytes are
     // no signature, whatever the key; a signature with 32 bytes that are no point's x is refused
@@ -424,23 +432,26 @@ void secp256k1_verify_forms() {
     if (!BOOST_TEST(received_signature.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::schnorr, *received_signature, message, public_key->xonly())
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *received_signature, message,
+                              public_key->xonly())
                    .has_value());
     auto const short_one = std::span<std::uint8_t const>(received).first(63);
     BOOST_TEST(secp256k1::schnorr_signature::from_bytes(short_one).error() ==
                crypto::error::invalid_signature);
     std::array<std::uint8_t, 32> const no_point{};
-    BOOST_TEST(crypto::verify(crypto::schnorr, *received_signature, message, no_point).error() ==
-               crypto::error::invalid_public_key);
+    BOOST_TEST(
+        crypto::verify(crypto::signing_schemes::schnorr, *received_signature, message, no_point)
+            .error() == crypto::error::invalid_public_key);
     // Each scheme refuses the other's signature: its type does not compile there (design R1),
     // and its bytes made into the other's type do not verify.
     auto const ecdsa_as_schnorr = secp256k1::schnorr_signature::from_bytes(ecdsa->bytes());
     auto const schnorr_as_ecdsa = secp256k1::ecdsa_signature::from_bytes(schnorr->bytes());
     if (BOOST_TEST(ecdsa_as_schnorr.has_value()) && BOOST_TEST(schnorr_as_ecdsa.has_value())) {
-        BOOST_TEST(public_key->verify(crypto::schnorr, *ecdsa_as_schnorr, message).error() ==
-                   crypto::error::invalid_signature);
-        BOOST_TEST(public_key->verify(crypto::ecdsa_sha256, *schnorr_as_ecdsa, message).error() ==
-                   crypto::error::invalid_signature);
+        BOOST_TEST(public_key->verify(crypto::signing_schemes::schnorr, *ecdsa_as_schnorr, message)
+                       .error() == crypto::error::invalid_signature);
+        BOOST_TEST(
+            public_key->verify(crypto::signing_schemes::ecdsa_sha256, *schnorr_as_ecdsa, message)
+                .error() == crypto::error::invalid_signature);
     }
 }
 
@@ -455,7 +466,7 @@ void secp256k1_recover_sizes() {
         return;
     }
     auto const public_key = made->public_key();
-    auto const recoverable = made->sign(crypto::ecdsa_sha256_recoverable, message);
+    auto const recoverable = made->sign(crypto::signing_schemes::ecdsa_sha256_recoverable, message);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(recoverable.has_value())) {
         return;
     }
@@ -465,8 +476,8 @@ void secp256k1_recover_sizes() {
     if (!BOOST_TEST(received_signature.has_value())) {
         return;
     }
-    auto const recovered =
-        secp256k1::recover(crypto::ecdsa_sha256_recoverable, *received_signature, message);
+    auto const recovered = secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                              *received_signature, message);
     if (BOOST_TEST(recovered.has_value())) {
         BOOST_TEST(*recovered == *public_key);
     }
@@ -540,10 +551,10 @@ int main() {
     from_secret_forms<ed25519_keypair>();
     from_secret_forms<p256_keypair>();
     from_secret_forms<secp_keypair>();
-    generate_forms<ed25519_keypair>(crypto::eddsa);
-    generate_forms<p256_keypair>(crypto::ecdsa_sha256);
-    generate_forms<secp_keypair>(crypto::schnorr);
-    generate_forms<secp_keypair>(crypto::ecdsa_sha256);
+    generate_forms<ed25519_keypair>(crypto::signing_schemes::eddsa);
+    generate_forms<p256_keypair>(crypto::signing_schemes::ecdsa_sha256);
+    generate_forms<secp_keypair>(crypto::signing_schemes::schnorr);
+    generate_forms<secp_keypair>(crypto::signing_schemes::ecdsa_sha256);
     agree_forms<p256_keypair>();
     agree_forms<secp_keypair>();
     ed25519_forms();

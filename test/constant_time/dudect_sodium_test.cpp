@@ -155,7 +155,7 @@ int main(int argc, char** argv) {
                 test::choose(which, generator, zero, secret_key);
                 signer.emplace(*keypair::from_secret(secret_key));
             },
-            [&] { static_cast<void>(signer->sign(crypto::eddsa, message)); });
+            [&] { static_cast<void>(signer->sign(crypto::signing_schemes::eddsa, message)); });
         results.record(
             "ed25519_sign", "Ed25519 signing", sign_t, true,
             {{"secret_key", secret_key.data()}, {"message", message.data()}, {"object", &*signer}});

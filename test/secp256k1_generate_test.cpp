@@ -10,9 +10,9 @@
 // script is spent. generate draws 32 bytes again when they are not a secret key (0xFF repeated
 // is above the group order), at most four draws in all; the source failing, or four refusals,
 // is entropy_unavailable; a failure allocates nothing; the one allocation of a success is the
-// context's, from the resource given. sign(crypto::schnorr, message) draws its 32 bytes of
-// auxiliary randomness from the same source: the signature is the one made with those bytes
-// given, and a failing source is entropy_unavailable, after one draw.
+// context's, from the resource given. sign(crypto::signing_schemes::schnorr, message) draws its 32
+// bytes of auxiliary randomness from the same source: the signature is the one made with those
+// bytes given, and a failing source is entropy_unavailable, after one draw.
 
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -160,15 +160,15 @@ void schnorr_draws_from_the_source() {
     aux.fill(0x3c);
     script = {0x3c};
     calls = 0;
-    auto const drawn = key->sign(crypto::schnorr, message);
+    auto const drawn = key->sign(crypto::signing_schemes::schnorr, message);
     BOOST_TEST_EQ(calls, 1U);
-    auto const given = key->sign(crypto::schnorr, message, aux);
+    auto const given = key->sign(crypto::signing_schemes::schnorr, message, aux);
     BOOST_TEST_EQ(calls, 1U);
     if (BOOST_TEST(drawn.has_value()) && BOOST_TEST(given.has_value())) {
         BOOST_TEST(*drawn == *given);
     }
     // The script is spent: the source fails.
-    auto const refused = key->sign(crypto::schnorr, message);
+    auto const refused = key->sign(crypto::signing_schemes::schnorr, message);
     BOOST_TEST(!refused && refused.error() == crypto::error::entropy_unavailable);
     BOOST_TEST_EQ(calls, 2U);
     // A moved-from key pair answers invalid_state before it draws.
@@ -176,7 +176,8 @@ void schnorr_draws_from_the_source() {
     script = {};
     calls = 0;
     // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from key pair is what this checks
-    BOOST_TEST(key->sign(crypto::schnorr, message).error() == crypto::error::invalid_state);
+    BOOST_TEST(key->sign(crypto::signing_schemes::schnorr, message).error() ==
+               crypto::error::invalid_state);
     BOOST_TEST_EQ(calls, 0U);
     BOOST_TEST(moved.public_key().has_value());
 }

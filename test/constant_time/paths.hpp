@@ -242,9 +242,9 @@ int sodium_ed25519() {
     seed.fill(0x42);
     Checker::mark_secret(seed);
     auto const pair = crypto::curves::ed25519::basic_keypair<sodium>::from_secret(seed);
-    auto const signature = pair->sign(crypto::eddsa, message);
-    auto const prehashed_signature =
-        pair->sign(crypto::eddsa_prehashed, crypto::prehashed{message});
+    auto const signature = pair->sign(crypto::signing_schemes::eddsa, message);
+    auto const prehashed_signature = pair->sign(crypto::signing_schemes::eddsa_prehashed,
+                                                crypto::signing_schemes::prehashed{message});
     auto const kept = pair->secret();
     auto const converted = pair->to_x25519();
     auto const converted_secret =
@@ -533,12 +533,13 @@ int secp256k1_signing() {
     message_hash.fill(0x17);
     extra_entropy.fill(0x5a);
     Checker::mark_secret(extra_entropy);
-    crypto::prehashed const digest{message_hash};
-    auto const schnorr = pair->sign(crypto::schnorr, message_hash, extra_entropy);
-    auto const drawn = pair->sign(crypto::schnorr, message_hash);
-    auto const recoverable = pair->sign(crypto::ecdsa_sha256_recoverable, digest);
-    auto const ethereum = pair->sign(crypto::ecdsa_keccak256_recoverable, message_hash);
-    auto const hedged = pair->sign(crypto::ecdsa_sha256, digest, extra_entropy);
+    crypto::signing_schemes::prehashed const digest{message_hash};
+    auto const schnorr = pair->sign(crypto::signing_schemes::schnorr, message_hash, extra_entropy);
+    auto const drawn = pair->sign(crypto::signing_schemes::schnorr, message_hash);
+    auto const recoverable = pair->sign(crypto::signing_schemes::ecdsa_sha256_recoverable, digest);
+    auto const ethereum =
+        pair->sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, message_hash);
+    auto const hedged = pair->sign(crypto::signing_schemes::ecdsa_sha256, digest, extra_entropy);
     std::array<std::uint8_t, 32> tweak_bytes{};
     tweak_bytes.fill(0x24);
     auto const tweaked = pair->tweak_xonly(tweak_bytes);
@@ -813,7 +814,8 @@ int bearssl_p256_sign() {
     }
     std::array<std::uint8_t, p256::digest_size> digest{};
     digest.fill(0x17);
-    auto const signature = pair->sign(crypto::ecdsa_sha256, crypto::prehashed{digest});
+    auto const signature = pair->sign(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::signing_schemes::prehashed{digest});
     if (!signature) {
         return check(false, "P-256's sign on BearSSL");
     }

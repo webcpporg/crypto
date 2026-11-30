@@ -26,7 +26,7 @@ int main() {
         webcpp::crypto::curves::ed25519::public_key::from_bytes(std::array<std::uint8_t, 32>{});
     webcpp::crypto::curves::ed25519::signature const signature{};
     return public_key &&
-                   webcpp::crypto::verify(webcpp::crypto::eddsa, signature,
+                   webcpp::crypto::verify(webcpp::crypto::signing_schemes::eddsa, signature,
                                           std::span<std::uint8_t const>{}, *public_key, lenient{})
                ? 0
                : 1;

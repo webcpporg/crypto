@@ -31,9 +31,9 @@ namespace secp256k1 = webcpp::crypto::curves::secp256k1;
 
 namespace {
 
-// A text's bytes, the message. crypto::ecdsa_sha256_recoverable hashes it with SHA-256 inside;
-// Ethereum's own message hash is EIP-191's (a prefix, then Keccak-256), which a domain library
-// computes and gives as crypto::prehashed{digest}.
+// A text's bytes, the message. crypto::signing_schemes::ecdsa_sha256_recoverable hashes it with
+// SHA-256 inside; Ethereum's own message hash is EIP-191's (a prefix, then Keccak-256), which a
+// domain library computes and gives as crypto::signing_schemes::prehashed{digest}.
 std::span<std::uint8_t const> bytes_of(std::string_view text) {
     // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): a text's bytes
     return {reinterpret_cast<std::uint8_t const*>(text.data()), text.size()};
@@ -66,7 +66,8 @@ int main() {
     }
     auto const wallet_key = wallet->public_key();
     std::string message = "pay 10 to bob";
-    auto const signature = wallet->sign(crypto::ecdsa_sha256_recoverable, bytes_of(message));
+    auto const signature =
+        wallet->sign(crypto::signing_schemes::ecdsa_sha256_recoverable, bytes_of(message));
     if (!wallet_key || !signature) {
         return 1;
     }
@@ -76,8 +77,8 @@ int main() {
     // The reader holds no key of the wallet's: it makes the published key once, recovers the
     // signer's key from the 65-byte signature and the message, and compares the two.
     auto const expected = secp256k1::public_key::from_bytes(published);
-    auto const signer =
-        secp256k1::recover(crypto::ecdsa_sha256_recoverable, *signature, bytes_of(message));
+    auto const signer = secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                           *signature, bytes_of(message));
     if (!expected || !signer || *signer != *expected) {
         return 1;
     }
@@ -85,8 +86,8 @@ int main() {
 
     // A changed message still recovers a key, but not the wallet's.
     message = "pay 99 to bob";
-    auto const other =
-        secp256k1::recover(crypto::ecdsa_sha256_recoverable, *signature, bytes_of(message));
+    auto const other = secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                          *signature, bytes_of(message));
     if (other && *other == *expected) {
         return 1;
     }

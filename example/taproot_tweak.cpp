@@ -95,8 +95,9 @@ int main() {
 
     std::array<std::uint8_t, 32> const message{};
     std::array<std::uint8_t, 32> const aux{};
-    auto const signature = key->sign(crypto::schnorr, message, aux);
-    if (!signature || !crypto::verify(crypto::schnorr, *signature, message, output->key)) {
+    auto const signature = key->sign(crypto::signing_schemes::schnorr, message, aux);
+    if (!signature ||
+        !crypto::verify(crypto::signing_schemes::schnorr, *signature, message, output->key)) {
         return 1;
     }
     std::printf("key-path signature verified\n");

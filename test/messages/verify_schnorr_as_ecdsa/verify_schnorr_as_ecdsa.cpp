@@ -11,7 +11,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: verify: a secp256k1 key verifies a curves::secp256k1::ecdsa_signature under crypto::ecdsa_sha256: make one from 64 bytes with curves::secp256k1::ecdsa_signature::from_bytes.}}
+// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: verify: a secp256k1 key verifies a curves::secp256k1::ecdsa_signature under crypto::signing_schemes::ecdsa_sha256: make one from 64 bytes with curves::secp256k1::ecdsa_signature::from_bytes.}}
 // clang-format on
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/signing.hpp>
@@ -29,9 +29,10 @@ int main() {
     }
     auto const public_key = key->public_key();
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    auto const signature = key->sign(crypto::schnorr, message);
+    auto const signature = key->sign(crypto::signing_schemes::schnorr, message);
     return public_key && signature &&
-                   crypto::verify(crypto::ecdsa_sha256, *signature, message, *public_key)
+                   crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature, message,
+                                  *public_key)
                ? 0
                : 1;
 }

@@ -233,9 +233,11 @@ void moved_from() {
     BOOST_TEST(a.public_key().error() == error::invalid_state);
     BOOST_TEST(a.secret().error() == error::invalid_state);
     std::array<std::uint8_t, p256::digest_size> const digest{};
-    BOOST_TEST(a.sign(crypto::ecdsa_sha256, digest).error() == error::invalid_state);
-    BOOST_TEST(a.sign(crypto::ecdsa_sha256, crypto::prehashed{digest}).error() ==
+    BOOST_TEST(a.sign(crypto::signing_schemes::ecdsa_sha256, digest).error() ==
                error::invalid_state);
+    BOOST_TEST(
+        a.sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{digest})
+            .error() == error::invalid_state);
     auto const peer = b.public_key();
     BOOST_TEST(peer.has_value() && a.agree(*peer).error() == error::invalid_state);
     // NOLINTEND(bugprone-use-after-move,clang-analyzer-cplusplus.Move)
@@ -326,9 +328,11 @@ void secret_round_trip() {
     BOOST_TEST(first_point && again_point &&
                first_point->uncompressed() == again_point->uncompressed());
     std::array<std::uint8_t, 3> const message{'a', 'b', 'c'};
-    auto const signature = again->sign(crypto::ecdsa_sha256, message);
-    BOOST_TEST(signature && first_point &&
-               crypto::verify(crypto::ecdsa_sha256, *signature, message, *first_point).has_value());
+    auto const signature = again->sign(crypto::signing_schemes::ecdsa_sha256, message);
+    BOOST_TEST(
+        signature && first_point &&
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature, message, *first_point)
+            .has_value());
 }
 
 }  // namespace

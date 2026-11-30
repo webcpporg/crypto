@@ -203,11 +203,11 @@ int main() {
         BOOST_TEST_EQ(resource.alignment, alignof(std::max_align_t));
         secp::keypair key = std::move(*made);
 
-        crypto::prehashed const digest{message};
-        auto const schnorr = key.sign(crypto::schnorr, message, aux);
-        auto const drawn = key.sign(crypto::schnorr, message);
-        auto const ecdsa = key.sign(crypto::ecdsa_sha256, digest);
-        auto const of_message = key.sign(crypto::ecdsa_sha256, message);
+        crypto::signing_schemes::prehashed const digest{message};
+        auto const schnorr = key.sign(crypto::signing_schemes::schnorr, message, aux);
+        auto const drawn = key.sign(crypto::signing_schemes::schnorr, message);
+        auto const ecdsa = key.sign(crypto::signing_schemes::ecdsa_sha256, digest);
+        auto const of_message = key.sign(crypto::signing_schemes::ecdsa_sha256, message);
         auto const public_key = key.public_key();
         auto const secret_key = key.secret();
         if (!BOOST_TEST(public_key.has_value())) {
@@ -217,18 +217,23 @@ int main() {
         auto const shared = key.agree_hashed(*public_key);
         auto const shared_x = key.agree(*public_key);
         auto const shared_point = key.agree_point(*public_key);
-        auto const hedged = key.sign(crypto::ecdsa_sha256, digest, aux);
-        auto const recoverable = key.sign(crypto::ecdsa_sha256_recoverable, digest);
+        auto const hedged = key.sign(crypto::signing_schemes::ecdsa_sha256, digest, aux);
+        auto const recoverable =
+            key.sign(crypto::signing_schemes::ecdsa_sha256_recoverable, digest);
         auto const uncompressed = public_key->uncompressed();
         auto const compressed = public_key->compressed();
         auto const verifier = secp::public_key::from_bytes(compressed);
         BOOST_TEST(schnorr && ecdsa && secret_key && shared && shared_x && shared_point);
         BOOST_TEST(drawn && of_message && hedged && recoverable && verifier);
-        BOOST_TEST(crypto::verify(crypto::schnorr, *schnorr, message, xonly).has_value());
-        BOOST_TEST(crypto::verify(crypto::schnorr, *drawn, message, *public_key).has_value());
-        BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *ecdsa, digest, *verifier).has_value());
         BOOST_TEST(
-            crypto::verify(crypto::ecdsa_sha256, *of_message, message, *verifier).has_value());
+            crypto::verify(crypto::signing_schemes::schnorr, *schnorr, message, xonly).has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *drawn, message, *public_key)
+                       .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa, digest, *verifier)
+                       .has_value());
+        BOOST_TEST(
+            crypto::verify(crypto::signing_schemes::ecdsa_sha256, *of_message, message, *verifier)
+                .has_value());
         BOOST_TEST_EQ(webcpp::test::allocations(), before);
 
         // Each of the DER and low-S functions and the x-only tweak, alone: no allocation.
@@ -256,8 +261,10 @@ int main() {
         none("public_key::compressed", [&] { return parsed->compressed() == compressed; });
         none("public_key::uncompressed", [&] { return parsed->uncompressed() == uncompressed; });
         none("public_key::xonly", [&] { return parsed->xonly() == xonly; });
-        none("recover",
-             [&] { return secp::recover(crypto::ecdsa_sha256_recoverable, *recoverable, digest); });
+        none("recover", [&] {
+            return secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *recoverable,
+                                 digest);
+        });
         none("public_key <=>", [&] { return (*parsed <=> *parsed) == 0; });
         none("keypair::tweak_xonly", [&] { return key.tweak_xonly(message); });
 

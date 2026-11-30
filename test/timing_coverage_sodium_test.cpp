@@ -502,7 +502,7 @@ void cover_ed25519_keypair() {
     covered("ed25519::basic_keypair::secret on sodium",
             [&] { BOOST_TEST(made->secret().has_value()); });
     covered("ed25519::basic_keypair::sign on sodium",
-            [&] { BOOST_TEST(made->sign(crypto::eddsa, message).has_value()); });
+            [&] { BOOST_TEST(made->sign(crypto::signing_schemes::eddsa, message).has_value()); });
     covered("ed25519::basic_keypair::to_x25519 on sodium",
             [&] { BOOST_TEST(made->to_x25519().has_value()); });
     [[maybe_unused]] keypair const taken(std::move(*made));
@@ -516,7 +516,8 @@ void cover_ed25519_keypair() {
     });
     covered("ed25519::basic_keypair::sign moved from on sodium", [&] {
         // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from key pair's refusal
-        BOOST_TEST(made->sign(crypto::eddsa, message).error() == crypto::error::invalid_state);
+        BOOST_TEST(made->sign(crypto::signing_schemes::eddsa, message).error() ==
+                   crypto::error::invalid_state);
     });
     covered("ed25519::basic_keypair::to_x25519 moved from on sodium", [&] {
         // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from key pair's refusal
@@ -555,14 +556,15 @@ void cover_ed25519_free_forms() {
     if (!BOOST_TEST(made.has_value())) {
         return;
     }
-    covered("ed25519 crypto::sign on sodium", "crypto::sign",
-            [&] { BOOST_TEST(crypto::sign(*made, crypto::eddsa, message).has_value()); });
+    covered("ed25519 crypto::sign on sodium", "crypto::sign", [&] {
+        BOOST_TEST(crypto::sign(*made, crypto::signing_schemes::eddsa, message).has_value());
+    });
     covered("ed25519 crypto::to_x25519 of a key pair on sodium", "crypto::to_x25519",
             [&] { BOOST_TEST(crypto::to_x25519(*made).has_value()); });
     [[maybe_unused]] keypair const taken(std::move(*made));
     covered("ed25519 crypto::sign moved from on sodium", "crypto::sign", [&] {
         // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from key pair's refusal
-        BOOST_TEST(crypto::sign(*made, crypto::eddsa, message).error() ==
+        BOOST_TEST(crypto::sign(*made, crypto::signing_schemes::eddsa, message).error() ==
                    crypto::error::invalid_state);
     });
     covered("ed25519 crypto::to_x25519 of a key pair moved from on sodium", "crypto::to_x25519",
@@ -585,29 +587,31 @@ void cover_ed25519_free() {
         return;
     }
     auto const public_key = made->public_key();
-    auto const signature = made->sign(crypto::eddsa, message);
+    auto const signature = made->sign(crypto::signing_schemes::eddsa, message);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(signature.has_value())) {
         return;
     }
     covered("ed25519 crypto::verify on sodium", "crypto::verify", [&] {
-        BOOST_TEST((
-            crypto::verify<sodium>(crypto::eddsa, *signature, message, *public_key, ed25519::strict)
-                .has_value()));
+        BOOST_TEST((crypto::verify<sodium>(crypto::signing_schemes::eddsa, *signature, message,
+                                           *public_key, ed25519::strict)
+                        .has_value()));
     });
     // A signature of another size is refused by from_bytes, which calls no backend; one that does
     // not verify is the backend's refusal.
     ed25519::signature const zero_signature{};
     covered("ed25519 crypto::verify with a zero signature on sodium", "crypto::verify", [&] {
-        BOOST_TEST((crypto::verify<sodium>(crypto::eddsa, zero_signature, message, *public_key,
-                                           ed25519::strict)
+        BOOST_TEST((crypto::verify<sodium>(crypto::signing_schemes::eddsa, zero_signature, message,
+                                           *public_key, ed25519::strict)
                         .error() == crypto::error::invalid_signature));
     });
     covered("ed25519::public_key::verify on sodium", [&] {
-        BOOST_TEST(public_key->verify(crypto::eddsa, *signature, message).has_value());
+        BOOST_TEST(
+            public_key->verify(crypto::signing_schemes::eddsa, *signature, message).has_value());
     });
     covered("ed25519::public_key::verify with a zero signature on sodium", [&] {
-        BOOST_TEST(public_key->verify(crypto::eddsa, zero_signature, message).error() ==
-                   crypto::error::invalid_signature);
+        BOOST_TEST(
+            public_key->verify(crypto::signing_schemes::eddsa, zero_signature, message).error() ==
+            crypto::error::invalid_signature);
     });
     covered("ed25519::public_key::to_x25519 on sodium",
             [&] { BOOST_TEST(public_key->to_x25519<sodium>().has_value()); });
@@ -642,43 +646,48 @@ void cover_ed25519_prehashed() {
     auto made = keypair::from_secret(webcpp::test::coverage_key<32>());
     std::array<std::uint8_t, 64> digest{};
     digest.fill(0x5a);
-    crypto::prehashed const marker{digest};
+    crypto::signing_schemes::prehashed const marker{digest};
     if (!BOOST_TEST(made.has_value())) {
         return;
     }
     auto const public_key = made->public_key();
-    auto const signature = made->sign(crypto::eddsa_prehashed, marker);
+    auto const signature = made->sign(crypto::signing_schemes::eddsa_prehashed, marker);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(signature.has_value())) {
         return;
     }
     ed25519::signature const zero_signature{};
-    covered("ed25519::basic_keypair::sign under eddsa_prehashed on sodium",
-            [&] { BOOST_TEST(made->sign(crypto::eddsa_prehashed, marker).has_value()); });
-    covered("ed25519 crypto::sign under eddsa_prehashed on sodium", "crypto::sign",
-            [&] { BOOST_TEST(crypto::sign(*made, crypto::eddsa_prehashed, marker).has_value()); });
+    covered("ed25519::basic_keypair::sign under eddsa_prehashed on sodium", [&] {
+        BOOST_TEST(made->sign(crypto::signing_schemes::eddsa_prehashed, marker).has_value());
+    });
+    covered("ed25519 crypto::sign under eddsa_prehashed on sodium", "crypto::sign", [&] {
+        BOOST_TEST(
+            crypto::sign(*made, crypto::signing_schemes::eddsa_prehashed, marker).has_value());
+    });
     covered("ed25519 crypto::verify under eddsa_prehashed on sodium",
             "crypto::verify(eddsa_prehashed_t", [&] {
-                BOOST_TEST(crypto::verify<sodium>(crypto::eddsa_prehashed, *signature, marker,
-                                                  *public_key, ed25519::strict)
+                BOOST_TEST(crypto::verify<sodium>(crypto::signing_schemes::eddsa_prehashed,
+                                                  *signature, marker, *public_key, ed25519::strict)
                                .has_value());
             });
-    covered(
-        "ed25519 crypto::verify under eddsa_prehashed with a zero signature on sodium",
-        "crypto::verify(eddsa_prehashed_t", [&] {
-            BOOST_TEST(crypto::verify(crypto::eddsa_prehashed, zero_signature, marker, *public_key)
-                           .error() == crypto::error::invalid_signature);
-        });
-    covered(
-        "ed25519::public_key::verify under eddsa_prehashed on sodium",
-        "ed25519::public_key::verify(eddsa_prehashed_t", [&] {
-            BOOST_TEST(public_key->verify(crypto::eddsa_prehashed, *signature, marker).has_value());
-        });
-    covered("ed25519::public_key::verify under eddsa_prehashed with a zero signature on sodium",
+    covered("ed25519 crypto::verify under eddsa_prehashed with a zero signature on sodium",
+            "crypto::verify(eddsa_prehashed_t", [&] {
+                BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed, zero_signature,
+                                          marker, *public_key)
+                               .error() == crypto::error::invalid_signature);
+            });
+    covered("ed25519::public_key::verify under eddsa_prehashed on sodium",
             "ed25519::public_key::verify(eddsa_prehashed_t", [&] {
                 BOOST_TEST(
-                    public_key->verify(crypto::eddsa_prehashed, zero_signature, marker).error() ==
-                    crypto::error::invalid_signature);
+                    public_key->verify(crypto::signing_schemes::eddsa_prehashed, *signature, marker)
+                        .has_value());
             });
+    covered(
+        "ed25519::public_key::verify under eddsa_prehashed with a zero signature on sodium",
+        "ed25519::public_key::verify(eddsa_prehashed_t", [&] {
+            BOOST_TEST(
+                public_key->verify(crypto::signing_schemes::eddsa_prehashed, zero_signature, marker)
+                    .error() == crypto::error::invalid_signature);
+        });
 
     webcpp::asio::io_context context;
     auto const executor = context.get_executor();
@@ -691,35 +700,37 @@ void cover_ed25519_prehashed() {
         context.run();  // lint-run: the test's event loop
     };
     covered("ed25519::basic_keypair::async_sign under eddsa_prehashed on sodium", [&] {
-        made->async_sign(executor, crypto::eddsa_prehashed, marker, counted);
+        made->async_sign(executor, crypto::signing_schemes::eddsa_prehashed, marker, counted);
         deliver();
     });
     covered("ed25519 crypto::async_sign under eddsa_prehashed on sodium", "crypto::async_sign",
             [&] {
-                crypto::async_sign(executor, *made, crypto::eddsa_prehashed, marker, counted);
+                crypto::async_sign(executor, *made, crypto::signing_schemes::eddsa_prehashed,
+                                   marker, counted);
                 deliver();
             });
     covered("ed25519::public_key::async_verify under eddsa_prehashed on sodium", [&] {
-        public_key->async_verify<sodium>(executor, crypto::eddsa_prehashed, *signature, marker,
-                                         counted);
+        public_key->async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
+                                         *signature, marker, counted);
         deliver();
     });
     covered("ed25519::public_key::async_verify under eddsa_prehashed with its policy on sodium",
             [&] {
-                public_key->async_verify<sodium>(executor, crypto::eddsa_prehashed, *signature,
-                                                 marker, ed25519::strict, counted);
+                public_key->async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
+                                                 *signature, marker, ed25519::strict, counted);
                 deliver();
             });
     covered("ed25519 crypto::async_verify under eddsa_prehashed on sodium",
             "crypto::async_verify(eddsa_prehashed_t", [&] {
-                crypto::async_verify<sodium>(executor, crypto::eddsa_prehashed, *signature, marker,
-                                             *public_key, counted);
+                crypto::async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
+                                             *signature, marker, *public_key, counted);
                 deliver();
             });
     covered("ed25519 crypto::async_verify under eddsa_prehashed with its policy on sodium",
             "crypto::async_verify(eddsa_prehashed_t", [&] {
-                crypto::async_verify<sodium>(executor, crypto::eddsa_prehashed, zero_signature,
-                                             marker, *public_key, ed25519::strict, counted);
+                crypto::async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
+                                             zero_signature, marker, *public_key, ed25519::strict,
+                                             counted);
                 deliver();
             });
     BOOST_TEST_EQ(completions, 6);
@@ -727,7 +738,7 @@ void cover_ed25519_prehashed() {
     [[maybe_unused]] keypair const taken(std::move(*made));
     covered("ed25519::basic_keypair::sign under eddsa_prehashed moved from on sodium", [&] {
         // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from key pair's refusal
-        BOOST_TEST(made->sign(crypto::eddsa_prehashed, marker).error() ==
+        BOOST_TEST(made->sign(crypto::signing_schemes::eddsa_prehashed, marker).error() ==
                    crypto::error::invalid_state);
     });
 }

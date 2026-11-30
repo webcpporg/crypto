@@ -11,7 +11,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: verify: an Ed25519 key verifies a curves::ed25519::signature under crypto::eddsa: make one from 64 bytes with curves::ed25519::signature::from_bytes.}}
+// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: verify: an Ed25519 key verifies a curves::ed25519::signature under crypto::signing_schemes::eddsa: make one from 64 bytes with curves::ed25519::signature::from_bytes.}}
 // clang-format on
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/signing.hpp>
@@ -25,5 +25,8 @@ int main() {
         crypto::curves::ed25519::public_key::from_bytes(std::array<std::uint8_t, 32>{});
     std::array<std::uint8_t, 64> const signature{};
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    return public_key && crypto::verify(crypto::eddsa, signature, message, *public_key) ? 0 : 1;
+    return public_key &&
+                   crypto::verify(crypto::signing_schemes::eddsa, signature, message, *public_key)
+               ? 0
+               : 1;
 }

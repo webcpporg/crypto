@@ -95,7 +95,8 @@ int main() {
         reinterpret_cast<std::uint8_t const*>(preimage.data()), preimage.size()));
     auto const sighash = sha256(first);
     // A digest the library computed is marked as one; ECDSA over SHA-256 signs it as given.
-    auto const signature = key->sign(crypto::ecdsa_sha256, crypto::prehashed{sighash});
+    auto const signature = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                     crypto::signing_schemes::prehashed{sighash});
     if (!signature) {
         return 1;
     }
@@ -113,8 +114,8 @@ int main() {
     }
     std::printf("strict der round trip ok\n");
     if (!secp256k1::is_low_s(*signature) ||
-        !crypto::verify(crypto::ecdsa_sha256, *signature, crypto::prehashed{sighash},
-                        *public_key)) {
+        !crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+                        crypto::signing_schemes::prehashed{sighash}, *public_key)) {
         return 1;
     }
     std::printf("verified\n");
@@ -129,8 +130,8 @@ int main() {
         return 1;
     }
     auto const& high = *received;
-    auto const refused =
-        crypto::verify(crypto::ecdsa_sha256, high, crypto::prehashed{sighash}, *public_key);
+    auto const refused = crypto::verify(crypto::signing_schemes::ecdsa_sha256, high,
+                                        crypto::signing_schemes::prehashed{sighash}, *public_key);
     if (refused || refused.error() != crypto::error::invalid_signature) {
         return 1;
     }
@@ -138,8 +139,8 @@ int main() {
     // A signature from elsewhere can be brought to the low-S form before it is checked.
     auto const normalized = secp256k1::normalize_low_s(high);
     if (secp256k1::is_low_s(high) || !normalized || *normalized != *signature ||
-        !crypto::verify(crypto::ecdsa_sha256, *normalized, crypto::prehashed{sighash},
-                        *public_key)) {
+        !crypto::verify(crypto::signing_schemes::ecdsa_sha256, *normalized,
+                        crypto::signing_schemes::prehashed{sighash}, *public_key)) {
         return 1;
     }
     std::printf("normalized to low-S: verified\n");

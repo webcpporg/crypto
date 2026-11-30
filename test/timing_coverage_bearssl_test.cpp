@@ -165,12 +165,15 @@ void cover_p256_sign_moved_from(std::array<std::uint8_t, 32> const& digest) {
     auto source = keypair::from_secret(data::rfc6979_scalar);
     if (BOOST_TEST(source.has_value())) {
         keypair const taken = std::move(*source);
-        webcpp::test::covered(
-            "p256::basic_keypair::sign moved from on bearssl", [&source, &digest] {
-                // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move): tested
-                BOOST_TEST(source->sign(crypto::ecdsa_sha256, crypto::prehashed{digest}).error() ==
-                           crypto::error::invalid_state);
-            });
+        webcpp::test::covered("p256::basic_keypair::sign moved from on bearssl",
+                              [&source, &digest] {
+                                  // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move):
+                                  // tested
+                                  BOOST_TEST(source
+                                                 ->sign(crypto::signing_schemes::ecdsa_sha256,
+                                                        crypto::signing_schemes::prehashed{digest})
+                                                 .error() == crypto::error::invalid_state);
+                              });
     }
 }
 
@@ -196,23 +199,24 @@ void cover_p256_verify() {
         !BOOST_TEST(zero_r.has_value())) {
         return;
     }
-    webcpp::test::covered(
-        "p256 crypto::verify of a message on bearssl", "crypto::verify", [&key, &test] {
-            BOOST_TEST(
-                crypto::verify(crypto::ecdsa_sha256, *test, p256_test_message, *key).has_value());
-        });
-    webcpp::test::covered("p256 crypto::verify of a digest on bearssl", "crypto::verify",
+    webcpp::test::covered("p256 crypto::verify of a message on bearssl", "crypto::verify",
                           [&key, &test] {
-                              BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *test,
-                                                        crypto::prehashed{p256_test_digest}, *key)
+                              BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                                        *test, p256_test_message, *key)
                                              .has_value());
                           });
-    webcpp::test::covered("p256 crypto::verify of r = 0 on bearssl", "crypto::verify",
-                          [&key, &zero_r] {
-                              BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *zero_r,
-                                                        crypto::prehashed{p256_test_digest}, *key)
-                                             .error() == crypto::error::invalid_signature);
-                          });
+    webcpp::test::covered(
+        "p256 crypto::verify of a digest on bearssl", "crypto::verify", [&key, &test] {
+            BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *test,
+                                      crypto::signing_schemes::prehashed{p256_test_digest}, *key)
+                           .has_value());
+        });
+    webcpp::test::covered(
+        "p256 crypto::verify of r = 0 on bearssl", "crypto::verify", [&key, &zero_r] {
+            BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *zero_r,
+                                      crypto::signing_schemes::prehashed{p256_test_digest}, *key)
+                           .error() == crypto::error::invalid_signature);
+        });
 }
 
 // P-256's basic_public_key::verify of ECDSA over SHA-256, of the message and of its digest, and
@@ -230,14 +234,17 @@ void cover_p256_public_key_verify() {
         return;
     }
     webcpp::test::covered("p256::basic_public_key::verify of a message on bearssl", [&key, &test] {
-        BOOST_TEST(key->verify(crypto::ecdsa_sha256, *test, p256_test_message).has_value());
+        BOOST_TEST(key->verify(crypto::signing_schemes::ecdsa_sha256, *test, p256_test_message)
+                       .has_value());
     });
     webcpp::test::covered("p256::basic_public_key::verify of a digest on bearssl", [&key, &test] {
-        BOOST_TEST(key->verify(crypto::ecdsa_sha256, *test, crypto::prehashed{p256_test_digest})
+        BOOST_TEST(key->verify(crypto::signing_schemes::ecdsa_sha256, *test,
+                               crypto::signing_schemes::prehashed{p256_test_digest})
                        .has_value());
     });
     webcpp::test::covered("p256::basic_public_key::verify of r = 0 on bearssl", [&key, &zero_r] {
-        BOOST_TEST(key->verify(crypto::ecdsa_sha256, *zero_r, crypto::prehashed{p256_test_digest})
+        BOOST_TEST(key->verify(crypto::signing_schemes::ecdsa_sha256, *zero_r,
+                               crypto::signing_schemes::prehashed{p256_test_digest})
                        .error() == crypto::error::invalid_signature);
     });
 }
@@ -276,7 +283,8 @@ void cover_p256_free_forms() {
         return;
     }
     webcpp::test::covered("p256 crypto::sign on bearssl", "crypto::sign", [&made] {
-        auto const signature = crypto::sign(*made, crypto::ecdsa_sha256, p256_test_message);
+        auto const signature =
+            crypto::sign(*made, crypto::signing_schemes::ecdsa_sha256, p256_test_message);
         BOOST_TEST(signature.has_value() && signature->bytes() == data::rfc6979_test);
     });
     webcpp::test::covered("p256 crypto::agree on bearssl", "crypto::agree",
@@ -284,8 +292,9 @@ void cover_p256_free_forms() {
     keypair const taken = std::move(*made);
     webcpp::test::covered("p256 crypto::sign moved from on bearssl", "crypto::sign", [&made] {
         // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move): tested
-        BOOST_TEST(crypto::sign(*made, crypto::ecdsa_sha256, p256_test_message).error() ==
-                   crypto::error::invalid_state);
+        BOOST_TEST(
+            crypto::sign(*made, crypto::signing_schemes::ecdsa_sha256, p256_test_message).error() ==
+            crypto::error::invalid_state);
     });
     webcpp::test::covered(
         "p256 crypto::agree moved from on bearssl", "crypto::agree", [&made, &peer] {
@@ -334,13 +343,14 @@ void cover_p256_ecdsa() {
     }
     webcpp::test::covered(
         "p256::basic_keypair::sign of a message on bearssl", "p256::basic_keypair::sign", [&made] {
-            auto const signature = made->sign(crypto::ecdsa_sha256, p256_test_message);
+            auto const signature =
+                made->sign(crypto::signing_schemes::ecdsa_sha256, p256_test_message);
             BOOST_TEST(signature.has_value() && signature->bytes() == data::rfc6979_test);
         });
     webcpp::test::covered(
         "p256::basic_keypair::sign of a digest on bearssl", "p256::basic_keypair::sign", [&made] {
-            auto const signature =
-                made->sign(crypto::ecdsa_sha256, crypto::prehashed{p256_test_digest});
+            auto const signature = made->sign(crypto::signing_schemes::ecdsa_sha256,
+                                              crypto::signing_schemes::prehashed{p256_test_digest});
             BOOST_TEST(signature.has_value() && signature->bytes() == data::rfc6979_test);
         });
     cover_p256_sign_moved_from(p256_test_digest);
@@ -474,25 +484,28 @@ void cover_async_p256() {
         return;
     }
     webcpp::test::covered("p256::async_sign on bearssl", "crypto::async_sign", [&] {
-        crypto::async_sign(executor, *made, crypto::ecdsa_sha256, message, keeping);
+        crypto::async_sign(executor, *made, crypto::signing_schemes::ecdsa_sha256, message,
+                           keeping);
         deliver();
     });
     webcpp::test::covered("p256::async_sign of a digest on bearssl", "crypto::async_sign", [&] {
-        crypto::async_sign(executor, *made, crypto::ecdsa_sha256,
-                           crypto::prehashed{p256_test_digest}, counted);
+        crypto::async_sign(executor, *made, crypto::signing_schemes::ecdsa_sha256,
+                           crypto::signing_schemes::prehashed{p256_test_digest}, counted);
         deliver();
     });
     webcpp::test::covered("p256::async_verify on bearssl", "crypto::async_verify", [&] {
-        crypto::async_verify(executor, crypto::ecdsa_sha256, kept, message, *key, counted);
+        crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, kept, message, *key,
+                             counted);
         deliver();
     });
     webcpp::test::covered("p256::async_verify of a digest on bearssl", "crypto::async_verify", [&] {
-        crypto::async_verify(executor, crypto::ecdsa_sha256, *rfc_test,
-                             crypto::prehashed{p256_test_digest}, *key, counted);
+        crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, *rfc_test,
+                             crypto::signing_schemes::prehashed{p256_test_digest}, *key, counted);
         deliver();
     });
     webcpp::test::covered("p256::async_verify of r = 0 on bearssl", "crypto::async_verify", [&] {
-        crypto::async_verify(executor, crypto::ecdsa_sha256, *zero_r, message, *key, counted);
+        crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, *zero_r, message,
+                             *key, counted);
         deliver();
     });
     webcpp::test::covered("p256::async_agree on bearssl", "crypto::async_agree", [&] {
@@ -500,25 +513,26 @@ void cover_async_p256() {
         deliver();
     });
     webcpp::test::covered("p256::basic_keypair::async_sign on bearssl", [&] {
-        made->async_sign(executor, crypto::ecdsa_sha256, message, counted);
+        made->async_sign(executor, crypto::signing_schemes::ecdsa_sha256, message, counted);
         deliver();
     });
     webcpp::test::covered("p256::basic_keypair::async_sign of a digest on bearssl", [&] {
-        made->async_sign(executor, crypto::ecdsa_sha256, crypto::prehashed{p256_test_digest},
-                         counted);
+        made->async_sign(executor, crypto::signing_schemes::ecdsa_sha256,
+                         crypto::signing_schemes::prehashed{p256_test_digest}, counted);
         deliver();
     });
     webcpp::test::covered("p256::basic_public_key::async_verify on bearssl", [&] {
-        key->async_verify(executor, crypto::ecdsa_sha256, kept, message, counted);
+        key->async_verify(executor, crypto::signing_schemes::ecdsa_sha256, kept, message, counted);
         deliver();
     });
     webcpp::test::covered("p256::basic_public_key::async_verify of a digest on bearssl", [&] {
-        key->async_verify(executor, crypto::ecdsa_sha256, *rfc_test,
-                          crypto::prehashed{p256_test_digest}, counted);
+        key->async_verify(executor, crypto::signing_schemes::ecdsa_sha256, *rfc_test,
+                          crypto::signing_schemes::prehashed{p256_test_digest}, counted);
         deliver();
     });
     webcpp::test::covered("p256::basic_public_key::async_verify of r = 0 on bearssl", [&] {
-        key->async_verify(executor, crypto::ecdsa_sha256, *zero_r, message, counted);
+        key->async_verify(executor, crypto::signing_schemes::ecdsa_sha256, *zero_r, message,
+                          counted);
         deliver();
     });
     webcpp::test::covered("p256::basic_keypair::async_agree on bearssl", [&] {
@@ -528,7 +542,8 @@ void cover_async_p256() {
     [[maybe_unused]] keypair const taken(std::move(*made));
     webcpp::test::covered("p256::async_sign moved from on bearssl", "crypto::async_sign", [&] {
         // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move): tested
-        crypto::async_sign(executor, *made, crypto::ecdsa_sha256, message, counted);
+        crypto::async_sign(executor, *made, crypto::signing_schemes::ecdsa_sha256, message,
+                           counted);
         deliver();
     });
     webcpp::test::covered("p256::async_agree moved from on bearssl", "crypto::async_agree", [&] {
@@ -538,7 +553,7 @@ void cover_async_p256() {
     });
     webcpp::test::covered("p256::basic_keypair::async_sign moved from on bearssl", [&] {
         // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move): tested
-        made->async_sign(executor, crypto::ecdsa_sha256, message, counted);
+        made->async_sign(executor, crypto::signing_schemes::ecdsa_sha256, message, counted);
         deliver();
     });
     webcpp::test::covered("p256::basic_keypair::async_agree moved from on bearssl", [&] {

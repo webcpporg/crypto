@@ -137,11 +137,13 @@ int main() {
     // path, and not under the internal key.
     std::array<musig::partial_signature, 2> const parts{*phone_part, *laptop_part};
     auto const signature = musig::partial_signature_aggregate(*signing_session, parts, space);
-    if (!signature || !crypto::verify(crypto::schnorr, *signature, message, output_key)) {
+    if (!signature ||
+        !crypto::verify(crypto::signing_schemes::schnorr, *signature, message, output_key)) {
         return 1;
     }
     std::printf("the signature verifies under the output key\n");
-    auto const under_internal = crypto::verify(crypto::schnorr, *signature, message, internal_key);
+    auto const under_internal =
+        crypto::verify(crypto::signing_schemes::schnorr, *signature, message, internal_key);
     if (under_internal) {
         return 1;
     }

@@ -5,9 +5,9 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // P-256's asynchronous functions on BearSSL, on a callback and in a coroutine. async_sign and
-// async_verify take the scheme, crypto::ecdsa_sha256, and the synchronous calls' inputs: the
-// message, which they hash with SHA-256, as WebCrypto's ECDSA with SHA-256 does, or
-// crypto::prehashed{digest}; the synchronous answers they are checked against are
+// async_verify take the scheme, crypto::signing_schemes::ecdsa_sha256, and the synchronous calls'
+// inputs: the message, which they hash with SHA-256, as WebCrypto's ECDSA with SHA-256 does, or
+// crypto::signing_schemes::prehashed{digest}; the synchronous answers they are checked against are
 // sign(ecdsa_sha256, prehashed{digest}) and crypto::verify(ecdsa_sha256, signature,
 // prehashed{digest}, key) of its digest, computed here.
 // - async_rfc6979: RFC 6979 section A.2.5's key through async_from_secret, its messages "sample"
@@ -45,7 +45,8 @@
 //   same secret); and the refusals are the same, a short scalar's
 //   invalid_key_size and an empty key pair's invalid_state, each asynchronous completion arriving
 //   after the initiating call returned.
-// - async_member_deferred: key.async_sign with asio::deferred, of a crypto::prehashed{digest}
+// - async_member_deferred: key.async_sign with asio::deferred, of a
+// crypto::signing_schemes::prehashed{digest}
 //   made in the call's argument list, launched after the statement that made it ended, runs when
 //   launched and gives RFC 6979's signature.
 
@@ -112,16 +113,18 @@ inline constexpr bool asynchronous_backend_v<stand_in_async_backend> = true;
 
 // Such a backend signs a message and no digest (WebCrypto has no prehash mode); the concept answers
 // from the traits' partial specializations, without instantiating the key pair's class.
-static_assert(!crypto::can_sign<p256::basic_keypair<stand_in_async_backend>, crypto::ecdsa_sha256_t,
-                                crypto::prehashed<32>>);
-static_assert(crypto::can_sign<p256::basic_keypair<stand_in_async_backend>, crypto::ecdsa_sha256_t,
-                               std::span<std::uint8_t const>>);
+static_assert(!crypto::can_sign<p256::basic_keypair<stand_in_async_backend>,
+                                crypto::signing_schemes::ecdsa_sha256_t,
+                                crypto::signing_schemes::prehashed<32>>);
 static_assert(
-    !crypto::can_verify<crypto::ecdsa_sha256_t, p256::ecdsa_signature, crypto::prehashed<32>,
-                        p256::basic_public_key<stand_in_async_backend>>);
-static_assert(
-    crypto::can_verify<crypto::ecdsa_sha256_t, p256::ecdsa_signature, std::span<std::uint8_t const>,
-                       p256::basic_public_key<stand_in_async_backend>>);
+    crypto::can_sign<p256::basic_keypair<stand_in_async_backend>,
+                     crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, p256::ecdsa_signature,
+                                  crypto::signing_schemes::prehashed<32>,
+                                  p256::basic_public_key<stand_in_async_backend>>);
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, p256::ecdsa_signature,
+                                 std::span<std::uint8_t const>,
+                                 p256::basic_public_key<stand_in_async_backend>>);
 
 namespace {
 
@@ -223,7 +226,7 @@ std::optional<keypair> made_async(asio::io_context& context, std::span<std::uint
 completed<signature_type> sign_async(asio::io_context& context, keypair const& key,
                                      std::span<std::uint8_t const> message) {
     return complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-        return crypto::async_sign(executor, key, crypto::ecdsa_sha256, message,
+        return crypto::async_sign(executor, key, crypto::signing_schemes::ecdsa_sha256, message,
                                   std::forward<decltype(token)>(token));
     });
 }
@@ -232,8 +235,8 @@ boost::system::error_code verify_async(asio::io_context& context, public_key con
                                        std::span<std::uint8_t const> message,
                                        signature_type const& signature) {
     return complete_code(context, [&](auto const& executor, auto&& token) {
-        return crypto::async_verify(executor, crypto::ecdsa_sha256, signature, message, key,
-                                    std::forward<decltype(token)>(token));
+        return crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, signature,
+                                    message, key, std::forward<decltype(token)>(token));
     });
 }
 
@@ -266,8 +269,8 @@ void async_rfc6979(asio::io_context& context) {
         }
         auto const& signature = std::get<0>(*signed_async.value);
         BOOST_TEST(signature.bytes() == expected);
-        auto const signed_sync =
-            key->sign(crypto::ecdsa_sha256, crypto::prehashed{sha256(message)});
+        auto const signed_sync = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                           crypto::signing_schemes::prehashed{sha256(message)});
         BOOST_TEST(signed_sync.has_value() && *signed_sync == signature);
         BOOST_TEST(!verify_async(context, *own, message, signature));
     }
@@ -298,15 +301,16 @@ void check_wycheproof_ecdsa_case(asio::io_context& context, public_key const& ke
     }
     auto const signature = typed(encoded);
     auto const verified_sync =
-        crypto::verify(crypto::ecdsa_sha256, signature, crypto::prehashed{sha256(message)}, key);
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, signature,
+                       crypto::signing_schemes::prehashed{sha256(message)}, key);
     BOOST_TEST(verified_sync.has_value());
     BOOST_TEST(!verify_async(context, key, message, signature));
     // A changed byte of the message: both refuse it.
     message.push_back(0);
     message.front() ^= 1U;
-    BOOST_TEST(
-        crypto::verify(crypto::ecdsa_sha256, signature, crypto::prehashed{sha256(message)}, key)
-            .error() == crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, signature,
+                              crypto::signing_schemes::prehashed{sha256(message)}, key)
+                   .error() == crypto::error::invalid_signature);
     BOOST_TEST(verify_async(context, key, message, signature) == crypto::error::invalid_signature);
 }
 
@@ -409,13 +413,14 @@ void async_prehashed(asio::io_context& context) {
     }
     auto const message = bytes_of("sample");
     auto digest = sha256(message);
-    auto const signed_sync = key->sign(crypto::ecdsa_sha256, message);
+    auto const signed_sync = key->sign(crypto::signing_schemes::ecdsa_sha256, message);
     auto const signed_message = sign_async(context, *key, message);
-    auto const signed_digest = complete<signature_type>(context, [&](auto const& executor,
-                                                                     auto&& token) {
-        return crypto::async_sign(executor, *key, crypto::ecdsa_sha256, crypto::prehashed{digest},
-                                  std::forward<decltype(token)>(token));
-    });
+    auto const signed_digest =
+        complete<signature_type>(context, [&](auto const& executor, auto&& token) {
+            return crypto::async_sign(executor, *key, crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::signing_schemes::prehashed{digest},
+                                      std::forward<decltype(token)>(token));
+        });
     BOOST_TEST(!signed_message.code);
     BOOST_TEST(!signed_digest.code);
     if (!BOOST_TEST(signed_sync.has_value()) || !BOOST_TEST(signed_message.value.has_value()) ||
@@ -427,8 +432,8 @@ void async_prehashed(asio::io_context& context) {
     BOOST_TEST(std::get<0>(*signed_digest.value) == *signed_sync);
     auto const verify_digest = [&] {
         return complete_code(context, [&](auto const& executor, auto&& token) {
-            return crypto::async_verify(executor, crypto::ecdsa_sha256, signature,
-                                        crypto::prehashed{digest}, *own,
+            return crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, signature,
+                                        crypto::signing_schemes::prehashed{digest}, *own,
                                         std::forward<decltype(token)>(token));
         });
     };
@@ -473,7 +478,7 @@ void generated(asio::io_context& context) {
     }
     auto const signed_async =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return crypto::async_sign(executor, key, crypto::ecdsa_sha256, message,
+            return crypto::async_sign(executor, key, crypto::signing_schemes::ecdsa_sha256, message,
                                       std::forward<decltype(token)>(token));
         });
     BOOST_TEST(!signed_async.code);
@@ -481,12 +486,12 @@ void generated(asio::io_context& context) {
         return;
     }
     auto const& signature = std::get<0>(*signed_async.value);
-    BOOST_TEST(
-        crypto::verify(crypto::ecdsa_sha256, signature, crypto::prehashed{sha256(message)}, *own)
-            .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, signature,
+                              crypto::signing_schemes::prehashed{sha256(message)}, *own)
+                   .has_value());
     auto const verified = complete_code(context, [&](auto const& executor, auto&& token) {
-        return crypto::async_verify(executor, crypto::ecdsa_sha256, signature, message, *own,
-                                    std::forward<decltype(token)>(token));
+        return crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, signature,
+                                    message, *own, std::forward<decltype(token)>(token));
     });
     BOOST_TEST(!verified);
 }
@@ -502,7 +507,8 @@ void check_empty_keypair(asio::io_context& context, keypair const& empty, public
                          std::span<std::uint8_t const> message) {
     BOOST_TEST(empty.public_key().error() == crypto::error::invalid_state);
     BOOST_TEST(empty.secret().error() == crypto::error::invalid_state);
-    BOOST_TEST(empty.sign(crypto::ecdsa_sha256, message).error() == crypto::error::invalid_state);
+    BOOST_TEST(empty.sign(crypto::signing_schemes::ecdsa_sha256, message).error() ==
+               crypto::error::invalid_state);
     BOOST_TEST(empty.agree(peer).error() == crypto::error::invalid_state);
     auto const signed_empty = sign_async(context, empty, message);
     BOOST_TEST(signed_empty.code == crypto::error::invalid_state);
@@ -558,8 +564,8 @@ void async_destroyed(asio::io_context& context) {
             return;
         }
         std::ranges::copy(agreed_sync->bytes(), expected_shared.begin());
-        crypto::async_sign(context.get_executor(), *key, crypto::ecdsa_sha256, *message,
-                           [&](boost::system::error_code code, signature_type done) {
+        crypto::async_sign(context.get_executor(), *key, crypto::signing_schemes::ecdsa_sha256,
+                           *message, [&](boost::system::error_code code, signature_type done) {
                                sign_code = code;
                                signature = done;
                            });
@@ -606,8 +612,9 @@ asio::awaitable<void> coroutine_body(bool& done) {
         executor, data::rfc6979_scalar, asio::as_tuple(asio::use_awaitable));
     auto& [made_code, key] = made_result;
     BOOST_TEST(!made_code);
-    auto [sign_code, signature] = co_await crypto::async_sign(
-        executor, key, crypto::ecdsa_sha256, message, asio::as_tuple(asio::use_awaitable));
+    auto [sign_code, signature] =
+        co_await crypto::async_sign(executor, key, crypto::signing_schemes::ecdsa_sha256, message,
+                                    asio::as_tuple(asio::use_awaitable));
     BOOST_TEST(!sign_code);
     BOOST_TEST(signature.bytes() == data::rfc6979_test);
     auto const own = key.public_key();
@@ -615,8 +622,8 @@ asio::awaitable<void> coroutine_body(bool& done) {
         co_return;
     }
     auto [verify_code] =
-        co_await crypto::async_verify(executor, crypto::ecdsa_sha256, signature, message, *own,
-                                      asio::as_tuple(asio::use_awaitable));
+        co_await crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, signature,
+                                      message, *own, asio::as_tuple(asio::use_awaitable));
     BOOST_TEST(!verify_code);
     co_await coroutine_agreement(executor, key, *own, done);
 }
@@ -670,10 +677,10 @@ void four_forms_from_secret(asio::io_context& context) {
 // Whether a generated key pair signs a message its own public key verifies.
 bool signs_and_verifies(keypair const& key) {
     std::array<std::uint8_t, 3> const message{1, 2, 3};
-    auto const signature = key.sign(crypto::ecdsa_sha256, message);
+    auto const signature = key.sign(crypto::signing_schemes::ecdsa_sha256, message);
     auto const own = key.public_key();
     return signature.has_value() && own.has_value() &&
-           own->verify(crypto::ecdsa_sha256, *signature, message).has_value();
+           own->verify(crypto::signing_schemes::ecdsa_sha256, *signature, message).has_value();
 }
 
 // generate in its four forms: each a key pair whose signature verifies.
@@ -699,16 +706,16 @@ void four_forms_generate(asio::io_context& context) {
 template <class Input>
 void check_four_signatures(asio::io_context& context, keypair const& key, Input const& input,
                            boost::system::error_code expected_code) {
-    auto const member_sync = key.sign(crypto::ecdsa_sha256, input);
-    auto const free_sync = crypto::sign(key, crypto::ecdsa_sha256, input);
+    auto const member_sync = key.sign(crypto::signing_schemes::ecdsa_sha256, input);
+    auto const free_sync = crypto::sign(key, crypto::signing_schemes::ecdsa_sha256, input);
     auto const member_async =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return key.async_sign(executor, crypto::ecdsa_sha256, input,
+            return key.async_sign(executor, crypto::signing_schemes::ecdsa_sha256, input,
                                   std::forward<decltype(token)>(token));
         });
     auto const free_async =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return crypto::async_sign(executor, key, crypto::ecdsa_sha256, input,
+            return crypto::async_sign(executor, key, crypto::signing_schemes::ecdsa_sha256, input,
                                       std::forward<decltype(token)>(token));
         });
     BOOST_TEST(member_async.code == expected_code);
@@ -740,16 +747,18 @@ void check_four_verifications(asio::io_context& context, public_key const& key,
     auto const code_of = [](boost::system::result<void> const& done) {
         return done ? boost::system::error_code{} : done.error();
     };
-    BOOST_TEST(code_of(key.verify(crypto::ecdsa_sha256, signature, input)) == expected_code);
-    BOOST_TEST(code_of(crypto::verify(crypto::ecdsa_sha256, signature, input, key)) ==
+    BOOST_TEST(code_of(key.verify(crypto::signing_schemes::ecdsa_sha256, signature, input)) ==
                expected_code);
+    BOOST_TEST(code_of(crypto::verify(crypto::signing_schemes::ecdsa_sha256, signature, input,
+                                      key)) == expected_code);
     BOOST_TEST(complete_code(context, [&](auto const& executor, auto&& token) {
-                   return key.async_verify(executor, crypto::ecdsa_sha256, signature, input,
-                                           std::forward<decltype(token)>(token));
+                   return key.async_verify(executor, crypto::signing_schemes::ecdsa_sha256,
+                                           signature, input, std::forward<decltype(token)>(token));
                }) == expected_code);
     BOOST_TEST(complete_code(context, [&](auto const& executor, auto&& token) {
-                   return crypto::async_verify(executor, crypto::ecdsa_sha256, signature, input,
-                                               key, std::forward<decltype(token)>(token));
+                   return crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256,
+                                               signature, input, key,
+                                               std::forward<decltype(token)>(token));
                }) == expected_code);
 }
 
@@ -795,8 +804,8 @@ void async_member_deferred(asio::io_context& context) {
     }
     auto const digest = sha256(bytes_of("test"));
     // The marker is a temporary of this statement: the operation keeps its own copy.
-    auto operation = key->async_sign(context.get_executor(), crypto::ecdsa_sha256,
-                                     crypto::prehashed{digest}, asio::deferred);
+    auto operation = key->async_sign(context.get_executor(), crypto::signing_schemes::ecdsa_sha256,
+                                     crypto::signing_schemes::prehashed{digest}, asio::deferred);
     int calls = 0;
     signature_type signature{};
     std::move(operation)([&](boost::system::error_code code, signature_type done) {
@@ -828,10 +837,11 @@ void async_four_forms(asio::io_context& context) {
     auto const message = bytes_of("test");
     auto digest = sha256(message);
     check_four_signatures(context, *key, message, {});
-    check_four_signatures(context, *key, crypto::prehashed{digest}, {});
+    check_four_signatures(context, *key, crypto::signing_schemes::prehashed{digest}, {});
     auto const rfc_test = typed(data::rfc6979_test);
     check_four_verifications(context, *own, rfc_test, message, {});
-    check_four_verifications(context, *own, rfc_test, crypto::prehashed{digest}, {});
+    check_four_verifications(context, *own, rfc_test, crypto::signing_schemes::prehashed{digest},
+                             {});
     // The signature received as a std::vector, made into the type; 63 and 65 bytes are refused
     // by from_bytes.
     std::vector<std::uint8_t> const received(data::rfc6979_test.begin(), data::rfc6979_test.end());
@@ -847,7 +857,7 @@ void async_four_forms(asio::io_context& context) {
     check_four_verifications(context, *own, typed(changed), message,
                              crypto::error::invalid_signature);
     digest[0] ^= 1U;
-    check_four_verifications(context, *own, rfc_test, crypto::prehashed{digest},
+    check_four_verifications(context, *own, rfc_test, crypto::signing_schemes::prehashed{digest},
                              crypto::error::invalid_signature);
     check_four_agreements(context, *key, *peer, {});
     [[maybe_unused]] keypair const taken(std::move(*key));

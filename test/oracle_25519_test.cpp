@@ -164,13 +164,14 @@ bool ed25519_case(std::mt19937_64& rng, std::size_t index) {
         return false;
     }
     auto const public_key = pair->public_key();
-    auto const signed_message = pair->sign(crypto::eddsa, message);
+    auto const signed_message = pair->sign(crypto::signing_schemes::eddsa, message);
     BOOST_TEST(public_key.has_value());
     BOOST_TEST(signed_message.has_value());
     if (!public_key || !signed_message) {
         return false;
     }
-    BOOST_TEST(crypto::verify(crypto::eddsa, *signed_message, message, *public_key).has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa, *signed_message, message, *public_key)
+                   .has_value());
     // The signature's bytes, as WebCrypto is given them.
     auto signature = signed_message->bytes();
     if (corrupted && index == corrupted_ed25519) {

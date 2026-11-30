@@ -87,9 +87,11 @@ struct counts {
 // differ is reported.
 bool verified_both_ways(std::string const& name, json::value const& t, signature const& value,
                         std::span<std::uint8_t const> message, p256::public_key const& key) {
-    bool const verified = crypto::verify(crypto::ecdsa_sha256, value, message, key).has_value();
+    bool const verified =
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, value, message, key).has_value();
     bool const verified_digest =
-        crypto::verify(crypto::ecdsa_sha256, value, crypto::prehashed{sha256(message)}, key)
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, value,
+                       crypto::signing_schemes::prehashed{sha256(message)}, key)
             .has_value();
     if (verified != verified_digest) {
         report(name, t, "message and digest verified differently");

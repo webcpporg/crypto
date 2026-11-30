@@ -57,16 +57,19 @@ void p256_calls() {
     if (!BOOST_TEST(pair.has_value())) {
         return;
     }
-    auto const signature = pair->sign(crypto::ecdsa_sha256, crypto::prehashed{digest});
-    auto const of_message = pair->sign(crypto::ecdsa_sha256, digest);
+    auto const signature = pair->sign(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::signing_schemes::prehashed{digest});
+    auto const of_message = pair->sign(crypto::signing_schemes::ecdsa_sha256, digest);
     auto const key = public_key::from_bytes(point);
     if (!BOOST_TEST(signature.has_value()) || !BOOST_TEST(of_message.has_value()) ||
         !BOOST_TEST(key.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *signature, crypto::prehashed{digest}, *key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+                              crypto::signing_schemes::prehashed{digest}, *key)
                    .has_value());
-    BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *of_message, digest, *key).has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *of_message, digest, *key)
+                   .has_value());
     std::array<std::uint8_t, p256::max_der_size> der{};
     auto const written = p256::to_der(*signature, der);
     if (BOOST_TEST(written.has_value())) {

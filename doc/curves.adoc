@@ -29,11 +29,11 @@ by header:
 
 * `secp256k1.hpp`, the key pair and its signatures and ECDH:
 `keypair::from_secret`, `generate`, and the key pair's `public_key`, `secret`,
-`sign` with `crypto::schnorr`, `crypto::ecdsa_sha256`,
-`crypto::ecdsa_sha256_recoverable` and `crypto::ecdsa_keccak256_recoverable`,
+`sign` with `crypto::signing_schemes::schnorr`, `crypto::signing_schemes::ecdsa_sha256`,
+`crypto::signing_schemes::ecdsa_sha256_recoverable` and `crypto::signing_schemes::ecdsa_keccak256_recoverable`,
 `agree`, `agree_hashed`, `agree_point` and `tweak_xonly`; the `public_key`
 type's `from_bytes`, `compressed`, `uncompressed` and `xonly`; `crypto::verify`
-with `crypto::schnorr` and `crypto::ecdsa_sha256`, `recover`, `to_der`,
+with `crypto::signing_schemes::schnorr` and `crypto::signing_schemes::ecdsa_sha256`, `recover`, `to_der`,
 `from_der`, `normalize_low_s`, `is_low_s` and the x-only key's `tweak_xonly`;
 * `secp256k1/tweak.hpp`, tweaks of whole keys, the arithmetic of BIP 32's
 derivation and of watch-only wallets: `secret_key_tweak_add`,
@@ -96,9 +96,9 @@ verify. A key pair signs with `key.sign(scheme, input)`, and
 tag object that names the algorithm and, for ECDSA, its hash, as WebCrypto's
 `+{name: "ECDSA", hash: "SHA-256"}+` does
 (link:https://www.w3.org/TR/WebCryptoAPI/#ecdsa-operations[W3C, ECDSA's
-operations]): `crypto::eddsa`, `crypto::eddsa_prehashed`,
-`crypto::ecdsa_sha256`, `crypto::ecdsa_sha256_recoverable`,
-`crypto::ecdsa_keccak256_recoverable` and `crypto::schnorr`. It is named at
+operations]): `crypto::signing_schemes::eddsa`, `crypto::signing_schemes::eddsa_prehashed`,
+`crypto::signing_schemes::ecdsa_sha256`, `crypto::signing_schemes::ecdsa_sha256_recoverable`,
+`crypto::signing_schemes::ecdsa_keccak256_recoverable` and `crypto::signing_schemes::schnorr`. It is named at
 every call, on every curve, so that the call says what it signs; a tag's
 constructor is explicit, so that `+{}+` never stands for a scheme.
 
@@ -107,12 +107,12 @@ The input is a message or a digest, and the program says which:
 * A *message* is any bytes that convert to `std::span<std::uint8_t const>`: a
 span, a `std::array`, a `std::vector`, of any size, the empty one included.
 ECDSA hashes it with SHA-256 inside the call, as WebCrypto does, and Ethereum's
-`crypto::ecdsa_keccak256_recoverable` with Keccak-256; EdDSA and Schnorr sign it
-as given; Ed25519ph, `crypto::eddsa_prehashed`, takes none.
-* A *digest* is `+crypto::prehashed{digest}+`, made from a
+`crypto::signing_schemes::ecdsa_keccak256_recoverable` with Keccak-256; EdDSA and Schnorr sign it
+as given; Ed25519ph, `crypto::signing_schemes::eddsa_prehashed`, takes none.
+* A *digest* is `+crypto::signing_schemes::prehashed{digest}+`, made from a
 `std::array<std::uint8_t, N>`, a span of the fixed size N, or a Boost.Hash2
 digest such as the result of `webcpp::hash::sha2_256`. ECDSA signs it as
-given, and so does Ed25519ph, `crypto::eddsa_prehashed`, a message's SHA-512.
+given, and so does Ed25519ph, `crypto::signing_schemes::eddsa_prehashed`, a message's SHA-512.
 The marker refers to its digest, as a span does, and must not outlive it.
 
 The hazard this removes is the 32-byte message. A SHA-256 digest is 32 bytes,
@@ -121,55 +121,55 @@ takes a digest as a span of bytes, a 32-byte message passed to it compiles,
 signs the message unhashed, and verifies under the same mistake, and a program
 that moves from one function or one curve to another changes the meaning of
 its argument without a diagnostic. Here a span is a message whatever its size,
-and no conversion turns a span into a `crypto::prehashed` or a
-`crypto::prehashed` into a span: a digest is a digest because the program says
+and no conversion turns a span into a `crypto::signing_schemes::prehashed` or a
+`crypto::signing_schemes::prehashed` into a span: a digest is a digest because the program says
 so.
 
 .The schemes, their keys and their inputs
 [cols="2,3,2,2,2",options="header"]
 |===
 | Scheme | Key pair; the public key `crypto::verify` takes | A message
-| `+crypto::prehashed{digest}+` | Signature
+| `+crypto::signing_schemes::prehashed{digest}+` | Signature
 
-| `crypto::eddsa`
+| `crypto::signing_schemes::eddsa`
 | Ed25519: `curves::ed25519::keypair`; `curves::ed25519::public_key`
 | signed as given (RFC 8032's PureEdDSA)
 | does not compile
 | `curves::ed25519::signature`, 64 bytes
 
-| `crypto::eddsa_prehashed`
+| `crypto::signing_schemes::eddsa_prehashed`
 | Ed25519: `curves::ed25519::keypair`; `curves::ed25519::public_key` (native
 backends)
 | does not compile
 | 64 bytes, the message's SHA-512 (RFC 8032's Ed25519ph)
 | `curves::ed25519::signature`, 64 bytes, not interchangeable with a signature
-of `crypto::eddsa`
+of `crypto::signing_schemes::eddsa`
 
-| `crypto::ecdsa_sha256`
+| `crypto::signing_schemes::ecdsa_sha256`
 | P-256: `curves::p256::keypair`; `curves::p256::public_key`
 | hashed with SHA-256 inside the call
 | 32 bytes, signed as given
 | `curves::p256::ecdsa_signature`, 64 bytes, r then s, low S
 
-| `crypto::ecdsa_sha256`
+| `crypto::signing_schemes::ecdsa_sha256`
 | secp256k1: `curves::secp256k1::keypair`; `curves::secp256k1::public_key`
 | hashed with SHA-256 inside the call
 | 32 bytes, signed as given
 | `curves::secp256k1::ecdsa_signature`, 64 bytes, r then s, low S
 
-| `crypto::ecdsa_sha256_recoverable`
+| `crypto::signing_schemes::ecdsa_sha256_recoverable`
 | secp256k1: `curves::secp256k1::keypair`; none: `recover` gives the key
 | hashed with SHA-256 inside the call
 | 32 bytes, signed as given
 | `curves::secp256k1::recoverable_signature`, 65 bytes, r, s and the recovery id
 
-| `crypto::ecdsa_keccak256_recoverable`
+| `crypto::signing_schemes::ecdsa_keccak256_recoverable`
 | secp256k1: `curves::secp256k1::keypair`; none: `recover` gives the key
 | hashed with Keccak-256 inside the call (`/third_party//xkcp` linked)
 | 32 bytes, signed as given
 | `curves::secp256k1::recoverable_signature`, 65 bytes, r, s and the recovery id
 
-| `crypto::schnorr`
+| `crypto::signing_schemes::schnorr`
 | secp256k1: `curves::secp256k1::keypair`; `curves::secp256k1::public_key`, or
 its 32-byte x-only form
 | signed as given (BIP 340)
@@ -178,17 +178,17 @@ its 32-byte x-only form
 |===
 
 Every other pair stops the build in a `static_assert` whose message says why: a
-scheme the key's curve does not have, `crypto::eddsa` or `crypto::schnorr` with
-a marker, `crypto::eddsa_prehashed` with a message, a marker whose digest is not
+scheme the key's curve does not have, `crypto::signing_schemes::eddsa` or `crypto::signing_schemes::schnorr` with
+a marker, `crypto::signing_schemes::eddsa_prehashed` with a message, a marker whose digest is not
 the scheme's size (32 bytes, or Ed25519ph's 64), a marker made from a span whose
 size the type does not know, a marker on a backend that cannot sign a digest;
 <<crypto-jamfile-messages,the table of messages>> gives each with its fix. The
 concepts `crypto::can_sign<Keypair, Scheme, Input>` and
 `crypto::can_verify<Scheme, Signature, Input, PublicKey>` give a program's own
 templates the same answer. A public key's type says its curve: ECDSA's key is a
-validated object on both curves, never bytes, so that `crypto::ecdsa_sha256`
+validated object on both curves, never bytes, so that `crypto::signing_schemes::ecdsa_sha256`
 never infers its curve from a number of bytes. BIP 340's keys are bytes on the
-wire, so `crypto::schnorr` also takes the 32-byte x-only key.
+wire, so `crypto::signing_schemes::schnorr` also takes the 32-byte x-only key.
 
 The signature is a type of its curve and scheme, the table's last column, and
 nothing else is taken where one is expected (<<crypto-curves-signature-types>>).
@@ -204,14 +204,14 @@ signatures may be high. A protocol that requires low S from a P-256 peer
 checks `is_low_s` before `crypto::verify` (<<crypto-p256-ecdsa>>).
 
 secp256k1 keeps a third argument where it has a reason of its own: hedged ECDSA,
-`sign(crypto::ecdsa_sha256, input, extra_entropy)`, mixes 32 fresh bytes of the
-caller's into the nonce, and `sign(crypto::schnorr, message,
+`sign(crypto::signing_schemes::ecdsa_sha256, input, extra_entropy)`, mixes 32 fresh bytes of the
+caller's into the nonce, and `sign(crypto::signing_schemes::schnorr, message,
 auxiliary_random_bytes)` takes BIP 340's auxiliary randomness from the caller,
-for test vectors; `sign(crypto::schnorr, message)` draws it from
+for test vectors; `sign(crypto::signing_schemes::schnorr, message)` draws it from
 `random_device`, and returns `entropy_unavailable` when it cannot. `recover`
 takes the scheme and the inputs of signing,
-`recover(crypto::ecdsa_sha256_recoverable, signature, input)` or
-`recover(crypto::ecdsa_keccak256_recoverable, signature, input)`
+`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, signature, input)` or
+`recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, signature, input)`
 (<<crypto-secp256k1-recovery>>).
 
 Every `crypto::verify` takes its backend as its first template parameter,
@@ -242,31 +242,31 @@ namespace:
 
 | `curves::ed25519::signature`
 | 64
-| `crypto::eddsa` and `crypto::eddsa_prehashed`; Ed25519ph's streaming
+| `crypto::signing_schemes::eddsa` and `crypto::signing_schemes::eddsa_prehashed`; Ed25519ph's streaming
 `prehashed_signer`
-| `verify` under the scheme that made it, `crypto::eddsa` or
-`crypto::eddsa_prehashed`: the two are not interchangeable
+| `verify` under the scheme that made it, `crypto::signing_schemes::eddsa` or
+`crypto::signing_schemes::eddsa_prehashed`: the two are not interchangeable
 
 | `curves::p256::ecdsa_signature`
 | 64, r then s
-| `crypto::ecdsa_sha256`
-| `verify` under `crypto::ecdsa_sha256`; P-256's format functions
+| `crypto::signing_schemes::ecdsa_sha256`
+| `verify` under `crypto::signing_schemes::ecdsa_sha256`; P-256's format functions
 
 | `curves::secp256k1::ecdsa_signature`
 | 64, r then s
-| `crypto::ecdsa_sha256`
-| `verify` under `crypto::ecdsa_sha256`; secp256k1's format functions
+| `crypto::signing_schemes::ecdsa_sha256`
+| `verify` under `crypto::signing_schemes::ecdsa_sha256`; secp256k1's format functions
 
 | `curves::secp256k1::recoverable_signature`
 | 65, r, s and the recovery id
-| `crypto::ecdsa_sha256_recoverable` and
-`crypto::ecdsa_keccak256_recoverable`
+| `crypto::signing_schemes::ecdsa_sha256_recoverable` and
+`crypto::signing_schemes::ecdsa_keccak256_recoverable`
 | `recover` under the scheme that made it
 
 | `curves::secp256k1::schnorr_signature`
 | 64
-| `crypto::schnorr`
-| `verify` under `crypto::schnorr`
+| `crypto::signing_schemes::schnorr`
+| `verify` under `crypto::signing_schemes::schnorr`
 |===
 
 `sign` returns its scheme's type, and every `verify`, member and free,
@@ -544,7 +544,7 @@ guard there would only set DIT around a copy (<<crypto-backends-dit>>), at the
 guard's own cost (<<crypto-performance-timing>>).
 
 An unqualified call finds the free forms by argument-dependent lookup, a scheme
-tag being of the namespace `webcpp::crypto`: `verify(crypto::eddsa, signature,
+tag being of the namespace `webcpp::crypto`: `verify(crypto::signing_schemes::eddsa, signature,
 message, public_key)` is `crypto::verify`. The catch-alls that stop the build
 with a message, those of `crypto::sign`, `crypto::verify` and
 `crypto::async_verify`, take only a scheme tag in the place of the scheme, and
@@ -602,7 +602,7 @@ SHA-256 of the transaction's serialization
 (link:https://github.com/bitcoin/bips/blob/master/bip-0143.mediawiki[BIP
 143]): a protocol's digest. crypto holds primitives only, so the program, or a
 domain library, computes the sighash with webcpp::hash and signs
-`+crypto::prehashed{sighash}+` under `crypto::ecdsa_sha256`. That is honest: the
+`+crypto::signing_schemes::prehashed{sighash}+` under `crypto::signing_schemes::ecdsa_sha256`. That is honest: the
 sighash is the SHA-256 of a SHA-256, the second hash being the scheme's own,
 and no scheme of its own is needed:
 
@@ -613,7 +613,7 @@ include::{examples}/bitcoin_sighash.cpp[tag=sign,indent=0]
 
 The sighash's computation, and the signature written as DER, are in
 <<crypto-wallets-der>>. A taproot sighash, BIP 341's tagged hash, is the
-message of `crypto::schnorr` instead, signed as given
+message of `crypto::signing_schemes::schnorr` instead, signed as given
 (<<crypto-wallets-taproot>>, <<crypto-secp256k1-musig>>).
 
 [#crypto-curves-signatures-ethereum]
@@ -621,12 +621,12 @@ message of `crypto::schnorr` instead, signed as given
 
 Ethereum signs Keccak-256 digests with recoverable ECDSA
 (link:https://ethereum.github.io/yellowpaper/paper.pdf[Ethereum's yellow paper,
-appendix F]), and its scheme says so: `crypto::ecdsa_keccak256_recoverable`
+appendix F]), and its scheme says so: `crypto::signing_schemes::ecdsa_keccak256_recoverable`
 hashes a message with Keccak-256, the original padding Ethereum uses and never
 SHA3-256, and signs a digest the program builds, EIP-191's, EIP-712's or a
-transaction's, given as `+crypto::prehashed{digest}+`. Its signature is the
+transaction's, given as `+crypto::signing_schemes::prehashed{digest}+`. Its signature is the
 `curves::secp256k1::recoverable_signature` of
-`crypto::ecdsa_sha256_recoverable`, and a message recovered under the other
+`crypto::signing_schemes::ecdsa_sha256_recoverable`, and a message recovered under the other
 scheme, hashed with the other hash, gives another key, which the program's
 comparison refuses. <<crypto-secp256k1-ethereum>> shows the digest, `v` and the
 address, which the program computes.

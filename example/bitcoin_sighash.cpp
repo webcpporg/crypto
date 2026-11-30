@@ -9,8 +9,8 @@
 // SHA-256, verified, and written as strict DER for the witness. Crypto computes no sighash: the
 // serialization and its hash are the protocol's, a domain library's work; the sighash is the
 // SHA-256 of a SHA-256, so the second hash is the scheme's own and the digest is honest under
-// crypto::ecdsa_sha256. A taproot sighash, BIP341's tagged hash, is the message of
-// crypto::schnorr instead (musig_taproot.cpp, taproot_tweak.cpp).
+// crypto::signing_schemes::ecdsa_sha256. A taproot sighash, BIP341's tagged hash, is the message of
+// crypto::signing_schemes::schnorr instead (musig_taproot.cpp, taproot_tweak.cpp).
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/signing.hpp>
@@ -74,9 +74,10 @@ int main() {
 
     // tag::sign[]
     // The sighash is a SHA-256 digest: marked as one, ECDSA over SHA-256 signs it as given.
-    auto const signature = key->sign(crypto::ecdsa_sha256, crypto::prehashed{sighash});
-    if (!signature || !crypto::verify(crypto::ecdsa_sha256, *signature, crypto::prehashed{sighash},
-                                      *public_key)) {
+    auto const signature = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                     crypto::signing_schemes::prehashed{sighash});
+    if (!signature || !crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+                                      crypto::signing_schemes::prehashed{sighash}, *public_key)) {
         return 1;
     }
     // end::sign[]

@@ -6,8 +6,8 @@
 
 // <webcpp/crypto/curves/secp256k1.hpp> alone, first, in a program that links XKCP: its branch for
 // WEBCPP_HASH_HAS_XKCP, which includes <webcpp/hash/keccak.hpp>, compiles with nothing before it,
-// and crypto::ecdsa_keccak256_recoverable's sign and recover of a message are instantiated
-// through it alone.
+// and crypto::signing_schemes::ecdsa_keccak256_recoverable's sign and recover of a message are
+// instantiated through it alone.
 
 #include <webcpp/crypto/curves/secp256k1.hpp>
 
@@ -22,8 +22,9 @@
 namespace crypto = webcpp::crypto;
 namespace secp = webcpp::crypto::curves::secp256k1;
 
-static_assert(crypto::can_sign<secp::keypair, crypto::ecdsa_keccak256_recoverable_t,
-                               std::span<std::uint8_t const>>);
+static_assert(
+    crypto::can_sign<secp::keypair, crypto::signing_schemes::ecdsa_keccak256_recoverable_t,
+                     std::span<std::uint8_t const>>);
 
 int main() {
     std::array<std::uint8_t, 32> secret{};
@@ -33,10 +34,11 @@ int main() {
     if (!key) {
         return 1;
     }
-    auto const signature = key->sign(crypto::ecdsa_keccak256_recoverable, message);
+    auto const signature = key->sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, message);
     if (!signature) {
         return 1;
     }
-    auto const recovered = secp::recover(crypto::ecdsa_keccak256_recoverable, *signature, message);
+    auto const recovered =
+        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, *signature, message);
     return recovered && *recovered == *key->public_key() ? 0 : 1;
 }

@@ -63,7 +63,7 @@ struct complete_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // Every member of keypair and an agree with its own public key type: it agrees alone.
@@ -89,7 +89,7 @@ struct signing_and_agreeing_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> agree(
         stand_in_public_key const&) const noexcept;
 };
@@ -104,7 +104,7 @@ struct byte_sign_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<std::array<std::uint8_t, 64>> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // An agree that gives bytes, not a secret<N>.
@@ -142,7 +142,7 @@ struct no_secret_keypair {
     static boost::system::result<no_secret_keypair> generate() noexcept;
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // A secret() of a size other than secret_key_size.
@@ -155,7 +155,7 @@ struct wrong_secret_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<64>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // A public_key() that gives bytes, not public_key_type.
@@ -168,7 +168,7 @@ struct byte_public_keypair {
     [[nodiscard]] boost::system::result<std::array<std::uint8_t, 32>> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // No generate().
@@ -180,7 +180,7 @@ struct no_generate_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // Every member, but its curve declares no scheme for it: a keypair that does nothing.
@@ -193,7 +193,7 @@ struct no_scheme_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // Its curve declares schnorr too, which it does not sign.
@@ -206,7 +206,7 @@ struct unsigned_scheme_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // No from_secret(), though it signs and agrees.
@@ -217,7 +217,7 @@ struct no_from_secret_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> agree(
         stand_in_public_key const&) const noexcept;
 };
@@ -231,7 +231,7 @@ struct no_public_key_type_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // A generate() that gives something other than result<K>.
@@ -244,7 +244,7 @@ struct wrong_generate_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // A from_secret() that gives the key pair itself, not result<K>.
@@ -256,7 +256,7 @@ struct wrong_from_secret_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // A scheme of this test alone, which no curve has.
@@ -274,7 +274,7 @@ struct unsigned_test_scheme_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
 };
 
 // Every member, and the test scheme declared with ecdsa_sha256 and signed.
@@ -287,7 +287,7 @@ struct test_scheme_keypair {
     [[nodiscard]] boost::system::result<stand_in_public_key> public_key() const noexcept;
     [[nodiscard]] boost::system::result<secure::secret<32>> secret() const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
-        crypto::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
+        crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>) const noexcept;
     [[nodiscard]] boost::system::result<stand_in_signature> sign(
         test_scheme_t, std::span<std::uint8_t const>) const noexcept;
 };
@@ -327,37 +327,41 @@ constexpr bool is_stand_in_v =
 namespace webcpp::crypto::detail {
 
 template <>
-inline constexpr bool signs_with_v<complete_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<complete_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<signing_and_agreeing_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<signing_and_agreeing_keypair, signing_schemes::ecdsa_sha256_t> =
+    true;
 template <>
-inline constexpr bool signs_with_v<byte_sign_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<byte_sign_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<no_secret_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<no_secret_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<wrong_secret_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<wrong_secret_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<byte_public_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<byte_public_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<no_generate_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<no_generate_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<unsigned_scheme_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<unsigned_scheme_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<unsigned_scheme_keypair, schnorr_t> = true;
+inline constexpr bool signs_with_v<unsigned_scheme_keypair, signing_schemes::schnorr_t> = true;
 template <>
-inline constexpr bool signs_with_v<no_from_secret_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<no_from_secret_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<no_public_key_type_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<no_public_key_type_keypair, signing_schemes::ecdsa_sha256_t> =
+    true;
 template <>
-inline constexpr bool signs_with_v<wrong_generate_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<wrong_generate_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
-inline constexpr bool signs_with_v<wrong_from_secret_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<wrong_from_secret_keypair, signing_schemes::ecdsa_sha256_t> =
+    true;
 template <>
-inline constexpr bool signs_with_v<unsigned_test_scheme_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<unsigned_test_scheme_keypair, signing_schemes::ecdsa_sha256_t> =
+    true;
 template <>
 inline constexpr bool signs_with_v<unsigned_test_scheme_keypair, test_scheme_t> = true;
 template <>
-inline constexpr bool signs_with_v<test_scheme_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<test_scheme_keypair, signing_schemes::ecdsa_sha256_t> = true;
 template <>
 inline constexpr bool signs_with_v<test_scheme_keypair, test_scheme_t> = true;
 template <>
@@ -478,20 +482,23 @@ static_assert(
 static_assert(crypto::detail::signing_keypair_over<complete_keypair, crypto::detail::all_schemes>);
 // A type that is not a list of schemes asks for a scheme that none is.
 static_assert(!crypto::detail::signing_keypair_over<complete_keypair, int>);
-static_assert(
-    !crypto::detail::signing_keypair_over<complete_keypair, std::tuple<crypto::ecdsa_sha256_t>>);
+static_assert(!crypto::detail::signing_keypair_over<
+              complete_keypair, std::tuple<crypto::signing_schemes::ecdsa_sha256_t>>);
 
 // The curves' key pairs, on each backend this test links: D4's table.
 using ed25519_pair = crypto::curves::ed25519::basic_keypair<crypto::backends::sodium>;
 using x25519_pair = crypto::curves::x25519::basic_keypair<crypto::backends::sodium>;
 using p256_pair = crypto::curves::p256::basic_keypair<crypto::backends::bearssl>;
 using secp256k1_pair = crypto::curves::secp256k1::basic_keypair<crypto::backends::secp256k1>;
-static_assert(std::is_same_v<crypto::detail::signature_of_t<ed25519_pair, crypto::eddsa_t>,
-                             crypto::curves::ed25519::signature>);
-static_assert(std::is_same_v<crypto::detail::signature_of_t<p256_pair, crypto::ecdsa_sha256_t>,
-                             crypto::curves::p256::ecdsa_signature>);
-static_assert(std::is_same_v<crypto::detail::signature_of_t<secp256k1_pair, crypto::schnorr_t>,
-                             crypto::curves::secp256k1::schnorr_signature>);
+static_assert(
+    std::is_same_v<crypto::detail::signature_of_t<ed25519_pair, crypto::signing_schemes::eddsa_t>,
+                   crypto::curves::ed25519::signature>);
+static_assert(std::is_same_v<
+              crypto::detail::signature_of_t<p256_pair, crypto::signing_schemes::ecdsa_sha256_t>,
+              crypto::curves::p256::ecdsa_signature>);
+static_assert(std::is_same_v<
+              crypto::detail::signature_of_t<secp256k1_pair, crypto::signing_schemes::schnorr_t>,
+              crypto::curves::secp256k1::schnorr_signature>);
 static_assert(crypto::keypair<ed25519_pair>);
 static_assert(crypto::signing_keypair<ed25519_pair>);
 static_assert(!crypto::agreement_keypair<ed25519_pair>);
@@ -549,10 +556,11 @@ void prehashed_round_trip() {
     BOOST_TEST(again.has_value());
     std::array<std::uint8_t, 64> digest{};
     digest.fill(0x5a);
-    auto const signature = again->sign(crypto::eddsa_prehashed, crypto::prehashed{digest});
+    auto const signature = again->sign(crypto::signing_schemes::eddsa_prehashed,
+                                       crypto::signing_schemes::prehashed{digest});
     BOOST_TEST(signature.has_value());
-    BOOST_TEST(crypto::verify(crypto::eddsa_prehashed, *signature, crypto::prehashed{digest},
-                              *key->public_key())
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed, *signature,
+                              crypto::signing_schemes::prehashed{digest}, *key->public_key())
                    .has_value());
 }
 
@@ -584,10 +592,10 @@ void recovered_round_trip(Scheme scheme) {
     BOOST_TEST(again.has_value());
     std::array<std::uint8_t, 32> digest{};
     digest.fill(0x3c);
-    auto const signature = again->sign(scheme, crypto::prehashed{digest});
+    auto const signature = again->sign(scheme, crypto::signing_schemes::prehashed{digest});
     BOOST_TEST(signature.has_value());
-    auto const recovered =
-        crypto::curves::secp256k1::recover(scheme, *signature, crypto::prehashed{digest});
+    auto const recovered = crypto::curves::secp256k1::recover(
+        scheme, *signature, crypto::signing_schemes::prehashed{digest});
     BOOST_TEST(recovered.has_value() && *recovered == *key->public_key());
 }
 
@@ -611,13 +619,13 @@ int main() {
     from_secret_round_trip<x25519_pair>();
     from_secret_round_trip<p256_pair>();
     from_secret_round_trip<secp256k1_pair>();
-    signing_round_trip<ed25519_pair>(crypto::eddsa);
+    signing_round_trip<ed25519_pair>(crypto::signing_schemes::eddsa);
     prehashed_round_trip<ed25519_pair>();
-    signing_round_trip<p256_pair>(crypto::ecdsa_sha256);
-    signing_round_trip<secp256k1_pair>(crypto::ecdsa_sha256);
-    signing_round_trip<secp256k1_pair>(crypto::schnorr);
-    recovered_round_trip<secp256k1_pair>(crypto::ecdsa_sha256_recoverable);
-    recovered_round_trip<secp256k1_pair>(crypto::ecdsa_keccak256_recoverable);
+    signing_round_trip<p256_pair>(crypto::signing_schemes::ecdsa_sha256);
+    signing_round_trip<secp256k1_pair>(crypto::signing_schemes::ecdsa_sha256);
+    signing_round_trip<secp256k1_pair>(crypto::signing_schemes::schnorr);
+    recovered_round_trip<secp256k1_pair>(crypto::signing_schemes::ecdsa_sha256_recoverable);
+    recovered_round_trip<secp256k1_pair>(crypto::signing_schemes::ecdsa_keccak256_recoverable);
     agreement_round_trip<x25519_pair>();
     agreement_round_trip<p256_pair>();
     agreement_round_trip<secp256k1_pair>();

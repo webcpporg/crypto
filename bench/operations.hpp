@@ -187,12 +187,15 @@ public:
                         filled<32>(static_cast<std::uint8_t>(seed | 1U))),
                     "from_secret")) {}
 
-    std::uint8_t run() { return take(key_.sign(schnorr, message_, aux_), "sign").bytes()[0]; }
+    std::uint8_t run() {
+        return take(key_.sign(signing_schemes::schnorr, message_, aux_), "sign").bytes()[0];
+    }
 
     bool check() {
-        auto const signature = take(key_.sign(schnorr, message_, aux_), "sign");
+        auto const signature = take(key_.sign(signing_schemes::schnorr, message_, aux_), "sign");
         auto const public_key = take(key_.public_key(), "public_key");
-        return crypto::verify(schnorr, signature, message_, public_key).has_value();
+        return crypto::verify(signing_schemes::schnorr, signature, message_, public_key)
+            .has_value();
     }
 
 private:
@@ -249,19 +252,23 @@ public:
           key_(take(curves::secp256k1::basic_keypair<Backend>::from_secret(
                         filled<32>(static_cast<std::uint8_t>(seed | 1U))),
                     "from_secret")),
-          signature_(take(key_.sign(ecdsa_sha256_recoverable, prehashed{hash_}), "sign")) {}
+          signature_(take(key_.sign(signing_schemes::ecdsa_sha256_recoverable,
+                                    signing_schemes::prehashed{hash_}),
+                          "sign")) {}
 
     std::uint8_t run() {
-        auto const recovered = take(curves::secp256k1::recover<Backend>(
-                                        ecdsa_sha256_recoverable, signature_, prehashed{hash_}),
-                                    "recover");
+        auto const recovered =
+            take(curves::secp256k1::recover<Backend>(signing_schemes::ecdsa_sha256_recoverable,
+                                                     signature_, signing_schemes::prehashed{hash_}),
+                 "recover");
         return recovered.compressed()[1];
     }
 
     bool check() {
-        auto const recovered = take(curves::secp256k1::recover<Backend>(
-                                        ecdsa_sha256_recoverable, signature_, prehashed{hash_}),
-                                    "recover");
+        auto const recovered =
+            take(curves::secp256k1::recover<Backend>(signing_schemes::ecdsa_sha256_recoverable,
+                                                     signature_, signing_schemes::prehashed{hash_}),
+                 "recover");
         return recovered == take(key_.public_key(), "public_key");
     }
 
@@ -339,7 +346,8 @@ public:
     std::uint8_t run() { return sign().bytes()[0]; }
 
     bool check() {
-        return crypto::verify(schnorr, sign(), message_, signers_key_.xonly_public_key())
+        return crypto::verify(signing_schemes::schnorr, sign(), message_,
+                              signers_key_.xonly_public_key())
             .has_value();
     }
 
@@ -466,13 +474,17 @@ public:
                     "from_secret")) {}
 
     std::uint8_t run() {
-        return take(key_.sign(ecdsa_sha256, prehashed{digest_}), "sign").bytes()[0];
+        return take(key_.sign(signing_schemes::ecdsa_sha256, signing_schemes::prehashed{digest_}),
+                    "sign")
+            .bytes()[0];
     }
 
     bool check() {
-        auto const signature = take(key_.sign(ecdsa_sha256, prehashed{digest_}), "sign");
+        auto const signature = take(
+            key_.sign(signing_schemes::ecdsa_sha256, signing_schemes::prehashed{digest_}), "sign");
         auto const public_key = take(key_.public_key(), "public_key");
-        return crypto::verify(ecdsa_sha256, signature, prehashed{digest_}, public_key)
+        return crypto::verify(signing_schemes::ecdsa_sha256, signature,
+                              signing_schemes::prehashed{digest_}, public_key)
                    .has_value() &&
                curves::p256::is_low_s(signature);
     }
@@ -496,10 +508,14 @@ public:
                         filled<32>(static_cast<std::uint8_t>(seed | 1U))),
                     "from_secret")),
           public_key_(take(key_.public_key(), "public_key")),
-          signature_(take(key_.sign(ecdsa_sha256, prehashed{digest_}), "sign")) {}
+          signature_(
+              take(key_.sign(signing_schemes::ecdsa_sha256, signing_schemes::prehashed{digest_}),
+                   "sign")) {}
 
     std::uint8_t run() {
-        take(crypto::verify(ecdsa_sha256, signature_, prehashed{digest_}, public_key_), "verify");
+        take(crypto::verify(signing_schemes::ecdsa_sha256, signature_,
+                            signing_schemes::prehashed{digest_}, public_key_),
+             "verify");
         return signature_.bytes()[0];
     }
 
@@ -508,9 +524,12 @@ public:
         other_bytes[63] ^= 1U;
         auto const other =
             take(curves::p256::ecdsa_signature::from_bytes(other_bytes), "from_bytes");
-        return crypto::verify(ecdsa_sha256, signature_, prehashed{digest_}, public_key_)
+        return crypto::verify(signing_schemes::ecdsa_sha256, signature_,
+                              signing_schemes::prehashed{digest_}, public_key_)
                    .has_value() &&
-               !crypto::verify(ecdsa_sha256, other, prehashed{digest_}, public_key_).has_value();
+               !crypto::verify(signing_schemes::ecdsa_sha256, other,
+                               signing_schemes::prehashed{digest_}, public_key_)
+                    .has_value();
     }
 
 private:
@@ -565,12 +584,14 @@ public:
           key_(take(curves::ed25519::basic_keypair<Backend>::from_secret(filled<32>(seed)),
                     "from_secret")) {}
 
-    std::uint8_t run() { return take(key_.sign(eddsa, message_), "sign").bytes()[0]; }
+    std::uint8_t run() {
+        return take(key_.sign(signing_schemes::eddsa, message_), "sign").bytes()[0];
+    }
 
     bool check() {
-        auto const signature = take(key_.sign(eddsa, message_), "sign");
+        auto const signature = take(key_.sign(signing_schemes::eddsa, message_), "sign");
         auto const public_key = take(key_.public_key(), "public_key");
-        return crypto::verify<Backend>(eddsa, signature, message_, public_key,
+        return crypto::verify<Backend>(signing_schemes::eddsa, signature, message_, public_key,
                                        curves::ed25519::strict)
             .has_value();
     }

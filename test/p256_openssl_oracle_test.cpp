@@ -315,9 +315,9 @@ bool signature_case(std::mt19937_64& generator, std::size_t index) {
     auto const digest = drawn_digest(generator);
     auto const pair = p256::keypair::from_secret(scalar);
     auto const public_key = pair ? pair->public_key() : webcpp::crypto::error::backend_failure;
-    auto const ours =
-        pair ? pair->sign(webcpp::crypto::ecdsa_sha256, webcpp::crypto::prehashed{digest})
-             : webcpp::crypto::error::backend_failure;
+    auto const ours = pair ? pair->sign(webcpp::crypto::signing_schemes::ecdsa_sha256,
+                                        webcpp::crypto::signing_schemes::prehashed{digest})
+                           : webcpp::crypto::error::backend_failure;
     pkey_ptr const key = openssl_key(scalar);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(ours.has_value()) || !BOOST_TEST(key)) {
         return false;
@@ -335,8 +335,9 @@ bool signature_case(std::mt19937_64& generator, std::size_t index) {
         BOOST_TEST(der_size.has_value()) &&
         BOOST_TEST(openssl_verifies(key.get(), std::span(der).first(*der_size), digest));
     bool const we_verify_theirs =
-        BOOST_TEST(theirs && webcpp::crypto::verify(webcpp::crypto::ecdsa_sha256, *theirs,
-                                                    webcpp::crypto::prehashed{digest}, *public_key)
+        BOOST_TEST(theirs && webcpp::crypto::verify(
+                                 webcpp::crypto::signing_schemes::ecdsa_sha256, *theirs,
+                                 webcpp::crypto::signing_schemes::prehashed{digest}, *public_key)
                                  .has_value());
     bool const agrees = same_point && same_signature && openssl_verifies_ours && we_verify_theirs;
     if (!agrees) {

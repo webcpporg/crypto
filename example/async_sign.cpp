@@ -5,11 +5,10 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // A coroutine on an event loop makes an Ed25519 key pair from RFC 8032's second test seed (a
-// published seed, never a real key), signs the test's message with crypto::eddsa, and verifies
-// the signature with the public key alone, each step a co_await of an asynchronous function with
-// use_awaitable. The coroutine ends, and the loop with it, when the last completion has run:
-// nothing waits for a time.
-// tag::program[]
+// published seed, never a real key), signs the test's message with crypto::signing_schemes::eddsa,
+// and verifies the signature with the public key alone, each step a co_await of an asynchronous
+// function with use_awaitable. The coroutine ends, and the loop with it, when the last completion
+// has run: nothing waits for a time. tag::program[]
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 
@@ -73,7 +72,7 @@ asio::awaitable<bool> sign_and_verify() {
         co_return false;
     }
     auto [signed_code, signature] =
-        co_await crypto::async_sign(executor, key, crypto::eddsa, message, use);
+        co_await crypto::async_sign(executor, key, crypto::signing_schemes::eddsa, message, use);
     if (signed_code) {
         std::printf("sign: %s\n", signed_code.message().c_str());
         co_return false;
@@ -81,8 +80,8 @@ asio::awaitable<bool> sign_and_verify() {
     print("public key", public_key->bytes());
     print("signature ", signature.bytes());
     // The verifier holds the public key, the message and the signature; nothing secret.
-    auto [verified] = co_await crypto::async_verify(executor, crypto::eddsa, signature, message,
-                                                    *public_key, use);
+    auto [verified] = co_await crypto::async_verify(executor, crypto::signing_schemes::eddsa,
+                                                    signature, message, *public_key, use);
     if (verified) {
         std::printf("verify: %s\n", verified.message().c_str());
         co_return false;

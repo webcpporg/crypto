@@ -76,7 +76,7 @@ int main() {
     auto const id = id_of("meet at noon");
     // sign draws 32 fresh auxiliary bytes, which make the signature unpredictable and guard
     // against fault attacks (BIP340).
-    auto const signature = author->sign(crypto::schnorr, id);
+    auto const signature = author->sign(crypto::signing_schemes::schnorr, id);
     if (!signature) {
         return 1;
     }
@@ -84,12 +84,13 @@ int main() {
 
     // tag::verify[]
     // The reader needs only the message, the signature and the public key.
-    if (!crypto::verify(crypto::schnorr, *signature, id_of("meet at noon"), *public_key)) {
+    if (!crypto::verify(crypto::signing_schemes::schnorr, *signature, id_of("meet at noon"),
+                        *public_key)) {
         return 1;
     }
     std::printf("verified\n");
-    auto const altered =
-        crypto::verify(crypto::schnorr, *signature, id_of("meet at nine"), *public_key);
+    auto const altered = crypto::verify(crypto::signing_schemes::schnorr, *signature,
+                                        id_of("meet at nine"), *public_key);
     if (altered || altered.error() != crypto::error::invalid_signature) {
         return 1;
     }

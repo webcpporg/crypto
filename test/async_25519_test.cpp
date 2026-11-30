@@ -5,8 +5,8 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Ed25519's and X25519's asynchronous functions on libsodium, on a callback and in a coroutine.
-// async_sign and async_verify take the scheme, crypto::eddsa, and the synchronous calls' inputs,
-// the message and, for async_verify, the policy before the token, strict by default:
+// async_sign and async_verify take the scheme, crypto::signing_schemes::eddsa, and the synchronous
+// calls' inputs, the message and, for async_verify, the policy before the token, strict by default:
 // - async_rfc8032: RFC 8032 section 7.1's tests 1, 2 and 3 through async_from_secret and async_sign
 //   give the RFC's signatures and the synchronous ones, and async_verify accepts them, with the
 //   backend named and its policy given, and with the defaults; each completion arrives after the
@@ -39,7 +39,8 @@
 //   signature, received as a std::vector and made into the type with from_bytes, and refuses a
 //   changed one with invalid_signature; from_bytes refuses 63 and 65 bytes with
 //   invalid_signature); each asynchronous completion arrives after the initiating call returned.
-// - eddsa_prehashed_async: under crypto::eddsa_prehashed, RFC 8032 section 7.3's key pair signs
+// - eddsa_prehashed_async: under crypto::signing_schemes::eddsa_prehashed, RFC 8032 section 7.3's
+// key pair signs
 //   the marker of "abc"'s SHA-512 through key.async_sign and crypto::async_sign into the
 //   synchronous signature, which async_verify, member and free, accepts, with the defaults and with
 //   the backend and the policy named; each completion arrives after the initiating call returned.
@@ -181,13 +182,16 @@ constexpr auto rfc8032_cases = std::to_array<rfc8032_case>({
 
 // async_verify of eddsa takes the typed key alone: bytes fall to the catch-all
 // (messages/async_verify_eddsa_bytes_key).
-static_assert(crypto::detail::has_async_verifier_v<crypto::eddsa_t, ed25519::public_key>);
-static_assert(!crypto::detail::has_async_verifier_v<crypto::eddsa_t, std::array<std::uint8_t, 32>>);
 static_assert(
-    !crypto::detail::has_async_verifier_v<crypto::eddsa_t, std::span<std::uint8_t const>>);
-static_assert(crypto::detail::has_async_verifier_v<crypto::eddsa_prehashed_t, ed25519::public_key>);
-static_assert(
-    !crypto::detail::has_async_verifier_v<crypto::eddsa_prehashed_t, std::array<std::uint8_t, 32>>);
+    crypto::detail::has_async_verifier_v<crypto::signing_schemes::eddsa_t, ed25519::public_key>);
+static_assert(!crypto::detail::has_async_verifier_v<crypto::signing_schemes::eddsa_t,
+                                                    std::array<std::uint8_t, 32>>);
+static_assert(!crypto::detail::has_async_verifier_v<crypto::signing_schemes::eddsa_t,
+                                                    std::span<std::uint8_t const>>);
+static_assert(crypto::detail::has_async_verifier_v<crypto::signing_schemes::eddsa_prehashed_t,
+                                                   ed25519::public_key>);
+static_assert(!crypto::detail::has_async_verifier_v<crypto::signing_schemes::eddsa_prehashed_t,
+                                                    std::array<std::uint8_t, 32>>);
 
 /**
  * The public key of a case's hex, 32 bytes; a key not made throws (or, without exceptions, ends
@@ -223,7 +227,7 @@ void async_rfc8032(asio::io_context& context) {
         auto& key = std::get<0>(*made.value);
         auto const signed_async =
             complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-                return crypto::async_sign(executor, key, crypto::eddsa, message,
+                return crypto::async_sign(executor, key, crypto::signing_schemes::eddsa, message,
                                           std::forward<decltype(token)>(token));
             });
         BOOST_TEST(!signed_async.code);
@@ -232,20 +236,20 @@ void async_rfc8032(asio::io_context& context) {
         }
         auto const& signature = std::get<0>(*signed_async.value);
         BOOST_TEST(std::ranges::equal(signature.bytes(), expected));
-        auto const signed_sync = key.sign(crypto::eddsa, message);
+        auto const signed_sync = key.sign(crypto::signing_schemes::eddsa, message);
         BOOST_TEST(signed_sync.has_value() && *signed_sync == signature);
         auto const verified = complete_code(context, [&](auto const& executor, auto&& token) {
             return crypto::async_verify<crypto::backends::sodium>(
-                executor, crypto::eddsa, signature, message, public_key, ed25519::strict,
-                std::forward<decltype(token)>(token));
+                executor, crypto::signing_schemes::eddsa, signature, message, public_key,
+                ed25519::strict, std::forward<decltype(token)>(token));
         });
         BOOST_TEST(!verified);
         // The defaults name the same backend.
-        auto const verified_default =
-            complete_code(context, [&](auto const& executor, auto&& token) {
-                return crypto::async_verify(executor, crypto::eddsa, signature, message, public_key,
-                                            std::forward<decltype(token)>(token));
-            });
+        auto const verified_default = complete_code(context, [&](auto const& executor,
+                                                                 auto&& token) {
+            return crypto::async_verify(executor, crypto::signing_schemes::eddsa, signature,
+                                        message, public_key, std::forward<decltype(token)>(token));
+        });
         BOOST_TEST(!verified_default);
     }
 }
@@ -258,7 +262,8 @@ void async_verify_changed(asio::io_context& context) {
     auto const verify = [&](ed25519::public_key const& key,
                             std::span<std::uint8_t const> signed_bytes) {
         return complete_code(context, [&](auto const& executor, auto&& token) {
-            return crypto::async_verify(executor, crypto::eddsa, typed(signed_bytes), message, key,
+            return crypto::async_verify(executor, crypto::signing_schemes::eddsa,
+                                        typed(signed_bytes), message, key,
                                         std::forward<decltype(token)>(token));
         });
     };
@@ -289,23 +294,23 @@ void generated(asio::io_context& context) {
     auto& key = std::get<0>(*made.value);
     std::array<std::uint8_t, 5> const message{1, 2, 3, 4, 5};
     auto const public_key = key.public_key();
-    auto const signature = key.sign(crypto::eddsa, message);
+    auto const signature = key.sign(crypto::signing_schemes::eddsa, message);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(signature.has_value())) {
         return;
     }
     auto const verified_sync = crypto::verify<typename Keypair::backend_type>(
-        crypto::eddsa, *signature, message, *public_key, ed25519::strict);
+        crypto::signing_schemes::eddsa, *signature, message, *public_key, ed25519::strict);
     BOOST_TEST(verified_sync.has_value());
     auto const signed_async =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return crypto::async_sign(executor, key, crypto::eddsa, message,
+            return crypto::async_sign(executor, key, crypto::signing_schemes::eddsa, message,
                                       std::forward<decltype(token)>(token));
         });
     BOOST_TEST(!signed_async.code);
     BOOST_TEST(signed_async.value.has_value() && std::get<0>(*signed_async.value) == *signature);
     auto const verified = complete_code(context, [&](auto const& executor, auto&& token) {
-        return crypto::async_verify(executor, crypto::eddsa, *signature, message, *public_key,
-                                    std::forward<decltype(token)>(token));
+        return crypto::async_verify(executor, crypto::signing_schemes::eddsa, *signature, message,
+                                    *public_key, std::forward<decltype(token)>(token));
     });
     BOOST_TEST(!verified);
 }
@@ -328,11 +333,12 @@ void async_from_secret_refused(asio::io_context& context) {
     auto const& empty = std::get<0>(*made.value);
     std::array<std::uint8_t, 3> const message{1, 2, 3};
     BOOST_TEST(empty.public_key().error() == crypto::error::invalid_state);
-    BOOST_TEST(empty.sign(crypto::eddsa, message).error() == crypto::error::invalid_state);
+    BOOST_TEST(empty.sign(crypto::signing_schemes::eddsa, message).error() ==
+               crypto::error::invalid_state);
     BOOST_TEST(empty.to_x25519().error() == crypto::error::invalid_state);
     auto const signed_empty =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return crypto::async_sign(executor, empty, crypto::eddsa, message,
+            return crypto::async_sign(executor, empty, crypto::signing_schemes::eddsa, message,
                                       std::forward<decltype(token)>(token));
         });
     BOOST_TEST(signed_empty.code == crypto::error::invalid_state);
@@ -496,7 +502,7 @@ void async_destroyed(asio::io_context& context) {
         if (!BOOST_TEST(key.has_value()) || !BOOST_TEST(alice.has_value())) {
             return;
         }
-        crypto::async_sign(context.get_executor(), *key, crypto::eddsa, *message,
+        crypto::async_sign(context.get_executor(), *key, crypto::signing_schemes::eddsa, *message,
                            [&](boost::system::error_code code, signature_type done) {
                                sign_code = code;
                                signature = done;
@@ -530,13 +536,14 @@ void async_coroutine(asio::io_context& context) {
                 executor, seed, asio::as_tuple(asio::use_awaitable));
             auto& [made_code, key] = made_code_result;
             BOOST_TEST(!made_code);
-            auto [sign_code, signature] = co_await crypto::async_sign(
-                executor, key, crypto::eddsa, message, asio::as_tuple(asio::use_awaitable));
+            auto [sign_code, signature] =
+                co_await crypto::async_sign(executor, key, crypto::signing_schemes::eddsa, message,
+                                            asio::as_tuple(asio::use_awaitable));
             BOOST_TEST(!sign_code);
             BOOST_TEST(std::ranges::equal(signature.bytes(), test::from_hex(tested.signature)));
-            auto [verify_code] =
-                co_await crypto::async_verify(executor, crypto::eddsa, signature, message,
-                                              public_key, asio::as_tuple(asio::use_awaitable));
+            auto [verify_code] = co_await crypto::async_verify(
+                executor, crypto::signing_schemes::eddsa, signature, message, public_key,
+                asio::as_tuple(asio::use_awaitable));
             BOOST_TEST(!verify_code);
             auto generate_code_result =
                 co_await crypto::async_generate(executor, asio::as_tuple(asio::use_awaitable));
@@ -597,10 +604,10 @@ void four_forms_from_secret(asio::io_context& context, std::span<std::uint8_t co
 // Whether a generated key pair signs a message its own public key verifies.
 bool signs_and_verifies(keypair const& key) {
     std::array<std::uint8_t, 3> const message{1, 2, 3};
-    auto const signature = key.sign(crypto::eddsa, message);
+    auto const signature = key.sign(crypto::signing_schemes::eddsa, message);
     auto const own = key.public_key();
     return signature.has_value() && own.has_value() &&
-           own->verify(crypto::eddsa, *signature, message).has_value();
+           own->verify(crypto::signing_schemes::eddsa, *signature, message).has_value();
 }
 
 // generate in its four forms: each a key pair whose signature verifies.
@@ -627,16 +634,16 @@ void check_four_signatures(asio::io_context& context, keypair const& key,
                            std::span<std::uint8_t const> message,
                            std::span<std::uint8_t const> expected,
                            boost::system::error_code expected_code) {
-    auto const member_sync = key.sign(crypto::eddsa, message);
-    auto const free_sync = crypto::sign(key, crypto::eddsa, message);
+    auto const member_sync = key.sign(crypto::signing_schemes::eddsa, message);
+    auto const free_sync = crypto::sign(key, crypto::signing_schemes::eddsa, message);
     auto const member_async =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return key.async_sign(executor, crypto::eddsa, message,
+            return key.async_sign(executor, crypto::signing_schemes::eddsa, message,
                                   std::forward<decltype(token)>(token));
         });
     auto const free_async =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return crypto::async_sign(executor, key, crypto::eddsa, message,
+            return crypto::async_sign(executor, key, crypto::signing_schemes::eddsa, message,
                                       std::forward<decltype(token)>(token));
         });
     BOOST_TEST(member_async.code == expected_code);
@@ -670,28 +677,30 @@ void check_four_verifications(asio::io_context& context, ed25519::public_key con
     auto const code_of = [](boost::system::result<void> const& done) {
         return done ? boost::system::error_code{} : done.error();
     };
-    BOOST_TEST(code_of(key.verify(crypto::eddsa, signature, message)) == expected_code);
-    BOOST_TEST(code_of(key.verify<sodium>(crypto::eddsa, signature, message, ed25519::strict)) ==
+    BOOST_TEST(code_of(key.verify(crypto::signing_schemes::eddsa, signature, message)) ==
                expected_code);
-    BOOST_TEST(code_of(crypto::verify(crypto::eddsa, signature, message, key)) == expected_code);
-    BOOST_TEST(code_of(crypto::verify<sodium>(crypto::eddsa, signature, message, key,
-                                              ed25519::strict)) == expected_code);
+    BOOST_TEST(code_of(key.verify<sodium>(crypto::signing_schemes::eddsa, signature, message,
+                                          ed25519::strict)) == expected_code);
+    BOOST_TEST(code_of(crypto::verify(crypto::signing_schemes::eddsa, signature, message, key)) ==
+               expected_code);
+    BOOST_TEST(code_of(crypto::verify<sodium>(crypto::signing_schemes::eddsa, signature, message,
+                                              key, ed25519::strict)) == expected_code);
     BOOST_TEST(complete_code(context, [&](auto const& executor, auto&& token) {
-                   return key.async_verify(executor, crypto::eddsa, signature, message,
-                                           std::forward<decltype(token)>(token));
+                   return key.async_verify(executor, crypto::signing_schemes::eddsa, signature,
+                                           message, std::forward<decltype(token)>(token));
                }) == expected_code);
     BOOST_TEST(complete_code(context, [&](auto const& executor, auto&& token) {
-                   return key.async_verify<sodium>(executor, crypto::eddsa, signature, message,
-                                                   ed25519::strict,
+                   return key.async_verify<sodium>(executor, crypto::signing_schemes::eddsa,
+                                                   signature, message, ed25519::strict,
                                                    std::forward<decltype(token)>(token));
                }) == expected_code);
     BOOST_TEST(complete_code(context, [&](auto const& executor, auto&& token) {
-                   return crypto::async_verify(executor, crypto::eddsa, signature, message, key,
-                                               std::forward<decltype(token)>(token));
+                   return crypto::async_verify(executor, crypto::signing_schemes::eddsa, signature,
+                                               message, key, std::forward<decltype(token)>(token));
                }) == expected_code);
     BOOST_TEST(complete_code(context, [&](auto const& executor, auto&& token) {
-                   return crypto::async_verify<sodium>(executor, crypto::eddsa, signature, message,
-                                                       key, ed25519::strict,
+                   return crypto::async_verify<sodium>(executor, crypto::signing_schemes::eddsa,
+                                                       signature, message, key, ed25519::strict,
                                                        std::forward<decltype(token)>(token));
                }) == expected_code);
 }
@@ -738,8 +747,8 @@ void eddsa_prehashed_async(asio::io_context& context) {
     webcpp::hash::sha2_512 hasher;
     hasher.update(abc.data(), abc.size());
     boost::hash2::digest<64> const digest = hasher.result();
-    crypto::prehashed const marker{digest};
-    auto const expected = key.sign(crypto::eddsa_prehashed, marker);
+    crypto::signing_schemes::prehashed const marker{digest};
+    auto const expected = key.sign(crypto::signing_schemes::eddsa_prehashed, marker);
     if (!BOOST_TEST(expected.has_value())) {
         return;
     }
@@ -749,42 +758,43 @@ void eddsa_prehashed_async(asio::io_context& context) {
 
     auto const signed_member =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return key.async_sign(executor, crypto::eddsa_prehashed, marker,
+            return key.async_sign(executor, crypto::signing_schemes::eddsa_prehashed, marker,
                                   std::forward<decltype(token)>(token));
         });
     BOOST_TEST(!signed_member.code);
     BOOST_TEST(signed_member.value && std::get<0>(*signed_member.value) == *expected);
     auto const signed_free =
         complete<signature_type>(context, [&](auto const& executor, auto&& token) {
-            return crypto::async_sign(executor, key, crypto::eddsa_prehashed, marker,
-                                      std::forward<decltype(token)>(token));
+            return crypto::async_sign(executor, key, crypto::signing_schemes::eddsa_prehashed,
+                                      marker, std::forward<decltype(token)>(token));
         });
     BOOST_TEST(!signed_free.code);
     BOOST_TEST(signed_free.value && std::get<0>(*signed_free.value) == *expected);
 
     BOOST_TEST(!complete_code(context, [&](auto const& executor, auto&& token) {
-        return public_key.async_verify(executor, crypto::eddsa_prehashed, *expected, marker,
-                                       std::forward<decltype(token)>(token));
+        return public_key.async_verify(executor, crypto::signing_schemes::eddsa_prehashed,
+                                       *expected, marker, std::forward<decltype(token)>(token));
     }));
     BOOST_TEST(!complete_code(context, [&](auto const& executor, auto&& token) {
-        return public_key.async_verify<sodium>(executor, crypto::eddsa_prehashed, *expected, marker,
-                                               ed25519::strict,
+        return public_key.async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
+                                               *expected, marker, ed25519::strict,
                                                std::forward<decltype(token)>(token));
     }));
     BOOST_TEST(!complete_code(context, [&](auto const& executor, auto&& token) {
-        return crypto::async_verify(executor, crypto::eddsa_prehashed, *expected, marker,
-                                    public_key, std::forward<decltype(token)>(token));
+        return crypto::async_verify(executor, crypto::signing_schemes::eddsa_prehashed, *expected,
+                                    marker, public_key, std::forward<decltype(token)>(token));
     }));
     BOOST_TEST(!complete_code(context, [&](auto const& executor, auto&& token) {
-        return crypto::async_verify<sodium>(executor, crypto::eddsa_prehashed, *expected, marker,
-                                            public_key, ed25519::strict,
+        return crypto::async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
+                                            *expected, marker, public_key, ed25519::strict,
                                             std::forward<decltype(token)>(token));
     }));
     // The pure scheme's signature of the same message is refused under eddsa_prehashed.
     BOOST_TEST(complete_code(context, [&](auto const& executor, auto&& token) {
-                   return crypto::async_verify(executor, crypto::eddsa_prehashed,
-                                               key.sign(crypto::eddsa, abc).value(), marker,
-                                               public_key, std::forward<decltype(token)>(token));
+                   return crypto::async_verify(
+                       executor, crypto::signing_schemes::eddsa_prehashed,
+                       key.sign(crypto::signing_schemes::eddsa, abc).value(), marker, public_key,
+                       std::forward<decltype(token)>(token));
                }) == crypto::error::invalid_signature);
 }
 

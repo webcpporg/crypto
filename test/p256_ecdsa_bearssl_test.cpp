@@ -138,13 +138,16 @@ void rfc6979_signatures() {
     if (!BOOST_TEST(key.has_value())) {
         return;
     }
-    auto const sample = key->sign(crypto::ecdsa_sha256, crypto::prehashed{sha256("sample")});
-    auto const test = key->sign(crypto::ecdsa_sha256, crypto::prehashed{sha256("test")});
+    auto const sample = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::signing_schemes::prehashed{sha256("sample")});
+    auto const test = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                crypto::signing_schemes::prehashed{sha256("test")});
     if (BOOST_TEST(sample.has_value()) && BOOST_TEST(test.has_value())) {
         BOOST_TEST(sample->bytes() == data::rfc6979_sample_low_s);
         BOOST_TEST(test->bytes() == data::rfc6979_test);
     }
-    auto const again = key->sign(crypto::ecdsa_sha256, crypto::prehashed{sha256("sample")});
+    auto const again = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                 crypto::signing_schemes::prehashed{sha256("sample")});
     if (BOOST_TEST(again.has_value()) && sample.has_value()) {
         BOOST_TEST(*again == *sample);
     }
@@ -159,8 +162,8 @@ void sign_normalizes_raw_s() {
     if (!BOOST_TEST(key.has_value())) {
         return;
     }
-    auto const sample = key->sign(crypto::ecdsa_sha256, text_bytes("sample"));
-    auto const test = key->sign(crypto::ecdsa_sha256, text_bytes("test"));
+    auto const sample = key->sign(crypto::signing_schemes::ecdsa_sha256, text_bytes("sample"));
+    auto const test = key->sign(crypto::signing_schemes::ecdsa_sha256, text_bytes("test"));
     if (BOOST_TEST(sample.has_value()) && BOOST_TEST(test.has_value())) {
         BOOST_TEST(std::ranges::equal(r_of(*sample), r_of(data::rfc6979_sample)));
         BOOST_TEST(std::ranges::equal(s_of(*sample), negated(s_of(data::rfc6979_sample))));
@@ -201,7 +204,8 @@ void rfc6979_sample_message() {
     auto const section_s =
         hex<32>("f7cb1c942d657c41d436c7a1b6e29f65f3e900dbb9aff4064dc4ab2f843acda8");
     auto const received = signature::from_bytes(joined(section_r, section_s));
-    auto const signed_message = key->sign(crypto::ecdsa_sha256, text_bytes("sample"));
+    auto const signed_message =
+        key->sign(crypto::signing_schemes::ecdsa_sha256, text_bytes("sample"));
     if (!BOOST_TEST(received.has_value()) || !BOOST_TEST(signed_message.has_value())) {
         return;
     }
@@ -209,11 +213,12 @@ void rfc6979_sample_message() {
     auto const& section = *received;
     BOOST_TEST(std::ranges::equal(r_of(*signed_message), section_r));
     BOOST_TEST(std::ranges::equal(s_of(*signed_message), negated(section_s)));
-    BOOST_TEST(
-        crypto::verify(crypto::ecdsa_sha256, section, text_bytes("sample"), *verifier).has_value());
-    BOOST_TEST(
-        crypto::verify(crypto::ecdsa_sha256, *signed_message, text_bytes("sample"), *verifier)
-            .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, section, text_bytes("sample"),
+                              *verifier)
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signed_message,
+                              text_bytes("sample"), *verifier)
+                   .has_value());
     BOOST_TEST(!p256::is_low_s(section));
     BOOST_TEST(p256::is_low_s(*signed_message));
     auto const normalized = p256::normalize_low_s(section);
@@ -231,8 +236,8 @@ void verify_both_forms() {
     auto const test = sha256("test");
     auto const verified = [](signature_bytes const& value, digest const& hash,
                              public_key const& verifier) {
-        return crypto::verify(crypto::ecdsa_sha256, typed(value), crypto::prehashed{hash},
-                              verifier);
+        return crypto::verify(crypto::signing_schemes::ecdsa_sha256, typed(value),
+                              crypto::signing_schemes::prehashed{hash}, verifier);
     };
     BOOST_TEST(verified(data::rfc6979_sample, sample, *key).has_value());
     BOOST_TEST(verified(data::rfc6979_sample_low_s, sample, *key).has_value());
@@ -287,20 +292,24 @@ void message_is_hashed() {
     for (std::size_t i = 0; i < message.size(); ++i) {
         message[i] = static_cast<std::uint8_t>((i * 7) + 1);
     }
-    auto const of_message = key->sign(crypto::ecdsa_sha256, message);
+    auto const of_message = key->sign(crypto::signing_schemes::ecdsa_sha256, message);
     auto const of_digest =
-        key->sign(crypto::ecdsa_sha256, crypto::prehashed{crypto::detail::sha256_of(message)});
-    auto const of_marker = key->sign(crypto::ecdsa_sha256, crypto::prehashed{message});
+        key->sign(crypto::signing_schemes::ecdsa_sha256,
+                  crypto::signing_schemes::prehashed{crypto::detail::sha256_of(message)});
+    auto const of_marker = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                     crypto::signing_schemes::prehashed{message});
     if (!BOOST_TEST(of_message.has_value()) || !BOOST_TEST(of_digest.has_value()) ||
         !BOOST_TEST(of_marker.has_value())) {
         return;
     }
     BOOST_TEST(*of_message == *of_digest);
     BOOST_TEST(*of_message != *of_marker);
-    BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *of_message, message, *verifier).has_value());
     BOOST_TEST(
-        crypto::verify(crypto::ecdsa_sha256, *of_message, crypto::prehashed{message}, *verifier)
-            .error() == error::invalid_signature);
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *of_message, message, *verifier)
+            .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *of_message,
+                              crypto::signing_schemes::prehashed{message}, *verifier)
+                   .error() == error::invalid_signature);
 }
 
 // The empty message is a message: signed, its SHA-256 signed, and verified.
@@ -311,17 +320,20 @@ void empty_message() {
         return;
     }
     std::span<std::uint8_t const> const empty{};
-    auto const signed_empty = key->sign(crypto::ecdsa_sha256, empty);
+    auto const signed_empty = key->sign(crypto::signing_schemes::ecdsa_sha256, empty);
     if (!BOOST_TEST(signed_empty.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *signed_empty, empty, *verifier).has_value());
-    BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *signed_empty,
-                              crypto::prehashed{crypto::detail::sha256_of(empty)}, *verifier)
-                   .has_value());
     BOOST_TEST(
-        crypto::verify(crypto::ecdsa_sha256, *signed_empty, text_bytes("x"), *verifier).error() ==
-        error::invalid_signature);
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signed_empty, empty, *verifier)
+            .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signed_empty,
+                              crypto::signing_schemes::prehashed{crypto::detail::sha256_of(empty)},
+                              *verifier)
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signed_empty, text_bytes("x"),
+                              *verifier)
+                   .error() == error::invalid_signature);
 }
 
 // A digest that is 0 modulo n (32 zero bytes, or n) signs, and BearSSL's verification refuses
@@ -335,10 +347,11 @@ void zero_digest() {
         return;
     }
     for (digest const& hash : {digest{}, data::order}) {
-        auto const signed_hash = key->sign(crypto::ecdsa_sha256, crypto::prehashed{hash});
+        auto const signed_hash = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                           crypto::signing_schemes::prehashed{hash});
         if (BOOST_TEST(signed_hash.has_value())) {
-            BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *signed_hash, crypto::prehashed{hash},
-                                      *verifier)
+            BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signed_hash,
+                                      crypto::signing_schemes::prehashed{hash}, *verifier)
                            .error() == error::invalid_signature);
         }
     }
@@ -418,17 +431,19 @@ void low_s_random(std::uint64_t seed) {
     for (int i = 0; i < 1000; ++i) {
         digest hash{};
         draw(generator, hash);
-        auto const signed_hash = key.sign(crypto::ecdsa_sha256, crypto::prehashed{hash});
+        auto const signed_hash = key.sign(crypto::signing_schemes::ecdsa_sha256,
+                                          crypto::signing_schemes::prehashed{hash});
         if (!BOOST_TEST(signed_hash.has_value())) {
             return;
         }
         BOOST_TEST(p256::is_low_s(*signed_hash));
-        BOOST_TEST(
-            crypto::verify(crypto::ecdsa_sha256, *signed_hash, crypto::prehashed{hash}, *verifier)
-                .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signed_hash,
+                                  crypto::signing_schemes::prehashed{hash}, *verifier)
+                       .has_value());
         auto const high = typed(joined(r_of(*signed_hash), negated(s_of(*signed_hash))));
         BOOST_TEST(!p256::is_low_s(high));
-        BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, high, crypto::prehashed{hash}, *verifier)
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, high,
+                                  crypto::signing_schemes::prehashed{hash}, *verifier)
                        .has_value());
         auto const normalized = p256::normalize_low_s(high);
         if (!BOOST_TEST(normalized.has_value())) {
@@ -447,13 +462,14 @@ void always_low_s(std::uint64_t seed) {
         auto const verifier = key.public_key();
         bytes message(static_cast<std::size_t>(generator() % 200));
         draw(generator, message);
-        auto const signed_message = key.sign(crypto::ecdsa_sha256, message);
+        auto const signed_message = key.sign(crypto::signing_schemes::ecdsa_sha256, message);
         if (!BOOST_TEST(signed_message.has_value()) || !BOOST_TEST(verifier.has_value())) {
             return;
         }
         BOOST_TEST(p256::is_low_s(*signed_message));
-        BOOST_TEST(
-            crypto::verify(crypto::ecdsa_sha256, *signed_message, message, *verifier).has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signed_message, message,
+                                  *verifier)
+                       .has_value());
     }
 }
 
@@ -569,7 +585,8 @@ void signature_from_vector() {
     if (!BOOST_TEST(key.has_value()) || !BOOST_TEST(verifier.has_value())) {
         return;
     }
-    auto const signed_message = key->sign(crypto::ecdsa_sha256, text_bytes("sample"));
+    auto const signed_message =
+        key->sign(crypto::signing_schemes::ecdsa_sha256, text_bytes("sample"));
     if (!BOOST_TEST(signed_message.has_value())) {
         return;
     }
@@ -579,9 +596,11 @@ void signature_from_vector() {
         return;
     }
     BOOST_TEST(*made == *signed_message);
-    BOOST_TEST(verifier->verify(crypto::ecdsa_sha256, *made, text_bytes("sample")).has_value());
-    BOOST_TEST(
-        crypto::verify(crypto::ecdsa_sha256, *made, text_bytes("sample"), *verifier).has_value());
+    BOOST_TEST(verifier->verify(crypto::signing_schemes::ecdsa_sha256, *made, text_bytes("sample"))
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *made, text_bytes("sample"),
+                              *verifier)
+                   .has_value());
     BOOST_TEST(crypto::from_bytes<signature>(received).has_value());
     for (std::size_t const size : {std::size_t{63}, std::size_t{65}}) {
         bytes resized = received;
@@ -591,27 +610,31 @@ void signature_from_vector() {
 }
 
 // A key pair signs and its public key verifies; never the other way round.
-static_assert(crypto::can_sign<keypair, crypto::ecdsa_sha256_t, std::span<std::uint8_t const>>);
-static_assert(crypto::can_sign<keypair, crypto::ecdsa_sha256_t, crypto::prehashed<32>>);
-static_assert(crypto::can_verify<crypto::ecdsa_sha256_t, signature, std::span<std::uint8_t const>,
-                                 public_key>);
-static_assert(!crypto::can_sign<p256::basic_public_key<crypto::backends::bearssl>,
-                                crypto::ecdsa_sha256_t, std::span<std::uint8_t const>>);
+static_assert(crypto::can_sign<keypair, crypto::signing_schemes::ecdsa_sha256_t,
+                               std::span<std::uint8_t const>>);
+static_assert(crypto::can_sign<keypair, crypto::signing_schemes::ecdsa_sha256_t,
+                               crypto::signing_schemes::prehashed<32>>);
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, signature,
+                                 std::span<std::uint8_t const>, public_key>);
 static_assert(
-    !crypto::can_verify<crypto::ecdsa_sha256_t, signature, std::span<std::uint8_t const>, keypair>);
+    !crypto::can_sign<p256::basic_public_key<crypto::backends::bearssl>,
+                      crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, signature,
+                                  std::span<std::uint8_t const>, keypair>);
 // Bytes are no P-256 key: ECDSA never infers its curve from a number of bytes.
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, signature, std::span<std::uint8_t const>,
-                                  std::array<std::uint8_t, 64>>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, signature,
+                                  std::span<std::uint8_t const>, std::array<std::uint8_t, 64>>);
 // Bytes are no P-256 signature (design R1): verify takes the type alone.
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, signature_bytes,
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, signature_bytes,
                                   std::span<std::uint8_t const>, public_key>);
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, std::span<std::uint8_t const>,
-                                  std::span<std::uint8_t const>, public_key>);
-// sign gives the type.
 static_assert(
-    std::is_same_v<decltype(std::declval<keypair const&>().sign(
-                       crypto::ecdsa_sha256, std::declval<std::span<std::uint8_t const>>())),
-                   boost::system::result<signature>>);
+    !crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>,
+                        std::span<std::uint8_t const>, public_key>);
+// sign gives the type.
+static_assert(std::is_same_v<decltype(std::declval<keypair const&>().sign(
+                                 crypto::signing_schemes::ecdsa_sha256,
+                                 std::declval<std::span<std::uint8_t const>>())),
+                             boost::system::result<signature>>);
 
 }  // namespace
 

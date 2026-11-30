@@ -559,7 +559,7 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
 
 /**
  * The BIP 340 signature of the partial signatures (`secp256k1_musig_partial_sig_agg`), which
- * `crypto::verify(crypto::schnorr, signature, message, key)` checks under
+ * `crypto::verify(crypto::signing_schemes::schnorr, signature, message, key)` checks under
  * `aggregate_key::xonly_public_key()`.
  *
  * @tparam Backend The backend, `backends::secp256k1`.

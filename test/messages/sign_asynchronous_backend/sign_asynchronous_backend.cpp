@@ -36,7 +36,7 @@ namespace {
 bool signed_message(webcpp::crypto::curves::p256::basic_keypair<stand_in_browser> const& key) {
     namespace crypto = webcpp::crypto;
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    return crypto::sign(key, crypto::ecdsa_sha256, message).has_value();
+    return crypto::sign(key, crypto::signing_schemes::ecdsa_sha256, message).has_value();
 }
 
 }  // namespace

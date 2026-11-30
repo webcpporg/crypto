@@ -75,8 +75,9 @@ bool ed25519_from_pem() {
         return false;
     }
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    auto const signature = pair->sign(crypto::eddsa, message);
-    return signature && crypto::verify(crypto::eddsa, *signature, message, *public_key);
+    auto const signature = pair->sign(crypto::signing_schemes::eddsa, message);
+    return signature &&
+           crypto::verify(crypto::signing_schemes::eddsa, *signature, message, *public_key);
 }
 
 // An X25519 public key of RFC 7748's Alice, as SPKI in PEM.

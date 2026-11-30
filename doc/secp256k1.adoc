@@ -12,14 +12,14 @@
 `webcpp::crypto::curves::secp256k1`. It offers two signature schemes and one
 key agreement:
 
-* *BIP 340 Schnorr signatures*, `crypto::schnorr`, 64 bytes over a message of
+* *BIP 340 Schnorr signatures*, `crypto::signing_schemes::schnorr`, 64 bytes over a message of
 any length, with a 32-byte x-only public key: Bitcoin's Taproot and Nostr's
 events
 (link:https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki[BIP 340];
 link:https://github.com/nostr-protocol/nips/blob/master/01.md[NIP-01];
 link:https://en.wikipedia.org/wiki/Schnorr_signature[Wikipedia]);
-* *ECDSA signatures*, `crypto::ecdsa_sha256`, 64 bytes over the SHA-256 of a
-message, or over a 32-byte digest given as `+crypto::prehashed{digest}+`, with a
+* *ECDSA signatures*, `crypto::signing_schemes::ecdsa_sha256`, 64 bytes over the SHA-256 of a
+message, or over a 32-byte digest given as `+crypto::signing_schemes::prehashed{digest}+`, with a
 33-byte compressed public key: Bitcoin before Taproot and Ethereum
 (link:https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm[Wikipedia];
 link:https://ethereum.github.io/yellowpaper/paper.pdf[Ethereum's yellow paper]).
@@ -45,8 +45,8 @@ and refusals (<<crypto-curves-four-forms>>). It has no asynchronous form:
 secp256k1 is not in WebCrypto, whose algorithms the asynchronous family
 follows. `sign` and `crypto::sign` take the 32 bytes of hedged ECDSA's extra
 entropy or BIP 340's auxiliary randomness after the input; `public_key.verify`
-takes `crypto::ecdsa_sha256` and `crypto::schnorr`, and `crypto::verify` with
-`crypto::schnorr` also takes the 32-byte x-only key:
+takes `crypto::signing_schemes::ecdsa_sha256` and `crypto::signing_schemes::schnorr`, and `crypto::verify` with
+`crypto::signing_schemes::schnorr` also takes the 32-byte x-only key:
 
 .secp256k1's operations in their two forms
 [cols="1,3,3",options="header"]
@@ -83,12 +83,12 @@ nothing else (<<crypto-memory>>). The namespace's functions, by header:
 
 * `<webcpp/crypto/curves/secp256k1.hpp>`: the key pair's `from_secret` and
 `generate`, its `public_key()` and its `secret()`, its signatures (`sign` with
-`crypto::schnorr`, its auxiliary randomness drawn or given, with
-`crypto::ecdsa_sha256`, hedged or not, with
-`crypto::ecdsa_sha256_recoverable`, and with Ethereum's
-`crypto::ecdsa_keccak256_recoverable`), its ECDH (`agree`, `agree_hashed`,
+`crypto::signing_schemes::schnorr`, its auxiliary randomness drawn or given, with
+`crypto::signing_schemes::ecdsa_sha256`, hedged or not, with
+`crypto::signing_schemes::ecdsa_sha256_recoverable`, and with Ethereum's
+`crypto::signing_schemes::ecdsa_keccak256_recoverable`), its ECDH (`agree`, `agree_hashed`,
 `agree_point`) and its tweak in place (`tweak_xonly`); `crypto::verify` with
-`crypto::schnorr` and `crypto::ecdsa_sha256`, which checks a signature with a
+`crypto::signing_schemes::schnorr` and `crypto::signing_schemes::ecdsa_sha256`, which checks a signature with a
 public key alone; `recover`, which finds the key of a recoverable signature
 (<<crypto-secp256k1-recovery>>, <<crypto-secp256k1-ethereum>>); the
 `public_key` type, made from its bytes by
@@ -159,12 +159,12 @@ overwhelming probability, but not always: `from_secret` returns
 * Keep the secret key out of logs, crash reports and source control: the key
 pair wipes its copy, the program wipes its own.
 * BIP 340's auxiliary randomness is fresh for each signature:
-`sign(crypto::schnorr, message)` draws it from `random_device`, and returns
-`entropy_unavailable` when it cannot. `sign(crypto::schnorr, message,
+`sign(crypto::signing_schemes::schnorr, message)` draws it from `random_device`, and returns
+`entropy_unavailable` when it cannot. `sign(crypto::signing_schemes::schnorr, message,
 auxiliary_random_bytes)` takes the caller's 32 bytes; a fixed value is safe
 only because the nonce also depends on the key and the message, and the
 examples pass zeros only to print fixed signatures.
-* `+crypto::verify(crypto::ecdsa_sha256, ...)+` refuses a high-S signature, as
+* `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, ...)+` refuses a high-S signature, as
 libsecp256k1 does: `normalize_low_s` gives the low-S form of a signature from a
 signer that does not enforce it. A verifier that normalizes before verifying
 accepts both forms of a signature, so it must not rely on the signature's bytes
@@ -270,7 +270,7 @@ the uncompressed form without its prefix
 
 `public_key::from_bytes` reads either, and a `public_key` writes itself in each:
 `compressed()`, `uncompressed()`, and BIP 340's x-only form, `xonly()`, its x
-coordinate alone, 32 bytes, which `+crypto::verify(crypto::schnorr, ...)+` takes
+coordinate alone, 32 bytes, which `+crypto::verify(crypto::signing_schemes::schnorr, ...)+` takes
 as it takes the `public_key` itself. Two `public_key` values compare
 with `==`, and order with `+<=>+` as their compressed encodings do, the order
 MuSig2's key sorting uses
@@ -304,16 +304,16 @@ made it
 paper, appendix F]). An ECDSA signature fits up to four keys, and the
 recovery id, 0 to 3, names the one that made it
 (link:https://www.secg.org/sec1-v2.pdf[SEC 1, section 4.1.6]).
-`sign(crypto::ecdsa_sha256_recoverable, input)` gives a
+`sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` gives a
 `recoverable_signature`, 65 bytes, r, s and the id, with the same r and s as
-`sign(crypto::ecdsa_sha256, input)`, and
-`recover(crypto::ecdsa_sha256_recoverable, signature, input)` returns the
+`sign(crypto::signing_schemes::ecdsa_sha256, input)`, and
+`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, signature, input)` returns the
 `public_key` from that signature (65 bytes received are made into one with
 `recoverable_signature::from_bytes`) and the same input, the message it hashes or
-a digest marked `crypto::prehashed`. It refuses with `invalid_signature` an id
+a digest marked `crypto::signing_schemes::prehashed`. It refuses with `invalid_signature` an id
 above 3, an r or an s not below the group order, and a signature from which no
 key is recovered. Ethereum's digest is Keccak-256's, not SHA-256's: its scheme
-is `crypto::ecdsa_keccak256_recoverable` (<<crypto-secp256k1-ethereum>>).
+is `crypto::signing_schemes::ecdsa_keccak256_recoverable` (<<crypto-secp256k1-ethereum>>).
 
 include::generated/backends-recovery.adoc[]
 
@@ -331,7 +331,7 @@ include::{examples}/recover_signer.cpp[tag=program]
 include::{examples}/recover_signer.expected[]
 ----
 
-`sign(crypto::ecdsa_sha256, input, extra_entropy)` is ECDSA's hedged form,
+`sign(crypto::signing_schemes::ecdsa_sha256, input, extra_entropy)` is ECDSA's hedged form,
 which takes 32 more bytes, drawn from
 `random_device` and new for each signature, and mixes them into RFC 6979's
 nonce, as the RFC's variant with additional data allows
@@ -363,16 +363,16 @@ extra data leaves the signature deterministic, as plain RFC 6979.
 
 Ethereum signs with recoverable ECDSA over Keccak-256
 (link:https://ethereum.github.io/yellowpaper/paper.pdf[Ethereum's yellow
-paper, appendix F]), the scheme `crypto::ecdsa_keccak256_recoverable`.
-`sign(crypto::ecdsa_keccak256_recoverable, input)` gives the
+paper, appendix F]), the scheme `crypto::signing_schemes::ecdsa_keccak256_recoverable`.
+`sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, input)` gives the
 `recoverable_signature` of <<crypto-secp256k1-recovery>>, r, s with a low S as
 EIP-2 requires (link:https://eips.ethereum.org/EIPS/eip-2[EIP-2]) and the
-recovery id, and `recover(crypto::ecdsa_keccak256_recoverable, signature,
+recovery id, and `recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, signature,
 input)` gives the signer's `public_key`. The input is a message, which the call
 hashes with Keccak-256 (`webcpp::hash::keccak_256`, the original padding, never
 SHA3-256), or the 32-byte digest the program builds, given as
-`+crypto::prehashed{digest}+`. The scheme has no `crypto::verify`, as
-`crypto::ecdsa_sha256_recoverable` has none: Ethereum compares the key
+`+crypto::signing_schemes::prehashed{digest}+`. The scheme has no `crypto::verify`, as
+`crypto::signing_schemes::ecdsa_sha256_recoverable` has none: Ethereum compares the key
 recovered, or its address, with the one expected. It has no asynchronous form,
 as no operation of secp256k1's has one.
 
@@ -442,8 +442,8 @@ include::{examples}/ethereum_personal_sign.expected[]
 
 *Pitfalls.*
 
-* A message signed with `crypto::ecdsa_keccak256_recoverable` and recovered
-under `crypto::ecdsa_sha256_recoverable`, or the other way round, is hashed
+* A message signed with `crypto::signing_schemes::ecdsa_keccak256_recoverable` and recovered
+under `crypto::signing_schemes::ecdsa_sha256_recoverable`, or the other way round, is hashed
 with the other hash and gives another key, not an error: both schemes give one
 signature type, and the comparison with the key expected is the check.
 * Give the scheme the digest the protocol signs: a message passed in place of
@@ -721,7 +721,7 @@ send;
 * `partial_sign` signs this signer's part, consuming its secret nonce;
 `partial_signature_verify` checks one signer's part, and
 `partial_signature_aggregate` adds the parts into 64 bytes that
-`+crypto::verify(crypto::schnorr, ...)+` checks;
+`+crypto::verify(crypto::signing_schemes::schnorr, ...)+` checks;
 * `parse_public_nonce`, `parse_aggregate_nonce` and `parse_partial_signature`
 read what the other signers send, and the `serialize_` functions write it.
 

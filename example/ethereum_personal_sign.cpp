@@ -6,13 +6,13 @@
 
 // Signs a message as an Ethereum wallet's personal_sign does, then finds the signer's address
 // from the signature alone. The program builds EIP-191's digest itself with webcpp::hash's
-// Keccak-256, signs it as crypto::prehashed with crypto::ecdsa_keccak256_recoverable, prints r,
-// s and v, recovers the key and prints its address. crypto computes none of the protocol's
-// encodings: not the digest (EIP-191's here, EIP-712's or a transaction's elsewhere), not v
-// (27 + the recovery id for personal_sign, 35 + 2 x chain_id + the id for EIP-155, the id itself
-// as a typed transaction's yParity), not the address. The key and the message are web3.js's
-// documented example (web3.eth.accounts.sign('Some data', ...)), whose signature this prints.
-// tag::program[]
+// Keccak-256, signs it as crypto::signing_schemes::prehashed with
+// crypto::signing_schemes::ecdsa_keccak256_recoverable, prints r, s and v, recovers the key and
+// prints its address. crypto computes none of the protocol's encodings: not the digest (EIP-191's
+// here, EIP-712's or a transaction's elsewhere), not v (27 + the recovery id for personal_sign, 35
+// + 2 x chain_id + the id for EIP-155, the id itself as a typed transaction's yParity), not the
+// address. The key and the message are web3.js's documented example (web3.eth.accounts.sign('Some
+// data', ...)), whose signature this prints. tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/hash/keccak.hpp>
@@ -79,10 +79,11 @@ int main() {
     }
 
     // tag::sign[]
-    // The wallet signs EIP-191's digest as given: crypto::prehashed, never hashed again.
+    // The wallet signs EIP-191's digest as given: crypto::signing_schemes::prehashed, never hashed
+    // again.
     auto const digest = personal_sign_digest("Some data");
-    auto const signature =
-        wallet->sign(crypto::ecdsa_keccak256_recoverable, crypto::prehashed{digest});
+    auto const signature = wallet->sign(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                        crypto::signing_schemes::prehashed{digest});
     if (!signature) {
         return 1;
     }
@@ -96,8 +97,8 @@ int main() {
     // tag::recover[]
     // The reader recovers the key from the signature and the same digest, and makes its address:
     // the last 20 bytes of Keccak-256 over the uncompressed key without its 0x04.
-    auto const signer = secp256k1::recover(crypto::ecdsa_keccak256_recoverable, *signature,
-                                           crypto::prehashed{digest});
+    auto const signer = secp256k1::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                           *signature, crypto::signing_schemes::prehashed{digest});
     if (!signer) {
         return 1;
     }

@@ -11,7 +11,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/curves/secp256k1.hpp:* {{webcpp::crypto: crypto::ecdsa_keccak256_recoverable hashes a message with webcpp::hash's keccak_256, which needs XKCP: add /third_party//xkcp to the program's Jamfile, or sign crypto::prehashed{digest}.}}
+// expected-error@webcpp/crypto/curves/secp256k1.hpp:* {{webcpp::crypto: crypto::signing_schemes::ecdsa_keccak256_recoverable hashes a message with webcpp::hash's keccak_256, which needs XKCP: add /third_party//xkcp to the program's Jamfile, or sign crypto::signing_schemes::prehashed{digest}.}}
 // clang-format on
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/signing.hpp>
@@ -25,5 +25,5 @@ int main() {
     secret_key.back() = 1;
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     auto const key = crypto::curves::secp256k1::keypair::from_secret(secret_key);
-    return key && key->sign(crypto::ecdsa_keccak256_recoverable, message) ? 0 : 1;
+    return key && key->sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, message) ? 0 : 1;
 }

@@ -19,5 +19,5 @@ int main() {
     secret_key.back() = 1;
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     auto const key = crypto::curves::secp256k1::keypair::from_secret(secret_key);
-    return key && key->sign(crypto::ecdsa_keccak256_recoverable, message) ? 0 : 1;
+    return key && key->sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, message) ? 0 : 1;
 }

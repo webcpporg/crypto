@@ -137,7 +137,7 @@ ElligatorSwift's `ellswift_create` and `ellswift_xdh`, MuSig2's
 `generate_nonce` and `partial_sign`, and silent payments' `create_outputs`,
 `create_label` and
 `scan_outputs`, with the wipe of their workspaces; and BearSSL's P-256: the key
-pair's making, `sign` of a digest (`crypto::prehashed`), which makes its
+pair's making, `sign` of a digest (`crypto::signing_schemes::prehashed`), which makes its
 signature low S without a branch, then `normalize_low_s` and `is_low_s` on the
 fresh signature, `agree` and `decode_pkcs8`. Both checkers run the same paths,
 written once (`paths.hpp`), memcheck OpenSSL's besides. Each check is shown to

@@ -412,7 +412,7 @@ void check_found(bip352_receive_subtest const& subtest, sp::found_output const& 
         return;
     }
     auto const spending = keypair_of(spend_tweaked->bytes());
-    auto const signature = spending.sign(crypto::schnorr, message, aux);
+    auto const signature = spending.sign(crypto::signing_schemes::schnorr, message, aux);
     if (BOOST_TEST(signature.has_value())) {
         BOOST_TEST(std::ranges::equal(signature->bytes(), subtest.found_signatures[at]));
     }

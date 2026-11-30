@@ -172,29 +172,42 @@ void cover_keypair_signing() {
             [&] { BOOST_TEST(made.public_key().has_value()); });
     covered("secp256k1::basic_keypair::secret on secp256k1",
             [&] { BOOST_TEST(made.secret().has_value()); });
-    crypto::prehashed const digest{hash};
-    covered("secp256k1::basic_keypair::sign with ecdsa_sha256 of a message on secp256k1",
-            [&] { BOOST_TEST(made.sign(crypto::ecdsa_sha256, hash).has_value()); });
-    covered("secp256k1::basic_keypair::sign with ecdsa_sha256 of a digest on secp256k1",
-            [&] { BOOST_TEST(made.sign(crypto::ecdsa_sha256, digest).has_value()); });
-    covered("secp256k1::basic_keypair::sign with ecdsa_sha256_recoverable on secp256k1",
-            [&] { BOOST_TEST(made.sign(crypto::ecdsa_sha256_recoverable, digest).has_value()); });
+    crypto::signing_schemes::prehashed const digest{hash};
+    covered("secp256k1::basic_keypair::sign with ecdsa_sha256 of a message on secp256k1", [&] {
+        BOOST_TEST(made.sign(crypto::signing_schemes::ecdsa_sha256, hash).has_value());
+    });
+    covered("secp256k1::basic_keypair::sign with ecdsa_sha256 of a digest on secp256k1", [&] {
+        BOOST_TEST(made.sign(crypto::signing_schemes::ecdsa_sha256, digest).has_value());
+    });
+    covered("secp256k1::basic_keypair::sign with ecdsa_sha256_recoverable on secp256k1", [&] {
+        BOOST_TEST(
+            made.sign(crypto::signing_schemes::ecdsa_sha256_recoverable, digest).has_value());
+    });
     covered(
         "secp256k1::basic_keypair::sign with ecdsa_keccak256_recoverable of a message on secp256k1",
-        "secp256k1::basic_keypair::sign",
-        [&] { BOOST_TEST(made.sign(crypto::ecdsa_keccak256_recoverable, hash).has_value()); });
+        "secp256k1::basic_keypair::sign", [&] {
+            BOOST_TEST(
+                made.sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, hash).has_value());
+        });
     covered(
         "secp256k1::basic_keypair::sign with ecdsa_keccak256_recoverable of a digest on secp256k1",
-        "secp256k1::basic_keypair::sign",
-        [&] { BOOST_TEST(made.sign(crypto::ecdsa_keccak256_recoverable, digest).has_value()); });
+        "secp256k1::basic_keypair::sign", [&] {
+            BOOST_TEST(made.sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, digest)
+                           .has_value());
+        });
     covered("secp256k1::basic_keypair::sign with schnorr, its randomness drawn, on secp256k1",
-            [&] { BOOST_TEST(made.sign(crypto::schnorr, hash).has_value()); });
-    covered("secp256k1::basic_keypair::sign hedged on secp256k1",
-            "secp256k1::basic_keypair::sign(ecdsa_sha256_t",
-            [&] { BOOST_TEST(made.sign(crypto::ecdsa_sha256, digest, randomness).has_value()); });
-    covered("secp256k1::basic_keypair::sign with schnorr's randomness given on secp256k1",
-            "secp256k1::basic_keypair::sign(schnorr_t",
-            [&] { BOOST_TEST(made.sign(crypto::schnorr, hash, randomness).has_value()); });
+            [&] { BOOST_TEST(made.sign(crypto::signing_schemes::schnorr, hash).has_value()); });
+    covered(
+        "secp256k1::basic_keypair::sign hedged on secp256k1",
+        "secp256k1::basic_keypair::sign(ecdsa_sha256_t", [&] {
+            BOOST_TEST(
+                made.sign(crypto::signing_schemes::ecdsa_sha256, digest, randomness).has_value());
+        });
+    covered(
+        "secp256k1::basic_keypair::sign with schnorr's randomness given on secp256k1",
+        "secp256k1::basic_keypair::sign(schnorr_t", [&] {
+            BOOST_TEST(made.sign(crypto::signing_schemes::schnorr, hash, randomness).has_value());
+        });
 }
 
 /**
@@ -209,37 +222,42 @@ void cover_keypair_signing_moved_from() {
             [&] { BOOST_TEST(empty.public_key().error() == crypto::error::invalid_state); });
     covered("secp256k1::basic_keypair::secret moved from on secp256k1",
             [&] { BOOST_TEST(empty.secret().error() == crypto::error::invalid_state); });
-    crypto::prehashed const digest{hash};
+    crypto::signing_schemes::prehashed const digest{hash};
     covered("secp256k1::basic_keypair::sign with ecdsa_sha256 moved from on secp256k1", [&] {
-        BOOST_TEST(empty.sign(crypto::ecdsa_sha256, hash).error() == crypto::error::invalid_state);
+        BOOST_TEST(empty.sign(crypto::signing_schemes::ecdsa_sha256, hash).error() ==
+                   crypto::error::invalid_state);
     });
     covered(
         "secp256k1::basic_keypair::sign with ecdsa_sha256_recoverable moved from on "
         "secp256k1",
         "secp256k1::basic_keypair::sign", [&] {
-            BOOST_TEST(empty.sign(crypto::ecdsa_sha256_recoverable, digest).error() ==
-                       crypto::error::invalid_state);
+            BOOST_TEST(
+                empty.sign(crypto::signing_schemes::ecdsa_sha256_recoverable, digest).error() ==
+                crypto::error::invalid_state);
         });
     covered(
         "secp256k1::basic_keypair::sign with ecdsa_keccak256_recoverable moved from on "
         "secp256k1",
         "secp256k1::basic_keypair::sign", [&] {
-            BOOST_TEST(empty.sign(crypto::ecdsa_keccak256_recoverable, hash).error() ==
-                       crypto::error::invalid_state);
+            BOOST_TEST(
+                empty.sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, hash).error() ==
+                crypto::error::invalid_state);
         });
     covered("secp256k1::basic_keypair::sign with schnorr moved from on secp256k1", [&] {
-        BOOST_TEST(empty.sign(crypto::schnorr, hash).error() == crypto::error::invalid_state);
+        BOOST_TEST(empty.sign(crypto::signing_schemes::schnorr, hash).error() ==
+                   crypto::error::invalid_state);
     });
     covered("secp256k1::basic_keypair::sign hedged moved from on secp256k1",
             "secp256k1::basic_keypair::sign(ecdsa_sha256_t", [&] {
-                BOOST_TEST(empty.sign(crypto::ecdsa_sha256, digest, randomness).error() ==
-                           crypto::error::invalid_state);
+                BOOST_TEST(
+                    empty.sign(crypto::signing_schemes::ecdsa_sha256, digest, randomness).error() ==
+                    crypto::error::invalid_state);
             });
     covered(
         "secp256k1::basic_keypair::sign with schnorr's randomness given moved from on "
         "secp256k1",
         "secp256k1::basic_keypair::sign(schnorr_t", [&] {
-            BOOST_TEST(empty.sign(crypto::schnorr, hash, randomness).error() ==
+            BOOST_TEST(empty.sign(crypto::signing_schemes::schnorr, hash, randomness).error() ==
                        crypto::error::invalid_state);
         });
 }
@@ -293,11 +311,11 @@ void cover_verification() {
     auto const signer = keypair_of(0x51);
     bytes32 const hash = secret_bytes(0x5c);
     auto const hashed = crypto::detail::sha256_of(hash);
-    crypto::prehashed const digest{hashed};
+    crypto::signing_schemes::prehashed const digest{hashed};
     auto const public_key = signer.public_key();
-    auto const schnorr = signer.sign(crypto::schnorr, hash, secret_bytes(0x01));
-    auto const ecdsa = signer.sign(crypto::ecdsa_sha256, hash);
-    auto recoverable = signer.sign(crypto::ecdsa_sha256_recoverable, hash);
+    auto const schnorr = signer.sign(crypto::signing_schemes::schnorr, hash, secret_bytes(0x01));
+    auto const ecdsa = signer.sign(crypto::signing_schemes::ecdsa_sha256, hash);
+    auto recoverable = signer.sign(crypto::signing_schemes::ecdsa_sha256_recoverable, hash);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(schnorr.has_value()) ||
         !BOOST_TEST(ecdsa.has_value()) || !BOOST_TEST(recoverable.has_value())) {
         return;
@@ -305,35 +323,43 @@ void cover_verification() {
     auto const xonly_key = public_key->xonly();
     bytes32 const not_a_key = secret_bytes(0xff);
     covered("secp256k1::recover of a message on secp256k1", [&] {
-        BOOST_TEST(secp::recover(crypto::ecdsa_sha256_recoverable, *recoverable, hash).has_value());
+        BOOST_TEST(
+            secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *recoverable, hash)
+                .has_value());
     });
     covered("secp256k1::recover of a digest on secp256k1", [&] {
         BOOST_TEST(
-            secp::recover(crypto::ecdsa_sha256_recoverable, *recoverable, digest).has_value());
+            secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *recoverable, digest)
+                .has_value());
     });
     covered("secp256k1 crypto::verify of schnorr on secp256k1", "crypto::verify(schnorr_t", [&] {
-        BOOST_TEST(crypto::verify(crypto::schnorr, *schnorr, hash, xonly_key).has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *schnorr, hash, xonly_key)
+                       .has_value());
     });
     covered(
         "secp256k1 crypto::verify of schnorr with the typed key on secp256k1",
         "crypto::verify(schnorr_t", [&] {
-            BOOST_TEST(crypto::verify(crypto::schnorr, *schnorr, hash, *public_key).has_value());
+            BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *schnorr, hash, *public_key)
+                           .has_value());
         });
-    covered(
-        "secp256k1 crypto::verify of ecdsa_sha256 of a message on secp256k1",
-        "crypto::verify(ecdsa_sha256_t", [&] {
-            BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *ecdsa, hash, *public_key).has_value());
-        });
-    covered("secp256k1 crypto::verify of ecdsa_sha256 of a digest on secp256k1",
+    covered("secp256k1 crypto::verify of ecdsa_sha256 of a message on secp256k1",
             "crypto::verify(ecdsa_sha256_t", [&] {
                 BOOST_TEST(
-                    crypto::verify(crypto::ecdsa_sha256, *ecdsa, digest, *public_key).has_value());
+                    crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa, hash, *public_key)
+                        .has_value());
             });
-    covered("secp256k1 crypto::verify of schnorr with a key off the curve on secp256k1",
-            "crypto::verify(schnorr_t", [&] {
-                BOOST_TEST(crypto::verify(crypto::schnorr, *schnorr, hash, not_a_key).error() ==
-                           crypto::error::invalid_public_key);
+    covered("secp256k1 crypto::verify of ecdsa_sha256 of a digest on secp256k1",
+            "crypto::verify(ecdsa_sha256_t", [&] {
+                BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa, digest,
+                                          *public_key)
+                               .has_value());
             });
+    covered(
+        "secp256k1 crypto::verify of schnorr with a key off the curve on secp256k1",
+        "crypto::verify(schnorr_t", [&] {
+            BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *schnorr, hash, not_a_key)
+                           .error() == crypto::error::invalid_public_key);
+        });
     auto id_of_four = recoverable->bytes();
     id_of_four[64] = 4;
     auto const bad_id = secp::recoverable_signature::from_bytes(id_of_four);
@@ -341,8 +367,8 @@ void cover_verification() {
         return;
     }
     covered("secp256k1::recover with a recovery id of 4 on secp256k1", [&] {
-        BOOST_TEST(secp::recover(crypto::ecdsa_sha256_recoverable, *bad_id, hash).error() ==
-                   crypto::error::invalid_signature);
+        BOOST_TEST(secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *bad_id, hash)
+                       .error() == crypto::error::invalid_signature);
     });
 }
 
@@ -350,8 +376,8 @@ void cover_verification() {
 void cover_ethereum_recovery() {
     auto const signer = keypair_of(0x53);
     bytes32 const hash = secret_bytes(0x5c);
-    crypto::prehashed const digest{hash};
-    auto const keccak = signer.sign(crypto::ecdsa_keccak256_recoverable, hash);
+    crypto::signing_schemes::prehashed const digest{hash};
+    auto const keccak = signer.sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, hash);
     if (!BOOST_TEST(keccak.has_value())) {
         return;
     }
@@ -363,21 +389,23 @@ void cover_ethereum_recovery() {
     }
     covered("secp256k1::recover with ecdsa_keccak256_recoverable of a message on secp256k1",
             "secp256k1::recover(ecdsa_keccak256_recoverable_t", [&] {
-                BOOST_TEST(
-                    secp::recover(crypto::ecdsa_keccak256_recoverable, *keccak, hash).has_value());
+                BOOST_TEST(secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                         *keccak, hash)
+                               .has_value());
             });
-    covered(
-        "secp256k1::recover with ecdsa_keccak256_recoverable of a digest on secp256k1",
-        "secp256k1::recover(ecdsa_keccak256_recoverable_t", [&] {
-            BOOST_TEST(
-                secp::recover(crypto::ecdsa_keccak256_recoverable, *keccak, digest).has_value());
-        });
+    covered("secp256k1::recover with ecdsa_keccak256_recoverable of a digest on secp256k1",
+            "secp256k1::recover(ecdsa_keccak256_recoverable_t", [&] {
+                BOOST_TEST(secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                         *keccak, digest)
+                               .has_value());
+            });
     covered(
         "secp256k1::recover with ecdsa_keccak256_recoverable and a recovery id of 4 on "
         "secp256k1",
         "secp256k1::recover(ecdsa_keccak256_recoverable_t", [&] {
-            BOOST_TEST(secp::recover(crypto::ecdsa_keccak256_recoverable, *bad_id, hash).error() ==
-                       crypto::error::invalid_signature);
+            BOOST_TEST(
+                secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, *bad_id, hash)
+                    .error() == crypto::error::invalid_signature);
         });
 }
 
@@ -386,8 +414,8 @@ void cover_public_key_verify() {
     auto const signer = keypair_of(0x52);
     bytes32 const hash = secret_bytes(0x5d);
     auto const public_key = signer.public_key();
-    auto const schnorr = signer.sign(crypto::schnorr, hash, secret_bytes(0x01));
-    auto const ecdsa = signer.sign(crypto::ecdsa_sha256, hash);
+    auto const schnorr = signer.sign(crypto::signing_schemes::schnorr, hash, secret_bytes(0x01));
+    auto const ecdsa = signer.sign(crypto::signing_schemes::ecdsa_sha256, hash);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(schnorr.has_value()) ||
         !BOOST_TEST(ecdsa.has_value())) {
         return;
@@ -399,17 +427,22 @@ void cover_public_key_verify() {
         return;
     }
     covered("secp256k1::public_key::verify of ecdsa_sha256 on secp256k1", [&] {
-        BOOST_TEST(public_key->verify(crypto::ecdsa_sha256, *ecdsa, hash).has_value());
+        BOOST_TEST(
+            public_key->verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa, hash).has_value());
     });
-    covered("secp256k1::public_key::verify of schnorr on secp256k1",
-            [&] { BOOST_TEST(public_key->verify(crypto::schnorr, *schnorr, hash).has_value()); });
+    covered("secp256k1::public_key::verify of schnorr on secp256k1", [&] {
+        BOOST_TEST(
+            public_key->verify(crypto::signing_schemes::schnorr, *schnorr, hash).has_value());
+    });
     covered("secp256k1::public_key::verify of ecdsa_sha256 of another signature on secp256k1", [&] {
-        BOOST_TEST(public_key->verify(crypto::ecdsa_sha256, *schnorr_as_ecdsa, hash).error() ==
-                   crypto::error::invalid_signature);
+        BOOST_TEST(
+            public_key->verify(crypto::signing_schemes::ecdsa_sha256, *schnorr_as_ecdsa, hash)
+                .error() == crypto::error::invalid_signature);
     });
     covered("secp256k1::public_key::verify of schnorr of another signature on secp256k1", [&] {
-        BOOST_TEST(public_key->verify(crypto::schnorr, *ecdsa_as_schnorr, hash).error() ==
-                   crypto::error::invalid_signature);
+        BOOST_TEST(
+            public_key->verify(crypto::signing_schemes::schnorr, *ecdsa_as_schnorr, hash).error() ==
+            crypto::error::invalid_signature);
     });
 }
 
@@ -451,33 +484,41 @@ void cover_free_forms() {
     auto const peer = keypair_of(0x63).public_key();
     bytes32 const hash = secret_bytes(0x5e);
     bytes32 const randomness = secret_bytes(0x5f);
-    covered("secp256k1 crypto::sign with ecdsa_sha256 on secp256k1", "crypto::sign",
-            [&] { BOOST_TEST(crypto::sign(made, crypto::ecdsa_sha256, hash).has_value()); });
-    covered("secp256k1 crypto::sign hedged on secp256k1", "crypto::sign", [&] {
-        BOOST_TEST(crypto::sign(made, crypto::ecdsa_sha256, hash, randomness).has_value());
+    covered("secp256k1 crypto::sign with ecdsa_sha256 on secp256k1", "crypto::sign", [&] {
+        BOOST_TEST(crypto::sign(made, crypto::signing_schemes::ecdsa_sha256, hash).has_value());
     });
-    covered("secp256k1 crypto::sign with schnorr's randomness given on secp256k1", "crypto::sign",
-            [&] { BOOST_TEST(crypto::sign(made, crypto::schnorr, hash, randomness).has_value()); });
-    covered("secp256k1 crypto::sign with ecdsa_sha256_recoverable on secp256k1", "crypto::sign",
-            [&] {
-                BOOST_TEST(crypto::sign(made, crypto::ecdsa_sha256_recoverable, hash).has_value());
-            });
+    covered("secp256k1 crypto::sign hedged on secp256k1", "crypto::sign", [&] {
+        BOOST_TEST(crypto::sign(made, crypto::signing_schemes::ecdsa_sha256, hash, randomness)
+                       .has_value());
+    });
     covered(
-        "secp256k1 crypto::sign with ecdsa_keccak256_recoverable of a message on secp256k1",
-        "crypto::sign", [&] {
-            BOOST_TEST(crypto::sign(made, crypto::ecdsa_keccak256_recoverable, hash).has_value());
+        "secp256k1 crypto::sign with schnorr's randomness given on secp256k1", "crypto::sign", [&] {
+            BOOST_TEST(
+                crypto::sign(made, crypto::signing_schemes::schnorr, hash, randomness).has_value());
         });
-    covered("secp256k1 crypto::sign with ecdsa_keccak256_recoverable of a digest on secp256k1",
+    covered(
+        "secp256k1 crypto::sign with ecdsa_sha256_recoverable on secp256k1", "crypto::sign", [&] {
+            BOOST_TEST(crypto::sign(made, crypto::signing_schemes::ecdsa_sha256_recoverable, hash)
+                           .has_value());
+        });
+    covered("secp256k1 crypto::sign with ecdsa_keccak256_recoverable of a message on secp256k1",
             "crypto::sign", [&] {
                 BOOST_TEST(
-                    crypto::sign(made, crypto::ecdsa_keccak256_recoverable, crypto::prehashed{hash})
+                    crypto::sign(made, crypto::signing_schemes::ecdsa_keccak256_recoverable, hash)
                         .has_value());
             });
+    covered("secp256k1 crypto::sign with ecdsa_keccak256_recoverable of a digest on secp256k1",
+            "crypto::sign", [&] {
+                BOOST_TEST(crypto::sign(made, crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                        crypto::signing_schemes::prehashed{hash})
+                               .has_value());
+            });
     covered("secp256k1 crypto::sign with schnorr, its randomness drawn, on secp256k1",
-            "crypto::sign",
-            [&] { BOOST_TEST(crypto::sign(made, crypto::schnorr, hash).has_value()); });
+            "crypto::sign", [&] {
+                BOOST_TEST(crypto::sign(made, crypto::signing_schemes::schnorr, hash).has_value());
+            });
     covered("secp256k1 crypto::sign moved from on secp256k1", "crypto::sign", [&] {
-        BOOST_TEST(crypto::sign(empty, crypto::ecdsa_sha256, hash).error() ==
+        BOOST_TEST(crypto::sign(empty, crypto::signing_schemes::ecdsa_sha256, hash).error() ==
                    crypto::error::invalid_state);
     });
     covered("secp256k1 crypto::agree on secp256k1", "crypto::agree",
@@ -490,7 +531,8 @@ void cover_free_forms() {
 /** ECDSA's DER form and the free x-only tweak, a refusal of each. */
 void cover_signature_forms() {
     auto const signer = keypair_of(0x61);
-    auto const ecdsa = signer.sign(crypto::ecdsa_sha256, crypto::prehashed{secret_bytes(0x5d)});
+    auto const ecdsa = signer.sign(crypto::signing_schemes::ecdsa_sha256,
+                                   crypto::signing_schemes::prehashed{secret_bytes(0x5d)});
     auto const public_key = signer.public_key();
     if (!BOOST_TEST(ecdsa.has_value()) || !BOOST_TEST(public_key.has_value())) {
         return;
@@ -526,7 +568,8 @@ void cover_signature_forms() {
 /** ECDSA's low-S functions, a refusal of each. */
 void cover_low_s() {
     auto const signer = keypair_of(0x62);
-    auto const ecdsa = signer.sign(crypto::ecdsa_sha256, crypto::prehashed{secret_bytes(0x5e)});
+    auto const ecdsa = signer.sign(crypto::signing_schemes::ecdsa_sha256,
+                                   crypto::signing_schemes::prehashed{secret_bytes(0x5e)});
     if (!BOOST_TEST(ecdsa.has_value())) {
         return;
     }

@@ -261,7 +261,7 @@ its 32-byte scalar and made again from it (<<crypto-p256-keys>>), and draws a
 fresh key pair for each session. It sends both public keys raw, the 65 bytes of
 WebCrypto's `exportKey("raw")`, and the receiver makes each a `public_key`,
 which checks the point once. Both sides hash the handshake's bytes with SHA-256
-and each signs the digest, marked `+crypto::prehashed{digest}+`, with its
+and each signs the digest, marked `+crypto::signing_schemes::prehashed{digest}+`, with its
 identity, as WebCrypto's ECDSA with SHA-256 signs (<<crypto-p256-ecdsa>>). A
 signature has two forms, s and n - s, and both verify; a protocol that requires
 one form, low S, gets it from `sign`, which signs no other, and its receiver

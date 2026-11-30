@@ -275,8 +275,12 @@ void pkcs8_round_trip(secp::keypair const& key, bytes const& secret) {
     BOOST_TEST(public_of(*decoded) == public_of(key));
     BOOST_TEST(pkcs8(*decoded) == private_encoding);
     std::array<std::uint8_t, 32> const hash{1, 2, 3};
-    BOOST_TEST(decoded->sign(crypto::ecdsa_sha256, crypto::prehashed{hash}).value() ==
-               key.sign(crypto::ecdsa_sha256, crypto::prehashed{hash}).value());
+    BOOST_TEST(
+        decoded
+            ->sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{hash})
+            .value() ==
+        key.sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{hash})
+            .value());
 }
 
 // One key pair's SPKI in both forms and its PKCS#8, armoured as PEM under their labels: the text

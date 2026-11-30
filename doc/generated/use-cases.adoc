@@ -73,14 +73,14 @@
 |<<crypto-block,[.keep]`+order_reference.cpp+`>>
 
 |Prove who wrote a message posted to a relay
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::schnorr, message)+`, `+crypto::verify+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::schnorr, message)+`, `+crypto::verify+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
 |<<crypto-p2p-signed,[.keep]`+signed_message.cpp+`>>
 
 |Check a software update or a licence file
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::ecdsa_sha256, message)+`, `+public_key::from_bytes+`, `+crypto::verify+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+public_key::from_bytes+`, `+crypto::verify+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
@@ -102,7 +102,7 @@
 |<<crypto-p2p-nostr-dm,[.keep]`+ecdh_x_coordinate.cpp+`>>
 
 |Find who signed a message or a transaction without being sent their key (Ethereum's signatures)
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::ecdsa_keccak256_recoverable, message)+`, `+recover+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, message)+`, `+recover+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+` +
@@ -154,7 +154,7 @@
 |<<crypto-wallets-key,[.keep]`+wallet_key.cpp+`>>
 
 |Sign a Bitcoin SegWit v0 input (a domain library's job)
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::ecdsa_sha256, crypto::prehashed{sighash})+`, `+to_der+`, `+is_low_s+`, `+normalize_low_s+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{sighash})+`, `+to_der+`, `+is_low_s+`, `+normalize_low_s+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
@@ -194,7 +194,7 @@
 |<<crypto-overview-hash2,[.keep]`+constant_time_equal_hmac.cpp+`>>
 
 |Sign and verify with Ed25519 (RFC 8032), or with Ed25519ph a message's SHA-512 or a large message in pieces
-|In `+curves::ed25519+`: `+keypair::from_secret+`, `+keypair::generate+`, `+keypair::sign(crypto::eddsa, message)+`, `+keypair::sign(crypto::eddsa_prehashed, crypto::prehashed{digest})+`, `+crypto::verify+`; `+prehashed_signer<webcpp::hash::sha2_512>+`
+|In `+curves::ed25519+`: `+keypair::from_secret+`, `+keypair::generate+`, `+keypair::sign(crypto::signing_schemes::eddsa, message)+`, `+keypair::sign(crypto::signing_schemes::eddsa_prehashed, crypto::signing_schemes::prehashed{digest})+`, `+crypto::verify+`; `+prehashed_signer<webcpp::hash::sha2_512>+`
 |libsodium
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//ed25519-default+`
@@ -268,7 +268,7 @@
 |<<crypto-p256-keys,[.keep]`+p256_keys.cpp+`>>
 
 |Sign what a browser's WebCrypto verifies and verify what it signs (ECDSA on P-256 with SHA-256), low S where a protocol requires it, as webcpp::trystero's handshakes
-|In `+curves::p256+`: `+keypair::sign(crypto::ecdsa_sha256, message)+`, `+crypto::verify+`, `+is_low_s+`, `+normalize_low_s+`; `+to_der+`, `+from_der+` for X.509
+|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+crypto::verify+`, `+is_low_s+`, `+normalize_low_s+`; `+to_der+`, `+from_der+` for X.509
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`
@@ -290,7 +290,7 @@
 |<<crypto-p256-formats,[.keep]`+p256_key_formats.cpp+`>>
 
 |Sign a peer-to-peer handshake a browser's WebCrypto verifies, low S, check the peer's, and derive the session key from ECDH (Trystero's protocol is webcpp::trystero's)
-|In `+curves::p256+`: `+keypair::sign(crypto::ecdsa_sha256, crypto::prehashed{digest})+`, `+is_low_s+`, `+crypto::verify+`, `+keypair::agree+`; `+webcpp::hash::hkdf+` for the key
+|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{digest})+`, `+is_low_s+`, `+crypto::verify+`, `+keypair::agree+`; `+webcpp::hash::hkdf+` for the key
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`

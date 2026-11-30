@@ -39,17 +39,19 @@ void print(char const* name, std::span<std::uint8_t const> bytes) {
 
 // Signs message with key and checks the signature under the key's x-only public key. The
 // auxiliary randomness is BIP340's first vector's, 32 zero bytes, so that the output is the same
-// on every run; sign(crypto::schnorr, message) alone draws fresh bytes, as BIP340 recommends.
+// on every run; sign(crypto::signing_schemes::schnorr, message) alone draws fresh bytes, as BIP340
+// recommends.
 bool sign_and_verify(secp256k1::keypair const& key, std::span<std::uint8_t const> message) {
     std::array<std::uint8_t, 32> const aux{};
     auto const public_key = key.public_key();
-    auto const signature = key.sign(crypto::schnorr, message, aux);
+    auto const signature = key.sign(crypto::signing_schemes::schnorr, message, aux);
     if (!public_key || !signature) {
         return false;
     }
     print("public key", public_key->xonly());
     print("signature ", signature->bytes());
-    return crypto::verify(crypto::schnorr, *signature, message, *public_key).has_value();
+    return crypto::verify(crypto::signing_schemes::schnorr, *signature, message, *public_key)
+        .has_value();
 }
 
 }  // namespace

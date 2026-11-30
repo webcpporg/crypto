@@ -75,13 +75,13 @@ struct plain_tag {};
 namespace webcpp::crypto::detail {
 
 template <>
-inline constexpr bool signs_with_v<stand_in_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<stand_in_keypair, signing_schemes::ecdsa_sha256_t> = true;
 
 template <>
-inline constexpr bool verifies_with_v<stand_in_public_key, ecdsa_sha256_t> = true;
+inline constexpr bool verifies_with_v<stand_in_public_key, signing_schemes::ecdsa_sha256_t> = true;
 
 template <>
-struct signature_of<stand_in_public_key, ecdsa_sha256_t> {
+struct signature_of<stand_in_public_key, signing_schemes::ecdsa_sha256_t> {
     using type = stand_in_signature;
 };
 
@@ -91,7 +91,7 @@ struct key_backend<stand_in_keypair> {
 };
 
 template <>
-inline constexpr bool signs_with_v<stand_in_async_keypair, ecdsa_sha256_t> = true;
+inline constexpr bool signs_with_v<stand_in_async_keypair, signing_schemes::ecdsa_sha256_t> = true;
 
 template <>
 struct key_backend<stand_in_async_keypair> {
@@ -102,7 +102,7 @@ template <>
 inline constexpr bool asynchronous_backend_v<stand_in_async_backend> = true;
 
 template <>
-inline constexpr bool has_verifier_v<ecdsa_sha256_t, stand_in_verified_key> = true;
+inline constexpr bool has_verifier_v<signing_schemes::ecdsa_sha256_t, stand_in_verified_key> = true;
 
 }  // namespace webcpp::crypto::detail
 
@@ -131,57 +131,73 @@ constexpr bool none_from_empty_braces(crypto::detail::scheme_list<Schemes...> /*
 }
 
 static_assert(none_from_empty_braces(crypto::detail::all_schemes{}));
-static_assert(!std::is_constructible_v<crypto::ecdsa_sha256_t, int>);
-static_assert(std::is_same_v<decltype(crypto::eddsa), crypto::eddsa_t const>);
-static_assert(std::is_same_v<decltype(crypto::eddsa_prehashed), crypto::eddsa_prehashed_t const>);
-static_assert(std::is_same_v<decltype(crypto::ecdsa_sha256), crypto::ecdsa_sha256_t const>);
-static_assert(std::is_same_v<decltype(crypto::ecdsa_sha256_recoverable),
-                             crypto::ecdsa_sha256_recoverable_t const>);
-static_assert(std::is_same_v<decltype(crypto::ecdsa_keccak256_recoverable),
-                             crypto::ecdsa_keccak256_recoverable_t const>);
-static_assert(std::is_same_v<decltype(crypto::schnorr), crypto::schnorr_t const>);
+static_assert(!std::is_constructible_v<crypto::signing_schemes::ecdsa_sha256_t, int>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::eddsa),
+                             crypto::signing_schemes::eddsa_t const>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::eddsa_prehashed),
+                             crypto::signing_schemes::eddsa_prehashed_t const>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::ecdsa_sha256),
+                             crypto::signing_schemes::ecdsa_sha256_t const>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::ecdsa_sha256_recoverable),
+                             crypto::signing_schemes::ecdsa_sha256_recoverable_t const>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::ecdsa_keccak256_recoverable),
+                             crypto::signing_schemes::ecdsa_keccak256_recoverable_t const>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::schnorr),
+                             crypto::signing_schemes::schnorr_t const>);
 
 // The schemes' sizes.
-static_assert(crypto::detail::scheme_traits<crypto::eddsa_t>::signature_size == 64);
-static_assert(crypto::detail::scheme_traits<crypto::eddsa_t>::digest_size == 0);
-static_assert(crypto::detail::scheme_traits<crypto::eddsa_prehashed_t>::signature_size == 64);
-static_assert(crypto::detail::scheme_traits<crypto::eddsa_prehashed_t>::digest_size == 64);
-static_assert(crypto::detail::scheme_traits<crypto::ecdsa_sha256_t>::signature_size == 64);
-static_assert(crypto::detail::scheme_traits<crypto::ecdsa_sha256_t>::digest_size == 32);
-static_assert(crypto::detail::scheme_traits<crypto::ecdsa_sha256_recoverable_t>::signature_size ==
-              65);
-static_assert(crypto::detail::scheme_traits<crypto::ecdsa_sha256_recoverable_t>::digest_size == 32);
+static_assert(crypto::detail::scheme_traits<crypto::signing_schemes::eddsa_t>::signature_size ==
+              64);
+static_assert(crypto::detail::scheme_traits<crypto::signing_schemes::eddsa_t>::digest_size == 0);
 static_assert(
-    crypto::detail::scheme_traits<crypto::ecdsa_keccak256_recoverable_t>::signature_size == 65);
-static_assert(crypto::detail::scheme_traits<crypto::ecdsa_keccak256_recoverable_t>::digest_size ==
+    crypto::detail::scheme_traits<crypto::signing_schemes::eddsa_prehashed_t>::signature_size ==
+    64);
+static_assert(
+    crypto::detail::scheme_traits<crypto::signing_schemes::eddsa_prehashed_t>::digest_size == 64);
+static_assert(
+    crypto::detail::scheme_traits<crypto::signing_schemes::ecdsa_sha256_t>::signature_size == 64);
+static_assert(crypto::detail::scheme_traits<crypto::signing_schemes::ecdsa_sha256_t>::digest_size ==
               32);
-static_assert(crypto::detail::scheme_traits<crypto::schnorr_t>::signature_size == 64);
-static_assert(crypto::detail::scheme_traits<crypto::schnorr_t>::digest_size == 0);
+static_assert(crypto::detail::scheme_traits<
+                  crypto::signing_schemes::ecdsa_sha256_recoverable_t>::signature_size == 65);
+static_assert(crypto::detail::scheme_traits<
+                  crypto::signing_schemes::ecdsa_sha256_recoverable_t>::digest_size == 32);
+static_assert(crypto::detail::scheme_traits<
+                  crypto::signing_schemes::ecdsa_keccak256_recoverable_t>::signature_size == 65);
+static_assert(crypto::detail::scheme_traits<
+                  crypto::signing_schemes::ecdsa_keccak256_recoverable_t>::digest_size == 32);
+static_assert(crypto::detail::scheme_traits<crypto::signing_schemes::schnorr_t>::signature_size ==
+              64);
+static_assert(crypto::detail::scheme_traits<crypto::signing_schemes::schnorr_t>::digest_size == 0);
 
 // The marker deduces its size from a fixed-size digest of each kind.
-static_assert(std::is_same_v<decltype(crypto::prehashed{digest32{}}), crypto::prehashed<32>>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::prehashed{digest32{}}),
+                             crypto::signing_schemes::prehashed<32>>);
 static_assert(
-    std::is_same_v<decltype(crypto::prehashed{boost::hash2::digest<32>{}}), crypto::prehashed<32>>);
-static_assert(
-    std::is_same_v<decltype(crypto::prehashed{std::declval<std::span<std::uint8_t, 48>>()}),
-                   crypto::prehashed<48>>);
-static_assert(
-    std::is_same_v<decltype(crypto::prehashed{std::declval<std::span<std::uint8_t const, 32>>()}),
-                   crypto::prehashed<32>>);
+    std::is_same_v<decltype(crypto::signing_schemes::prehashed{boost::hash2::digest<32>{}}),
+                   crypto::signing_schemes::prehashed<32>>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::prehashed{
+                                 std::declval<std::span<std::uint8_t, 48>>()}),
+                             crypto::signing_schemes::prehashed<48>>);
+static_assert(std::is_same_v<decltype(crypto::signing_schemes::prehashed{
+                                 std::declval<std::span<std::uint8_t const, 32>>()}),
+                             crypto::signing_schemes::prehashed<32>>);
 
 // No conversion turns a span or an array into a marker, or a marker into a span.
-static_assert(!std::is_convertible_v<std::span<std::uint8_t const, 32>, crypto::prehashed<32>>);
-static_assert(!std::is_convertible_v<crypto::prehashed<32>, message_span>);
-static_assert(!std::is_convertible_v<digest32, crypto::prehashed<32>>);
-static_assert(!std::is_convertible_v<boost::hash2::digest<32>, crypto::prehashed<32>>);
+static_assert(!std::is_convertible_v<std::span<std::uint8_t const, 32>,
+                                     crypto::signing_schemes::prehashed<32>>);
+static_assert(!std::is_convertible_v<crypto::signing_schemes::prehashed<32>, message_span>);
+static_assert(!std::is_convertible_v<digest32, crypto::signing_schemes::prehashed<32>>);
+static_assert(
+    !std::is_convertible_v<boost::hash2::digest<32>, crypto::signing_schemes::prehashed<32>>);
 
 // What is a message and what is a marker.
 static_assert(crypto::detail::is_message_v<digest32>);
 static_assert(crypto::detail::is_message_v<message_span>);
 static_assert(crypto::detail::is_message_v<std::vector<std::uint8_t>>);
-static_assert(!crypto::detail::is_message_v<crypto::prehashed<32>>);
+static_assert(!crypto::detail::is_message_v<crypto::signing_schemes::prehashed<32>>);
 static_assert(!crypto::detail::is_message_v<int>);
-static_assert(crypto::detail::is_prehashed_v<crypto::prehashed<32>>);
+static_assert(crypto::detail::is_prehashed_v<crypto::signing_schemes::prehashed<32>>);
 static_assert(!crypto::detail::is_prehashed_v<digest32>);
 
 // A backend signs a digest unless it completes by itself; a byte key has no backend.
@@ -191,43 +207,54 @@ static_assert(!crypto::detail::signs_prehashed_v<stand_in_async_backend>);
 static_assert(std::is_void_v<crypto::detail::key_backend<stand_in_public_key>::type>);
 
 // can_sign: a message of any size, or a marker of the scheme's digest size.
-static_assert(crypto::can_sign<stand_in_keypair, crypto::ecdsa_sha256_t, digest32>);
-static_assert(crypto::can_sign<stand_in_keypair, crypto::ecdsa_sha256_t, digest32 const&>);
-static_assert(crypto::can_sign<stand_in_keypair, crypto::ecdsa_sha256_t, message_span>);
-static_assert(crypto::can_sign<stand_in_keypair, crypto::ecdsa_sha256_t, crypto::prehashed<32>>);
-static_assert(!crypto::can_sign<stand_in_keypair, crypto::ecdsa_sha256_t, crypto::prehashed<48>>);
-static_assert(!crypto::can_sign<stand_in_keypair, crypto::ecdsa_sha256_t, int>);
-static_assert(!crypto::can_sign<stand_in_keypair, crypto::schnorr_t, message_span>);
-static_assert(!crypto::can_sign<stand_in_keypair, crypto::eddsa_t, message_span>);
+static_assert(
+    crypto::can_sign<stand_in_keypair, crypto::signing_schemes::ecdsa_sha256_t, digest32>);
+static_assert(
+    crypto::can_sign<stand_in_keypair, crypto::signing_schemes::ecdsa_sha256_t, digest32 const&>);
+static_assert(
+    crypto::can_sign<stand_in_keypair, crypto::signing_schemes::ecdsa_sha256_t, message_span>);
+static_assert(crypto::can_sign<stand_in_keypair, crypto::signing_schemes::ecdsa_sha256_t,
+                               crypto::signing_schemes::prehashed<32>>);
+static_assert(!crypto::can_sign<stand_in_keypair, crypto::signing_schemes::ecdsa_sha256_t,
+                                crypto::signing_schemes::prehashed<48>>);
+static_assert(!crypto::can_sign<stand_in_keypair, crypto::signing_schemes::ecdsa_sha256_t, int>);
+static_assert(
+    !crypto::can_sign<stand_in_keypair, crypto::signing_schemes::schnorr_t, message_span>);
+static_assert(!crypto::can_sign<stand_in_keypair, crypto::signing_schemes::eddsa_t, message_span>);
 
 // On a backend that completes by itself, the message alone.
-static_assert(crypto::can_sign<stand_in_async_keypair, crypto::ecdsa_sha256_t, message_span>);
-static_assert(
-    !crypto::can_sign<stand_in_async_keypair, crypto::ecdsa_sha256_t, crypto::prehashed<32>>);
+static_assert(crypto::can_sign<stand_in_async_keypair, crypto::signing_schemes::ecdsa_sha256_t,
+                               message_span>);
+static_assert(!crypto::can_sign<stand_in_async_keypair, crypto::signing_schemes::ecdsa_sha256_t,
+                                crypto::signing_schemes::prehashed<32>>);
 
 // can_verify: the same, over the public key, with the key's signature type.
-static_assert(crypto::can_verify<crypto::ecdsa_sha256_t, stand_in_signature, message_span,
-                                 stand_in_public_key>);
-static_assert(crypto::can_verify<crypto::ecdsa_sha256_t, stand_in_signature const&,
-                                 crypto::prehashed<32>, stand_in_public_key const&>);
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, stand_in_signature, crypto::prehashed<48>,
-                                  stand_in_public_key>);
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, stand_in_signature,
+                                 message_span, stand_in_public_key>);
 static_assert(
-    !crypto::can_verify<crypto::schnorr_t, stand_in_signature, message_span, stand_in_public_key>);
+    crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, stand_in_signature const&,
+                       crypto::signing_schemes::prehashed<32>, stand_in_public_key const&>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, stand_in_signature,
+                                  crypto::signing_schemes::prehashed<48>, stand_in_public_key>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, stand_in_signature,
+                                  message_span, stand_in_public_key>);
 // Another type of the same size, and bytes, are no signature of the key's (design R1).
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, other_signature, message_span,
-                                  stand_in_public_key>);
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, std::array<std::uint8_t, 64>,
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, other_signature,
                                   message_span, stand_in_public_key>);
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, std::span<std::uint8_t const>,
-                                  message_span, stand_in_public_key>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  std::array<std::uint8_t, 64>, message_span, stand_in_public_key>);
+static_assert(
+    !crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>,
+                        message_span, stand_in_public_key>);
 // A key whose curve names no signature type verifies nothing.
-static_assert(std::is_void_v<crypto::detail::signature_of_t<stand_in_keypair, crypto::eddsa_t>>);
+static_assert(std::is_void_v<
+              crypto::detail::signature_of_t<stand_in_keypair, crypto::signing_schemes::eddsa_t>>);
 
 // The two traits are apart: a key pair does not verify, a public key does not sign.
-static_assert(!crypto::can_sign<stand_in_public_key, crypto::ecdsa_sha256_t, message_span>);
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, stand_in_signature, message_span,
-                                  stand_in_keypair>);
+static_assert(
+    !crypto::can_sign<stand_in_public_key, crypto::signing_schemes::ecdsa_sha256_t, message_span>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, stand_in_signature,
+                                  message_span, stand_in_keypair>);
 
 // The catch-all verify is a candidate where no curve declares a verifier, and steps aside where
 // one does; a requires-expression reads its declaration alone, never its refusal.
@@ -235,10 +262,11 @@ template <class PublicKey>
 concept catch_all_verify = requires(std::array<std::uint8_t, 64> const& signature,
                                     message_span message, PublicKey const& public_key) {
     {
-        crypto::verify(crypto::ecdsa_sha256, signature, message, public_key)
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, signature, message, public_key)
     } -> std::same_as<boost::system::result<void>>;
 };
-static_assert(!crypto::detail::has_verifier_v<crypto::ecdsa_sha256_t, stand_in_public_key>);
+static_assert(
+    !crypto::detail::has_verifier_v<crypto::signing_schemes::ecdsa_sha256_t, stand_in_public_key>);
 static_assert(catch_all_verify<stand_in_public_key>);
 static_assert(!catch_all_verify<stand_in_verified_key>);
 
@@ -248,10 +276,10 @@ static_assert(!catch_all_verify<stand_in_verified_key>);
 template <class Backend, class PublicKey>
 concept catch_all_verify_on = requires(std::array<std::uint8_t, 64> const& signature,
                                        message_span message, PublicKey const& public_key) {
-    crypto::verify<Backend>(crypto::ecdsa_sha256, signature, message, public_key);
+    crypto::verify<Backend>(crypto::signing_schemes::ecdsa_sha256, signature, message, public_key);
 };
 static_assert(!catch_all_verify_on<stand_in_backend, stand_in_public_key>);
-static_assert(catch_all_verify_on<crypto::ecdsa_sha256_t, stand_in_public_key>);
+static_assert(catch_all_verify_on<crypto::signing_schemes::ecdsa_sha256_t, stand_in_public_key>);
 
 // The catch-all takes a scheme tag alone: a four-argument verify whose first argument is not a
 // scheme, found by argument-dependent lookup through a crypto type, is not captured.
@@ -268,35 +296,39 @@ constexpr bool catch_all_takes_each(crypto::detail::scheme_list<Schemes...> /*li
 
 static_assert(catch_all_takes_each(crypto::detail::all_schemes{}));
 static_assert(!catch_all_takes<int>);
-static_assert(!catch_all_takes<crypto::prehashed<32>>);
-static_assert(crypto::detail::is_scheme_v<crypto::ecdsa_sha256_recoverable_t>);
-static_assert(crypto::detail::is_scheme_v<crypto::ecdsa_keccak256_recoverable_t>);
+static_assert(!catch_all_takes<crypto::signing_schemes::prehashed<32>>);
+static_assert(crypto::detail::is_scheme_v<crypto::signing_schemes::ecdsa_sha256_recoverable_t>);
+static_assert(crypto::detail::is_scheme_v<crypto::signing_schemes::ecdsa_keccak256_recoverable_t>);
 // Ethereum's scheme takes a message or Keccak-256's 32-byte digest, and no other size.
-static_assert(
-    crypto::detail::input_valid_v<crypto::ecdsa_keccak256_recoverable_t, message_span, void>);
-static_assert(crypto::detail::input_valid_v<crypto::ecdsa_keccak256_recoverable_t,
-                                            crypto::prehashed<32>, void>);
-static_assert(!crypto::detail::input_valid_v<crypto::ecdsa_keccak256_recoverable_t,
-                                             crypto::prehashed<20>, void>);
+static_assert(crypto::detail::input_valid_v<crypto::signing_schemes::ecdsa_keccak256_recoverable_t,
+                                            message_span, void>);
+static_assert(crypto::detail::input_valid_v<crypto::signing_schemes::ecdsa_keccak256_recoverable_t,
+                                            crypto::signing_schemes::prehashed<32>, void>);
+static_assert(!crypto::detail::input_valid_v<crypto::signing_schemes::ecdsa_keccak256_recoverable_t,
+                                             crypto::signing_schemes::prehashed<20>, void>);
 // Ed25519ph takes SHA-512's 64-byte digest alone: no message, of any size, and no other digest.
-static_assert(crypto::detail::is_scheme_v<crypto::eddsa_prehashed_t>);
-static_assert(!crypto::detail::takes_message_v<crypto::eddsa_prehashed_t>);
-static_assert(crypto::detail::takes_message_v<crypto::eddsa_t>);
+static_assert(crypto::detail::is_scheme_v<crypto::signing_schemes::eddsa_prehashed_t>);
+static_assert(!crypto::detail::takes_message_v<crypto::signing_schemes::eddsa_prehashed_t>);
+static_assert(crypto::detail::takes_message_v<crypto::signing_schemes::eddsa_t>);
 // The fact lives in the scheme's traits; a type with none, a test's own scheme, takes a message.
-static_assert(!crypto::detail::scheme_traits<crypto::eddsa_prehashed_t>::takes_message);
-static_assert(crypto::detail::scheme_traits<crypto::schnorr_t>::takes_message);
+static_assert(
+    !crypto::detail::scheme_traits<crypto::signing_schemes::eddsa_prehashed_t>::takes_message);
+static_assert(crypto::detail::scheme_traits<crypto::signing_schemes::schnorr_t>::takes_message);
 static_assert(crypto::detail::takes_message_v<plain_tag>);
+static_assert(crypto::detail::input_valid_v<crypto::signing_schemes::eddsa_prehashed_t,
+                                            crypto::signing_schemes::prehashed<64>, void>);
 static_assert(
-    crypto::detail::input_valid_v<crypto::eddsa_prehashed_t, crypto::prehashed<64>, void>);
-static_assert(!crypto::detail::input_valid_v<crypto::eddsa_prehashed_t, message_span, void>);
+    !crypto::detail::input_valid_v<crypto::signing_schemes::eddsa_prehashed_t, message_span, void>);
+static_assert(!crypto::detail::input_valid_v<crypto::signing_schemes::eddsa_prehashed_t,
+                                             std::array<std::uint8_t, 64>, void>);
+static_assert(!crypto::detail::input_valid_v<crypto::signing_schemes::eddsa_prehashed_t,
+                                             crypto::signing_schemes::prehashed<32>, void>);
 static_assert(
-    !crypto::detail::input_valid_v<crypto::eddsa_prehashed_t, std::array<std::uint8_t, 64>, void>);
-static_assert(
-    !crypto::detail::input_valid_v<crypto::eddsa_prehashed_t, crypto::prehashed<32>, void>);
-static_assert(!crypto::detail::input_valid_v<crypto::eddsa_prehashed_t, crypto::prehashed<64>,
-                                             stand_in_async_backend>);
-static_assert(!crypto::detail::input_valid_v<crypto::eddsa_t, crypto::prehashed<64>, void>);
-static_assert(!crypto::detail::is_scheme_v<crypto::ecdsa_sha256_t const>);
+    !crypto::detail::input_valid_v<crypto::signing_schemes::eddsa_prehashed_t,
+                                   crypto::signing_schemes::prehashed<64>, stand_in_async_backend>);
+static_assert(!crypto::detail::input_valid_v<crypto::signing_schemes::eddsa_t,
+                                             crypto::signing_schemes::prehashed<64>, void>);
+static_assert(!crypto::detail::is_scheme_v<crypto::signing_schemes::ecdsa_sha256_t const>);
 
 // The library's one list of schemes: is_scheme_v is true of each of its members, each has its
 // traits, and the list is the six tags.
@@ -308,15 +340,18 @@ constexpr bool all_are_schemes(crypto::detail::scheme_list<Schemes...> /*list*/)
 
 static_assert(all_are_schemes(crypto::detail::all_schemes{}));
 static_assert(
-    std::is_same_v<
-        crypto::detail::all_schemes,
-        crypto::detail::scheme_list<crypto::eddsa_t, crypto::eddsa_prehashed_t,
-                                    crypto::ecdsa_sha256_t, crypto::ecdsa_sha256_recoverable_t,
-                                    crypto::ecdsa_keccak256_recoverable_t, crypto::schnorr_t>>);
+    std::is_same_v<crypto::detail::all_schemes,
+                   crypto::detail::scheme_list<
+                       crypto::signing_schemes::eddsa_t, crypto::signing_schemes::eddsa_prehashed_t,
+                       crypto::signing_schemes::ecdsa_sha256_t,
+                       crypto::signing_schemes::ecdsa_sha256_recoverable_t,
+                       crypto::signing_schemes::ecdsa_keccak256_recoverable_t,
+                       crypto::signing_schemes::schnorr_t>>);
 static_assert(!crypto::detail::is_scheme_v<crypto::detail::all_schemes>);
-static_assert(!crypto::detail::is_scheme_v<crypto::prehashed<32>>);
-static_assert(!crypto::detail::in_scheme_list_v<crypto::eddsa_t, int>);
-static_assert(!crypto::detail::in_scheme_list_v<crypto::eddsa_t, std::tuple<crypto::eddsa_t>>);
+static_assert(!crypto::detail::is_scheme_v<crypto::signing_schemes::prehashed<32>>);
+static_assert(!crypto::detail::in_scheme_list_v<crypto::signing_schemes::eddsa_t, int>);
+static_assert(!crypto::detail::in_scheme_list_v<crypto::signing_schemes::eddsa_t,
+                                                std::tuple<crypto::signing_schemes::eddsa_t>>);
 
 // sha256_of is SHA-256: FIPS 180-2's "abc" and the empty message.
 void sha256_of_is_sha256() {
@@ -341,18 +376,22 @@ void message_bytes_views_the_message() {
 // The marker views the digest it is given, and the valid inputs pass the checks.
 void prehashed_views_the_digest() {
     digest32 const digest = crypto::detail::sha256_of(message_span{});
-    crypto::prehashed const marker{digest};
+    crypto::signing_schemes::prehashed const marker{digest};
     BOOST_TEST_EQ(marker.digest.data(), digest.data());
     boost::hash2::digest<32> hashed{};
-    crypto::prehashed const from_hash2{hashed};
+    crypto::signing_schemes::prehashed const from_hash2{hashed};
     BOOST_TEST_EQ(from_hash2.digest.data(), hashed.data());
-    crypto::detail::check_input<crypto::ecdsa_sha256_t, crypto::prehashed<32>, stand_in_backend>();
-    crypto::detail::check_input<crypto::ecdsa_sha256_recoverable_t, crypto::prehashed<32>, void>();
-    crypto::detail::check_input<crypto::ecdsa_keccak256_recoverable_t, crypto::prehashed<32>,
-                                void>();
-    crypto::detail::check_input<crypto::eddsa_t, digest32, void>();
-    crypto::detail::check_input<crypto::eddsa_prehashed_t, crypto::prehashed<64>, void>();
-    crypto::detail::check_input<crypto::schnorr_t, message_span, stand_in_async_backend>();
+    crypto::detail::check_input<crypto::signing_schemes::ecdsa_sha256_t,
+                                crypto::signing_schemes::prehashed<32>, stand_in_backend>();
+    crypto::detail::check_input<crypto::signing_schemes::ecdsa_sha256_recoverable_t,
+                                crypto::signing_schemes::prehashed<32>, void>();
+    crypto::detail::check_input<crypto::signing_schemes::ecdsa_keccak256_recoverable_t,
+                                crypto::signing_schemes::prehashed<32>, void>();
+    crypto::detail::check_input<crypto::signing_schemes::eddsa_t, digest32, void>();
+    crypto::detail::check_input<crypto::signing_schemes::eddsa_prehashed_t,
+                                crypto::signing_schemes::prehashed<64>, void>();
+    crypto::detail::check_input<crypto::signing_schemes::schnorr_t, message_span,
+                                stand_in_async_backend>();
 }
 
 }  // namespace

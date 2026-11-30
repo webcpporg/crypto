@@ -64,7 +64,7 @@ int main() {
     // tag::sign[]
     // The message itself: ECDSA over SHA-256 hashes it inside, as WebCrypto's ECDSA with SHA-256
     // signs. RFC 6979's nonce: no random number, the same signature for the same key and message.
-    auto const signature = key->sign(crypto::ecdsa_sha256, bytes_of("sample"));
+    auto const signature = key->sign(crypto::signing_schemes::ecdsa_sha256, bytes_of("sample"));
     // end::sign[]
     if (!signature) {
         std::printf("failed\n");
@@ -84,18 +84,19 @@ int main() {
     print("DER       ", std::span(der).first(*length));
 
     // The verifier holds the public key, the message and the signature; nothing secret. A digest
-    // computed elsewhere is marked as one, crypto::prehashed{digest}.
+    // computed elsewhere is marked as one, crypto::signing_schemes::prehashed{digest}.
     auto const decoded = p256::from_der(std::span(der).first(*length));
     std::array<std::uint8_t, p256::digest_size> digest{};
     auto const hashed =
         webcpp::hash::digest_of<webcpp::hash::digests::sha2_256>(digest, bytes_of("sample"));
-    bool const both =
-        decoded && hashed &&
-        crypto::verify(crypto::ecdsa_sha256, *decoded, bytes_of("sample"), *public_key) &&
-        crypto::verify(crypto::ecdsa_sha256, *decoded, crypto::prehashed{digest}, *public_key);
+    bool const both = decoded && hashed &&
+                      crypto::verify(crypto::signing_schemes::ecdsa_sha256, *decoded,
+                                     bytes_of("sample"), *public_key) &&
+                      crypto::verify(crypto::signing_schemes::ecdsa_sha256, *decoded,
+                                     crypto::signing_schemes::prehashed{digest}, *public_key);
     std::printf("verified   %s\n", both ? "message and digest" : "FAILED");
-    auto const other =
-        crypto::verify(crypto::ecdsa_sha256, *signature, bytes_of("test"), *public_key);
+    auto const other = crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+                                      bytes_of("test"), *public_key);
     std::string const outcome = other ? std::string("verified") : other.error().message();
     std::printf("other text %s\n", outcome.c_str());
     return 0;

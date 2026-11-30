@@ -5,10 +5,10 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // secp256k1's ECDSA encodings, each taking or giving a secp256k1::ecdsa_signature: compact to
-// strict DER and back for signatures of sign(crypto::ecdsa_sha256, message), the strict decoder
-// against Wycheproof's Bitcoin ECDSA vectors (DER, counted per flag), every refusal of to_der,
-// low-S normalization of a high-S signature, and is_low_s's answer on each form and on numbers
-// out of range.
+// strict DER and back for signatures of sign(crypto::signing_schemes::ecdsa_sha256, message), the
+// strict decoder against Wycheproof's Bitcoin ECDSA vectors (DER, counted per flag), every refusal
+// of to_der, low-S normalization of a high-S signature, and is_low_s's answer on each form and on
+// numbers out of range.
 
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -91,7 +91,7 @@ void round_trips() {
     for (unsigned i = 0; i < 256; ++i) {
         auto const key = key_of(static_cast<std::uint8_t>(i));
         std::array<std::uint8_t, 2> const message{0x6d, static_cast<std::uint8_t>(i)};
-        auto const signature = key.sign(crypto::ecdsa_sha256, message);
+        auto const signature = key.sign(crypto::signing_schemes::ecdsa_sha256, message);
         BOOST_TEST(signature.has_value());
         std::array<std::uint8_t, secp::max_der_size> der{};
         auto const written = secp::to_der(*signature, der);
@@ -121,7 +121,8 @@ void to_der_refusals() {
     auto const key = key_of(1);
     std::array<std::uint8_t, 32> hash{};
     hash.fill(0x31);
-    auto const signature = *key.sign(crypto::ecdsa_sha256, crypto::prehashed{hash});
+    auto const signature =
+        *key.sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{hash});
 
     // Too short for the longest encoding, even when this one would fit: nothing is written.
     std::array<std::uint8_t, secp::max_der_size - 1> short_out{};
@@ -148,17 +149,18 @@ void normalization() {
     auto const key = key_of(2);
     std::array<std::uint8_t, 32> hash{};
     hash.fill(0x77);
-    crypto::prehashed const digest{hash};
-    auto const signature = *key.sign(crypto::ecdsa_sha256, digest);
+    crypto::signing_schemes::prehashed const digest{hash};
+    auto const signature = *key.sign(crypto::signing_schemes::ecdsa_sha256, digest);
     auto const public_key = *key.public_key();
     auto const high = typed(test::negate_s(signature.bytes()));
     BOOST_TEST(high != signature);
-    BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, high, digest, public_key).error() ==
-               crypto::error::invalid_signature);
+    BOOST_TEST(
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, high, digest, public_key).error() ==
+        crypto::error::invalid_signature);
     auto const normalized = secp::normalize_low_s(high);
     BOOST_TEST(normalized.has_value() && *normalized == signature);
-    BOOST_TEST(normalized.has_value() &&
-               crypto::verify(crypto::ecdsa_sha256, *normalized, digest, public_key));
+    BOOST_TEST(normalized.has_value() && crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                                        *normalized, digest, public_key));
     // Already low-S: unchanged.
     auto const again = secp::normalize_low_s(signature);
     BOOST_TEST(again.has_value() && *again == signature);
@@ -185,7 +187,8 @@ void low_s_answers() {
     auto const key = key_of(3);
     std::array<std::uint8_t, 32> hash{};
     hash.fill(0x51);
-    auto const signature = *key.sign(crypto::ecdsa_sha256, crypto::prehashed{hash});
+    auto const signature =
+        *key.sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{hash});
     BOOST_TEST(secp::is_low_s(signature));
     BOOST_TEST(!secp::is_low_s(typed(test::negate_s(signature.bytes()))));
     constexpr std::string_view one =

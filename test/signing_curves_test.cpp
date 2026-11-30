@@ -5,16 +5,16 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Every curve's crypto::verify in one program: a 32-byte array is BIP340's x-only key under
-// crypto::schnorr and no key under crypto::eddsa, which takes curves::ed25519::public_key (design
-// R17), each call resolved to its curve's overload with no ambiguity and no catch-all, and each
-// signature verifying under its own scheme alone: its type is its curve's and scheme's (design
-// R1), so a signature of another curve or scheme is refused by can_verify and by the build, and
-// its bytes made into the other type are refused at run time; ECDSA takes each curve's key object
-// and no bytes. The backend, named, comes first on every curve and picks its own curve's overload
-// alone; Ed25519's policy is the fifth argument. Every signing key pair (crypto::signing_keypair:
-// Ed25519's, P-256's and secp256k1's, not X25519's) signs through crypto::sign, used through the
-// concept alone, a signature its public key verifies with crypto::verify under each scheme that
-// verifies.
+// crypto::signing_schemes::schnorr and no key under crypto::signing_schemes::eddsa, which takes
+// curves::ed25519::public_key (design R17), each call resolved to its curve's overload with no
+// ambiguity and no catch-all, and each signature verifying under its own scheme alone: its type is
+// its curve's and scheme's (design R1), so a signature of another curve or scheme is refused by
+// can_verify and by the build, and its bytes made into the other type are refused at run time;
+// ECDSA takes each curve's key object and no bytes. The backend, named, comes first on every curve
+// and picks its own curve's overload alone; Ed25519's policy is the fifth argument. Every signing
+// key pair (crypto::signing_keypair: Ed25519's, P-256's and secp256k1's, not X25519's) signs
+// through crypto::sign, used through the concept alone, a signature its public key verifies with
+// crypto::verify under each scheme that verifies.
 
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -49,47 +49,50 @@ using p256_ecdsa_signature = crypto::curves::p256::ecdsa_signature;
 using p256_bearssl_key = crypto::curves::p256::basic_public_key<crypto::backends::bearssl>;
 
 // A 32-byte array is a key of schnorr alone; eddsa's key is Ed25519's object.
-static_assert(!crypto::detail::has_verifier_v<crypto::eddsa_t, key_bytes>);
-static_assert(crypto::detail::has_verifier_v<crypto::schnorr_t, key_bytes>);
-static_assert(!crypto::detail::has_verifier_v<crypto::ecdsa_sha256_t, key_bytes>);
-static_assert(!crypto::can_verify<crypto::eddsa_t, ed25519_signature, message_bytes, key_bytes>);
-static_assert(crypto::can_verify<crypto::schnorr_t, schnorr_signature, message_bytes, key_bytes>);
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, secp256k1_ecdsa_signature, message_bytes,
-                                  key_bytes>);
-static_assert(crypto::can_verify<crypto::eddsa_t, ed25519_signature, message_bytes,
+static_assert(!crypto::detail::has_verifier_v<crypto::signing_schemes::eddsa_t, key_bytes>);
+static_assert(crypto::detail::has_verifier_v<crypto::signing_schemes::schnorr_t, key_bytes>);
+static_assert(!crypto::detail::has_verifier_v<crypto::signing_schemes::ecdsa_sha256_t, key_bytes>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t, ed25519_signature,
+                                  message_bytes, key_bytes>);
+static_assert(crypto::can_verify<crypto::signing_schemes::schnorr_t, schnorr_signature,
+                                 message_bytes, key_bytes>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  secp256k1_ecdsa_signature, message_bytes, key_bytes>);
+static_assert(crypto::can_verify<crypto::signing_schemes::eddsa_t, ed25519_signature, message_bytes,
                                  crypto::curves::ed25519::public_key>);
-static_assert(!crypto::can_verify<crypto::schnorr_t, schnorr_signature, message_bytes,
-                                  crypto::curves::ed25519::public_key>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, schnorr_signature,
+                                  message_bytes, crypto::curves::ed25519::public_key>);
 // A span of a size known only at run time is no key.
-static_assert(!crypto::can_verify<crypto::eddsa_t, ed25519_signature, message_bytes,
-                                  std::span<std::uint8_t const>>);
-static_assert(!crypto::can_verify<crypto::schnorr_t, schnorr_signature, message_bytes,
-                                  std::span<std::uint8_t const>>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t, ed25519_signature,
+                                  message_bytes, std::span<std::uint8_t const>>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, schnorr_signature,
+                                  message_bytes, std::span<std::uint8_t const>>);
 // ECDSA's key is each curve's object, and its signature each curve's type.
-static_assert(crypto::can_verify<crypto::ecdsa_sha256_t, secp256k1_ecdsa_signature, message_bytes,
-                                 crypto::curves::secp256k1::public_key>);
-static_assert(crypto::can_verify<crypto::ecdsa_sha256_t, p256_ecdsa_signature, message_bytes,
-                                 p256_bearssl_key>);
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, secp256k1_ecdsa_signature,
+                                 message_bytes, crypto::curves::secp256k1::public_key>);
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, p256_ecdsa_signature,
+                                 message_bytes, p256_bearssl_key>);
 // The wrong curve (the spec's scenario): a secp256k1 signature is no P-256 signature, and the
 // other way round, though both are 64 bytes, r then s.
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, secp256k1_ecdsa_signature, message_bytes,
-                                  p256_bearssl_key>);
-static_assert(!crypto::can_verify<crypto::ecdsa_sha256_t, p256_ecdsa_signature, message_bytes,
-                                  crypto::curves::secp256k1::public_key>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  secp256k1_ecdsa_signature, message_bytes, p256_bearssl_key>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, p256_ecdsa_signature,
+                                  message_bytes, crypto::curves::secp256k1::public_key>);
 // The wrong scheme: Ed25519's and BIP340's signatures, both 64 bytes, are not each other's.
-static_assert(!crypto::can_verify<crypto::eddsa_t, schnorr_signature, message_bytes,
-                                  crypto::curves::ed25519::public_key>);
-static_assert(!crypto::can_verify<crypto::schnorr_t, ed25519_signature, message_bytes, key_bytes>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t, schnorr_signature,
+                                  message_bytes, crypto::curves::ed25519::public_key>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, ed25519_signature,
+                                  message_bytes, key_bytes>);
 
-// Whether crypto::verify<Backend>(crypto::ecdsa_sha256, ...) is callable with `Key` and its
-// signature type: a P-256 key takes its own backend alone, which is deduced and which an explicit
-// other one contradicts.
+// Whether crypto::verify<Backend>(crypto::signing_schemes::ecdsa_sha256, ...) is callable with
+// `Key` and its signature type: a P-256 key takes its own backend alone, which is deduced and which
+// an explicit other one contradicts.
 template <class Backend, class Key>
-concept verifies_ecdsa_on =
-    requires(crypto::detail::signature_of_t<Key, crypto::ecdsa_sha256_t> const& signature,
-             message_bytes message, Key const& key) {
-        crypto::verify<Backend>(crypto::ecdsa_sha256, signature, message, key);
-    };
+concept verifies_ecdsa_on = requires(
+    crypto::detail::signature_of_t<Key, crypto::signing_schemes::ecdsa_sha256_t> const& signature,
+    message_bytes message, Key const& key) {
+    crypto::verify<Backend>(crypto::signing_schemes::ecdsa_sha256, signature, message, key);
+};
 static_assert(verifies_ecdsa_on<crypto::backends::bearssl, p256_bearssl_key>);
 static_assert(!verifies_ecdsa_on<crypto::backends::openssl, p256_bearssl_key>);
 static_assert(
@@ -109,22 +112,29 @@ void byte_keys() {
     }
     auto const ed25519_key = *ed25519->public_key();
     key_bytes const xonly_key = secp256k1->public_key()->xonly();
-    auto const eddsa_signature = ed25519->sign(crypto::eddsa, message);
-    auto const schnorr_signature = secp256k1->sign(crypto::schnorr, message);
+    auto const eddsa_signature = ed25519->sign(crypto::signing_schemes::eddsa, message);
+    auto const schnorr_signature = secp256k1->sign(crypto::signing_schemes::schnorr, message);
     if (!BOOST_TEST(eddsa_signature.has_value()) || !BOOST_TEST(schnorr_signature.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::eddsa, *eddsa_signature, message, ed25519_key).has_value());
-    BOOST_TEST(crypto::verify(crypto::schnorr, *schnorr_signature, message, xonly_key).has_value());
+    BOOST_TEST(
+        crypto::verify(crypto::signing_schemes::eddsa, *eddsa_signature, message, ed25519_key)
+            .has_value());
+    BOOST_TEST(
+        crypto::verify(crypto::signing_schemes::schnorr, *schnorr_signature, message, xonly_key)
+            .has_value());
     auto const schnorr_as_eddsa = ed25519_signature::from_bytes(schnorr_signature->bytes());
     auto const eddsa_as_schnorr =
         crypto::curves::secp256k1::schnorr_signature::from_bytes(eddsa_signature->bytes());
     if (!BOOST_TEST(schnorr_as_eddsa.has_value()) || !BOOST_TEST(eddsa_as_schnorr.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::eddsa, *schnorr_as_eddsa, message, ed25519_key).error() ==
-               crypto::error::invalid_signature);
-    BOOST_TEST(crypto::verify(crypto::schnorr, *eddsa_as_schnorr, message, xonly_key).has_error());
+    BOOST_TEST(
+        crypto::verify(crypto::signing_schemes::eddsa, *schnorr_as_eddsa, message, ed25519_key)
+            .error() == crypto::error::invalid_signature);
+    BOOST_TEST(
+        crypto::verify(crypto::signing_schemes::schnorr, *eddsa_as_schnorr, message, xonly_key)
+            .has_error());
 }
 
 using hello = std::array<std::uint8_t, 5>;
@@ -142,25 +152,25 @@ void backend_first_ed25519() {
         return;
     }
     auto const ed25519_key = *ed25519->public_key();
-    auto const signature = ed25519->sign(crypto::eddsa, hello_message);
+    auto const signature = ed25519->sign(crypto::signing_schemes::eddsa, hello_message);
     if (!BOOST_TEST(signature.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::eddsa, *signature, hello_message,
-                                                        ed25519_key)
+    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa, *signature,
+                                                        hello_message, ed25519_key)
                    .has_value());
-    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::eddsa, *signature, hello_message,
-                                                        ed25519_key,
+    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa, *signature,
+                                                        hello_message, ed25519_key,
                                                         crypto::curves::ed25519::strict)
                    .has_value());
-    BOOST_TEST(crypto::verify(crypto::eddsa, *signature, hello_message, ed25519_key,
-                              crypto::curves::ed25519::strict)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa, *signature, hello_message,
+                              ed25519_key, crypto::curves::ed25519::strict)
                    .has_value());
     auto altered_bytes = signature->bytes();
     altered_bytes[0] ^= 0x01U;
     auto const altered = ed25519_signature::from_bytes(altered_bytes).value();
-    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::eddsa, altered, hello_message,
-                                                        ed25519_key,
+    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa, altered,
+                                                        hello_message, ed25519_key,
                                                         crypto::curves::ed25519::strict)
                    .error() == crypto::error::invalid_signature);
 }
@@ -182,29 +192,32 @@ void backend_first_ecdsa() {
         return;
     }
     auto const xonly_key = secp256k1_key->xonly();
-    auto const schnorr_signature = secp256k1->sign(crypto::schnorr, hello_message);
-    auto const ecdsa_signature = secp256k1->sign(crypto::ecdsa_sha256, hello_message);
+    auto const schnorr_signature = secp256k1->sign(crypto::signing_schemes::schnorr, hello_message);
+    auto const ecdsa_signature =
+        secp256k1->sign(crypto::signing_schemes::ecdsa_sha256, hello_message);
     auto const recoverable_signature =
-        secp256k1->sign(crypto::ecdsa_sha256_recoverable, hello_message);
-    auto const p256_signature = p256->sign(crypto::ecdsa_sha256, hello_message);
+        secp256k1->sign(crypto::signing_schemes::ecdsa_sha256_recoverable, hello_message);
+    auto const p256_signature = p256->sign(crypto::signing_schemes::ecdsa_sha256, hello_message);
     if (!BOOST_TEST(schnorr_signature.has_value()) || !BOOST_TEST(ecdsa_signature.has_value()) ||
         !BOOST_TEST(recoverable_signature.has_value()) || !BOOST_TEST(p256_signature.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify<crypto::backends::secp256k1>(crypto::schnorr, *schnorr_signature,
-                                                           hello_message, xonly_key)
+    BOOST_TEST(crypto::verify<crypto::backends::secp256k1>(
+                   crypto::signing_schemes::schnorr, *schnorr_signature, hello_message, xonly_key)
                    .has_value());
-    BOOST_TEST(crypto::verify<crypto::backends::secp256k1>(crypto::schnorr, *schnorr_signature,
-                                                           hello_message, *secp256k1_key)
+    BOOST_TEST(crypto::verify<crypto::backends::secp256k1>(crypto::signing_schemes::schnorr,
+                                                           *schnorr_signature, hello_message,
+                                                           *secp256k1_key)
                    .has_value());
-    BOOST_TEST(crypto::verify<crypto::backends::secp256k1>(crypto::ecdsa_sha256, *ecdsa_signature,
-                                                           hello_message, *secp256k1_key)
+    BOOST_TEST(crypto::verify<crypto::backends::secp256k1>(crypto::signing_schemes::ecdsa_sha256,
+                                                           *ecdsa_signature, hello_message,
+                                                           *secp256k1_key)
                    .has_value());
     auto const recovered = crypto::curves::secp256k1::recover<crypto::backends::secp256k1>(
-        crypto::ecdsa_sha256_recoverable, *recoverable_signature, hello_message);
+        crypto::signing_schemes::ecdsa_sha256_recoverable, *recoverable_signature, hello_message);
     BOOST_TEST((recovered.has_value() && *recovered == *secp256k1_key));
-    BOOST_TEST(crypto::verify<crypto::backends::bearssl>(crypto::ecdsa_sha256, *p256_signature,
-                                                         hello_message, *p256_key)
+    BOOST_TEST(crypto::verify<crypto::backends::bearssl>(crypto::signing_schemes::ecdsa_sha256,
+                                                         *p256_signature, hello_message, *p256_key)
                    .has_value());
 }
 
@@ -247,13 +260,16 @@ int main() {
     backend_first_ed25519();
     backend_first_ecdsa();
     signs_what_its_public_key_verifies<
-        crypto::curves::ed25519::basic_keypair<crypto::backends::sodium>>(crypto::eddsa);
+        crypto::curves::ed25519::basic_keypair<crypto::backends::sodium>>(
+        crypto::signing_schemes::eddsa);
     signs_what_its_public_key_verifies<
-        crypto::curves::p256::basic_keypair<crypto::backends::bearssl>>(crypto::ecdsa_sha256);
+        crypto::curves::p256::basic_keypair<crypto::backends::bearssl>>(
+        crypto::signing_schemes::ecdsa_sha256);
     signs_what_its_public_key_verifies<
         crypto::curves::secp256k1::basic_keypair<crypto::backends::secp256k1>>(
-        crypto::ecdsa_sha256);
+        crypto::signing_schemes::ecdsa_sha256);
     signs_what_its_public_key_verifies<
-        crypto::curves::secp256k1::basic_keypair<crypto::backends::secp256k1>>(crypto::schnorr);
+        crypto::curves::secp256k1::basic_keypair<crypto::backends::secp256k1>>(
+        crypto::signing_schemes::schnorr);
     return webcpp::test::exit_status(boost::report_errors());
 }

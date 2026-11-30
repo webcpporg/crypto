@@ -103,8 +103,9 @@ void expect_no_allocation_ed25519() {
     // Strict verification on libsodium, named once: a call's commas would split a macro's
     // argument.
     auto const verify = [](auto const& signature, auto const& message, auto const& public_key) {
-        return crypto::verify<crypto::backends::sodium>(
-            crypto::eddsa, signature, message, public_key, crypto::curves::ed25519::strict);
+        return crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa, signature,
+                                                        message, public_key,
+                                                        crypto::curves::ed25519::strict);
     };
     std::array<std::uint8_t, 32> seed{};
     seed.fill(5);
@@ -117,7 +118,7 @@ void expect_no_allocation_ed25519() {
         BOOST_TEST(drawn.has_value());
         auto const public_key = made->public_key();
         BOOST_TEST(public_key.has_value());
-        auto const signature = made->sign(crypto::eddsa, message);
+        auto const signature = made->sign(crypto::signing_schemes::eddsa, message);
         BOOST_TEST(signature.has_value());
         auto const verified = verify(*signature, message, *public_key);
         BOOST_TEST(verified.has_value());
@@ -138,12 +139,13 @@ void expect_no_allocation_ed25519() {
         webcpp::hash::sha2_512 hasher;
         hasher.update(message.data(), message.size());
         auto const digest = hasher.result();
-        auto const scheme_signature =
-            made->sign(crypto::eddsa_prehashed, crypto::prehashed{digest});
+        auto const scheme_signature = made->sign(crypto::signing_schemes::eddsa_prehashed,
+                                                 crypto::signing_schemes::prehashed{digest});
         BOOST_TEST(scheme_signature.has_value() && *scheme_signature == *streamed_signature);
         BOOST_TEST(crypto::verify<crypto::backends::sodium>(
-                       crypto::eddsa_prehashed, *scheme_signature, crypto::prehashed{digest},
-                       *public_key, crypto::curves::ed25519::strict)
+                       crypto::signing_schemes::eddsa_prehashed, *scheme_signature,
+                       crypto::signing_schemes::prehashed{digest}, *public_key,
+                       crypto::curves::ed25519::strict)
                        .has_value());
         auto const converted_pair = made->to_x25519();
         BOOST_TEST(converted_pair.has_value());

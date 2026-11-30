@@ -157,8 +157,8 @@ bool measure_p256(test::case_results& results, test::case_selection const& selec
     };
     if (sign) {
         auto const sign_t = test::twice(p256_count, prepare, [&] {
-            static_cast<void>(
-                pair->sign(webcpp::crypto::ecdsa_sha256, webcpp::crypto::prehashed{digest}));
+            static_cast<void>(pair->sign(webcpp::crypto::signing_schemes::ecdsa_sha256,
+                                         webcpp::crypto::signing_schemes::prehashed{digest}));
         });
         results.record("p256_sign", "p256 sign", sign_t, true,
                        {{"digest", digest.data()}, {"scalar", scalar.data()}, {"object", &*pair}});

@@ -155,7 +155,8 @@ struct peer {
     // requires.
     [[nodiscard]] boost::system::result<p256::ecdsa_signature> sign(
         std::span<std::uint8_t const, p256::digest_size> digest) const {
-        return identity.sign(crypto::ecdsa_sha256, crypto::prehashed{digest});
+        return identity.sign(crypto::signing_schemes::ecdsa_sha256,
+                             crypto::signing_schemes::prehashed{digest});
     }
 
     // end::sign[]
@@ -180,8 +181,8 @@ struct peer {
         if (!p256::is_low_s(*signature)) {
             return verdict::high_s;
         }
-        if (!crypto::verify(crypto::ecdsa_sha256, *signature, crypto::prehashed{digest},
-                            *identity_key)) {
+        if (!crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+                            crypto::signing_schemes::prehashed{digest}, *identity_key)) {
             return verdict::bad_signature;
         }
         return verdict::ok;
@@ -276,7 +277,8 @@ int main() {
         return 1;
     }
     bool const verifies_alone =
-        crypto::verify(crypto::ecdsa_sha256, *high, crypto::prehashed{*digest}, *alice_identity)
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *high,
+                       crypto::signing_schemes::prehashed{*digest}, *alice_identity)
             .has_value();
     std::printf("high S: %s; crypto::verify alone: %s\n",
                 text_of(peer::check(*alice_hello, *digest, high->bytes())),

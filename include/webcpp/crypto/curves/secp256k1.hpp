@@ -8,10 +8,11 @@
  secp256k1 on libsecp256k1: a key pair made from its 32-byte secret key, which `secret()` gives
  back, and its typed public key, `curves::secp256k1::public_key`, made from SEC1 bytes by
  `public_key::from_bytes` and giving its compressed, uncompressed and x-only forms;
- `key.sign(scheme, input)` with `crypto::ecdsa_sha256` (hedged too),
- `crypto::ecdsa_sha256_recoverable`, `crypto::ecdsa_keccak256_recoverable` (Ethereum's, over
- Keccak-256: a message needs `/third_party//xkcp`) and `crypto::schnorr` (BIP340), the input a
- message or, for ECDSA, `crypto::prehashed{digest}`, each giving its own signature type,
+ `key.sign(scheme, input)` with `crypto::signing_schemes::ecdsa_sha256` (hedged too),
+ `crypto::signing_schemes::ecdsa_sha256_recoverable`,
+ `crypto::signing_schemes::ecdsa_keccak256_recoverable` (Ethereum's, over Keccak-256: a message
+ needs `/third_party//xkcp`) and `crypto::signing_schemes::schnorr` (BIP340), the input a message
+ or, for ECDSA, `crypto::signing_schemes::prehashed{digest}`, each giving its own signature type,
  `ecdsa_signature`, `recoverable_signature` (both recoverable schemes) and `schnorr_signature`;
  `crypto::verify` of ECDSA against the public key and of Schnorr against the public key or its
  32-byte x-only form; `recover`, the signer's key, under either recoverable scheme; ECDH
@@ -40,7 +41,7 @@
 #include <webcpp/secure/timing_guard.hpp>
 
 #ifdef WEBCPP_HASH_HAS_XKCP
-#include <webcpp/hash/keccak.hpp>  // crypto::ecdsa_keccak256_recoverable's hash of a message
+#include <webcpp/hash/keccak.hpp>  // crypto::signing_schemes::ecdsa_keccak256_recoverable's hash of a message
 
 #include <boost/hash2/digest.hpp>
 #endif
@@ -443,9 +444,10 @@ template <class Input>
         std::copy_n(hash_result.data(), digest_bytes.size(), digest_bytes.begin());
 #else
         static_assert(refused_v<Input>,
-                      "webcpp::crypto: crypto::ecdsa_keccak256_recoverable hashes a message with "
+                      "webcpp::crypto: crypto::signing_schemes::ecdsa_keccak256_recoverable hashes "
+                      "a message with "
                       "webcpp::hash's keccak_256, which needs XKCP: add /third_party//xkcp to the "
-                      "program's Jamfile, or sign crypto::prehashed{digest}.");
+                      "program's Jamfile, or sign crypto::signing_schemes::prehashed{digest}.");
 #endif
     }
     return digest_bytes;
@@ -567,8 +569,8 @@ template <class Backend, class Input>
 [[nodiscard]] boost::system::result<void> secp256k1_verify_schnorr_key(
     std::span<std::uint8_t const, 64> signature_bytes, Input const& message_input,
     secp256k1_pubkey const& point_value) noexcept {
-    check_input<schnorr_t, Input, Backend>();
-    if constexpr (input_valid_v<schnorr_t, Input, Backend>) {
+    check_input<signing_schemes::schnorr_t, Input, Backend>();
+    if constexpr (input_valid_v<signing_schemes::schnorr_t, Input, Backend>) {
         auto const bytes_of_message = message_bytes(message_input);
         read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
         secp256k1_selftest();
@@ -586,7 +588,8 @@ template <class Backend, class Input>
  * of `ecdsa_sha256`, which hold the guard.
  *
  * @tparam Backend The backend, libsecp256k1.
- * @tparam Input A message or `crypto::prehashed<32>`; anything else stops the build.
+ * @tparam Input A message or `crypto::signing_schemes::prehashed<32>`; anything else stops the
+ * build.
  * @param signature_bytes The signature's 64 bytes, r then s.
  * @param signing_input The signed message, hashed with SHA-256 here, or the marker of its digest.
  * @param point_value The signer's point.
@@ -597,8 +600,8 @@ template <class Backend, class Input>
 [[nodiscard]] boost::system::result<void> secp256k1_verify_ecdsa(
     std::span<std::uint8_t const, 64> signature_bytes, Input const& signing_input,
     secp256k1_pubkey const& point_value) noexcept {
-    check_input<ecdsa_sha256_t, Input, Backend>();
-    if constexpr (input_valid_v<ecdsa_sha256_t, Input, Backend>) {
+    check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
+    if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
         auto const digest_bytes = secp256k1_digest(signing_input);
         read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
         secp256k1_selftest();
@@ -621,8 +624,9 @@ template <class Backend, class Input>
 namespace webcpp::crypto::curves::secp256k1 {
 
 /**
- * A secp256k1 ECDSA signature, 64 bytes, r then s: what `sign(crypto::ecdsa_sha256, ...)` gives
- * and `crypto::verify(crypto::ecdsa_sha256, ...)` takes.
+ * A secp256k1 ECDSA signature, 64 bytes, r then s: what
+ * `sign(signing_schemes::ecdsa_sha256, ...)` gives and
+ * `crypto::verify(signing_schemes::ecdsa_sha256, ...)` takes.
  *
  * Each of r and s is 32 bytes big-endian (libsecp256k1's compact form). `from_bytes` checks the
  * size alone; whether r and s are in range, and s low, is verification's and `normalize_low_s`'s
@@ -632,8 +636,9 @@ using ecdsa_signature = detail::basic_signature<detail::secp256k1_ecdsa_signatur
 
 /**
  * A secp256k1 recoverable ECDSA signature, 65 bytes, r, s and the recovery id: what `sign` gives
- * with `crypto::ecdsa_sha256_recoverable` and with `crypto::ecdsa_keccak256_recoverable`, and
- * what `recover` takes, under the scheme that signed it (design R20).
+ * with `crypto::signing_schemes::ecdsa_sha256_recoverable` and with
+ * `crypto::signing_schemes::ecdsa_keccak256_recoverable`, and what `recover` takes, under the
+ * scheme that signed it (design R20).
  *
  * `recovery_id()` reads its last byte. `from_bytes` checks the size alone; `recover` refuses an id
  * above 3.
@@ -642,8 +647,8 @@ using recoverable_signature =
     detail::basic_signature<detail::secp256k1_recoverable_signature_tag, 65>;
 
 /**
- * A BIP340 Schnorr signature, 64 bytes, R's x then s: what `sign(crypto::schnorr, ...)` gives and
- * `crypto::verify(crypto::schnorr, ...)` takes.
+ * A BIP340 Schnorr signature, 64 bytes, R's x then s: what `sign(signing_schemes::schnorr, ...)`
+ * gives and `crypto::verify(signing_schemes::schnorr, ...)` takes.
  *
  * `from_bytes` checks the size alone.
  */
@@ -751,8 +756,9 @@ public:
     }
 
     /**
-     * The key's BIP340 x-only form, its x coordinate, which `crypto::verify(crypto::schnorr, ...)`
-     * takes as the key itself does; the parity of y is dropped.
+     * The key's BIP340 x-only form, its x coordinate, which
+     * `crypto::verify(crypto::signing_schemes::schnorr, ...)` takes as the key itself does; the
+     * parity of y is dropped.
      *
      * @return 32 bytes.
      */
@@ -774,17 +780,19 @@ public:
      * ECDSA's high S is refused, as libsecp256k1 refuses it; Schnorr reads the key's x-only form.
      *
      * @tparam Backend The backend, `backends::secp256k1`, the only one; another stops the build.
-     * @tparam Scheme `crypto::ecdsa_sha256_t` or `crypto::schnorr_t`; another scheme stops the
-     * build.
+     * @tparam Scheme `crypto::signing_schemes::ecdsa_sha256_t` or
+     * `crypto::signing_schemes::schnorr_t`; another scheme stops the build.
      * @tparam Signature The scheme's signature type, `curves::secp256k1::ecdsa_signature` or
      * `curves::secp256k1::schnorr_signature`; another type, bytes included, stops the build.
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
-     * empty included; or, for ECDSA, `crypto::prehashed<32>`; anything else stops the build.
-     * @param signing_scheme `crypto::ecdsa_sha256` or `crypto::schnorr`.
+     * empty included; or, for ECDSA, `crypto::signing_schemes::prehashed<32>`; anything else stops
+     * the build.
+     * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256` or
+     * `crypto::signing_schemes::schnorr`.
      * @param signature_value The signature: r then s for ECDSA, BIP340's signature for Schnorr;
      * bytes from a peer are made into one by its type's `from_bytes`.
      * @param signing_input For ECDSA, the message, hashed with SHA-256 inside the call, or
-     * `crypto::prehashed{digest}`; for Schnorr, the message itself.
+     * `crypto::signing_schemes::prehashed{digest}`; for Schnorr, the message itself.
      * @return Nothing; `invalid_signature` for an r or an s not below the group order, a high S,
      * or a signature that does not verify.
      */
@@ -796,21 +804,26 @@ public:
         secure::timing_guard const timing_scope;
         static_assert(
             webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-        constexpr bool is_ecdsa = std::is_same_v<Scheme, ecdsa_sha256_t>;
-        constexpr bool is_schnorr = std::is_same_v<Scheme, schnorr_t>;
-        static_assert(is_ecdsa || is_schnorr,
-                      "webcpp::crypto: a secp256k1 public key verifies crypto::ecdsa_sha256 or "
-                      "crypto::schnorr; a crypto::ecdsa_sha256_recoverable or a "
-                      "crypto::ecdsa_keccak256_recoverable signature gives its key to "
-                      "curves::secp256k1::recover.");
+        constexpr bool is_ecdsa = std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>;
+        constexpr bool is_schnorr = std::is_same_v<Scheme, signing_schemes::schnorr_t>;
+        static_assert(
+            is_ecdsa || is_schnorr,
+            "webcpp::crypto: a secp256k1 public key verifies crypto::signing_schemes::ecdsa_sha256 "
+            "or "
+            "crypto::signing_schemes::schnorr; a crypto::signing_schemes::ecdsa_sha256_recoverable "
+            "or a "
+            "crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to "
+            "curves::secp256k1::recover.");
         if constexpr (is_ecdsa) {
             return webcpp::crypto::detail::secp256k1_verify_ecdsa<Backend>(
-                webcpp::crypto::detail::checked_signature_bytes<ecdsa_signature, ecdsa_sha256_t>(
+                webcpp::crypto::detail::checked_signature_bytes<ecdsa_signature,
+                                                                signing_schemes::ecdsa_sha256_t>(
                     signature_value),
                 signing_input, point_value_);
         } else if constexpr (is_schnorr) {
             return webcpp::crypto::detail::secp256k1_verify_schnorr_key<Backend>(
-                webcpp::crypto::detail::checked_signature_bytes<schnorr_signature, schnorr_t>(
+                webcpp::crypto::detail::checked_signature_bytes<schnorr_signature,
+                                                                signing_schemes::schnorr_t>(
                     signature_value),
                 signing_input, point_value_);
         } else {
@@ -1079,19 +1092,22 @@ public:
      * same over Keccak-256 (EIP-2's low S); or BIP340's Schnorr, with 32 bytes of auxiliary
      * randomness drawn from the system's generator, as BIP340 recommends.
      *
-     * @tparam Scheme `crypto::ecdsa_sha256_t`, `crypto::ecdsa_sha256_recoverable_t`,
-     * `crypto::ecdsa_keccak256_recoverable_t` or `crypto::schnorr_t`; another scheme stops the
-     * build.
+     * @tparam Scheme `crypto::signing_schemes::ecdsa_sha256_t`,
+     * `crypto::signing_schemes::ecdsa_sha256_recoverable_t`,
+     * `crypto::signing_schemes::ecdsa_keccak256_recoverable_t` or
+     * `crypto::signing_schemes::schnorr_t`; another scheme stops the build.
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
-     * empty included; or, for the three ECDSA schemes, `crypto::prehashed<32>`; anything else
-     * stops the build, and so does a message for `ecdsa_keccak256_recoverable` in a program that
-     * does not link `/third_party//xkcp`.
-     * @param signing_scheme `crypto::ecdsa_sha256`, `crypto::ecdsa_sha256_recoverable`,
-     * `crypto::ecdsa_keccak256_recoverable` or `crypto::schnorr`.
+     * empty included; or, for the three ECDSA schemes, `crypto::signing_schemes::prehashed<32>`;
+     * anything else stops the build, and so does a message for `ecdsa_keccak256_recoverable` in a
+     * program that does not link `/third_party//xkcp`.
+     * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`,
+     * `crypto::signing_schemes::ecdsa_sha256_recoverable`,
+     * `crypto::signing_schemes::ecdsa_keccak256_recoverable` or `crypto::signing_schemes::schnorr`.
      * @param signing_input For ECDSA, the message, hashed inside the call with SHA-256, or with
-     * Keccak-256 for `ecdsa_keccak256_recoverable`, or `crypto::prehashed{digest}`, a 32-byte
-     * digest signed as given (a Bitcoin sighash, an EIP-191 or EIP-712 digest, a transaction's
-     * hash); for Schnorr, the message itself, signed as given.
+     * Keccak-256 for `ecdsa_keccak256_recoverable`, or
+     * `crypto::signing_schemes::prehashed{digest}`, a 32-byte digest signed as given (a Bitcoin
+     * sighash, an EIP-191 or EIP-712 digest, a transaction's hash); for Schnorr, the message
+     * itself, signed as given.
      * @return The scheme's signature: an `ecdsa_signature`, r then s, for `ecdsa_sha256`; a
      * `recoverable_signature`, r, s and the recovery id 0 to 3, for `ecdsa_sha256_recoverable` and
      * `ecdsa_keccak256_recoverable`; a `schnorr_signature`, BIP340's, for `schnorr`;
@@ -1104,25 +1120,29 @@ public:
         webcpp::crypto::detail::signature_of_t<basic_keypair, Scheme>>
     sign([[maybe_unused]] Scheme signing_scheme, Input const& signing_input) const noexcept {
         secure::timing_guard const timing_scope;
-        constexpr bool has_scheme = std::is_same_v<Scheme, ecdsa_sha256_t> ||
-                                    std::is_same_v<Scheme, ecdsa_sha256_recoverable_t> ||
-                                    std::is_same_v<Scheme, ecdsa_keccak256_recoverable_t> ||
-                                    std::is_same_v<Scheme, schnorr_t>;
-        static_assert(has_scheme,
-                      "webcpp::crypto: a secp256k1 key signs with crypto::ecdsa_sha256, "
-                      "crypto::ecdsa_sha256_recoverable, crypto::ecdsa_keccak256_recoverable or "
-                      "crypto::schnorr.");
+        constexpr bool has_scheme =
+            std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> ||
+            std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_recoverable_t> ||
+            std::is_same_v<Scheme, signing_schemes::ecdsa_keccak256_recoverable_t> ||
+            std::is_same_v<Scheme, signing_schemes::schnorr_t>;
+        static_assert(
+            has_scheme,
+            "webcpp::crypto: a secp256k1 key signs with crypto::signing_schemes::ecdsa_sha256, "
+            "crypto::signing_schemes::ecdsa_sha256_recoverable, "
+            "crypto::signing_schemes::ecdsa_keccak256_recoverable or "
+            "crypto::signing_schemes::schnorr.");
         if constexpr (has_scheme) {
             detail::check_input<Scheme, Input, Backend>();
             if constexpr (!detail::input_valid_v<Scheme, Input, Backend>) {
                 // Never compiled into a program: check_input stopped the build.
                 return error::backend_failure;
-            } else if constexpr (std::is_same_v<Scheme, schnorr_t>) {
+            } else if constexpr (std::is_same_v<Scheme, signing_schemes::schnorr_t>) {
                 return signed_schnorr_drawn(detail::message_bytes(signing_input));
-            } else if constexpr (std::is_same_v<Scheme, ecdsa_sha256_t>) {
+            } else if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>) {
                 return signed_ecdsa(webcpp::crypto::detail::secp256k1_digest(signing_input),
                                     nullptr);
-            } else if constexpr (std::is_same_v<Scheme, ecdsa_sha256_recoverable_t>) {
+            } else if constexpr (std::is_same_v<Scheme,
+                                                signing_schemes::ecdsa_sha256_recoverable_t>) {
                 return signed_recoverable(webcpp::crypto::detail::secp256k1_digest(signing_input));
             } else {
                 return signed_recoverable(
@@ -1140,20 +1160,20 @@ public:
      * signing does not repeat on the next; low S.
      *
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, or
-     * `crypto::prehashed<32>`; anything else stops the build.
-     * @param signing_scheme `crypto::ecdsa_sha256`.
+     * `crypto::signing_schemes::prehashed<32>`; anything else stops the build.
+     * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
      * @param signing_input The message, hashed with SHA-256 inside the call, or
-     * `crypto::prehashed{digest}`, a 32-byte digest signed as given.
+     * `crypto::signing_schemes::prehashed{digest}`, a 32-byte digest signed as given.
      * @param extra_entropy 32 bytes from crypto's random device, new for each signature.
      * @return The signature, r then s; `invalid_state` moved from; `backend_failure`.
      */
     template <class Input>
     [[nodiscard]] boost::system::result<ecdsa_signature> sign(
-        [[maybe_unused]] ecdsa_sha256_t signing_scheme, Input const& signing_input,
+        [[maybe_unused]] signing_schemes::ecdsa_sha256_t signing_scheme, Input const& signing_input,
         std::span<std::uint8_t const, 32> extra_entropy) const noexcept {
         secure::timing_guard const timing_scope;
-        detail::check_input<ecdsa_sha256_t, Input, Backend>();
-        if constexpr (detail::input_valid_v<ecdsa_sha256_t, Input, Backend>) {
+        detail::check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
+        if constexpr (detail::input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
             webcpp::crypto::detail::secp256k1_secret nonce_data;
             std::ranges::copy(extra_entropy, nonce_data.bytes.begin());
             return signed_ecdsa(webcpp::crypto::detail::secp256k1_digest(signing_input),
@@ -1169,19 +1189,19 @@ public:
      * vectors, and for a program that draws its own.
      *
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`; a
-     * `crypto::prehashed` marker, or anything else, stops the build.
-     * @param signing_scheme `crypto::schnorr`.
+     * `crypto::signing_schemes::prehashed` marker, or anything else, stops the build.
+     * @param signing_scheme `crypto::signing_schemes::schnorr`.
      * @param message_input The message, of any length, signed as given.
      * @param auxiliary_random_bytes 32 bytes of fresh randomness, the caller's.
      * @return The signature; `invalid_state` moved from; `backend_failure`.
      */
     template <class Input>
     [[nodiscard]] boost::system::result<schnorr_signature> sign(
-        [[maybe_unused]] schnorr_t signing_scheme, Input const& message_input,
+        [[maybe_unused]] signing_schemes::schnorr_t signing_scheme, Input const& message_input,
         std::span<std::uint8_t const, 32> auxiliary_random_bytes) const noexcept {
         secure::timing_guard const timing_scope;
-        detail::check_input<schnorr_t, Input, Backend>();
-        if constexpr (detail::input_valid_v<schnorr_t, Input, Backend>) {
+        detail::check_input<signing_schemes::schnorr_t, Input, Backend>();
+        if constexpr (detail::input_valid_v<signing_schemes::schnorr_t, Input, Backend>) {
             return signed_schnorr(detail::message_bytes(message_input), auxiliary_random_bytes);
         } else {
             // Never compiled into a program: check_input stopped the build.
@@ -1519,7 +1539,7 @@ namespace webcpp::crypto::curves::secp256k1 {
 
 /**
  * The public key that made a recoverable signature (`secp256k1_ecdsa_recover`) of ECDSA over
- * SHA-256: the same inputs as `sign(crypto::ecdsa_sha256_recoverable, signing_input)`.
+ * SHA-256: the same inputs as `sign(signing_schemes::ecdsa_sha256_recoverable, ...)`.
  *
  * Tip: recovery finds some key for almost any signature; the signature is the expected
  * signer's only when the key recovered is the one expected.
@@ -1528,26 +1548,26 @@ namespace webcpp::crypto::curves::secp256k1 {
  * @tparam Signature `curves::secp256k1::recoverable_signature`; another type, bytes included,
  * stops the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, or
- * `crypto::prehashed<32>`; anything else stops the build.
- * @param signing_scheme `crypto::ecdsa_sha256_recoverable`.
+ * `crypto::signing_schemes::prehashed<32>`; anything else stops the build.
+ * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256_recoverable`.
  * @param signature_value The signature: r, s, then the recovery id, 0 to 3; 65 bytes from a peer
  * are made into one by `recoverable_signature::from_bytes`.
  * @param signing_input The signed message, hashed with SHA-256 inside the call, or
- * `crypto::prehashed{digest}`, the 32-byte digest signed.
+ * `crypto::signing_schemes::prehashed{digest}`, the 32-byte digest signed.
  * @return The key; `invalid_signature` for a recovery id above 3, an r or an s not below the
  * group order, or a signature from which no key is recovered.
  */
 template <class Backend = default_backend_t<families::secp256k1>, class Signature, class Input>
 [[nodiscard]] boost::system::result<public_key> recover(
-    [[maybe_unused]] ecdsa_sha256_recoverable_t signing_scheme, Signature const& signature_value,
-    Input const& signing_input) noexcept {
+    [[maybe_unused]] signing_schemes::ecdsa_sha256_recoverable_t signing_scheme,
+    Signature const& signature_value, Input const& signing_input) noexcept {
     secure::timing_guard const timing_scope;
     static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-    auto const& signature_bytes =
-        detail::checked_signature_bytes<recoverable_signature, ecdsa_sha256_recoverable_t>(
-            signature_value);
-    detail::check_input<ecdsa_sha256_recoverable_t, Input, Backend>();
-    if constexpr (detail::input_valid_v<ecdsa_sha256_recoverable_t, Input, Backend>) {
+    auto const& signature_bytes = detail::checked_signature_bytes<
+        recoverable_signature, signing_schemes::ecdsa_sha256_recoverable_t>(signature_value);
+    detail::check_input<signing_schemes::ecdsa_sha256_recoverable_t, Input, Backend>();
+    if constexpr (detail::input_valid_v<signing_schemes::ecdsa_sha256_recoverable_t, Input,
+                                        Backend>) {
         return webcpp::crypto::detail::secp256k1_recovered(
             signature_bytes, webcpp::crypto::detail::secp256k1_digest(signing_input));
     } else {
@@ -1559,7 +1579,7 @@ template <class Backend = default_backend_t<families::secp256k1>, class Signatur
 /**
  * The public key that made a signature of Ethereum's recoverable ECDSA over Keccak-256
  * (`secp256k1_ecdsa_recover`), as Ethereum identifies a transaction's or a message's signer: the
- * same inputs as `sign(crypto::ecdsa_keccak256_recoverable, signing_input)`.
+ * same inputs as `sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, signing_input)`.
  *
  * Ethereum's `v` is the program's to turn into the recovery id (27 + id for `personal_sign`,
  * 35 + 2 x chain id + id for EIP-155, the id itself, `yParity`, for a typed transaction), and the
@@ -1575,28 +1595,28 @@ template <class Backend = default_backend_t<families::secp256k1>, class Signatur
  * @tparam Signature `curves::secp256k1::recoverable_signature`; another type, bytes included,
  * stops the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, or
- * `crypto::prehashed<32>`; anything else stops the build, and so does a message in a program
- * that does not link `/third_party//xkcp`.
- * @param signing_scheme `crypto::ecdsa_keccak256_recoverable`.
+ * `crypto::signing_schemes::prehashed<32>`; anything else stops the build, and so does a message in
+ * a program that does not link `/third_party//xkcp`.
+ * @param signing_scheme `crypto::signing_schemes::ecdsa_keccak256_recoverable`.
  * @param signature_value The signature: r, s, then the recovery id, 0 to 3; 65 bytes from a peer
  * are made into one by `recoverable_signature::from_bytes`.
  * @param signing_input The signed message, hashed with Keccak-256 inside the call, or
- * `crypto::prehashed{digest}`, the 32-byte digest signed (an EIP-191 or EIP-712 digest, a
- * transaction's hash).
+ * `crypto::signing_schemes::prehashed{digest}`, the 32-byte digest signed (an EIP-191 or EIP-712
+ * digest, a transaction's hash).
  * @return The key; `invalid_signature` for a recovery id above 3, an r or an s not below the
  * group order, or a signature from which no key is recovered.
  */
 template <class Backend = default_backend_t<families::secp256k1>, class Signature, class Input>
 [[nodiscard]] boost::system::result<public_key> recover(
-    [[maybe_unused]] ecdsa_keccak256_recoverable_t signing_scheme, Signature const& signature_value,
-    Input const& signing_input) noexcept {
+    [[maybe_unused]] signing_schemes::ecdsa_keccak256_recoverable_t signing_scheme,
+    Signature const& signature_value, Input const& signing_input) noexcept {
     secure::timing_guard const timing_scope;
     static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-    auto const& signature_bytes =
-        detail::checked_signature_bytes<recoverable_signature, ecdsa_keccak256_recoverable_t>(
-            signature_value);
-    detail::check_input<ecdsa_keccak256_recoverable_t, Input, Backend>();
-    if constexpr (detail::input_valid_v<ecdsa_keccak256_recoverable_t, Input, Backend>) {
+    auto const& signature_bytes = detail::checked_signature_bytes<
+        recoverable_signature, signing_schemes::ecdsa_keccak256_recoverable_t>(signature_value);
+    detail::check_input<signing_schemes::ecdsa_keccak256_recoverable_t, Input, Backend>();
+    if constexpr (detail::input_valid_v<signing_schemes::ecdsa_keccak256_recoverable_t, Input,
+                                        Backend>) {
         return webcpp::crypto::detail::secp256k1_recovered(
             signature_bytes, webcpp::crypto::detail::secp256k1_keccak_digest(signing_input));
     } else {
@@ -1779,12 +1799,12 @@ namespace webcpp::crypto {
  * @tparam Signature `curves::secp256k1::ecdsa_signature`; another type, a signature of another
  * curve or scheme or bytes, stops the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
- * empty included, or `crypto::prehashed<32>`; anything else stops the build.
- * @param signing_scheme `crypto::ecdsa_sha256`.
+ * empty included, or `crypto::signing_schemes::prehashed<32>`; anything else stops the build.
+ * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
  * @param signature_value The signature, r then s; bytes from a peer are made into one by
  * `curves::secp256k1::ecdsa_signature::from_bytes`, and DER by `curves::secp256k1::from_der`.
  * @param signing_input The signed message, hashed with SHA-256 inside the call; or
- * `crypto::prehashed{digest}`, the 32-byte digest signed (a Bitcoin sighash).
+ * `crypto::signing_schemes::prehashed{digest}`, the 32-byte digest signed (a Bitcoin sighash).
  * @param public_key The signer's public key: a key pair's `public_key()`, or
  * `curves::secp256k1::public_key::from_bytes` of its SEC1 bytes.
  * @return Nothing; `invalid_signature` for an r or an s not below the group order, a high S, or a
@@ -1792,13 +1812,14 @@ namespace webcpp::crypto {
  */
 template <class Backend = default_backend_t<families::secp256k1>, class Signature, class Input>
 [[nodiscard]] boost::system::result<void> verify(
-    [[maybe_unused]] ecdsa_sha256_t signing_scheme, Signature const& signature_value,
-    Input const& signing_input, curves::secp256k1::public_key const& public_key) noexcept {
+    [[maybe_unused]] signing_schemes::ecdsa_sha256_t signing_scheme,
+    Signature const& signature_value, Input const& signing_input,
+    curves::secp256k1::public_key const& public_key) noexcept {
     secure::timing_guard const timing_scope;
     static_assert(detail::secp256k1_refuses_others<families::secp256k1, Backend>);
     return detail::secp256k1_verify_ecdsa<Backend>(
-        detail::checked_signature_bytes<curves::secp256k1::ecdsa_signature, ecdsa_sha256_t>(
-            signature_value),
+        detail::checked_signature_bytes<curves::secp256k1::ecdsa_signature,
+                                        signing_schemes::ecdsa_sha256_t>(signature_value),
         signing_input, detail::secp256k1_access::point(public_key));
 }
 
@@ -1810,8 +1831,8 @@ template <class Backend = default_backend_t<families::secp256k1>, class Signatur
  * @tparam Signature `curves::secp256k1::schnorr_signature`; another type, bytes included, stops
  * the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
- * empty included; a `crypto::prehashed` marker, or anything else, stops the build.
- * @param signing_scheme `crypto::schnorr`.
+ * empty included; a `crypto::signing_schemes::prehashed` marker, or anything else, stops the build.
+ * @param signing_scheme `crypto::signing_schemes::schnorr`.
  * @param signature_value The signature; 64 bytes from a peer are made into one by
  * `curves::secp256k1::schnorr_signature::from_bytes`.
  * @param message_input The signed message, as given.
@@ -1822,15 +1843,15 @@ template <class Backend = default_backend_t<families::secp256k1>, class Signatur
  */
 template <class Backend = default_backend_t<families::secp256k1>, class Signature, class Input>
 [[nodiscard]] boost::system::result<void> verify(
-    [[maybe_unused]] schnorr_t signing_scheme, Signature const& signature_value,
+    [[maybe_unused]] signing_schemes::schnorr_t signing_scheme, Signature const& signature_value,
     Input const& message_input, std::span<std::uint8_t const, 32> xonly_public_key) noexcept {
     secure::timing_guard const timing_scope;
     static_assert(detail::secp256k1_refuses_others<families::secp256k1, Backend>);
     auto const& signature_bytes =
-        detail::checked_signature_bytes<curves::secp256k1::schnorr_signature, schnorr_t>(
-            signature_value);
-    detail::check_input<schnorr_t, Input, Backend>();
-    if constexpr (detail::input_valid_v<schnorr_t, Input, Backend>) {
+        detail::checked_signature_bytes<curves::secp256k1::schnorr_signature,
+                                        signing_schemes::schnorr_t>(signature_value);
+    detail::check_input<signing_schemes::schnorr_t, Input, Backend>();
+    if constexpr (detail::input_valid_v<signing_schemes::schnorr_t, Input, Backend>) {
         auto const message_bytes = detail::message_bytes(message_input);
         detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
         secp256k1_selftest();
@@ -1855,8 +1876,8 @@ template <class Backend = default_backend_t<families::secp256k1>, class Signatur
  * @tparam Signature `curves::secp256k1::schnorr_signature`; another type, bytes included, stops
  * the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
- * empty included; a `crypto::prehashed` marker, or anything else, stops the build.
- * @param signing_scheme `crypto::schnorr`.
+ * empty included; a `crypto::signing_schemes::prehashed` marker, or anything else, stops the build.
+ * @param signing_scheme `crypto::signing_schemes::schnorr`.
  * @param signature_value The signature; 64 bytes from a peer are made into one by
  * `curves::secp256k1::schnorr_signature::from_bytes`.
  * @param message_input The signed message, as given.
@@ -1865,13 +1886,13 @@ template <class Backend = default_backend_t<families::secp256k1>, class Signatur
  */
 template <class Backend = default_backend_t<families::secp256k1>, class Signature, class Input>
 [[nodiscard]] boost::system::result<void> verify(
-    [[maybe_unused]] schnorr_t signing_scheme, Signature const& signature_value,
+    [[maybe_unused]] signing_schemes::schnorr_t signing_scheme, Signature const& signature_value,
     Input const& message_input, curves::secp256k1::public_key const& public_key) noexcept {
     secure::timing_guard const timing_scope;
     static_assert(detail::secp256k1_refuses_others<families::secp256k1, Backend>);
     return detail::secp256k1_verify_schnorr_key<Backend>(
-        detail::checked_signature_bytes<curves::secp256k1::schnorr_signature, schnorr_t>(
-            signature_value),
+        detail::checked_signature_bytes<curves::secp256k1::schnorr_signature,
+                                        signing_schemes::schnorr_t>(signature_value),
         message_input, detail::secp256k1_access::point(public_key));
 }
 
@@ -1885,8 +1906,8 @@ namespace webcpp::crypto::detail {
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool signs_with_v<curves::secp256k1::basic_keypair<Backend>, ecdsa_sha256_t> =
-    true;
+inline constexpr bool
+    signs_with_v<curves::secp256k1::basic_keypair<Backend>, signing_schemes::ecdsa_sha256_t> = true;
 
 /**
  * A secp256k1 key pair signs with ECDSA over SHA-256 with the recovery id.
@@ -1894,8 +1915,8 @@ inline constexpr bool signs_with_v<curves::secp256k1::basic_keypair<Backend>, ec
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool
-    signs_with_v<curves::secp256k1::basic_keypair<Backend>, ecdsa_sha256_recoverable_t> = true;
+inline constexpr bool signs_with_v<curves::secp256k1::basic_keypair<Backend>,
+                                   signing_schemes::ecdsa_sha256_recoverable_t> = true;
 
 /**
  * A secp256k1 key pair signs with Ethereum's recoverable ECDSA over Keccak-256.
@@ -1903,8 +1924,8 @@ inline constexpr bool
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool
-    signs_with_v<curves::secp256k1::basic_keypair<Backend>, ecdsa_keccak256_recoverable_t> = true;
+inline constexpr bool signs_with_v<curves::secp256k1::basic_keypair<Backend>,
+                                   signing_schemes::ecdsa_keccak256_recoverable_t> = true;
 
 /**
  * A secp256k1 key pair signs with BIP340's Schnorr.
@@ -1912,15 +1933,18 @@ inline constexpr bool
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool signs_with_v<curves::secp256k1::basic_keypair<Backend>, schnorr_t> = true;
+inline constexpr bool
+    signs_with_v<curves::secp256k1::basic_keypair<Backend>, signing_schemes::schnorr_t> = true;
 
 /** A secp256k1 public key verifies ECDSA over SHA-256. */
 template <>
-inline constexpr bool verifies_with_v<curves::secp256k1::public_key, ecdsa_sha256_t> = true;
+inline constexpr bool
+    verifies_with_v<curves::secp256k1::public_key, signing_schemes::ecdsa_sha256_t> = true;
 
 /** A secp256k1 public key verifies BIP340's Schnorr, through its x-only form. */
 template <>
-inline constexpr bool verifies_with_v<curves::secp256k1::public_key, schnorr_t> = true;
+inline constexpr bool verifies_with_v<curves::secp256k1::public_key, signing_schemes::schnorr_t> =
+    true;
 
 /**
  * A BIP340 x-only key, its 32 bytes, verifies `schnorr`: any bytes that convert to
@@ -1931,7 +1955,7 @@ inline constexpr bool verifies_with_v<curves::secp256k1::public_key, schnorr_t> 
  */
 template <class Key>
     requires std::is_convertible_v<Key const&, std::span<std::uint8_t const, 32>>
-inline constexpr bool verifies_with_v<Key, schnorr_t> = true;
+inline constexpr bool verifies_with_v<Key, signing_schemes::schnorr_t> = true;
 
 /**
  * A secp256k1 key pair's signature under ECDSA over SHA-256, `curves::secp256k1::ecdsa_signature`.
@@ -1939,7 +1963,7 @@ inline constexpr bool verifies_with_v<Key, schnorr_t> = true;
  * @tparam Backend The key's backend.
  */
 template <class Backend>
-struct signature_of<curves::secp256k1::basic_keypair<Backend>, ecdsa_sha256_t> {
+struct signature_of<curves::secp256k1::basic_keypair<Backend>, signing_schemes::ecdsa_sha256_t> {
     /** The signature type. */
     using type = curves::secp256k1::ecdsa_signature;
 };
@@ -1951,7 +1975,8 @@ struct signature_of<curves::secp256k1::basic_keypair<Backend>, ecdsa_sha256_t> {
  * @tparam Backend The key's backend.
  */
 template <class Backend>
-struct signature_of<curves::secp256k1::basic_keypair<Backend>, ecdsa_sha256_recoverable_t> {
+struct signature_of<curves::secp256k1::basic_keypair<Backend>,
+                    signing_schemes::ecdsa_sha256_recoverable_t> {
     /** The signature type. */
     using type = curves::secp256k1::recoverable_signature;
 };
@@ -1964,7 +1989,8 @@ struct signature_of<curves::secp256k1::basic_keypair<Backend>, ecdsa_sha256_reco
  * @tparam Backend The key's backend.
  */
 template <class Backend>
-struct signature_of<curves::secp256k1::basic_keypair<Backend>, ecdsa_keccak256_recoverable_t> {
+struct signature_of<curves::secp256k1::basic_keypair<Backend>,
+                    signing_schemes::ecdsa_keccak256_recoverable_t> {
     /** The signature type. */
     using type = curves::secp256k1::recoverable_signature;
 };
@@ -1975,7 +2001,7 @@ struct signature_of<curves::secp256k1::basic_keypair<Backend>, ecdsa_keccak256_r
  * @tparam Backend The key's backend.
  */
 template <class Backend>
-struct signature_of<curves::secp256k1::basic_keypair<Backend>, schnorr_t> {
+struct signature_of<curves::secp256k1::basic_keypair<Backend>, signing_schemes::schnorr_t> {
     /** The signature type. */
     using type = curves::secp256k1::schnorr_signature;
 };
@@ -1985,7 +2011,7 @@ struct signature_of<curves::secp256k1::basic_keypair<Backend>, schnorr_t> {
  * `curves::secp256k1::ecdsa_signature`.
  */
 template <>
-struct signature_of<curves::secp256k1::public_key, ecdsa_sha256_t> {
+struct signature_of<curves::secp256k1::public_key, signing_schemes::ecdsa_sha256_t> {
     /** The signature type. */
     using type = curves::secp256k1::ecdsa_signature;
 };
@@ -1995,7 +2021,7 @@ struct signature_of<curves::secp256k1::public_key, ecdsa_sha256_t> {
  * `curves::secp256k1::schnorr_signature`.
  */
 template <>
-struct signature_of<curves::secp256k1::public_key, schnorr_t> {
+struct signature_of<curves::secp256k1::public_key, signing_schemes::schnorr_t> {
     /** The signature type. */
     using type = curves::secp256k1::schnorr_signature;
 };
@@ -2008,7 +2034,7 @@ struct signature_of<curves::secp256k1::public_key, schnorr_t> {
  */
 template <class Key>
     requires std::is_convertible_v<Key const&, std::span<std::uint8_t const, 32>>
-struct signature_of<Key, schnorr_t> {
+struct signature_of<Key, signing_schemes::schnorr_t> {
     /** The signature type. */
     using type = curves::secp256k1::schnorr_signature;
 };
@@ -2036,14 +2062,16 @@ struct key_backend<curves::secp256k1::public_key> {
  * the catch-all steps aside.
  */
 template <>
-inline constexpr bool has_verifier_v<ecdsa_sha256_t, curves::secp256k1::public_key> = true;
+inline constexpr bool
+    has_verifier_v<signing_schemes::ecdsa_sha256_t, curves::secp256k1::public_key> = true;
 
 /**
  * `crypto::verify` of `schnorr` against a secp256k1 public key is secp256k1's, so that the
  * catch-all steps aside.
  */
 template <>
-inline constexpr bool has_verifier_v<schnorr_t, curves::secp256k1::public_key> = true;
+inline constexpr bool has_verifier_v<signing_schemes::schnorr_t, curves::secp256k1::public_key> =
+    true;
 
 /**
  * `crypto::verify` of `schnorr` against 32 bytes is secp256k1's, so that the catch-all steps
@@ -2053,7 +2081,7 @@ inline constexpr bool has_verifier_v<schnorr_t, curves::secp256k1::public_key> =
  */
 template <class Key>
     requires std::is_convertible_v<Key const&, std::span<std::uint8_t const, 32>>
-inline constexpr bool has_verifier_v<schnorr_t, Key> = true;
+inline constexpr bool has_verifier_v<signing_schemes::schnorr_t, Key> = true;
 
 }  // namespace webcpp::crypto::detail
 

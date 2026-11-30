@@ -87,7 +87,7 @@ void prehashed_equals_message() {
         BOOST_TEST(of_message->bytes() == of_digest->bytes());
     }
     auto const free_form = crypto::sign(*key, signing_schemes::ecdsa_sha256, message);
-    if (BOOST_TEST(free_form.has_value()) && BOOST_TEST(of_message.has_value())) {
+    if (BOOST_TEST(free_form.has_value()) && of_message) {
         BOOST_TEST(free_form->bytes() == of_message->bytes());
     }
 }

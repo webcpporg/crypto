@@ -350,11 +350,12 @@ inline constexpr bool has_async_verifier_v =
 template <class Keypair, class Scheme, class Input>
 constexpr void refuse_async_sign() noexcept {
     if constexpr (!signs_with_v<Keypair, Scheme>) {
-        static_assert(refused_v<Scheme>,
-                      "webcpp::crypto: async_sign: this key pair does not sign with this scheme: "
-                      "an Ed25519 key pair signs with crypto::signing_schemes::eddsa or "
-                      "crypto::signing_schemes::eddsa_prehashed, a "
-                      "P-256 key pair with crypto::signing_schemes::ecdsa_sha256.");
+        static_assert(
+            refused_v<Scheme>,
+            "webcpp::crypto: async_sign: this key pair does not sign with this scheme: an "
+            "Ed25519 key pair signs with crypto::signing_schemes::eddsa or "
+            "crypto::signing_schemes::eddsa_prehashed, a P-256 key pair with "
+            "crypto::signing_schemes::ecdsa_sha256.");
     } else {
         check_input<Scheme, Input, typename key_backend<Keypair>::type>();
     }
@@ -1010,8 +1011,8 @@ void async_sign([[maybe_unused]] Executor const& completion_executor,
 
 /**
  * Verifies an Ed25519 signature (RFC 8032's pure Ed25519), asynchronously, strictly:
- * `crypto::verify<Backend>(signing_schemes::eddsa, ...)` run when the operation is initiated, its
- * result posted to `completion_executor`.
+ * `crypto::verify<Backend>(crypto::signing_schemes::eddsa, ...)` run when the operation is
+ * initiated, its result posted to `completion_executor`.
  *
  * The free form of the member `public_key.async_verify<Backend>`, which it calls with the
  * arguments other than `public_key`, the scheme `crypto::signing_schemes::eddsa` among them, and
@@ -1178,10 +1179,9 @@ auto async_verify(Executor const& completion_executor,
 
 /**
  * Verifies a P-256 ECDSA signature over SHA-256, asynchronously:
- * `crypto::verify(signing_schemes::ecdsa_sha256, ...)` run when the operation is initiated, its
- * result posted to `completion_executor`; the
- * message is hashed with SHA-256, as WebCrypto's ECDSA with SHA-256 verifies, or
- * `crypto::signing_schemes::prehashed{digest}` gives its digest.
+ * `crypto::verify(crypto::signing_schemes::ecdsa_sha256, ...)` run when the operation is initiated,
+ * its result posted to `completion_executor`; the message is hashed with SHA-256, as WebCrypto's
+ * ECDSA with SHA-256 verifies, or `crypto::signing_schemes::prehashed{digest}` gives its digest.
  *
  * The free form of the member `public_key.async_verify`, which it calls with the arguments
  * other than `public_key`, the scheme `crypto::signing_schemes::ecdsa_sha256` among them, and which
@@ -1257,10 +1257,9 @@ void async_verify([[maybe_unused]] Executor const& completion_executor,
     static_assert(
         detail::refused_v<Scheme>,
         "webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or "
-        "crypto::signing_schemes::eddsa_prehashed "
-        "with a curves::ed25519::public_key or crypto::signing_schemes::ecdsa_sha256 with a "
-        "curves::p256::basic_public_key, the algorithms WebCrypto has: call "
-        "crypto::verify for the others.");
+        "crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or "
+        "crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the "
+        "algorithms WebCrypto has: call crypto::verify for the others.");
 }
 
 /**

@@ -112,9 +112,9 @@ struct strict_t {
 inline constexpr strict_t strict{};
 
 /**
- * An Ed25519 signature (RFC 8032), 64 bytes, R then S: what `sign(signing_schemes::eddsa, ...)`,
- * `sign(signing_schemes::eddsa_prehashed, ...)` and `prehashed_signer::sign` give, and
- * `crypto::verify` of either scheme takes.
+ * An Ed25519 signature (RFC 8032), 64 bytes, R then S: what `sign` gives under
+ * `crypto::signing_schemes::eddsa` or `crypto::signing_schemes::eddsa_prehashed`, as does
+ * `prehashed_signer::sign`, and `crypto::verify` of either scheme takes.
  *
  * One type for the two schemes, which are not interchangeable: RFC 8032 separates their domains,
  * so a signature verifies under the scheme that made it alone, and a protocol says which it uses.
@@ -229,8 +229,8 @@ public:
     /**
      * Verifies an Ed25519 signature (RFC 8032's pure Ed25519) with this key, under a verification
      * policy (design D31):
-     * `crypto::verify(signing_schemes::eddsa, ...)`, of which it is the member form, with the same
-     * work, results and refusals.
+     * `crypto::verify(crypto::signing_schemes::eddsa, ...)`, of which it is the member form, with
+     * the same work, results and refusals.
      *
      * Ed25519ph's is the overload of `crypto::signing_schemes::eddsa_prehashed`.
      *
@@ -279,8 +279,8 @@ public:
     /**
      * Verifies an Ed25519ph signature (RFC 8032's Ed25519 over a message's SHA-512) with this key,
      * under a verification policy, strictly as `crypto::signing_schemes::eddsa`'s:
-     * `crypto::verify(signing_schemes::eddsa_prehashed, ...)`, of which it is the member form, with
-     * the same work, results and refusals.
+     * `crypto::verify(crypto::signing_schemes::eddsa_prehashed, ...)`, of which it is the member
+     * form, with the same work, results and refusals.
      *
      * It runs on a native backend: on one that completes by itself it stops the build (WebCrypto
      * has no Ed25519ph).

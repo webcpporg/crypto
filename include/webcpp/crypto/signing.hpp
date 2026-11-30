@@ -6,8 +6,9 @@
 
 /**
  What every curve's signing shares (design D1 to D3): the scheme tags, `eddsa`, `eddsa_prehashed`,
- `ecdsa_sha256`, `ecdsa_sha256_recoverable`, `ecdsa_keccak256_recoverable` and `schnorr`, and the
- library's one list of them, `detail::all_schemes`; the marker of a digest, `prehashed{digest}`; the
+ `ecdsa_sha256`, `ecdsa_sha256_recoverable`, `ecdsa_keccak256_recoverable` and `schnorr`, all in
+ the namespace `crypto::signing_schemes`, and the library's one list of them,
+ `detail::all_schemes`; the marker of a digest, `signing_schemes::prehashed{digest}`; the
  concepts `can_sign` and `can_verify`, which say which key, scheme, signature and input go
  together; `detail::check_signature` and `detail::checked_signature_bytes`, which stop a `verify` or
  a `recover` given a signature of another curve or scheme, naming the type expected (design R1);
@@ -16,9 +17,9 @@
  `keypair.hpp`, constrained by `crypto::signing_keypair`.
 
  A signature's input is a message, any bytes that convert to `std::span<std::uint8_t const>`, of
- any size, empty included, or a digest marked as one, `prehashed{digest}`: no call tells the two
- apart by a span's size. Each curve's header includes this one and declares, for its own key
- types, the schemes they have, through the traits of `detail`.
+ any size, empty included, or a digest marked as one, `signing_schemes::prehashed{digest}`: no call
+ tells the two apart by a span's size. Each curve's header includes this one and declares, for its
+ own key types, the schemes they have, through the traits of `detail`.
 
  @see "Signatures: the scheme and the input", in the guide.
 */
@@ -494,54 +495,52 @@ constexpr void check_input() noexcept {
         static_assert(
             refused_v<Input>,
             "webcpp::crypto: crypto::signing_schemes::eddsa_prehashed (RFC 8032's Ed25519ph) signs "
-            "a "
-            "digest, the message's SHA-512: crypto::signing_schemes::prehashed{digest} of a "
+            "a digest, the message's SHA-512: crypto::signing_schemes::prehashed{digest} of a "
             "std::array<std::uint8_t, 64>; sign the message itself with "
-            "crypto::signing_schemes::eddsa, "
-            "or give it in pieces to curves::ed25519::prehashed_signer.");
+            "crypto::signing_schemes::eddsa, or give it in pieces to "
+            "curves::ed25519::prehashed_signer.");
     } else if constexpr (!is_prehashed_v<Input>) {
         static_assert(
             is_message_v<Input>,
-            "webcpp::crypto: a signature's input is a message (bytes, as "
-            "std::span<std::uint8_t const>) or crypto::signing_schemes::prehashed{digest}.");
+            "webcpp::crypto: a signature's input is a message (bytes, as std::span<std::uint8_t "
+            "const>) or crypto::signing_schemes::prehashed{digest}.");
     } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t>) {
-        static_assert(refused_v<Input>,
-                      "webcpp::crypto: crypto::signing_schemes::eddsa signs the message itself "
-                      "(RFC 8032's pure "
-                      "Ed25519) and takes no digest; a message's SHA-512 is signed with "
-                      "crypto::signing_schemes::eddsa_prehashed (Ed25519ph).");
+        static_assert(
+            refused_v<Input>,
+            "webcpp::crypto: crypto::signing_schemes::eddsa signs the message itself (RFC "
+            "8032's pure Ed25519) and takes no digest; a message's SHA-512 is signed with "
+            "crypto::signing_schemes::eddsa_prehashed (Ed25519ph).");
     } else if constexpr (decltype(Input::digest)::extent != scheme_traits<Scheme>::digest_size &&
                          std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
         static_assert(
             refused_v<Input>,
             "webcpp::crypto: crypto::signing_schemes::eddsa_prehashed takes a 64-byte digest, "
-            "SHA-512's: "
-            "crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 64>.");
+            "SHA-512's: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, "
+            "64>.");
     } else if constexpr (std::is_same_v<Scheme, signing_schemes::schnorr_t>) {
-        static_assert(refused_v<Input>,
-                      "webcpp::crypto: crypto::signing_schemes::schnorr (BIP340) signs a message "
-                      "of any length and "
-                      "has no prehash mode: pass the message.");
+        static_assert(
+            refused_v<Input>,
+            "webcpp::crypto: crypto::signing_schemes::schnorr (BIP340) signs a message of "
+            "any length and has no prehash mode: pass the message.");
     } else if constexpr (decltype(Input::digest)::extent != scheme_traits<Scheme>::digest_size &&
                          std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_recoverable_t>) {
         static_assert(refused_v<Input>,
                       "webcpp::crypto: crypto::signing_schemes::ecdsa_sha256_recoverable takes a "
-                      "32-byte digest, "
-                      "SHA-256's: crypto::signing_schemes::prehashed{digest} of a "
+                      "32-byte digest, SHA-256's: crypto::signing_schemes::prehashed{digest} of a "
                       "std::array<std::uint8_t, 32>.");
     } else if constexpr (decltype(Input::digest)::extent != scheme_traits<Scheme>::digest_size &&
                          std::is_same_v<Scheme, signing_schemes::ecdsa_keccak256_recoverable_t>) {
-        static_assert(refused_v<Input>,
-                      "webcpp::crypto: crypto::signing_schemes::ecdsa_keccak256_recoverable takes "
-                      "a 32-byte digest, "
-                      "Keccak-256's: crypto::signing_schemes::prehashed{digest} of a "
-                      "std::array<std::uint8_t, 32>.");
+        static_assert(
+            refused_v<Input>,
+            "webcpp::crypto: crypto::signing_schemes::ecdsa_keccak256_recoverable takes a "
+            "32-byte digest, Keccak-256's: crypto::signing_schemes::prehashed{digest} of "
+            "a std::array<std::uint8_t, 32>.");
     } else if constexpr (decltype(Input::digest)::extent != scheme_traits<Scheme>::digest_size) {
         static_assert(
             refused_v<Input>,
             "webcpp::crypto: crypto::signing_schemes::ecdsa_sha256 takes a 32-byte digest, "
-            "SHA-256's: "
-            "crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 32>.");
+            "SHA-256's: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, "
+            "32>.");
     } else if constexpr (!signs_prehashed_v<Backend>) {
         static_assert(refused_v<Input>,
                       "webcpp::crypto: this backend cannot sign or verify a digest (WebCrypto has "
@@ -563,8 +562,8 @@ template <class Backend>
 constexpr void refuse_ed25519ph_on_asynchronous_backend() noexcept {
     static_assert(refused_v<Backend>,
                   "webcpp::crypto: WebCrypto has no Ed25519ph: "
-                  "crypto::signing_schemes::eddsa_prehashed's sign, "
-                  "verify, async_sign and async_verify run on a native backend.");
+                  "crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and "
+                  "async_verify run on a native backend.");
 }
 
 /**
@@ -643,18 +642,18 @@ template <class Expected, class Signature, class Verifier>
                       "webcpp::crypto: verify: Ed25519ph verifies a curves::ed25519::signature: "
                       "make one from 64 bytes with curves::ed25519::signature::from_bytes.");
     } else if constexpr (ed25519_expected && std::is_same_v<Verifier, signing_schemes::eddsa_t>) {
-        static_assert(signature_matches,
-                      "webcpp::crypto: verify: an Ed25519 key verifies a "
-                      "curves::ed25519::signature under crypto::signing_schemes::eddsa: make one "
-                      "from 64 bytes "
-                      "with curves::ed25519::signature::from_bytes.");
+        static_assert(
+            signature_matches,
+            "webcpp::crypto: verify: an Ed25519 key verifies a curves::ed25519::signature "
+            "under crypto::signing_schemes::eddsa: make one from 64 bytes with "
+            "curves::ed25519::signature::from_bytes.");
     } else if constexpr (ed25519_expected &&
                          std::is_same_v<Verifier, signing_schemes::eddsa_prehashed_t>) {
-        static_assert(signature_matches,
-                      "webcpp::crypto: verify: an Ed25519 key verifies a "
-                      "curves::ed25519::signature under crypto::signing_schemes::eddsa_prehashed: "
-                      "make one from 64 "
-                      "bytes with curves::ed25519::signature::from_bytes.");
+        static_assert(
+            signature_matches,
+            "webcpp::crypto: verify: an Ed25519 key verifies a curves::ed25519::signature "
+            "under crypto::signing_schemes::eddsa_prehashed: make one from 64 bytes with "
+            "curves::ed25519::signature::from_bytes.");
     } else if constexpr (is_signature_of_tag_v<Expected, secp256k1_schnorr_signature_tag, 64> &&
                          std::is_same_v<Verifier, signing_schemes::schnorr_t>) {
         static_assert(signature_matches,
@@ -680,8 +679,8 @@ template <class Expected, class Signature, class Verifier>
         static_assert(signature_matches,
                       "webcpp::crypto: verify: a secp256k1 key verifies a "
                       "curves::secp256k1::ecdsa_signature under "
-                      "crypto::signing_schemes::ecdsa_sha256: make one "
-                      "from 64 bytes with curves::secp256k1::ecdsa_signature::from_bytes.");
+                      "crypto::signing_schemes::ecdsa_sha256: make one from 64 bytes with "
+                      "curves::secp256k1::ecdsa_signature::from_bytes.");
     } else {
         static_assert(refused_v<Verifier>,
                       "webcpp::crypto: check_signature: no verifier takes this signature type "
@@ -790,17 +789,16 @@ template <class Scheme, class Signature, class Input, class PublicKey>
     [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,
     [[maybe_unused]] Input const& signing_input,
     [[maybe_unused]] PublicKey const& public_key) noexcept {
-    static_assert(detail::refused_v<Scheme>,
-                  "webcpp::crypto: verify: this public key does not go with this scheme: "
-                  "crypto::signing_schemes::eddsa and crypto::signing_schemes::eddsa_prehashed "
-                  "take a curves::ed25519::public_key, "
-                  "crypto::signing_schemes::ecdsa_sha256 a "
-                  "curves::p256::basic_public_key or a curves::secp256k1::public_key, "
-                  "crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a 32-byte "
-                  "x-only key; a "
-                  "crypto::signing_schemes::ecdsa_sha256_recoverable or a "
-                  "crypto::signing_schemes::ecdsa_keccak256_recoverable "
-                  "signature gives its key to curves::secp256k1::recover.");
+    static_assert(
+        detail::refused_v<Scheme>,
+        "webcpp::crypto: verify: this public key does not go with this scheme: "
+        "crypto::signing_schemes::eddsa and crypto::signing_schemes::eddsa_prehashed take "
+        "a curves::ed25519::public_key, crypto::signing_schemes::ecdsa_sha256 a "
+        "curves::p256::basic_public_key or a curves::secp256k1::public_key, "
+        "crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a 32-byte "
+        "x-only key; a crypto::signing_schemes::ecdsa_sha256_recoverable or a "
+        "crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to "
+        "curves::secp256k1::recover.");
     return {};
 }
 

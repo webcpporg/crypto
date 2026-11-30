@@ -1833,7 +1833,7 @@ def first_comment(source: Path) -> str:
         if not line.startswith('//') or line.startswith('// tag::'):
             break
         words.append(line[2:].strip())
-    return ' '.join(words)
+    return ' '.join(words).strip()
 
 
 def llms_default(data: Data, operation: Data) -> str:

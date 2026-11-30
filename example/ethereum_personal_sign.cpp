@@ -9,10 +9,12 @@
 // Keccak-256, signs it as crypto::signing_schemes::prehashed with
 // crypto::signing_schemes::ecdsa_keccak256_recoverable, prints r, s and v, recovers the key and
 // prints its address. crypto computes none of the protocol's encodings: not the digest (EIP-191's
-// here, EIP-712's or a transaction's elsewhere), not v (27 + the recovery id for personal_sign, 35
-// + 2 x chain_id + the id for EIP-155, the id itself as a typed transaction's yParity), not the
-// address. The key and the message are web3.js's documented example (web3.eth.accounts.sign('Some
-// data', ...)), whose signature this prints. tag::program[]
+// here, EIP-712's or a transaction's elsewhere), not v (27 + the recovery id for personal_sign,
+// 35 + 2 x chain_id + the id for EIP-155, the id itself as a typed transaction's yParity), not the
+// address. The key and the message are web3.js's documented example
+// (web3.eth.accounts.sign('Some data', ...)), whose signature this prints.
+//
+// tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/hash/keccak.hpp>

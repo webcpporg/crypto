@@ -117,8 +117,8 @@ template <class Backend, class Input>
 namespace webcpp::crypto::curves::p256 {
 
 /**
- * A P-256 ECDSA signature, 64 bytes, r then s: what `sign(signing_schemes::ecdsa_sha256, ...)`
- * gives and `crypto::verify(signing_schemes::ecdsa_sha256, ...)` takes.
+ * A P-256 ECDSA signature, 64 bytes, r then s: what `sign` gives under
+ * `crypto::signing_schemes::ecdsa_sha256` and `crypto::verify` of that scheme takes.
  *
  * Each of r and s is 32 bytes big-endian (IEEE P1363, WebCrypto's form). `from_bytes` checks the
  * size alone; whether r and s are in range, and s low, is verification's and `normalize_low_s`'s

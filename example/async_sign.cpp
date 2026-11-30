@@ -8,7 +8,9 @@
 // published seed, never a real key), signs the test's message with crypto::signing_schemes::eddsa,
 // and verifies the signature with the public key alone, each step a co_await of an asynchronous
 // function with use_awaitable. The coroutine ends, and the loop with it, when the last completion
-// has run: nothing waits for a time. tag::program[]
+// has run: nothing waits for a time.
+//
+// tag::program[]
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 

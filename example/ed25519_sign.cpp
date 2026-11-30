@@ -13,7 +13,9 @@
 // under the scheme `crypto::signing_schemes::eddsa_prehashed`, which gives the same signature, and
 // verifies it with `crypto::verify(crypto::signing_schemes::eddsa_prehashed, signature,
 // crypto::signing_schemes::prehashed{digest}, public_key)`. Prints each key and signature in hex,
-// and whether the two Ed25519ph signatures are equal. tag::program[]
+// and whether the two Ed25519ph signatures are equal.
+//
+// tag::program[]
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/signing.hpp>
 

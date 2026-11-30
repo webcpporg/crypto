@@ -8,7 +8,9 @@
 // crypto::signing_schemes::ecdsa_sha256 and verifies the signature, each operation in its four
 // forms: the member, its free form, and the asynchronous member and its free form, which complete
 // through an event loop. RFC 6979's nonce makes the four signatures the same bytes, and the four
-// verifications agree. tag::program[]
+// verifications agree.
+//
+// tag::program[]
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/factories.hpp>

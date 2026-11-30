@@ -193,9 +193,10 @@
 namespace webcpp::crypto {
 
 /**
- The formats of keys and signatures: the tags that name one, `formats::raw`, `formats::spki` and
- the others, and the lists that say which a type has. Each curve's header and
- `<webcpp/crypto/formats.hpp>` fill it; a format is named in it and nowhere else.
+ The formats of keys and signatures: the namespace in which each format is named, by a tag such
+ as `formats::raw` or `formats::spki`. This header only declares it; the headers that define a
+ format, `<webcpp/crypto/formats.hpp>` and each curve's, put its tag here, and a format is named in
+ this namespace and nowhere else.
 */
 namespace formats {}
 

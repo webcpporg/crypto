@@ -445,9 +445,9 @@ template <class Input>
 #else
         static_assert(refused_v<Input>,
                       "webcpp::crypto: crypto::signing_schemes::ecdsa_keccak256_recoverable hashes "
-                      "a message with "
-                      "webcpp::hash's keccak_256, which needs XKCP: add /third_party//xkcp to the "
-                      "program's Jamfile, or sign crypto::signing_schemes::prehashed{digest}.");
+                      "a message with webcpp::hash's keccak_256, which needs XKCP: add "
+                      "/third_party//xkcp to the program's Jamfile, or sign "
+                      "crypto::signing_schemes::prehashed{digest}.");
 #endif
     }
     return digest_bytes;
@@ -625,8 +625,8 @@ namespace webcpp::crypto::curves::secp256k1 {
 
 /**
  * A secp256k1 ECDSA signature, 64 bytes, r then s: what
- * `sign(signing_schemes::ecdsa_sha256, ...)` gives and
- * `crypto::verify(signing_schemes::ecdsa_sha256, ...)` takes.
+ * `sign(crypto::signing_schemes::ecdsa_sha256, ...)` gives and
+ * `crypto::verify(crypto::signing_schemes::ecdsa_sha256, ...)` takes.
  *
  * Each of r and s is 32 bytes big-endian (libsecp256k1's compact form). `from_bytes` checks the
  * size alone; whether r and s are in range, and s low, is verification's and `normalize_low_s`'s
@@ -647,8 +647,8 @@ using recoverable_signature =
     detail::basic_signature<detail::secp256k1_recoverable_signature_tag, 65>;
 
 /**
- * A BIP340 Schnorr signature, 64 bytes, R's x then s: what `sign(signing_schemes::schnorr, ...)`
- * gives and `crypto::verify(signing_schemes::schnorr, ...)` takes.
+ * A BIP340 Schnorr signature, 64 bytes, R's x then s: what `sign` gives under
+ * `crypto::signing_schemes::schnorr` and `crypto::verify` of that scheme takes.
  *
  * `from_bytes` checks the size alone.
  */
@@ -809,9 +809,8 @@ public:
         static_assert(
             is_ecdsa || is_schnorr,
             "webcpp::crypto: a secp256k1 public key verifies crypto::signing_schemes::ecdsa_sha256 "
-            "or "
-            "crypto::signing_schemes::schnorr; a crypto::signing_schemes::ecdsa_sha256_recoverable "
-            "or a "
+            "or crypto::signing_schemes::schnorr; a "
+            "crypto::signing_schemes::ecdsa_sha256_recoverable or a "
             "crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to "
             "curves::secp256k1::recover.");
         if constexpr (is_ecdsa) {
@@ -1539,7 +1538,7 @@ namespace webcpp::crypto::curves::secp256k1 {
 
 /**
  * The public key that made a recoverable signature (`secp256k1_ecdsa_recover`) of ECDSA over
- * SHA-256: the same inputs as `sign(signing_schemes::ecdsa_sha256_recoverable, ...)`.
+ * SHA-256: the same inputs as `sign(crypto::signing_schemes::ecdsa_sha256_recoverable, ...)`.
  *
  * Tip: recovery finds some key for almost any signature; the signature is the expected
  * signer's only when the key recovered is the one expected.

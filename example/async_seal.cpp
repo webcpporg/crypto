@@ -8,7 +8,9 @@
 // (AES-256, 12-byte nonce, associated data), a published key, never a real one. Each completion
 // runs from the loop's run, after the call that started it has returned, on every target; the
 // handler of the seal prints the tag and starts the open, the handler of the open compares the
-// plaintext. The loop ends when no operation is pending: nothing waits for a time. tag::program[]
+// plaintext. The loop ends when no operation is pending: nothing waits for a time.
+//
+// tag::program[]
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/ciphers/aes256_gcm.hpp>
 

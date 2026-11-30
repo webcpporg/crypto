@@ -7,20 +7,20 @@
 // Ed25519 on libsodium: RFC 8032 section 7.1's tests 1, 2, 3 and SHA(abc), each key pair made
 // from the RFC's secret key, its public key and signature the RFC's, signed with
 // sign(crypto::signing_schemes::eddsa, message) and accepted by
-// crypto::verify(crypto::signing_schemes::eddsa, signature, message, public_key), the key pair's
-// typed public key or one made from the RFC's bytes, its policy and backend deduced and named;
-// secret() gives the seed back, which makes the same key pair; public_key::from_bytes checks the
-// size alone; the empty message; the arguments of the order before it (key, message, signature)
-// refused as a signature; speccheck's small-order key refused under strict; the guards (a seed of
-// 31 bytes, a moved-from key pair, a signature changed in one bit, keys of other sizes, and
-// signatures of other sizes refused by ed25519::signature::from_bytes); a signature received as a
-// std::vector, made into the type, verified by the key's verify and crypto::verify; generate()
-// under the planted entropy source of the test seam WEBCPP_CRYPTO_DETAIL_TEST_ENTROPY, failing and
-// answering; and the conversion to X25519, to_x25519() of the key pair and of its public key,
-// member and free, equal to libsodium's crypto_sign_ed25519_sk_to_curve25519 and pk_to_curve25519,
-// the converted key pair agreeing with an X25519 peer, and keys of small order or not canonical
-// refused; the key pair's x25519_secret() and the free to_x25519_public, which to_x25519()
-// replaced, are not public.
+// crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
+// signature, message, public_key), the key pair's typed public key or one made from the RFC's
+// bytes, its backend deduced and named; secret() gives the seed back, which makes the
+// same key pair; public_key::from_bytes checks the size alone; the empty message; the arguments of
+// the order before it (key, message, signature) refused as a signature; speccheck's small-order key
+// refused under canonical; the guards (a seed of 31 bytes, a moved-from key pair, a signature
+// changed in one bit, keys of other sizes, and signatures of other sizes refused by
+// ed25519::signature::from_bytes); a signature received as a std::vector, made into the type,
+// verified by the key's verify and crypto::verify; generate() under the planted entropy source of
+// the test seam WEBCPP_CRYPTO_DETAIL_TEST_ENTROPY, failing and answering; and the conversion to
+// X25519, to_x25519() of the key pair and of its public key, member and free, equal to libsodium's
+// crypto_sign_ed25519_sk_to_curve25519 and pk_to_curve25519, the converted key pair agreeing with
+// an X25519 peer, and keys of small order or not canonical refused; the key pair's x25519_secret()
+// and the free to_x25519_public, which to_x25519() replaced, are not public.
 
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
@@ -142,16 +142,19 @@ void rfc8032() {
         if (!signature || !public_key || !expected_key) {
             continue;
         }
-        // The default policy, and strict named, on the default backend and on libsodium named:
-        // the explicit arguments pick Ed25519's verify, never P-256's or the catch-all.
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa, *signature, message, *public_key)
+        // Under canonical, on the default backend and on libsodium named: the explicit arguments
+        // pick Ed25519's verify, never P-256's or the catch-all.
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                                  crypto::verification_policies::canonical, *signature, message,
+                                  *public_key)
                        .has_value());
-        BOOST_TEST(
-            (crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa, *signature,
-                                                      message, *public_key, ed25519::strict)
-                 .has_value()));
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa, typed(expected_signature),
-                                  message, *expected_key)
+        BOOST_TEST((crypto::verify<crypto::backends::sodium>(
+                        crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
+                        *signature, message, *public_key)
+                        .has_value()));
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                                  crypto::verification_policies::canonical,
+                                  typed(expected_signature), message, *expected_key)
                        .has_value());
     }
 }
@@ -218,14 +221,16 @@ void refusals() {
         auto changed = good;
         changed[index] ^= 0x01U;
         auto const refused =
-            crypto::verify(crypto::signing_schemes::eddsa, typed(changed), message, public_key);
+            crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
+                           typed(changed), message, public_key);
         BOOST_TEST(refused.has_error() && refused.error() == crypto::error::invalid_signature);
     }
     auto changed_message = message;
     changed_message[0] ^= 0x01U;
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::eddsa, typed(good), changed_message, public_key)
-            .error() == crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, typed(good),
+                              changed_message, public_key)
+                   .error() == crypto::error::invalid_signature);
 
     // A signature of another size is no signature: from_bytes refuses it, before any verify.
     BOOST_TEST(ed25519::signature::from_bytes(std::span(good).first(63)).error() ==
@@ -247,9 +252,13 @@ void signature_from_vector() {
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(made.has_value())) {
         return;
     }
-    BOOST_TEST(public_key->verify(crypto::signing_schemes::eddsa, *made, message).has_value());
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::eddsa, *made, message, *public_key).has_value());
+    BOOST_TEST(public_key
+                   ->verify(crypto::signing_schemes::eddsa,
+                            crypto::verification_policies::canonical, *made, message)
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, *made, message, *public_key)
+                   .has_value());
     for (std::size_t const size : {std::size_t{63}, std::size_t{65}}) {
         auto resized = received;
         resized.resize(size);
@@ -275,15 +284,16 @@ void old_order_fails_closed() {
     if (!public_key) {
         return;
     }
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::eddsa, typed(signature), message, *public_key)
-            .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, typed(signature), message,
+                              *public_key)
+                   .has_value());
     auto const swapped = ed25519::signature::from_bytes(key_bytes);
     BOOST_TEST(swapped.has_error() && swapped.error() == crypto::error::invalid_signature);
 }
 
 // The public key holds 32 bytes, checked for their size alone (design R16): another size is
-// invalid_public_key; a key of small order is made, and strict verification refuses it.
+// invalid_public_key; a key of small order is made, and verification under canonical refuses it.
 void public_keys() {
     auto const bytes = test::from_hex(rfc8032_cases[1].public_key);
     auto const made = ed25519::public_key::from_bytes(bytes);
@@ -341,18 +351,20 @@ void empty_message() {
     if (!public_key || !signature) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa, *signature,
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, *signature,
                               std::span<std::uint8_t const>{}, *public_key)
                    .has_value());
     std::array<std::uint8_t, 1> const one_byte{};
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::eddsa, *signature, one_byte, *public_key).error() ==
-        crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, *signature, one_byte,
+                              *public_key)
+                   .error() == crypto::error::invalid_signature);
 }
 
 // ed25519-speccheck's case 0 (Chalkias, Garillot and Nikolaenko; Wycheproof's EdDSA file has no
 // small-order key): A and R of small order, S zero, which a cofactored or cofactorless verifier
-// accepts; strict, on libsodium named, refuses it.
+// accepts; canonical, on libsodium named, refuses it.
 void small_order_key() {
     auto const public_key =
         test::from_hex("c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa");
@@ -368,7 +380,8 @@ void small_order_key() {
         return;
     }
     auto const refused = crypto::verify<crypto::backends::sodium>(
-        crypto::signing_schemes::eddsa, typed(signature), message, *key, ed25519::strict);
+        crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, typed(signature),
+        message, *key);
     BOOST_TEST(refused.has_error() && refused.error() == crypto::error::invalid_signature);
 }
 
@@ -554,30 +567,41 @@ int main() {
                                     crypto::signing_schemes::prehashed<32>>);
     static_assert(!crypto::can_sign<ed25519::keypair, crypto::signing_schemes::ecdsa_sha256_t,
                                     std::array<std::uint8_t, 3>>);
-    static_assert(crypto::can_verify<crypto::signing_schemes::eddsa_t, ed25519::signature,
+    static_assert(crypto::can_verify<crypto::signing_schemes::eddsa_t,
+                                     crypto::verification_policies::canonical_t, ed25519::signature,
                                      std::vector<std::uint8_t>, ed25519::public_key>);
-    static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t, ed25519::signature,
-                                      crypto::signing_schemes::prehashed<32>, ed25519::public_key>);
-    static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t, ed25519::signature,
-                                      std::vector<std::uint8_t>, std::array<std::uint8_t, 32>>);
-    // The signature is the type: bytes are none (design R1), nor another curve's signature.
     static_assert(
-        !crypto::can_verify<crypto::signing_schemes::eddsa_t, std::array<std::uint8_t, 64>,
+        !crypto::can_verify<crypto::signing_schemes::eddsa_t,
+                            crypto::verification_policies::canonical_t, ed25519::signature,
+                            crypto::signing_schemes::prehashed<32>, ed25519::public_key>);
+    static_assert(
+        !crypto::can_verify<crypto::signing_schemes::eddsa_t,
+                            crypto::verification_policies::canonical_t, ed25519::signature,
+                            std::vector<std::uint8_t>, std::array<std::uint8_t, 32>>);
+    // The signature is the type: bytes are none (design R1), nor another curve's signature.
+    static_assert(!crypto::can_verify<
+                  crypto::signing_schemes::eddsa_t, crypto::verification_policies::canonical_t,
+                  std::array<std::uint8_t, 64>, std::vector<std::uint8_t>, ed25519::public_key>);
+    static_assert(
+        !crypto::can_verify<crypto::signing_schemes::eddsa_t,
+                            crypto::verification_policies::canonical_t, std::vector<std::uint8_t>,
                             std::vector<std::uint8_t>, ed25519::public_key>);
-    static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t, std::vector<std::uint8_t>,
-                                      std::vector<std::uint8_t>, ed25519::public_key>);
     // Bytes never sign, whatever their size, and a key pair is no public key: it verifies
     // nothing, its public key does.
     static_assert(!crypto::can_sign<std::array<std::uint8_t, 32>, crypto::signing_schemes::eddsa_t,
                                     std::span<std::uint8_t const>>);
     static_assert(!crypto::can_sign<std::vector<std::uint8_t>, crypto::signing_schemes::eddsa_t,
                                     std::span<std::uint8_t const>>);
-    static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t, ed25519::signature,
-                                      std::span<std::uint8_t const>, ed25519::keypair>);
+    static_assert(
+        !crypto::can_verify<crypto::signing_schemes::eddsa_t,
+                            crypto::verification_policies::canonical_t, ed25519::signature,
+                            std::span<std::uint8_t const>, ed25519::keypair>);
     static_assert(crypto::can_sign<ed25519::keypair const&, crypto::signing_schemes::eddsa_t,
                                    std::span<std::uint8_t const>>);
-    static_assert(crypto::can_verify<crypto::signing_schemes::eddsa_t, ed25519::signature const&,
-                                     std::span<std::uint8_t const>, ed25519::public_key const&>);
+    static_assert(
+        crypto::can_verify<crypto::signing_schemes::eddsa_t,
+                           crypto::verification_policies::canonical_t, ed25519::signature const&,
+                           std::span<std::uint8_t const>, ed25519::public_key const&>);
     static_assert(std::is_same_v<decltype(std::declval<ed25519::keypair const&>().sign(
                                      crypto::signing_schemes::eddsa,
                                      std::declval<std::span<std::uint8_t const>>())),

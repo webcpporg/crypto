@@ -8,8 +8,9 @@
 // R18 to R20): go-ethereum's recovery vector; web3.js's personal_sign vector, its EIP-191 digest
 // built here with webcpp::hash's keccak_256; Keccak-256's original padding, never SHA3-256's; a
 // message hashed inside with Keccak-256, of any size, empty and 32 bytes included, signed as its
-// digest is and recovered from it; always a low S; a high S recovered as libsecp256k1 and
-// Ethereum's ecrecover recover it; the refusals of an id above 3 and of an r of zero; a keccak
+// digest is and recovered from it; always a low S; a high S refused by recover under low_s_only
+// (design R28), which libsecp256k1's recovery and Ethereum's ecrecover would accept, and its low
+// form recovered; the refusals of an id above 3 and of an r of zero; a keccak
 // signature recovered under ecdsa_sha256_recoverable, which gives another key; the free
 // crypto::sign; and the scheme's traits: its signature type, no crypto::verify of it, a 32-byte
 // digest alone.
@@ -68,6 +69,7 @@ static_assert(std::is_same_v<decltype(std::declval<secp::keypair const&>().sign(
                              boost::system::result<secp::recoverable_signature>>);
 static_assert(
     std::is_same_v<decltype(secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                          crypto::verification_policies::low_s_only,
                                           std::declval<secp::recoverable_signature>(),
                                           crypto::signing_schemes::prehashed<32>(bytes32{}))),
                    boost::system::result<secp::public_key>>);
@@ -75,8 +77,9 @@ static_assert(
 // which stops the build, is the one candidate.
 static_assert(!crypto::detail::verifies_with_v<secp::public_key, keccak_scheme>);
 static_assert(!crypto::detail::has_verifier_v<keccak_scheme, secp::public_key>);
-static_assert(!crypto::can_verify<keccak_scheme, secp::recoverable_signature,
-                                  std::span<std::uint8_t const>, secp::public_key>);
+static_assert(!crypto::can_verify<keccak_scheme, crypto::verification_policies::low_s_only_t,
+                                  secp::recoverable_signature, std::span<std::uint8_t const>,
+                                  secp::public_key>);
 
 // go-ethereum's crypto/signature_test.go, testmsg, testsig and testpubkey, at commit
 // e0feab5218041fda40a8de64500a625bac146db6:
@@ -175,7 +178,8 @@ secp::ecdsa_signature ecdsa_of(secp::recoverable_signature const& signature) {
 // go-ethereum's digest and signature recover its uncompressed key.
 void geth_recover() {
     auto const recovered =
-        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, typed(geth_signature),
+        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                      crypto::verification_policies::low_s_only, typed(geth_signature),
                       crypto::signing_schemes::prehashed{geth_message});
     if (BOOST_TEST(recovered.has_value())) {
         BOOST_TEST(recovered->uncompressed() == geth_public_key);
@@ -200,7 +204,8 @@ void personal_sign() {
     BOOST_TEST(std::ranges::equal(std::span(signed_bytes).subspan<32, 32>(), web3_s));
     BOOST_TEST_EQ(static_cast<int>(signature->recovery_id()), web3_v - 27);
     auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
-                                         *signature, crypto::signing_schemes::prehashed{digest});
+                                         crypto::verification_policies::low_s_only, *signature,
+                                         crypto::signing_schemes::prehashed{digest});
     if (BOOST_TEST(recovered.has_value())) {
         BOOST_TEST(*recovered == public_of(key));
         auto const uncompressed = recovered->uncompressed();
@@ -232,7 +237,8 @@ void message_is_hashed_one(secp::keypair const& key, std::span<std::uint8_t cons
     BOOST_TEST(*of_message == *of_keccak);
     BOOST_TEST(*of_message != *of_sha3);
     auto const recovered =
-        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, *of_message, message);
+        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                      crypto::verification_policies::low_s_only, *of_message, message);
     BOOST_TEST(recovered.has_value() && *recovered == public_of(key));
     // The free form gives the member's signature.
     auto const free_form =
@@ -258,8 +264,9 @@ void empty_message() {
                                     crypto::signing_schemes::prehashed{keccak_of_nothing});
     if (BOOST_TEST(of_nothing && of_digest)) {
         BOOST_TEST(*of_nothing == *of_digest);
-        auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
-                                             *of_nothing, nothing);
+        auto const recovered =
+            secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                          crypto::verification_policies::low_s_only, *of_nothing, nothing);
         BOOST_TEST(recovered.has_value() && *recovered == public_of(key));
     }
 }
@@ -288,17 +295,19 @@ void always_low_s() {
         }
         BOOST_TEST(secp::is_low_s(ecdsa_of(*signature)));
         BOOST_TEST(signature->recovery_id() <= 3);
-        auto const recovered =
-            secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, *signature,
-                          crypto::signing_schemes::prehashed{digest});
+        auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                             crypto::verification_policies::low_s_only, *signature,
+                                             crypto::signing_schemes::prehashed{digest});
         BOOST_TEST(recovered.has_value() && *recovered == public_of(*made));
         ++signed_count;
     }
 }
 
-// A high S, n - s with the id's parity flipped, recovers the same key: libsecp256k1's recovery
-// and Ethereum's ecrecover accept it (only a transaction's signature is refused one, by EIP-2).
-void high_s_recovered() {
+// A high S, n - s with the id's parity flipped, the same signer's signature in its high form:
+// libsecp256k1's recovery and Ethereum's ecrecover accept it, recover under low_s_only refuses it
+// with invalid_signature before recovery (design R28, EIP-2's rule for a transaction), and its low
+// form, the vector itself, recovers the key.
+void high_s_refused() {
     auto high_bytes = geth_signature;
     bytes32 s_value{};
     std::copy_n(high_bytes.begin() + 32, 32, s_value.begin());
@@ -307,8 +316,14 @@ void high_s_recovered() {
     high_bytes[64] ^= 1U;
     auto const high = typed(high_bytes);
     BOOST_TEST(!secp::is_low_s(ecdsa_of(high)));
-    auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, high,
-                                         crypto::signing_schemes::prehashed{geth_message});
+    auto const refused = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                       crypto::verification_policies::low_s_only, high,
+                                       crypto::signing_schemes::prehashed{geth_message});
+    BOOST_TEST(refused.has_error() && refused.error() == crypto::error::invalid_signature);
+    auto const recovered =
+        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                      crypto::verification_policies::low_s_only, typed(geth_signature),
+                      crypto::signing_schemes::prehashed{geth_message});
     BOOST_TEST(recovered.has_value() && recovered->uncompressed() == geth_public_key);
 }
 
@@ -318,15 +333,16 @@ void refusals() {
         auto bad_bytes = geth_signature;
         bad_bytes[64] = id;
         auto const refused =
-            secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, typed(bad_bytes),
+            secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                          crypto::verification_policies::low_s_only, typed(bad_bytes),
                           crypto::signing_schemes::prehashed{geth_message});
         BOOST_TEST(refused.has_error() && refused.error() == crypto::error::invalid_signature);
     }
     auto zero_r = geth_signature;
     std::fill_n(zero_r.begin(), 32, std::uint8_t{0});
-    auto const refused =
-        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, typed(zero_r),
-                      crypto::signing_schemes::prehashed{geth_message});
+    auto const refused = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                       crypto::verification_policies::low_s_only, typed(zero_r),
+                                       crypto::signing_schemes::prehashed{geth_message});
     BOOST_TEST(refused.has_error() && refused.error() == crypto::error::invalid_signature);
 }
 
@@ -340,10 +356,11 @@ void wrong_scheme_key() {
         return;
     }
     auto const other =
-        secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *signature, message);
+        secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                      crypto::verification_policies::low_s_only, *signature, message);
     BOOST_TEST(!other.has_value() || *other != public_of(key));
-    auto const same =
-        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, *signature, message);
+    auto const same = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                    crypto::verification_policies::low_s_only, *signature, message);
     BOOST_TEST(same.has_value() && *same == public_of(key));
 }
 
@@ -368,7 +385,7 @@ int main() {
     message_is_hashed();
     empty_message();
     always_low_s();
-    high_s_recovered();
+    high_s_refused();
     refusals();
     wrong_scheme_key();
     moved_from();

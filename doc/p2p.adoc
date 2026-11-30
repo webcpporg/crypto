@@ -263,9 +263,11 @@ WebCrypto's `exportKey("raw")`, and the receiver makes each a `public_key`,
 which checks the point once. Both sides hash the handshake's bytes with SHA-256
 and each signs the digest, marked `+crypto::signing_schemes::prehashed{digest}+`, with its
 identity, as WebCrypto's ECDSA with SHA-256 signs (<<crypto-p256-ecdsa>>). A
-signature has two forms, s and n - s, and both verify; a protocol that requires
-one form, low S, gets it from `sign`, which signs no other, and its receiver
-refuses the other form with `is_low_s` before it verifies. The session key comes
+signature has two forms, s and n - s, and both verify under
+`crypto::verification_policies::any_s`; a protocol that requires one form, low
+S, gets it from `sign`, which signs no other, and its receiver verifies under
+`low_s_only`, which refuses the other form before BearSSL is called; the
+example checks `is_low_s` first too, so that its verdict names the reason. The session key comes
 from ECDH's x of the two session key pairs, which is not a key by itself,
 through HKDF (<<crypto-p256-ecdh>>;
 link:https://www.rfc-editor.org/rfc/rfc5869[RFC 5869]). The example builds this
@@ -305,7 +307,7 @@ include::{examples}/p256_handshake.cpp[tag=session,indent=0]
 ----
 
 The two peers' run, and the same signature in its high-S form, as another
-implementation may send it, refused though it would verify:
+implementation may send it, refused though it verifies under `any_s`:
 
 [listing]
 ----

@@ -832,7 +832,8 @@ struct verify_fixture {
 
     auto verify() {
         return [this](auto const& executor, auto&& token) {
-            return crypto::async_verify(executor, crypto::signing_schemes::eddsa, typed_signature(),
+            return crypto::async_verify(executor, crypto::signing_schemes::eddsa,
+                                        crypto::verification_policies::canonical, typed_signature(),
                                         message, public_key, std::forward<decltype(token)>(token));
         };
     }
@@ -843,7 +844,7 @@ struct verify_fixture {
             auto changed = typed_signature().bytes();
             ++changed[3];
             return crypto::async_verify(
-                executor, crypto::signing_schemes::eddsa,
+                executor, crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
                 crypto::curves::ed25519::signature::from_bytes(changed).value(), message,
                 public_key, std::forward<decltype(token)>(token));
         };

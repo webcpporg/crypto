@@ -76,7 +76,8 @@ int main() {
     // The sighash is a SHA-256 digest: marked as one, ECDSA over SHA-256 signs it as given.
     auto const signature = key->sign(crypto::signing_schemes::ecdsa_sha256,
                                      crypto::signing_schemes::prehashed{sighash});
-    if (!signature || !crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+    if (!signature || !crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::verification_policies::low_s_only, *signature,
                                       crypto::signing_schemes::prehashed{sighash}, *public_key)) {
         return 1;
     }

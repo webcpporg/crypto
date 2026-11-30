@@ -1,6 +1,6 @@
 {"source": {"repository": "novifinancial/ed25519-speccheck", "commit": "65519336", "file": "cases.json"},
  "backends": {"sodium": {"raw": ["reject", "reject", "reject", "accept", "reject", "reject", "reject", "reject", "reject", "reject", "reject", "reject"],
-                         "strict": ["reject", "reject", "reject", "accept", "reject", "reject", "reject", "reject", "reject", "reject", "reject", "reject"]}},
+                         "canonical": ["reject", "reject", "reject", "accept", "reject", "reject", "reject", "reject", "reject", "reject", "reject", "reject"]}},
  "outside": {"webcrypto-node": {"node": "26.13.0", "openssl": "4.1.0",
                                "verdicts": ["reject", "reject", "reject", "accept", "reject", "reject", "reject", "reject", "reject", "reject", "reject", "reject"]}},
  "cases": ["`S` = 0, `A` and `R` of small order",

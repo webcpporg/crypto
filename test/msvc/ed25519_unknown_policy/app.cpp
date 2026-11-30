@@ -4,9 +4,10 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// A program that names a policy of its own in Ed25519's crypto::verify, on its default backend
-// linked, stops where it calls it, with the one policy there is. On MSVC the compile fails; the
-// text is checked on clang, in test/messages/ed25519_unknown_policy.
+// A program that names a policy of its own in Ed25519's crypto::verify, in the policy's place after
+// the scheme, on its default backend linked, stops where it calls it, with the one policy Ed25519
+// takes. On MSVC the compile fails; the text is checked on clang, in
+// test/messages/ed25519_unknown_policy.
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/signing.hpp>
 
@@ -26,8 +27,8 @@ int main() {
         webcpp::crypto::curves::ed25519::public_key::from_bytes(std::array<std::uint8_t, 32>{});
     webcpp::crypto::curves::ed25519::signature const signature{};
     return public_key &&
-                   webcpp::crypto::verify(webcpp::crypto::signing_schemes::eddsa, signature,
-                                          std::span<std::uint8_t const>{}, *public_key, lenient{})
+                   webcpp::crypto::verify(webcpp::crypto::signing_schemes::eddsa, lenient{},
+                                          signature, std::span<std::uint8_t const>{}, *public_key)
                ? 0
                : 1;
 }

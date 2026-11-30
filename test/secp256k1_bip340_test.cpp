@@ -6,9 +6,9 @@
 
 // secp256k1 against BIP340's test vectors (bip-0340/test-vectors.csv), through
 // key.sign(crypto::signing_schemes::schnorr, message, aux_rand) and
-// crypto::verify(crypto::signing_schemes::schnorr, ...): each row with a secret key gives its
-// public key and its signature, every row verifies as its result says, and the refusals are the
-// error the row's reason names.
+// crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...):
+// each row with a secret key gives its public key and its signature, every row verifies as its
+// result says, and the refusals are the error the row's reason names.
 
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -102,9 +102,10 @@ void check_row(std::vector<std::string> const& f, tally& t) {
         ++t.signed_rows;
         check_signing(f, pub, message, signature);
     }
-    auto const result = crypto::verify(crypto::signing_schemes::schnorr,
-                                       secp::schnorr_signature::from_bytes(signature).value(),
-                                       message, std::span<std::uint8_t const, 32>(pub));
+    auto const result =
+        crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                       secp::schnorr_signature::from_bytes(signature).value(), message,
+                       std::span<std::uint8_t const, 32>(pub));
     if (f[6] == "TRUE") {
         ++t.accepted;
         BOOST_TEST(result.has_value());

@@ -559,15 +559,16 @@ void prehashed_round_trip() {
     auto const signature = again->sign(crypto::signing_schemes::eddsa_prehashed,
                                        crypto::signing_schemes::prehashed{digest});
     BOOST_TEST(signature.has_value());
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed, *signature,
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+                              crypto::verification_policies::canonical, *signature,
                               crypto::signing_schemes::prehashed{digest}, *key->public_key())
                    .has_value());
 }
 
 // Each signing curve's key pair, used through signing_keypair alone: the key pair made again from
-// its secret() signs what the first one's public key verifies.
-template <crypto::signing_keypair Keypair, class Scheme>
-void signing_round_trip(Scheme scheme) {
+// its secret() signs what the first one's public key verifies under the scheme's policy.
+template <crypto::signing_keypair Keypair, class Scheme, class Policy>
+void signing_round_trip(Scheme scheme, Policy policy) {
     auto const key = Keypair::generate();
     BOOST_TEST(key.has_value());
     auto const exported = key->secret();
@@ -577,11 +578,12 @@ void signing_round_trip(Scheme scheme) {
     std::array<std::uint8_t, 3> const message{'a', 'b', 'c'};
     auto const signature = crypto::sign(*again, scheme, message);
     BOOST_TEST(signature.has_value());
-    BOOST_TEST(crypto::verify(scheme, *signature, message, *key->public_key()).has_value());
+    BOOST_TEST(crypto::verify(scheme, policy, *signature, message, *key->public_key()).has_value());
 }
 
 // A recoverable scheme of secp256k1's key pair, through signing_keypair: the key pair made again
-// from its secret() signs a digest marker, and recover gives the first one's public key.
+// from its secret() signs a digest marker, and recover, under low_s_only, gives the first one's
+// public key.
 template <crypto::signing_keypair Keypair, class Scheme>
 void recovered_round_trip(Scheme scheme) {
     auto const key = Keypair::generate();
@@ -594,8 +596,9 @@ void recovered_round_trip(Scheme scheme) {
     digest.fill(0x3c);
     auto const signature = again->sign(scheme, crypto::signing_schemes::prehashed{digest});
     BOOST_TEST(signature.has_value());
-    auto const recovered = crypto::curves::secp256k1::recover(
-        scheme, *signature, crypto::signing_schemes::prehashed{digest});
+    auto const recovered =
+        crypto::curves::secp256k1::recover(scheme, crypto::verification_policies::low_s_only,
+                                           *signature, crypto::signing_schemes::prehashed{digest});
     BOOST_TEST(recovered.has_value() && *recovered == *key->public_key());
 }
 
@@ -619,11 +622,15 @@ int main() {
     from_secret_round_trip<x25519_pair>();
     from_secret_round_trip<p256_pair>();
     from_secret_round_trip<secp256k1_pair>();
-    signing_round_trip<ed25519_pair>(crypto::signing_schemes::eddsa);
+    signing_round_trip<ed25519_pair>(crypto::signing_schemes::eddsa,
+                                     crypto::verification_policies::canonical);
     prehashed_round_trip<ed25519_pair>();
-    signing_round_trip<p256_pair>(crypto::signing_schemes::ecdsa_sha256);
-    signing_round_trip<secp256k1_pair>(crypto::signing_schemes::ecdsa_sha256);
-    signing_round_trip<secp256k1_pair>(crypto::signing_schemes::schnorr);
+    signing_round_trip<p256_pair>(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only);
+    signing_round_trip<secp256k1_pair>(crypto::signing_schemes::ecdsa_sha256,
+                                       crypto::verification_policies::low_s_only);
+    signing_round_trip<secp256k1_pair>(crypto::signing_schemes::schnorr,
+                                       crypto::verification_policies::canonical);
     recovered_round_trip<secp256k1_pair>(crypto::signing_schemes::ecdsa_sha256_recoverable);
     recovered_round_trip<secp256k1_pair>(crypto::signing_schemes::ecdsa_keccak256_recoverable);
     agreement_round_trip<x25519_pair>();

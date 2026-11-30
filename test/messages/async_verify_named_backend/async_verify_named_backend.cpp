@@ -33,7 +33,8 @@ int main() {
     std::array<std::uint8_t, 32> const xonly_key{};
     webcpp::asio::io_context context;
     crypto::async_verify<crypto::backends::sodium>(
-        context.get_executor(), crypto::signing_schemes::schnorr, signature, message, xonly_key,
+        context.get_executor(), crypto::signing_schemes::schnorr,
+        crypto::verification_policies::canonical, signature, message, xonly_key,
         [](boost::system::error_code) {});
     return 0;
 }

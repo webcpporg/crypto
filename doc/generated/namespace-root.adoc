@@ -19,7 +19,7 @@
 |
 |
 |
-|`eddsa`, `eddsa_prehashed`, `ecdsa_sha256`, `ecdsa_sha256_recoverable`, `ecdsa_keccak256_recoverable`, `schnorr`, `prehashed`, `can_sign`, `can_verify`, `verify`
+|`eddsa`, `eddsa_prehashed`, `ecdsa_sha256`, `ecdsa_sha256_recoverable`, `ecdsa_keccak256_recoverable`, `schnorr`, `prehashed`, `can_sign`, `can_verify`, `verify`, `low_s_only`, `any_s`, `canonical`
 |`keypair`, `signing_keypair`, `agreement_keypair`, `sign`, `agree`
 |`from_secret`, `from_bytes`, `from_key`, `generate`
 
@@ -31,7 +31,7 @@
 |Telling failures apart
 |A key's SPKI or PKCS#8 as text, to paste, store or exchange with OpenSSL
 |Keeping every allocation of OpenSSL's in the program's own resource, natively
-|Naming the scheme of every signature, a digest as a digest, and a signature as a value of its curve and scheme, on every curve
+|Naming the scheme and the verification policy of every signature, a digest as a digest, and a signature as a value of its curve and scheme, on every curve
 |Code written once for every curve's key pair, by what it does
 |Making a key pair from its secret, a public key or a signature from its bytes, or an AEAD or a secret box from its key, or drawing a key pair, the type named once
 
@@ -55,7 +55,7 @@
 |its values are the errors
 |`invalid_encoding`, `invalid_input_size`
 |`memory_functions_refused`, `memory_functions_not_installed`
-|`verify`: `invalid_signature`, and `invalid_public_key` for 32 x-only bytes that are no point; `sign`: `invalid_state`, `entropy_unavailable` (Schnorr's drawn randomness), `backend_failure`; a scheme and an input that do not go together stop the build
+|`verify`: `invalid_signature`, and `invalid_public_key` for 32 x-only bytes that are no point; `sign`: `invalid_state`, `entropy_unavailable` (Schnorr's drawn randomness), `backend_failure`; a scheme and an input that do not go together, and a policy the scheme does not take or none, stop the build
 |the concepts: none, checked at compile time; `sign` and `agree`: what the key pair's own returns, and a key pair that does not do the operation, or arguments it does not take, stop the build
 |the member's: `from_secret<K>(bytes)` returns what `K::from_secret(bytes)` returns, `from_bytes<T>(bytes)` what `T::from_bytes(bytes)` returns, `from_key<C>(key)` what `C::from_key(key)` returns, `generate<K>()` what `K::generate()` returns
 
@@ -79,7 +79,7 @@
 |you branch on a failure: forged data, a wrong size, no entropy
 |a key goes to or comes from a file, a form or a tool as `-----BEGIN PUBLIC KEY-----` text; with the `encode_spki` and `encode_pkcs8` of `curves::ed25519`, `curves::x25519`, `curves::secp256k1` or `curves::p256`
 |a native program on OpenSSL must allocate only from its own arena; on WebAssembly, BearSSL allocates nothing
-|a key pair signs with `key_pair.sign(scheme, input)` or `sign(key_pair, scheme, input)`, and a signature is checked with `public_key.verify(scheme, signature, input)` or `verify(scheme, signature, input, public_key)`; a digest computed elsewhere, such as a Bitcoin sighash, an Ethereum EIP-191 digest or the SHA-512 Ed25519ph signs, goes in marked as `prehashed`, never as a bare span; the two recoverable schemes have no `verify`: their signature gives its key to `curves::secp256k1::recover`; a signature is a type of its curve and scheme, made from received bytes by `from_bytes` (<<crypto-curves-signature-types>>)
+|a key pair signs with `key_pair.sign(scheme, input)` or `sign(key_pair, scheme, input)`, and a signature is checked with `public_key.verify(scheme, policy, signature, input)` or `verify(scheme, policy, signature, input, public_key)`, the policy one the scheme takes (<<crypto-curves-policies>>); a digest computed elsewhere, such as a Bitcoin sighash, an Ethereum EIP-191 digest or the SHA-512 Ed25519ph signs, goes in marked as `prehashed`, never as a bare span; the two recoverable schemes have no `verify`: their signature gives its key to `curves::secp256k1::recover`; a signature is a type of its curve and scheme, made from received bytes by `from_bytes` (<<crypto-curves-signature-types>>)
 |a template takes any curve's key pair: `from_secret`, `generate`, a typed `public_key()`, `secret()`; a `signing_keypair` (Ed25519, P-256, secp256k1) adds `sign(scheme, input)`, whose `crypto::sign(key_pair, scheme, input)` is the free form, an `agreement_keypair` (X25519, P-256, secp256k1) `agree(peer)`, whose free form is `agree(key_pair, peer)` (<<crypto-curves-keypair>>)
 |generic code makes any key pair, public key, signature or AEAD by its type, each factory named by its input, or draws a key pair, `generate<K>()`; the free forms of the static members `from_secret`, `from_bytes`, `from_key` and `generate`; a new key is drawn by `generate`, never made by `from_secret` from fixed bytes (<<crypto-curves-factories>>)
 |===

@@ -52,7 +52,7 @@ its own, and the handler would run off the program's loop.
 | `void(error_code, Secretbox)` for `async_from_key`, `void(error_code, tag)` for `async_seal`, `void(error_code)` for `async_open`
 
 | Ed25519 (<<crypto-ed25519>>)
-| `async_from_secret<Keypair>(executor, seed, token)`, `async_generate<Keypair>(executor, token)`, `async_sign(executor, key_pair, crypto::signing_schemes::eddsa, message, token)`, `async_verify(executor, crypto::signing_schemes::eddsa, signature, message, public_key, token)`, the policy optional before the token; on a native backend the same under `crypto::signing_schemes::eddsa_prehashed` with `+crypto::signing_schemes::prehashed{digest}+`, the message's SHA-512 (<<crypto-ed25519>>), which the browser's backend refuses at compile time
+| `async_from_secret<Keypair>(executor, seed, token)`, `async_generate<Keypair>(executor, token)`, `async_sign(executor, key_pair, crypto::signing_schemes::eddsa, message, token)`, `async_verify(executor, crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key, token)`; on a native backend the same under `crypto::signing_schemes::eddsa_prehashed` with `+crypto::signing_schemes::prehashed{digest}+`, the message's SHA-512 (<<crypto-ed25519>>), which the browser's backend refuses at compile time
 | `void(error_code, Keypair)` for `async_from_secret` and `async_generate`, `void(error_code, signature)` for `async_sign`, `void(error_code)` for `async_verify`
 
 | X25519 (<<crypto-x25519>>)
@@ -60,7 +60,7 @@ its own, and the handler would run off the program's loop.
 | `void(error_code, Keypair)` for `async_from_secret` and `async_generate`, `void(error_code, secure::secret<32>)` for `async_agree`
 
 | P-256 (<<crypto-p256>>)
-| `async_from_secret<Keypair>(executor, scalar, token)`, `async_generate<Keypair>(executor, token)`, `async_sign(executor, key_pair, crypto::signing_schemes::ecdsa_sha256, input, token)`, `async_verify(executor, crypto::signing_schemes::ecdsa_sha256, signature, input, public_key, token)`, `async_agree(executor, key_pair, peer_public_key, token)`
+| `async_from_secret<Keypair>(executor, scalar, token)`, `async_generate<Keypair>(executor, token)`, `async_sign(executor, key_pair, crypto::signing_schemes::ecdsa_sha256, input, token)`, `async_verify(executor, crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key, token)`, `async_agree(executor, key_pair, peer_public_key, token)`
 | `void(error_code, Keypair)` for `async_from_secret` and `async_generate`, `void(error_code, signature)` for `async_sign`, `void(error_code)` for `async_verify`, `void(error_code, secure::secret<32>)` for `async_agree`
 |===
 
@@ -68,7 +68,7 @@ Each function has its member form, which the free function calls, with the
 same arguments but the object: `Keypair::async_from_secret(executor, bytes, token)`,
 `Keypair::async_generate(executor, token)`,
 `key_pair.async_sign(executor, scheme, input, token)`,
-`public_key.async_verify(executor, scheme, signature, input, token)`,
+`public_key.async_verify(executor, scheme, policy, signature, input, token)`,
 `key_pair.async_agree(executor, peer, token)` on X25519 and P-256, and every
 AEAD's and secret box's `C::async_from_key`, `aead.async_seal` and
 `aead.async_open`, and a crypto_box's `box.async_seal` and `box.async_open`.
@@ -82,8 +82,9 @@ the call does not compile, the compiler saying that the member's deduced
 return type is used before it is defined (<<crypto-jamfile-messages>>).
 
 `async_sign` and `async_verify` take the scheme and the input of the
-synchronous `sign` and `crypto::verify`, and check them as `crypto::can_sign`
-and `crypto::can_verify` do before anything else, so that a pair the
+synchronous `sign` and `crypto::verify`, `async_verify` the policy after the
+scheme too, and check them as `crypto::can_sign` and `crypto::can_verify` do
+before anything else, so that a pair the
 synchronous call refuses stops the build here too
 (<<crypto-curves-signatures>>). P-256's input is the message, which they hash
 with SHA-256, as WebCrypto's `+sign({name: "ECDSA", hash: "SHA-256"}, ...)+`
@@ -92,8 +93,10 @@ hashes and signs in one call
 operations]), or `+crypto::signing_schemes::prehashed{digest}+`, signed as given. WebCrypto has no
 prehash mode, so a backend that completes by itself, as the browser's will
 (<<crypto-async-webcrypto>>), refuses the marker at compile time. The signature
-is r then s, 64 bytes, WebCrypto's form, low S as `sign` gives it; one of
-another size completes `async_verify` with `invalid_signature`. Their keys are
+is r then s, 64 bytes, WebCrypto's form, low S as `sign` gives it, verified
+under `crypto::verification_policies::low_s_only` or `any_s` as the synchronous
+call is (<<crypto-p256-ecdsa>>); one of another size completes `async_verify`
+with `invalid_signature`. Their keys are
 P-256's own types, the key pair and the validated `public_key`, and
 `async_agree` gives the shared point's raw x, as WebCrypto's `deriveBits` does
 (<<crypto-p256-ecdh>>).

@@ -9,7 +9,7 @@
 
 [cols="1,5,2,2,2",options="header"]
 |===
-|Case |What it tests |libsodium, raw |libsodium, strict |WebCrypto in node 26.13.0 (OpenSSL 4.1.0), outside view
+|Case |What it tests |libsodium, raw |libsodium, canonical |WebCrypto in node 26.13.0 (OpenSSL 4.1.0), outside view
 
 |0
 |`+S+` = 0, `+A+` and `+R+` of small order

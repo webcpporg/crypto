@@ -6,14 +6,16 @@
 
 // Signs RFC 8032's second Ed25519 test with a key pair made from its seed and verifies the
 // signature with the public key alone, `key.sign(crypto::signing_schemes::eddsa, message)` and
-// `crypto::verify(crypto::signing_schemes::eddsa, signature, message, public_key)`; then signs the
-// message "abc" given in two pieces with Ed25519ph's streaming signer,
-// `curves::ed25519::prehashed_signer`, as RFC 8032's Ed25519ph test does, and verifies it with
-// `verify(signature, public_key)`; then signs the message's SHA-512, a digest the program has,
-// under the scheme `crypto::signing_schemes::eddsa_prehashed`, which gives the same signature, and
-// verifies it with `crypto::verify(crypto::signing_schemes::eddsa_prehashed, signature,
-// crypto::signing_schemes::prehashed{digest}, public_key)`. Prints each key and signature in hex,
-// and whether the two Ed25519ph signatures are equal.
+// `crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
+// signature, message, public_key)`; then signs the message "abc" given in two pieces with
+// Ed25519ph's streaming signer, `curves::ed25519::prehashed_signer`, as RFC 8032's Ed25519ph test
+// does, and verifies it with `verify(signature, public_key)`; then signs the message's SHA-512, a
+// digest the program has, under the scheme `crypto::signing_schemes::eddsa_prehashed`, which gives
+// the same signature, and verifies it with
+// `crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+// crypto::verification_policies::canonical, signature, crypto::signing_schemes::prehashed{digest},
+// public_key)`. Prints each key and signature in hex, and whether the two Ed25519ph signatures are
+// equal.
 //
 // tag::program[]
 #include <webcpp/crypto/curves/ed25519.hpp>
@@ -67,7 +69,8 @@ bool sign_whole() {
     print("public key", public_key->bytes());
     print("signature ", signature->bytes());
     // The verifier holds the public key, the message and the signature; nothing secret.
-    return crypto::verify(crypto::signing_schemes::eddsa, *signature, message, *public_key)
+    return crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
+                          *signature, message, *public_key)
         .has_value();
 }
 
@@ -115,7 +118,8 @@ bool sign_in_pieces() {
     std::printf("eddsa_prehashed gives the same signature: %s\n",
                 *from_digest == *signature ? "yes" : "no");
     return *from_digest == *signature &&
-           crypto::verify(crypto::signing_schemes::eddsa_prehashed, *from_digest,
+           crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+                          crypto::verification_policies::canonical, *from_digest,
                           crypto::signing_schemes::prehashed{digest}, *public_key)
                .has_value();
 }

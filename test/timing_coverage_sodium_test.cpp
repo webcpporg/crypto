@@ -592,26 +592,31 @@ void cover_ed25519_free() {
         return;
     }
     covered("ed25519 crypto::verify on sodium", "crypto::verify", [&] {
-        BOOST_TEST((crypto::verify<sodium>(crypto::signing_schemes::eddsa, *signature, message,
-                                           *public_key, ed25519::strict)
+        BOOST_TEST((crypto::verify<sodium>(crypto::signing_schemes::eddsa,
+                                           crypto::verification_policies::canonical, *signature,
+                                           message, *public_key)
                         .has_value()));
     });
     // A signature of another size is refused by from_bytes, which calls no backend; one that does
     // not verify is the backend's refusal.
     ed25519::signature const zero_signature{};
     covered("ed25519 crypto::verify with a zero signature on sodium", "crypto::verify", [&] {
-        BOOST_TEST((crypto::verify<sodium>(crypto::signing_schemes::eddsa, zero_signature, message,
-                                           *public_key, ed25519::strict)
+        BOOST_TEST((crypto::verify<sodium>(crypto::signing_schemes::eddsa,
+                                           crypto::verification_policies::canonical, zero_signature,
+                                           message, *public_key)
                         .error() == crypto::error::invalid_signature));
     });
     covered("ed25519::public_key::verify on sodium", [&] {
-        BOOST_TEST(
-            public_key->verify(crypto::signing_schemes::eddsa, *signature, message).has_value());
+        BOOST_TEST(public_key
+                       ->verify(crypto::signing_schemes::eddsa,
+                                crypto::verification_policies::canonical, *signature, message)
+                       .has_value());
     });
     covered("ed25519::public_key::verify with a zero signature on sodium", [&] {
-        BOOST_TEST(
-            public_key->verify(crypto::signing_schemes::eddsa, zero_signature, message).error() ==
-            crypto::error::invalid_signature);
+        BOOST_TEST(public_key
+                       ->verify(crypto::signing_schemes::eddsa,
+                                crypto::verification_policies::canonical, zero_signature, message)
+                       .error() == crypto::error::invalid_signature);
     });
     covered("ed25519::public_key::to_x25519 on sodium",
             [&] { BOOST_TEST(public_key->to_x25519<sodium>().has_value()); });
@@ -666,28 +671,33 @@ void cover_ed25519_prehashed() {
     covered("ed25519 crypto::verify under eddsa_prehashed on sodium",
             "crypto::verify(eddsa_prehashed_t", [&] {
                 BOOST_TEST(crypto::verify<sodium>(crypto::signing_schemes::eddsa_prehashed,
-                                                  *signature, marker, *public_key, ed25519::strict)
+                                                  crypto::verification_policies::canonical,
+                                                  *signature, marker, *public_key)
                                .has_value());
             });
     covered("ed25519 crypto::verify under eddsa_prehashed with a zero signature on sodium",
             "crypto::verify(eddsa_prehashed_t", [&] {
-                BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed, zero_signature,
+                BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+                                          crypto::verification_policies::canonical, zero_signature,
                                           marker, *public_key)
                                .error() == crypto::error::invalid_signature);
             });
-    covered("ed25519::public_key::verify under eddsa_prehashed on sodium",
-            "ed25519::public_key::verify(eddsa_prehashed_t", [&] {
-                BOOST_TEST(
-                    public_key->verify(crypto::signing_schemes::eddsa_prehashed, *signature, marker)
-                        .has_value());
-            });
     covered(
-        "ed25519::public_key::verify under eddsa_prehashed with a zero signature on sodium",
+        "ed25519::public_key::verify under eddsa_prehashed on sodium",
         "ed25519::public_key::verify(eddsa_prehashed_t", [&] {
-            BOOST_TEST(
-                public_key->verify(crypto::signing_schemes::eddsa_prehashed, zero_signature, marker)
-                    .error() == crypto::error::invalid_signature);
+            BOOST_TEST(public_key
+                           ->verify(crypto::signing_schemes::eddsa_prehashed,
+                                    crypto::verification_policies::canonical, *signature, marker)
+                           .has_value());
         });
+    covered("ed25519::public_key::verify under eddsa_prehashed with a zero signature on sodium",
+            "ed25519::public_key::verify(eddsa_prehashed_t", [&] {
+                BOOST_TEST(public_key
+                               ->verify(crypto::signing_schemes::eddsa_prehashed,
+                                        crypto::verification_policies::canonical, zero_signature,
+                                        marker)
+                               .error() == crypto::error::invalid_signature);
+            });
 
     webcpp::asio::io_context context;
     auto const executor = context.get_executor();
@@ -711,26 +721,29 @@ void cover_ed25519_prehashed() {
             });
     covered("ed25519::public_key::async_verify under eddsa_prehashed on sodium", [&] {
         public_key->async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
-                                         *signature, marker, counted);
+                                         crypto::verification_policies::canonical, *signature,
+                                         marker, counted);
         deliver();
     });
     covered("ed25519::public_key::async_verify under eddsa_prehashed with its policy on sodium",
             [&] {
                 public_key->async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
-                                                 *signature, marker, ed25519::strict, counted);
+                                                 crypto::verification_policies::canonical,
+                                                 *signature, marker, counted);
                 deliver();
             });
     covered("ed25519 crypto::async_verify under eddsa_prehashed on sodium",
             "crypto::async_verify(eddsa_prehashed_t", [&] {
                 crypto::async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
-                                             *signature, marker, *public_key, counted);
+                                             crypto::verification_policies::canonical, *signature,
+                                             marker, *public_key, counted);
                 deliver();
             });
     covered("ed25519 crypto::async_verify under eddsa_prehashed with its policy on sodium",
             "crypto::async_verify(eddsa_prehashed_t", [&] {
                 crypto::async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
-                                             zero_signature, marker, *public_key, ed25519::strict,
-                                             counted);
+                                             crypto::verification_policies::canonical,
+                                             zero_signature, marker, *public_key, counted);
                 deliver();
             });
     BOOST_TEST_EQ(completions, 6);

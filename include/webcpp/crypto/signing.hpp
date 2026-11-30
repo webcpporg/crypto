@@ -8,11 +8,18 @@
  What every curve's signing shares (design D1 to D3): the scheme tags, `eddsa`, `eddsa_prehashed`,
  `ecdsa_sha256`, `ecdsa_sha256_recoverable`, `ecdsa_keccak256_recoverable` and `schnorr`, all in
  the namespace `crypto::signing_schemes`, and the library's one list of them,
- `detail::all_schemes`; the marker of a digest, `signing_schemes::prehashed{digest}`; the
- concepts `can_sign` and `can_verify`, which say which key, scheme, signature and input go
- together; `detail::check_signature` and `detail::checked_signature_bytes`, which stop a `verify` or
- a `recover` given a signature of another curve or scheme, naming the type expected (design R1);
- and the catch-all of `verify`, which stops the build with what goes together. The free
+ `detail::all_schemes`; the verification policies, `low_s_only`, `any_s` and `canonical`, in the
+ namespace `crypto::verification_policies`, their one list, `detail::all_policies`, and
+ `detail::accepted_policies`, which each curve specialises beside its verifier with the policies
+ each scheme takes on its keys (design D9); the marker of a digest,
+ `signing_schemes::prehashed{digest}`; the concepts `can_sign` and `can_verify`, which say which
+ key, scheme, policy, signature and input go together; `detail::check_policy`, which stops a
+ `verify`, an `async_verify` or a `recover` given a policy its scheme does not take, naming the
+ ones it takes, and `detail::check_signature` and `detail::checked_signature_bytes`, which stop one
+ given a signature of another curve or scheme, naming the type expected (design R1); and the
+ catch-alls of `verify`, which stop the build with what goes together, and with the policies of
+ the scheme when the call has none. Every verification takes its policy second, after the scheme:
+ `verify(scheme, policy, signature, input, public_key)` (design R27). The free
  synchronous `sign(key_pair, scheme, input)`, the key pair's `sign` (design D9), is in
  `keypair.hpp`, constrained by `crypto::signing_keypair`.
 
@@ -158,6 +165,115 @@ inline constexpr bool is_scheme_v = in_scheme_list_v<Type, all_schemes>;
 
 }  // namespace detail
 
+namespace verification_policies {
+
+/**
+ * The type of @ref low_s_only, ECDSA's verification that refuses a high S.
+ *
+ * Its explicit default constructor keeps `{}` from standing for a policy.
+ */
+struct low_s_only_t {
+    /** Makes the tag; explicit, so that only its name makes one. */
+    explicit low_s_only_t() = default;
+};
+
+/**
+ * The type of @ref any_s, ECDSA's verification that accepts a valid signature whatever its S.
+ *
+ * Its explicit default constructor keeps `{}` from standing for a policy.
+ */
+struct any_s_t {
+    /** Makes the tag; explicit, so that only its name makes one. */
+    explicit any_s_t() = default;
+};
+
+/**
+ * The type of @ref canonical, the verification of Ed25519 and of BIP340 that accepts only
+ * canonical encodings.
+ *
+ * Its explicit default constructor keeps `{}` from standing for a policy.
+ */
+struct canonical_t {
+    /** Makes the tag; explicit, so that only its name makes one. */
+    explicit canonical_t() = default;
+};
+
+}  // namespace verification_policies
+
+namespace detail {
+
+/**
+ * A list of verification policy tags: the library's own, and the ones a scheme accepts on a key.
+ *
+ * @tparam Policies Policy tags.
+ */
+template <class... Policies>
+struct policy_list {};
+
+/**
+ * The library's one list of verification policies, every policy tag: `is_policy_v` takes it from
+ * this list.
+ */
+using all_policies =
+    policy_list<verification_policies::low_s_only_t, verification_policies::any_s_t,
+                verification_policies::canonical_t>;
+
+/**
+ * Whether `Type` is a member of the list `List`: false for a type that is not a `policy_list`.
+ *
+ * @tparam Type Any type.
+ * @tparam List A `policy_list`.
+ */
+template <class Type, class List>
+inline constexpr bool in_policy_list_v = false;
+
+/**
+ * Whether `Type` is one of `Policies`.
+ *
+ * @tparam Type Any type.
+ * @tparam Policies The list's policy tags.
+ */
+template <class Type, class... Policies>
+inline constexpr bool in_policy_list_v<Type, policy_list<Policies...>> =
+    (std::is_same_v<Type, Policies> || ...);
+
+/**
+ * Whether `Type` is one of the verification policy tags, a member of `all_policies`.
+ *
+ * @tparam Type Any type.
+ */
+template <class Type>
+inline constexpr bool is_policy_v = in_policy_list_v<Type, all_policies>;
+
+/**
+ * The verification policies the scheme `Scheme` accepts on the public key `Key`: none here; each
+ * curve declares its own beside its verifier (design D9), `void` standing for the key a
+ * `recover` gives. The curve's header is included before a call or the trait names its keys.
+ *
+ * @tparam Scheme A scheme tag.
+ * @tparam Key The public key's type, without its reference and qualifiers, or `void` for
+ * `curves::secp256k1::recover`.
+ */
+template <class Scheme, class Key>
+struct accepted_policies {
+    /** The policies, none. */
+    using type = policy_list<>;
+};
+
+/**
+ * Whether the scheme `Scheme` accepts the verification policy `Policy` on the key `Key`: when
+ * the policy is in the curve's `accepted_policies<Scheme, Key>`.
+ *
+ * @tparam Policy The policy's type, or any type.
+ * @tparam Scheme A scheme tag.
+ * @tparam Key The public key's type, without its reference and qualifiers, or `void`.
+ */
+template <class Policy, class Scheme, class Key>
+inline constexpr bool policy_accepted_v =
+    in_policy_list_v<Policy, typename accepted_policies<Scheme, Key>::type>;
+
+}  // namespace detail
+
 namespace signing_schemes {
 
 /**
@@ -280,6 +396,32 @@ prehashed(std::span<std::uint8_t, N>) -> prehashed<N>;
 template <std::size_t N>
 prehashed(boost::hash2::digest<N> const&) -> prehashed<N>;
 }  // namespace signing_schemes
+
+namespace verification_policies {
+
+/**
+ * ECDSA's verification that refuses a signature whose S is above (n - 1) / 2, as
+ * `invalid_signature` before any backend call on P-256 and before recovery in
+ * `curves::secp256k1::recover`: Bitcoin's rule (BIP 146), Ethereum's for a transaction (EIP-2), and
+ * libsecp256k1's own. secp256k1's ECDSA, the recoverable schemes included, takes it alone; P-256's
+ * takes it or `any_s`.
+ */
+inline constexpr low_s_only_t low_s_only{};
+
+/**
+ * ECDSA's verification that accepts a valid signature whatever its S, as FIPS 186-5 and
+ * WebCrypto do: P-256's, for a signature a browser or a passkey made, whose S may be high.
+ */
+inline constexpr any_s_t any_s{};
+
+/**
+ * The verification of `eddsa`, `eddsa_prehashed` and `schnorr`, the only policy they take: for
+ * Ed25519, libsodium's rules, S below the group order, canonical encodings of R and A, neither of
+ * small order; for BIP340, its verification, which accepts only r below p and s below n.
+ */
+inline constexpr canonical_t canonical{};
+
+}  // namespace verification_policies
 
 namespace detail {
 
@@ -731,6 +873,123 @@ template <class Expected, class Verifier, class Signature>
 template <class Scheme, class Key>
 inline constexpr bool has_verifier_v = false;
 
+/**
+ * Whether the scheme is one of the two recoverable ones, which `curves::secp256k1::recover` takes.
+ *
+ * @tparam Scheme A scheme tag.
+ */
+template <class Scheme>
+inline constexpr bool is_recoverable_scheme_v =
+    std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_recoverable_t> ||
+    std::is_same_v<Scheme, signing_schemes::ecdsa_keccak256_recoverable_t>;
+
+/**
+ * Whether `ecdsa_sha256` on the key `Key` accepts exactly the policies `List`: how a refusal
+ * tells P-256's key from secp256k1's without naming either curve.
+ *
+ * @tparam Key The public key's type.
+ * @tparam List A `policy_list`.
+ */
+template <class Key, class List>
+inline constexpr bool ecdsa_accepts_v =
+    std::is_same_v<typename accepted_policies<signing_schemes::ecdsa_sha256_t, Key>::type, List>;
+
+/**
+ * Whether `Policy` is a policy `Scheme` accepts on `Key`, and, when it is not, stops the build with
+ * the message that names the policies the scheme accepts, one fixed text per row of design D9:
+ * every `verify`, `async_verify` and `recover`, member and free, asks it after its scheme and
+ * before the signature, and goes on only when it is true. The failed requirement of the static
+ * assertion, `policy_accepted_v<Policy, Scheme, Key>`, names the three types.
+ *
+ * @tparam Policy The policy's type, without its reference and qualifiers, or any type.
+ * @tparam Scheme The scheme tag the call verifies or recovers under.
+ * @tparam Key The public key's type, or `void` for `curves::secp256k1::recover`.
+ * @return Whether the scheme accepts the policy on the key; false only in a build that stops.
+ */
+template <class Policy, class Scheme, class Key>
+[[nodiscard]] constexpr bool check_policy() noexcept {
+    if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
+                  std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
+        static_assert(policy_accepted_v<Policy, Scheme, Key>,
+                      "webcpp::crypto: verify: crypto::signing_schemes::eddsa and eddsa_prehashed "
+                      "take crypto::verification_policies::canonical.");
+    } else if constexpr (std::is_same_v<Scheme, signing_schemes::schnorr_t>) {
+        static_assert(policy_accepted_v<Policy, Scheme, Key>,
+                      "webcpp::crypto: verify: crypto::signing_schemes::schnorr takes "
+                      "crypto::verification_policies::canonical.");
+    } else if constexpr (is_recoverable_scheme_v<Scheme>) {
+        static_assert(policy_accepted_v<Policy, Scheme, Key>,
+                      "webcpp::crypto: curves::secp256k1::recover takes "
+                      "crypto::verification_policies::low_s_only.");
+    } else if constexpr (ecdsa_accepts_v<Key, policy_list<verification_policies::low_s_only_t,
+                                                          verification_policies::any_s_t>>) {
+        static_assert(
+            policy_accepted_v<Policy, Scheme, Key>,
+            "webcpp::crypto: verify: crypto::signing_schemes::ecdsa_sha256 on a P-256 key "
+            "takes crypto::verification_policies::low_s_only or any_s.");
+    } else if constexpr (ecdsa_accepts_v<Key, policy_list<verification_policies::low_s_only_t>>) {
+        static_assert(
+            policy_accepted_v<Policy, Scheme, Key>,
+            "webcpp::crypto: verify: crypto::signing_schemes::ecdsa_sha256 on a secp256k1 "
+            "key takes crypto::verification_policies::low_s_only.");
+    } else {
+        static_assert(refused_v<Scheme>,
+                      "webcpp::crypto: check_policy: no row of policies for this scheme and key; a "
+                      "curve or a scheme that adds a verifier adds its row.");
+    }
+    return policy_accepted_v<Policy, Scheme, Key>;
+}
+
+/**
+ * Stops the build: a `verify`, an `async_verify` or a `recover` of the arity before the policies,
+ * with no policy after the scheme. The message names the policies of the scheme, and of the key's
+ * curve for `ecdsa_sha256` (design D9; one fixed text per case), or all three for a key no curve
+ * declares a verifier for.
+ *
+ * @tparam Scheme The scheme tag given.
+ * @tparam Key The public key's type, or `void` for `curves::secp256k1::recover`.
+ */
+template <class Scheme, class Key>
+constexpr void refuse_missing_policy() noexcept {
+    if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t>) {
+        static_assert(refused_v<Scheme>,
+                      "webcpp::crypto: verify takes a verification policy after the scheme: "
+                      "crypto::signing_schemes::eddsa takes "
+                      "crypto::verification_policies::canonical.");
+    } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
+        static_assert(refused_v<Scheme>,
+                      "webcpp::crypto: verify takes a verification policy after the scheme: "
+                      "crypto::signing_schemes::eddsa_prehashed takes "
+                      "crypto::verification_policies::canonical.");
+    } else if constexpr (std::is_same_v<Scheme, signing_schemes::schnorr_t>) {
+        static_assert(refused_v<Scheme>,
+                      "webcpp::crypto: verify takes a verification policy after the scheme: "
+                      "crypto::signing_schemes::schnorr takes "
+                      "crypto::verification_policies::canonical.");
+    } else if constexpr (is_recoverable_scheme_v<Scheme>) {
+        static_assert(refused_v<Scheme>,
+                      "webcpp::crypto: recover takes a verification policy after the scheme: "
+                      "curves::secp256k1::recover takes "
+                      "crypto::verification_policies::low_s_only.");
+    } else if constexpr (ecdsa_accepts_v<Key, policy_list<verification_policies::low_s_only_t,
+                                                          verification_policies::any_s_t>>) {
+        static_assert(refused_v<Scheme>,
+                      "webcpp::crypto: verify takes a verification policy after the scheme: "
+                      "crypto::signing_schemes::ecdsa_sha256 on a P-256 key takes "
+                      "crypto::verification_policies::low_s_only or any_s.");
+    } else if constexpr (ecdsa_accepts_v<Key, policy_list<verification_policies::low_s_only_t>>) {
+        static_assert(refused_v<Scheme>,
+                      "webcpp::crypto: verify takes a verification policy after the scheme: "
+                      "crypto::signing_schemes::ecdsa_sha256 on a secp256k1 key takes "
+                      "crypto::verification_policies::low_s_only.");
+    } else {
+        static_assert(refused_v<Scheme>,
+                      "webcpp::crypto: verify takes a verification policy after the scheme: "
+                      "crypto::verification_policies::low_s_only, any_s or canonical, as the "
+                      "scheme accepts.");
+    }
+}
+
 }  // namespace detail
 
 /**
@@ -749,18 +1008,22 @@ concept can_sign =
 
 /**
  * Whether `crypto::verify` checks a signature of the type `Signature` and of `Scheme` over `Input`
- * against `PublicKey`: when the key's curve has the scheme, the signature is the type of the
- * key's curve and scheme (`curves::p256::ecdsa_signature` for a P-256 key, ...), and the input is
- * a message, or a marker of the scheme's digest size on a backend that verifies one.
+ * against `PublicKey` under `Policy`: when the key's curve has the scheme, the scheme accepts the
+ * policy on that key (design D9), the signature is the type of the key's curve and scheme
+ * (`curves::p256::ecdsa_signature` for a P-256 key, ...), and the input is a message, or a marker
+ * of the scheme's digest size on a backend that verifies one.
  *
  * @tparam Scheme A scheme tag.
+ * @tparam Policy A verification policy's type.
  * @tparam Signature The signature's type.
  * @tparam Input The input's type: a message, or `prehashed<N>`.
  * @tparam PublicKey The public key's type, a curve's type or bytes.
  */
-template <class Scheme, class Signature, class Input, class PublicKey>
+template <class Scheme, class Policy, class Signature, class Input, class PublicKey>
 concept can_verify =
     detail::verifies_with_v<std::remove_cvref_t<PublicKey>, Scheme> &&
+    detail::policy_accepted_v<std::remove_cvref_t<Policy>, Scheme,
+                              std::remove_cvref_t<PublicKey>> &&
     std::is_same_v<std::remove_cvref_t<Signature>,
                    detail::signature_of_t<std::remove_cvref_t<PublicKey>, Scheme>> &&
     detail::input_valid_v<Scheme, std::remove_cvref_t<Input>,
@@ -773,21 +1036,23 @@ concept can_verify =
  * none of them is, and says which keys go with which scheme.
  *
  * @tparam Scheme A scheme tag.
+ * @tparam Policy The policy's type.
  * @tparam Signature The signature's type.
  * @tparam Input The input's type.
  * @tparam PublicKey The public key's type.
  * @param signing_scheme The scheme.
+ * @param verification_policy The policy.
  * @param signature_value The signature.
  * @param signing_input The message or the marker.
  * @param public_key The public key.
  * @return Never: the call does not compile.
  */
-template <class Scheme, class Signature, class Input, class PublicKey>
+template <class Scheme, class Policy, class Signature, class Input, class PublicKey>
     requires(detail::is_scheme_v<Scheme> &&
              !detail::has_verifier_v<Scheme, std::remove_cvref_t<PublicKey>>)
 [[nodiscard]] boost::system::result<void> verify(
-    [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,
-    [[maybe_unused]] Input const& signing_input,
+    [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Policy verification_policy,
+    [[maybe_unused]] Signature const& signature_value, [[maybe_unused]] Input const& signing_input,
     [[maybe_unused]] PublicKey const& public_key) noexcept {
     static_assert(
         detail::refused_v<Scheme>,
@@ -799,6 +1064,58 @@ template <class Scheme, class Signature, class Input, class PublicKey>
         "x-only key; a crypto::signing_schemes::ecdsa_sha256_recoverable or a "
         "crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to "
         "curves::secp256k1::recover.");
+    return {};
+}
+
+/**
+ * Stops the build: a `verify` of the arity before the verification policies,
+ * `verify(scheme, signature, input, public_key)`, with no policy after the scheme. The message
+ * names the policies the scheme takes on the key (design D9).
+ *
+ * @tparam Scheme A scheme tag.
+ * @tparam Signature The signature's type, which is no policy.
+ * @tparam Input The input's type.
+ * @tparam PublicKey The public key's type.
+ * @param signing_scheme The scheme.
+ * @param signature_value The signature.
+ * @param signing_input The message or the marker.
+ * @param public_key The public key.
+ * @return Never: the call does not compile.
+ */
+template <class Scheme, class Signature, class Input, class PublicKey>
+    requires(detail::is_scheme_v<Scheme> && !detail::is_policy_v<Signature>)
+[[nodiscard]] boost::system::result<void> verify(
+    [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,
+    [[maybe_unused]] Input const& signing_input,
+    [[maybe_unused]] PublicKey const& public_key) noexcept {
+    detail::refuse_missing_policy<Scheme, std::remove_cvref_t<PublicKey>>();
+    return {};
+}
+
+/**
+ * Stops the build: a `verify` of the arity before the verification policies with its backend
+ * named first, `verify<Backend>(scheme, signature, input, public_key)`, as the overload without
+ * the backend.
+ *
+ * @tparam Backend The backend named, which is no scheme.
+ * @tparam Scheme A scheme tag.
+ * @tparam Signature The signature's type, which is no policy.
+ * @tparam Input The input's type.
+ * @tparam PublicKey The public key's type.
+ * @param signing_scheme The scheme.
+ * @param signature_value The signature.
+ * @param signing_input The message or the marker.
+ * @param public_key The public key.
+ * @return Never: the call does not compile.
+ */
+template <class Backend, class Scheme, class Signature, class Input, class PublicKey>
+    requires(!detail::is_scheme_v<Backend> && detail::is_scheme_v<Scheme> &&
+             !detail::is_policy_v<Signature>)
+[[nodiscard]] boost::system::result<void> verify(
+    [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,
+    [[maybe_unused]] Input const& signing_input,
+    [[maybe_unused]] PublicKey const& public_key) noexcept {
+    detail::refuse_missing_policy<Scheme, std::remove_cvref_t<PublicKey>>();
     return {};
 }
 

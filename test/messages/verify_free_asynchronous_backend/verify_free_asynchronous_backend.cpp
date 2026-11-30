@@ -37,7 +37,8 @@ bool verified(webcpp::crypto::curves::p256::basic_public_key<stand_in_browser> c
     namespace crypto = webcpp::crypto;
     crypto::curves::p256::ecdsa_signature const signature{};
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    return crypto::verify(crypto::signing_schemes::ecdsa_sha256, signature, message, public_key)
+    return crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                          crypto::verification_policies::low_s_only, signature, message, public_key)
         .has_value();
 }
 

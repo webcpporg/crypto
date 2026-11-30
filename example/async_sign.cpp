@@ -83,6 +83,7 @@ asio::awaitable<bool> sign_and_verify() {
     print("signature ", signature.bytes());
     // The verifier holds the public key, the message and the signature; nothing secret.
     auto [verified] = co_await crypto::async_verify(executor, crypto::signing_schemes::eddsa,
+                                                    crypto::verification_policies::canonical,
                                                     signature, message, *public_key, use);
     if (verified) {
         std::printf("verify: %s\n", verified.message().c_str());

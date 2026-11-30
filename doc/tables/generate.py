@@ -80,7 +80,8 @@ CASES_NOTICE = LICENCE + (
 FIXTURES = 'tools/test/fixtures/crypto_jamfiles'
 ED25519_CASES = Path('meta/ed25519_cases.json')
 # The outside views of the edge cases, by their key in meta/ed25519_cases.json: verdicts recorded
-# beside the backends', which strict is never compared with, headed by the versions that gave them.
+# beside the backends', which canonical is never compared with, headed by the versions that gave
+# them.
 OUTSIDE_TITLES = {'webcrypto-node': 'WebCrypto in node {node} (OpenSSL {openssl}), outside view'}
 VERDICTS = ('accept', 'reject')
 RUN_RULES = ('crypto-run', 'memory-run', 'webcpp.run', 'webcpp.compile',
@@ -1556,7 +1557,7 @@ def sizes_page(data: Data, sizes: Data) -> str:
 
 def ed25519_cases_page(data: Data, cases: Data) -> str:
     """The twelve Ed25519 edge cases of meta/ed25519_cases.json: a row per case, what it tests,
-    then each backend's raw verdict and its verdict under `strict`, then each outside view's,
+    then each backend's raw verdict and its verdict under `canonical`, then each outside view's,
     headed by the node and OpenSSL that gave it. A backend or an outside view the generator does
     not know, an outside view without its node and OpenSSL, a row whose length is not the cases'
     and a verdict other than accept or reject are faults."""
@@ -1571,8 +1572,8 @@ def ed25519_cases_page(data: Data, cases: Data) -> str:
         if rows is None:
             continue
         title = data['backends'][backend]['title']
-        columns += [f'{title}, raw', f'{title}, strict']
-        verdicts += [rows['raw'], rows['strict']]
+        columns += [f'{title}, raw', f'{title}, canonical']
+        verdicts += [rows['raw'], rows['canonical']]
     for name, view in cases['outside'].items():
         if name not in OUTSIDE_TITLES:
             raise Fault(f'{ED25519_CASES} names the outside view {name}, which generate.py does '

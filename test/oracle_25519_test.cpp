@@ -170,7 +170,9 @@ bool ed25519_case(std::mt19937_64& rng, std::size_t index) {
     if (!public_key || !signed_message) {
         return false;
     }
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa, *signed_message, message, *public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, *signed_message, message,
+                              *public_key)
                    .has_value());
     // The signature's bytes, as WebCrypto is given them.
     auto signature = signed_message->bytes();

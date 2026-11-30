@@ -45,12 +45,12 @@ bool verified(webcpp::crypto::curves::ed25519::public_key const& public_key) {
     namespace crypto = webcpp::crypto;
     crypto::curves::ed25519::signature const signature{};
     std::array<std::uint8_t, 64> const digest{};
-    auto const free_verified =
-        crypto::verify<stand_in_browser>(crypto::signing_schemes::eddsa_prehashed, signature,
-                                         crypto::signing_schemes::prehashed{digest}, public_key);
+    auto const free_verified = crypto::verify<stand_in_browser>(
+        crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical,
+        signature, crypto::signing_schemes::prehashed{digest}, public_key);
     auto const member_verified = public_key.verify<other_stand_in_browser>(
-        crypto::signing_schemes::eddsa_prehashed, signature,
-        crypto::signing_schemes::prehashed{digest});
+        crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical,
+        signature, crypto::signing_schemes::prehashed{digest});
     return free_verified && member_verified;
 }
 

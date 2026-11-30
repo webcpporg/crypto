@@ -52,10 +52,12 @@ void verified(webcpp::asio::io_context& context,
     crypto::curves::ed25519::signature const signature{};
     std::array<std::uint8_t, 64> const digest{};
     crypto::async_verify<stand_in_browser>(
-        context.get_executor(), crypto::signing_schemes::eddsa_prehashed, signature,
+        context.get_executor(), crypto::signing_schemes::eddsa_prehashed,
+        crypto::verification_policies::canonical, signature,
         crypto::signing_schemes::prehashed{digest}, public_key, [](boost::system::error_code) {});
     public_key.async_verify<other_stand_in_browser>(
-        context.get_executor(), crypto::signing_schemes::eddsa_prehashed, signature,
+        context.get_executor(), crypto::signing_schemes::eddsa_prehashed,
+        crypto::verification_policies::canonical, signature,
         crypto::signing_schemes::prehashed{digest}, [](boost::system::error_code) {});
 }
 

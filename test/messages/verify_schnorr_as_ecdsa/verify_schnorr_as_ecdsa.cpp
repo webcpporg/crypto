@@ -31,7 +31,8 @@ int main() {
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     auto const signature = key->sign(crypto::signing_schemes::schnorr, message);
     return public_key && signature &&
-                   crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature, message,
+                   crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, *signature, message,
                                   *public_key)
                ? 0
                : 1;

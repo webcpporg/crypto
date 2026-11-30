@@ -154,12 +154,13 @@ void normalization() {
     auto const public_key = *key.public_key();
     auto const high = typed(test::negate_s(signature.bytes()));
     BOOST_TEST(high != signature);
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, high, digest, public_key).error() ==
-        crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, high, digest, public_key)
+                   .error() == crypto::error::invalid_signature);
     auto const normalized = secp::normalize_low_s(high);
     BOOST_TEST(normalized.has_value() && *normalized == signature);
     BOOST_TEST(normalized.has_value() && crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                                        crypto::verification_policies::low_s_only,
                                                         *normalized, digest, public_key));
     // Already low-S: unchanged.
     auto const again = secp::normalize_low_s(signature);

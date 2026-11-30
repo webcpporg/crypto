@@ -84,13 +84,14 @@ int main() {
 
     // tag::verify[]
     // The reader needs only the message, the signature and the public key.
-    if (!crypto::verify(crypto::signing_schemes::schnorr, *signature, id_of("meet at noon"),
-                        *public_key)) {
+    if (!crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                        *signature, id_of("meet at noon"), *public_key)) {
         return 1;
     }
     std::printf("verified\n");
-    auto const altered = crypto::verify(crypto::signing_schemes::schnorr, *signature,
-                                        id_of("meet at nine"), *public_key);
+    auto const altered =
+        crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                       *signature, id_of("meet at nine"), *public_key);
     if (altered || altered.error() != crypto::error::invalid_signature) {
         return 1;
     }

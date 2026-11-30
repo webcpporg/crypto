@@ -329,10 +329,11 @@ void secret_round_trip() {
                first_point->uncompressed() == again_point->uncompressed());
     std::array<std::uint8_t, 3> const message{'a', 'b', 'c'};
     auto const signature = again->sign(crypto::signing_schemes::ecdsa_sha256, message);
-    BOOST_TEST(
-        signature && first_point &&
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature, message, *first_point)
-            .has_value());
+    BOOST_TEST(signature && first_point &&
+               crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *signature, message,
+                              *first_point)
+                   .has_value());
 }
 
 }  // namespace

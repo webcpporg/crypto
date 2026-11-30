@@ -77,7 +77,8 @@ int main() {
     auto const public_key = key->public_key();
     auto const signature = key->sign(crypto::signing_schemes::schnorr, message, aux);
     if (!public_key || !signature ||
-        !crypto::verify(crypto::signing_schemes::schnorr, *signature, message, *public_key)) {
+        !crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                        *signature, message, *public_key)) {
         return 1;
     }
     std::printf("allocations in the arena: %zu\n", counting.allocations());

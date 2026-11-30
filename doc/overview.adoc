@@ -27,8 +27,9 @@ through libsecp256k1.
 * *P-256.* ECDSA over SHA-256, signed low S, ECDH, strict DER and low-S forms,
 and SPKI and PKCS#8 keys, through BearSSL.
 * *One way to sign.* Every key pair signs with `sign(scheme, input)`, and
-`crypto::verify(scheme, signature, input, public_key)` checks the signature,
-the scheme named at every call and a digest given only as
+`crypto::verify(scheme, policy, signature, input, public_key)` checks the
+signature, the scheme and its verification policy named at every call and a
+digest given only as
 `+crypto::signing_schemes::prehashed{digest}+` (<<crypto-curves-signatures>>). Each operation
 has the member and its free form, and, where WebCrypto has the algorithm,
 their asynchronous forms, with one implementation

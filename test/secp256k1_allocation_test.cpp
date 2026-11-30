@@ -225,15 +225,22 @@ int main() {
         auto const verifier = secp::public_key::from_bytes(compressed);
         BOOST_TEST(schnorr && ecdsa && secret_key && shared && shared_x && shared_point);
         BOOST_TEST(drawn && of_message && hedged && recoverable && verifier);
-        BOOST_TEST(
-            crypto::verify(crypto::signing_schemes::schnorr, *schnorr, message, xonly).has_value());
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *drawn, message, *public_key)
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                  crypto::verification_policies::canonical, *schnorr, message,
+                                  xonly)
                        .has_value());
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa, digest, *verifier)
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                  crypto::verification_policies::canonical, *drawn, message,
+                                  *public_key)
                        .has_value());
-        BOOST_TEST(
-            crypto::verify(crypto::signing_schemes::ecdsa_sha256, *of_message, message, *verifier)
-                .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, *ecdsa, digest,
+                                  *verifier)
+                       .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, *of_message, message,
+                                  *verifier)
+                       .has_value());
         BOOST_TEST_EQ(webcpp::test::allocations(), before);
 
         // Each of the DER and low-S functions and the x-only tweak, alone: no allocation.
@@ -262,8 +269,8 @@ int main() {
         none("public_key::uncompressed", [&] { return parsed->uncompressed() == uncompressed; });
         none("public_key::xonly", [&] { return parsed->xonly() == xonly; });
         none("recover", [&] {
-            return secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *recoverable,
-                                 digest);
+            return secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                 crypto::verification_policies::low_s_only, *recoverable, digest);
         });
         none("public_key <=>", [&] { return (*parsed <=> *parsed) == 0; });
         none("keypair::tweak_xonly", [&] { return key.tweak_xonly(message); });

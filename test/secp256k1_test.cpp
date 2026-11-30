@@ -93,26 +93,35 @@ void schnorr() {
     }
     // The typed key and its 32 x-only bytes verify alike.
     auto const xonly = public_key->xonly();
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *signature, message, *public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *signature, message,
+                              *public_key)
                    .has_value());
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::schnorr, *signature, message, xonly).has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *signature, message, xonly)
+                   .has_value());
     auto flipped_bytes = signature->bytes();
     flipped_bytes[0] ^= 1U;
     auto const flipped = typed<secp::schnorr_signature>(flipped_bytes);
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::schnorr, flipped, message, *public_key).error() ==
-        crypto::error::invalid_signature);
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, flipped, message, xonly).error() ==
-               crypto::error::invalid_signature);
-    message[0] ^= 1U;
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *signature, message, *public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, flipped, message,
+                              *public_key)
                    .error() == crypto::error::invalid_signature);
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::schnorr, *signature, message, xonly).error() ==
-        crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, flipped, message, xonly)
+                   .error() == crypto::error::invalid_signature);
+    message[0] ^= 1U;
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *signature, message,
+                              *public_key)
+                   .error() == crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *signature, message, xonly)
+                   .error() == crypto::error::invalid_signature);
     std::array<std::uint8_t, 32> const not_a_point{};  // x = 0 has no point
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *signature, message, not_a_point)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *signature, message,
+                              not_a_point)
                    .error() == crypto::error::invalid_public_key);
 }
 
@@ -129,9 +138,13 @@ void schnorr_draws_aux() {
         return;
     }
     BOOST_TEST(*first != *second);
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::schnorr, *first, message, *public_key).has_value());
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *second, message, *public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *first, message,
+                              *public_key)
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *second, message,
+                              *public_key)
                    .has_value());
 }
 
@@ -150,24 +163,36 @@ void empty_message() {
     if (!BOOST_TEST(parsed && schnorr_empty && drawn_empty && ecdsa_empty)) {
         return;
     }
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::schnorr, *schnorr_empty, empty, xonly).has_value());
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::schnorr, *drawn_empty, empty, *parsed).has_value());
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::schnorr, *schnorr_empty, other, xonly).error() ==
-        crypto::error::invalid_signature);
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa_empty, empty, *parsed)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *schnorr_empty, empty,
+                              xonly)
                    .has_value());
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa_empty,
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *drawn_empty, empty,
+                              *parsed)
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *schnorr_empty, other,
+                              xonly)
+                   .error() == crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *ecdsa_empty, empty,
+                              *parsed)
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *ecdsa_empty,
                               crypto::signing_schemes::prehashed{crypto::detail::sha256_of(empty)},
                               *parsed)
                    .has_value());
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa_empty, other, *parsed)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *ecdsa_empty, other,
+                              *parsed)
                    .error() == crypto::error::invalid_signature);
     // A vector converts to a message too, of any size.
     std::vector<std::uint8_t> const none;
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa_empty, none, *parsed)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *ecdsa_empty, none,
+                              *parsed)
                    .has_value());
 }
 
@@ -183,7 +208,9 @@ void generated() {
     auto const signature = key->sign(crypto::signing_schemes::schnorr, message, aux);
     auto const public_key = key->public_key();
     BOOST_TEST(signature && public_key);
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *signature, message, *public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                              crypto::verification_policies::canonical, *signature, message,
+                              *public_key)
                    .has_value());
     auto const other = secp::keypair::generate();
     BOOST_TEST(other.has_value() && *other->public_key() != *public_key);
@@ -199,7 +226,8 @@ void ecdsa() {
     if (!BOOST_TEST(signature && public_key)) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *signature,
                               crypto::signing_schemes::prehashed{hash}, *public_key)
                    .has_value());
     // Low-S: s is at most half the group order, so its first byte is below 0x80.
@@ -208,20 +236,24 @@ void ecdsa() {
     // The high-S form of the same signature is refused, as libsecp256k1's verify refuses it.
     auto const high = typed<secp::ecdsa_signature>(webcpp::test::negate_s(signature->bytes()));
     BOOST_TEST(!secp::is_low_s(high));
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, high,
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, high,
                               crypto::signing_schemes::prehashed{hash}, *public_key)
                    .error() == crypto::error::invalid_signature);
     std::array<std::uint8_t, 64> overflow{};
     overflow.fill(0xff);  // r and s not below the order: the compact parser refuses it
     BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only,
                               typed<secp::ecdsa_signature>(overflow),
                               crypto::signing_schemes::prehashed{hash}, *public_key)
                    .error() == crypto::error::invalid_signature);
     // The uncompressed form parses to the same key, which verifies.
     auto const full = secp::public_key::from_bytes(uncompressed(key));
-    BOOST_TEST(full.has_value() && crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
-                                                  crypto::signing_schemes::prehashed{hash}, *full)
-                                       .has_value());
+    BOOST_TEST(full.has_value() &&
+               crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *signature,
+                              crypto::signing_schemes::prehashed{hash}, *full)
+                   .has_value());
 }
 
 // The public key of ECDSA's verification is made first: every way 33 or 65 bytes can be no
@@ -267,10 +299,12 @@ void ecdsa_message_is_hashed() {
     }
     BOOST_TEST(*of_message == *of_digest);
     BOOST_TEST(*of_message != *of_marker);
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *of_message, message, *public_key)
-            .has_value());
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *of_message,
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *of_message, message,
+                              *public_key)
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *of_message,
                               crypto::signing_schemes::prehashed{message}, *public_key)
                    .error() == crypto::error::invalid_signature);
     // The recoverable signature's r and s are the same as ecdsa_sha256's.
@@ -309,7 +343,8 @@ void sighash() {
     secp256k1_ecdsa_signature_serialize_compact(context, compact.data(), &reference);
     secp256k1_context_destroy(context);
     BOOST_TEST(signature->bytes() == compact);
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *signature,
                               crypto::signing_schemes::prehashed{digest}, *public_key)
                    .has_value());
 }
@@ -331,7 +366,9 @@ void hedged_differs() {
     }
     BOOST_TEST(*hedged != *plain);
     BOOST_TEST(*hedged == *hedged_digest);
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *hedged, message, *public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *hedged, message,
+                              *public_key)
                    .has_value());
 }
 
@@ -366,22 +403,29 @@ void verified_from_vectors() {
     auto const ecdsa_bytes = received_bytes(*ecdsa_signed);
     auto const ecdsa_made = secp::ecdsa_signature::from_bytes(ecdsa_bytes);
     if (BOOST_TEST(ecdsa_made.has_value())) {
-        BOOST_TEST(public_key->verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa_made, message)
+        BOOST_TEST(public_key
+                       ->verify(crypto::signing_schemes::ecdsa_sha256,
+                                crypto::verification_policies::low_s_only, *ecdsa_made, message)
                        .has_value());
-        BOOST_TEST(
-            crypto::verify(crypto::signing_schemes::ecdsa_sha256, *ecdsa_made, message, *public_key)
-                .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, *ecdsa_made, message,
+                                  *public_key)
+                       .has_value());
     }
     other_sizes_refused<secp::ecdsa_signature>(ecdsa_bytes);
     auto const schnorr_bytes = received_bytes(*schnorr_signed);
     auto const schnorr_made = secp::schnorr_signature::from_bytes(schnorr_bytes);
     if (BOOST_TEST(schnorr_made.has_value())) {
-        BOOST_TEST(public_key->verify(crypto::signing_schemes::schnorr, *schnorr_made, message)
+        BOOST_TEST(public_key
+                       ->verify(crypto::signing_schemes::schnorr,
+                                crypto::verification_policies::canonical, *schnorr_made, message)
                        .has_value());
-        BOOST_TEST(
-            crypto::verify(crypto::signing_schemes::schnorr, *schnorr_made, message, *public_key)
-                .has_value());
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr, *schnorr_made, message,
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                  crypto::verification_policies::canonical, *schnorr_made, message,
+                                  *public_key)
+                       .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                  crypto::verification_policies::canonical, *schnorr_made, message,
                                   public_key->xonly())
                        .has_value());
     }
@@ -402,8 +446,9 @@ void recovered_from_vector() {
     auto const recoverable_bytes = received_bytes(*recoverable_signed);
     auto const recoverable_made = secp::recoverable_signature::from_bytes(recoverable_bytes);
     if (BOOST_TEST(recoverable_made.has_value())) {
-        auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
-                                             *recoverable_made, message);
+        auto const recovered =
+            secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                          crypto::verification_policies::low_s_only, *recoverable_made, message);
         BOOST_TEST(recovered.has_value() && *recovered == *public_key);
     }
     other_sizes_refused<secp::recoverable_signature>(recoverable_bytes);
@@ -427,44 +472,60 @@ static_assert(!crypto::can_sign<secp::keypair, crypto::signing_schemes::eddsa_t,
 static_assert(!crypto::can_sign<secp::public_key, crypto::signing_schemes::ecdsa_sha256_t,
                                 std::span<std::uint8_t const>>);
 using message_span = std::span<std::uint8_t const>;
-static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, secp::ecdsa_signature,
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                 crypto::verification_policies::low_s_only_t, secp::ecdsa_signature,
                                  message_span, secp::public_key>);
-static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, secp::ecdsa_signature,
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                 crypto::verification_policies::low_s_only_t, secp::ecdsa_signature,
                                  crypto::signing_schemes::prehashed<32>, secp::public_key>);
-static_assert(crypto::can_verify<crypto::signing_schemes::schnorr_t, secp::schnorr_signature,
-                                 message_span, std::array<std::uint8_t, 32>>);
-static_assert(crypto::can_verify<crypto::signing_schemes::schnorr_t, secp::schnorr_signature,
-                                 message_span, std::span<std::uint8_t const, 32>>);
+static_assert(crypto::can_verify<
+              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
+              secp::schnorr_signature, message_span, std::array<std::uint8_t, 32>>);
+static_assert(crypto::can_verify<
+              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
+              secp::schnorr_signature, message_span, std::span<std::uint8_t const, 32>>);
 static_assert(
-    !crypto::can_verify<crypto::signing_schemes::schnorr_t, secp::schnorr_signature,
+    !crypto::can_verify<crypto::signing_schemes::schnorr_t,
+                        crypto::verification_policies::canonical_t, secp::schnorr_signature,
                         crypto::signing_schemes::prehashed<32>, std::array<std::uint8_t, 32>>);
 // Bytes of another size, or of a size known only at run time, are no x-only key.
-static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, secp::schnorr_signature,
-                                  message_span, std::array<std::uint8_t, 33>>);
-static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, secp::schnorr_signature,
-                                  message_span, std::span<std::uint8_t const>>);
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
+              secp::schnorr_signature, message_span, std::array<std::uint8_t, 33>>);
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
+              secp::schnorr_signature, message_span, std::span<std::uint8_t const>>);
 // Bytes are no secp256k1 ECDSA key: ECDSA never infers its curve from a number of bytes.
-static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, secp::ecdsa_signature,
-                                  message_span, std::array<std::uint8_t, 33>>);
-static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, secp::ecdsa_signature,
-                                  message_span, secp::keypair>);
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::ecdsa_sha256_t, crypto::verification_policies::low_s_only_t,
+              secp::ecdsa_signature, message_span, std::array<std::uint8_t, 33>>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::low_s_only_t,
+                                  secp::ecdsa_signature, message_span, secp::keypair>);
 // The typed key verifies Schnorr beside its 32 x-only bytes; a marker is no Schnorr input.
-static_assert(crypto::can_verify<crypto::signing_schemes::schnorr_t, secp::schnorr_signature,
-                                 message_span, secp::public_key>);
-static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, secp::schnorr_signature,
-                                  crypto::signing_schemes::prehashed<32>, secp::public_key>);
+static_assert(crypto::can_verify<crypto::signing_schemes::schnorr_t,
+                                 crypto::verification_policies::canonical_t,
+                                 secp::schnorr_signature, message_span, secp::public_key>);
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
+              secp::schnorr_signature, crypto::signing_schemes::prehashed<32>, secp::public_key>);
 // Each scheme verifies its own type alone: bytes, and the other scheme's type, are none
 // (design R1), the recoverable one included, which recover takes.
-static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, secp::schnorr_signature,
-                                  message_span, secp::public_key>);
-static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, secp::ecdsa_signature,
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::low_s_only_t,
+                                  secp::schnorr_signature, message_span, secp::public_key>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t,
+                                  crypto::verification_policies::canonical_t, secp::ecdsa_signature,
                                   message_span, secp::public_key>);
 static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::low_s_only_t,
                                   secp::recoverable_signature, message_span, secp::public_key>);
 static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::low_s_only_t,
                                   std::array<std::uint8_t, 64>, message_span, secp::public_key>);
-static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, std::array<std::uint8_t, 64>,
-                                  message_span, std::array<std::uint8_t, 32>>);
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
+              std::array<std::uint8_t, 64>, message_span, std::array<std::uint8_t, 32>>);
 static_assert(std::is_same_v<decltype(std::declval<secp::keypair const&>().sign(
                                  crypto::signing_schemes::ecdsa_sha256_recoverable,
                                  std::declval<std::span<std::uint8_t const>>())),
@@ -559,8 +620,9 @@ void secret_round_trip() {
     BOOST_TEST(*again->public_key() == *key->public_key());
     std::array<std::uint8_t, 3> const message{'a', 'b', 'c'};
     auto const signature = again->sign(crypto::signing_schemes::schnorr, message);
-    BOOST_TEST(signature.has_value() && crypto::verify(crypto::signing_schemes::schnorr, *signature,
-                                                       message, *key->public_key())
+    BOOST_TEST(signature.has_value() && crypto::verify(crypto::signing_schemes::schnorr,
+                                                       crypto::verification_policies::canonical,
+                                                       *signature, message, *key->public_key())
                                             .has_value());
 }
 

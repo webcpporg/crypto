@@ -209,8 +209,9 @@ namespace formats {}
 namespace signing_schemes {}
 
 /**
- The verification policies, which `verify` takes to say what a signature must be besides valid:
- the names of the policies are declared in it.
+ The verification policies, which every `verify`, `async_verify` and `recover` takes after the
+ scheme to say what a signature must be besides valid: `verification_policies::low_s_only`,
+ `any_s` and `canonical`, declared in `<webcpp/crypto/signing.hpp>`; each scheme accepts its own.
 */
 namespace verification_policies {}
 

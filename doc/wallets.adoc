@@ -82,7 +82,8 @@ include::{examples}/bitcoin_sighash.expected[]
 ----
 
 `from_der` decodes strict DER and refuses anything else. A signature from a
-signer that does not enforce low S is refused by `crypto::verify` as it is;
+signer that does not enforce low S is refused by `crypto::verify` under
+`crypto::verification_policies::low_s_only`, secp256k1's ECDSA's only policy;
 `normalize_low_s` gives its low-S form. The same steps in a program of its own,
 then the high-S form of its signature, refused, and normalized:
 
@@ -167,7 +168,7 @@ the hash alone. Ethereum finds a transaction's sender this way
 (link:https://ethereum.github.io/yellowpaper/paper.pdf[Ethereum's yellow paper,
 appendix F]). `sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` makes the
 65-byte `recoverable_signature`, and
-`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, signature, input)` finds the key (<<crypto-secp256k1-recovery>>). Recovery finds some key for almost any
+`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)` finds the key (<<crypto-secp256k1-recovery>>). Recovery finds some key for almost any
 signature and any hash: what makes it a check is the comparison with the key
 the reader expects.
 

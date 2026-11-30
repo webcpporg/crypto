@@ -5,9 +5,9 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Ed25519 against Wycheproof's EdDSA file (testvectors_v1/ed25519_test.json) through
-// crypto::verify(crypto::signing_schemes::eddsa, ...) on libsodium, strict: every valid case
-// accepted and every invalid case refused with invalid_signature, without exception (a disagreement
-// is reported, never listed away).
+// crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, ...) on
+// libsodium: every valid case accepted and every invalid case refused with
+// invalid_signature, without exception (a disagreement is reported, never listed away).
 
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -47,7 +47,8 @@ boost::system::result<void> verified_case(std::span<std::uint8_t const> signatur
     if (!made) {
         return made.error();
     }
-    return crypto::verify(crypto::signing_schemes::eddsa, *made, message, public_key);
+    return crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
+                          *made, message, public_key);
 }
 
 }  // namespace

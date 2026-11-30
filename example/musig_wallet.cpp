@@ -103,8 +103,9 @@ int main() {
     // The parts add up to one BIP 340 signature under the wallet's one x-only key.
     std::array<musig::partial_signature, 2> const parts{*phone_part, *laptop_part};
     auto const signature = musig::partial_signature_aggregate(*signing_session, parts, space);
-    if (!signature || !crypto::verify(crypto::signing_schemes::schnorr, *signature, message,
-                                      wallet_key->xonly_public_key())) {
+    if (!signature ||
+        !crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                        *signature, message, wallet_key->xonly_public_key())) {
         return 1;
     }
     std::printf("the aggregate signature verifies as one BIP 340 signature\n");

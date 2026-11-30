@@ -62,6 +62,7 @@ secp::ecdsa_signature ecdsa_of(recoverable const& signature) {
 static_assert(secp::recoverable_signature_size == 65);
 static_assert(
     std::is_same_v<decltype(secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                          crypto::verification_policies::low_s_only,
                                           std::declval<recoverable const&>(),
                                           crypto::signing_schemes::prehashed<32>(hash_bytes{}))),
                    boost::system::result<secp::public_key>>);
@@ -107,7 +108,8 @@ void refuses_bad_ids(recoverable const& signature, hash_bytes const& hash) {
         BOOST_TEST_EQ(bad_id.recovery_id(), id);
         BOOST_TEST(
             refused_as_signature(secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
-                                               bad_id, crypto::signing_schemes::prehashed{hash})));
+                                               crypto::verification_policies::low_s_only, bad_id,
+                                               crypto::signing_schemes::prehashed{hash})));
     }
 }
 
@@ -116,7 +118,8 @@ bool another_hash_finds_another_key(secp::keypair const& key, recoverable const&
                                     hash_bytes const& hash) {
     auto other_hash = hash;
     other_hash[0] ^= 0x80U;
-    auto const other = secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, signature,
+    auto const other = secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                     crypto::verification_policies::low_s_only, signature,
                                      crypto::signing_schemes::prehashed{other_hash});
     if (!other) {
         BOOST_TEST(other.error() == crypto::error::invalid_signature);
@@ -142,7 +145,8 @@ bool round_trip(std::mt19937_64& generator) {
     BOOST_TEST(signature->recovery_id() <= 3);
     BOOST_TEST(std::ranges::equal(std::span(signature->bytes()).first(64), plain->bytes()));
     auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
-                                         *signature, crypto::signing_schemes::prehashed{hash});
+                                         crypto::verification_policies::low_s_only, *signature,
+                                         crypto::signing_schemes::prehashed{hash});
     if (BOOST_TEST(recovered.has_value())) {
         BOOST_TEST(*recovered == key_of(key));
     }
@@ -165,12 +169,15 @@ void message_round_trip() {
         return;
     }
     auto const from_message =
-        secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *signature, message);
+        secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                      crypto::verification_policies::low_s_only, *signature, message);
     auto const from_digest =
-        secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *signature,
+        secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                      crypto::verification_policies::low_s_only, *signature,
                       crypto::signing_schemes::prehashed{crypto::detail::sha256_of(message)});
     auto const from_marker = secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
-                                           *signature, crypto::signing_schemes::prehashed{message});
+                                           crypto::verification_policies::low_s_only, *signature,
+                                           crypto::signing_schemes::prehashed{message});
     if (BOOST_TEST(from_message.has_value()) && BOOST_TEST(from_digest.has_value())) {
         BOOST_TEST(*from_message == key_of(*made));
         BOOST_TEST(*from_digest == key_of(*made));
@@ -181,7 +188,8 @@ void message_round_trip() {
     auto const signed_empty = made->sign(crypto::signing_schemes::ecdsa_sha256_recoverable, empty);
     auto const recovered_empty =
         signed_empty
-            ? secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, *signed_empty, empty)
+            ? secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                            crypto::verification_policies::low_s_only, *signed_empty, empty)
             : boost::system::result<secp::public_key>(crypto::error::backend_failure);
     BOOST_TEST(recovered_empty.has_value() && *recovered_empty == key_of(*made));
 }
@@ -233,7 +241,8 @@ void edge_signature_ids() {
         std::ranges::copy(edge_signature, signature.begin());
         signature[64] = id;
         auto const recovered =
-            secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, typed(signature),
+            secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                          crypto::verification_policies::low_s_only, typed(signature),
                           crypto::signing_schemes::prehashed{edge_message});
         if (id == 1) {
             BOOST_TEST(recovered.has_value());
@@ -248,22 +257,25 @@ void edge_signature_ids() {
 void small_signatures_recover() {
     for (std::uint8_t id = 0; id < 4; ++id) {
         auto const signature = small_signature(4, 4, id);
-        auto const recovered =
-            secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, signature,
-                          crypto::signing_schemes::prehashed{edge_message});
+        auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                             crypto::verification_policies::low_s_only, signature,
+                                             crypto::signing_schemes::prehashed{edge_message});
         if (!BOOST_TEST(recovered.has_value())) {
             continue;
         }
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, ecdsa_of(signature),
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, ecdsa_of(signature),
                                   crypto::signing_schemes::prehashed{edge_message}, *recovered)
                        .has_value());
     }
 
     auto const one_one = small_signature(1, 1, 0);
-    auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, one_one,
+    auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                         crypto::verification_policies::low_s_only, one_one,
                                          crypto::signing_schemes::prehashed{edge_message});
     if (BOOST_TEST(recovered.has_value())) {
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, ecdsa_of(one_one),
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, ecdsa_of(one_one),
                                   crypto::signing_schemes::prehashed{edge_message}, *recovered)
                        .has_value());
     }
@@ -271,7 +283,8 @@ void small_signatures_recover() {
 
 // The key recovered from a signature of edge_message, the digest.
 boost::system::result<secp::public_key> recover_edge(recoverable const& signature) {
-    return secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, signature,
+    return secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                         crypto::verification_policies::low_s_only, signature,
                          crypto::signing_schemes::prehashed{edge_message});
 }
 
@@ -337,11 +350,16 @@ void hedged_round(secp256k1_context const* context, std::mt19937_64& generator) 
     BOOST_TEST(*zeroed != *plain);
     BOOST_TEST(*first != *plain);
     auto const public_key = key_of(key);
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *first, digest, public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *first, digest, public_key)
                    .has_value());
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *second, digest, public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *second, digest,
+                              public_key)
                    .has_value());
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *zeroed, digest, public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *zeroed, digest,
+                              public_key)
                    .has_value());
     BOOST_TEST(first->bytes() == reference_signature(context, secret, hash, &first_entropy));
     BOOST_TEST(second->bytes() == reference_signature(context, secret, hash, &second_entropy));

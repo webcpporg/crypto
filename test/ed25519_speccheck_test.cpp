@@ -7,12 +7,12 @@
 // The twelve Ed25519 edge cases of Chalkias, Garillot and Nikolaenko, "Taming the many EdDSAs"
 // (2020), novifinancial/ed25519-speccheck's cases.json, against every Ed25519 backend linked
 // (design D31): each backend's raw verdict, its own library called directly, and the verdict of
-// crypto::verify<Backend>(crypto::signing_schemes::eddsa, ..., strict), compared with the verdicts
-// committed in meta/ed25519_cases.json. Under strict every backend gives libsodium's verdicts. On
-// Emscripten, node's WebCrypto verify (Ed25519) gives the row webcrypto-node, an outside view that
-// is compared with its committed row but never with strict's. A pin move that changes a verdict
-// fails here until the data and the page are regenerated. Each row is printed, so that a first run
-// gives the data to review.
+// crypto::verify<Backend>(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
+// ...), compared with the verdicts committed in meta/ed25519_cases.json. Under canonical every
+// backend gives libsodium's verdicts. On Emscripten, node's WebCrypto verify (Ed25519) gives the
+// row webcrypto-node, an outside view that is compared with its committed row but never with
+// canonical's. A pin move that changes a verdict fails here until the data and the page are
+// regenerated. Each row is printed, so that a first run gives the data to review.
 
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
@@ -168,10 +168,10 @@ void compare(std::string const& label, verdicts const& computed, verdicts const&
     }
 }
 
-// libsodium's raw verdicts, crypto_sign_ed25519_verify_detached called directly, and strict's,
-// crypto::verify<backends::sodium>(crypto::signing_schemes::eddsa, ..., strict), whose refusal is
-// invalid_signature.
-void sodium_rows(std::vector<edge_case> const& cases, verdicts& raw, verdicts& strict) {
+// libsodium's raw verdicts, crypto_sign_ed25519_verify_detached called directly, and canonical's,
+// crypto::verify<backends::sodium>(crypto::signing_schemes::eddsa,
+// crypto::verification_policies::canonical, ...), whose refusal is invalid_signature.
+void sodium_rows(std::vector<edge_case> const& cases, verdicts& raw, verdicts& canonical) {
     for (auto const& tested : cases) {
         raw.emplace_back(verdict(crypto_sign_ed25519_verify_detached(
                                      tested.signature.data(), tested.message.data(),
@@ -180,23 +180,23 @@ void sodium_rows(std::vector<edge_case> const& cases, verdicts& raw, verdicts& s
         auto const public_key = ed25519::public_key::from_bytes(tested.public_key);
         BOOST_TEST(public_key.has_value());
         if (!public_key) {
-            strict.emplace_back(verdict(false));
+            canonical.emplace_back(verdict(false));
             continue;
         }
         // Every case's signature is 64 bytes (checked where the cases are read).
         auto const signature = ed25519::signature::from_bytes(tested.signature);
         BOOST_TEST(signature.has_value());
         if (!signature) {
-            strict.emplace_back(verdict(false));
+            canonical.emplace_back(verdict(false));
             continue;
         }
-        auto const verified =
-            crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa, *signature,
-                                                     tested.message, *public_key, ed25519::strict);
+        auto const verified = crypto::verify<crypto::backends::sodium>(
+            crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, *signature,
+            tested.message, *public_key);
         if (!verified) {
             BOOST_TEST(verified.error() == crypto::error::invalid_signature);
         }
-        strict.emplace_back(verdict(static_cast<bool>(verified)));
+        canonical.emplace_back(verdict(static_cast<bool>(verified)));
     }
 }
 
@@ -319,8 +319,8 @@ int main() {
     }
 
     // Every committed backend is one this test runs (libsodium alone in this version), and each
-    // backend's strict verdicts are compared with libsodium's committed row: under strict every
-    // backend gives libsodium's verdicts.
+    // backend's canonical verdicts are compared with libsodium's committed row: under canonical
+    // every backend gives libsodium's verdicts.
     auto const* backends = object_in(*root, "backends");
     auto const* sodium = backends == nullptr ? nullptr : object_in(*backends, "sodium");
     BOOST_TEST(sodium != nullptr);
@@ -328,7 +328,7 @@ int main() {
         return test::exit_status(boost::report_errors());
     }
     auto const sodium_raw = committed_row(value_at(*sodium, "raw"), "sodium raw");
-    auto const sodium_strict = committed_row(value_at(*sodium, "strict"), "sodium strict");
+    auto const sodium_canonical = committed_row(value_at(*sodium, "canonical"), "sodium canonical");
     // A backend's rows are committed with its run here.
     for (auto const& entry : *backends) {
         if (entry.key() != "sodium") {
@@ -338,10 +338,10 @@ int main() {
     }
 
     verdicts raw;
-    verdicts strict;
-    sodium_rows(cases, raw, strict);
+    verdicts canonical;
+    sodium_rows(cases, raw, canonical);
     compare("sodium raw", raw, sodium_raw);
-    compare("sodium strict", strict, sodium_strict);
+    compare("sodium canonical", canonical, sodium_canonical);
 
     if (!outside_agrees(*root, cases)) {
         return test::exit_status(boost::report_errors());

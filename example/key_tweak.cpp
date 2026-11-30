@@ -120,7 +120,8 @@ int main() {
     auto const signature = payment_key->sign(crypto::signing_schemes::schnorr, message, aux);
     auto const xonly = watched->xonly();
     if (!signature ||
-        !crypto::verify(crypto::signing_schemes::schnorr, *signature, message, xonly)) {
+        !crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                        *signature, message, xonly)) {
         return 1;
     }
     std::printf("signature verifies under the tweaked public key\n");

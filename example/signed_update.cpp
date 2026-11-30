@@ -73,14 +73,16 @@ int main() {
     // The program makes the key it ships with once, then checks the signature against the bytes
     // it downloaded, which crypto::verify hashes with SHA-256.
     auto const publisher_key = secp256k1::public_key::from_bytes(shipped_key);
-    if (!publisher_key || !crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+    if (!publisher_key || !crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                          crypto::verification_policies::low_s_only, *signature,
                                           bytes_of(update), *publisher_key)) {
         return 1;
     }
     std::printf("update accepted\n");
 
     update[7] = update[7] == '2' ? '3' : '2';
-    auto const tampered = crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+    auto const tampered = crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                         crypto::verification_policies::low_s_only, *signature,
                                          bytes_of(update), *publisher_key);
     if (tampered || tampered.error() != crypto::error::invalid_signature) {
         return 1;

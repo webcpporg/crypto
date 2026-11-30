@@ -142,8 +142,9 @@ void check_input(json::value const& input, int index) {
         !std::ranges::equal(signature->bytes(), std::span(witness).first(64))) {
         fail("keyPathSpending input " + std::to_string(index) + ": signature differs");
     }
-    BOOST_TEST(signature &&
-               crypto::verify(crypto::signing_schemes::schnorr, *signature, sighash, output->key));
+    BOOST_TEST(signature && crypto::verify(crypto::signing_schemes::schnorr,
+                                           crypto::verification_policies::canonical, *signature,
+                                           sighash, output->key));
 }
 
 int key_path_inputs(json::value const& doc) {

@@ -39,6 +39,7 @@ int main() {
         return 1;
     }
     auto const recovered =
-        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, *signature, message);
+        secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                      crypto::verification_policies::low_s_only, *signature, message);
     return recovered && *recovered == *key->public_key() ? 0 : 1;
 }

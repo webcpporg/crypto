@@ -23,7 +23,8 @@ int main() {
     namespace crypto = webcpp::crypto;
     crypto::curves::secp256k1::ecdsa_signature const signature{};
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    return crypto::verify(crypto::signing_schemes::ecdsa_sha256, signature, message,
+    return crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                          crypto::verification_policies::low_s_only, signature, message,
                           std::array<std::uint8_t, 33>{})
                ? 0
                : 1;

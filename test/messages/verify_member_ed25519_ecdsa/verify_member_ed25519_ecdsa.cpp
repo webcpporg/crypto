@@ -25,7 +25,8 @@ int main() {
     crypto::curves::ed25519::signature const signature{};
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     return public_key &&
-                   public_key->verify(crypto::signing_schemes::ecdsa_sha256, signature, message)
+                   public_key->verify(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::verification_policies::low_s_only, signature, message)
                ? 0
                : 1;
 }

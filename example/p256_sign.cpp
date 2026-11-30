@@ -84,18 +84,23 @@ int main() {
     print("DER       ", std::span(der).first(*length));
 
     // The verifier holds the public key, the message and the signature; nothing secret. A digest
-    // computed elsewhere is marked as one, crypto::signing_schemes::prehashed{digest}.
+    // computed elsewhere is marked as one, crypto::signing_schemes::prehashed{digest}. The policy
+    // is low_s_only, since crypto signs low S; a signature WebCrypto or a passkey made, whose S may
+    // be high, is verified under crypto::verification_policies::any_s.
     auto const decoded = p256::from_der(std::span(der).first(*length));
     std::array<std::uint8_t, p256::digest_size> digest{};
     auto const hashed =
         webcpp::hash::digest_of<webcpp::hash::digests::sha2_256>(digest, bytes_of("sample"));
     bool const both = decoded && hashed &&
-                      crypto::verify(crypto::signing_schemes::ecdsa_sha256, *decoded,
+                      crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                     crypto::verification_policies::low_s_only, *decoded,
                                      bytes_of("sample"), *public_key) &&
-                      crypto::verify(crypto::signing_schemes::ecdsa_sha256, *decoded,
+                      crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                     crypto::verification_policies::low_s_only, *decoded,
                                      crypto::signing_schemes::prehashed{digest}, *public_key);
     std::printf("verified   %s\n", both ? "message and digest" : "FAILED");
-    auto const other = crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+    auto const other = crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::verification_policies::low_s_only, *signature,
                                       bytes_of("test"), *public_key);
     std::string const outcome = other ? std::string("verified") : other.error().message();
     std::printf("other text %s\n", outcome.c_str());

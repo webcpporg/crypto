@@ -32,7 +32,8 @@ int main() {
     crypto::curves::secp256k1::recoverable_signature const signature{};
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     return public_key && crypto::verify(crypto::signing_schemes::ecdsa_sha256_recoverable,
-                                        signature, message, *public_key)
+                                        crypto::verification_policies::low_s_only, signature,
+                                        message, *public_key)
                ? 0
                : 1;
 }

@@ -55,7 +55,7 @@ public:
     /**
      * Makes a signature from its bytes, as a peer sends them. The size alone is checked (design
      * R2): whether the values it holds are in range is verification's judgment, so a signature
-     * `verify` refuses may still be made, normalised and refused with its curve's policy.
+     * `verify` refuses may still be made, normalised and refused under its verification policy.
      *
      * @param signature_bytes `size` bytes.
      * @return The signature; `invalid_signature` for another size.

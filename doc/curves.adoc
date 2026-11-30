@@ -91,8 +91,9 @@ include::generated/namespace-curves.adoc[]
 
 `<webcpp/crypto/signing.hpp>` gives every curve one way to sign and one way to
 verify. A key pair signs with `key.sign(scheme, input)`, and
-`crypto::verify(scheme, signature, input, public_key)`, in the namespace
-`webcpp::crypto`, checks a signature with the public key alone. The scheme is a
+`crypto::verify(scheme, policy, signature, input, public_key)`, in the namespace
+`webcpp::crypto`, checks a signature with the public key alone, under a
+verification policy the scheme accepts (<<crypto-curves-policies>>). The scheme is a
 tag object that names the algorithm and, for ECDSA, its hash, as WebCrypto's
 `+{name: "ECDSA", hash: "SHA-256"}+` does
 (link:https://www.w3.org/TR/WebCryptoAPI/#ecdsa-operations[W3C, ECDSA's
@@ -184,7 +185,7 @@ the scheme's size (32 bytes, or Ed25519ph's 64), a marker made from a span whose
 size the type does not know, a marker on a backend that cannot sign a digest;
 <<crypto-jamfile-messages,the table of messages>> gives each with its fix. The
 concepts `crypto::can_sign<Keypair, Scheme, Input>` and
-`crypto::can_verify<Scheme, Signature, Input, PublicKey>` give a program's own
+`crypto::can_verify<Scheme, Policy, Signature, Input, PublicKey>` give a program's own
 templates the same answer. A public key's type says its curve: ECDSA's key is a
 validated object on both curves, never bytes, so that `crypto::signing_schemes::ecdsa_sha256`
 never infers its curve from a number of bytes. BIP 340's keys are bytes on the
@@ -193,15 +194,52 @@ wire, so `crypto::signing_schemes::schnorr` also takes the 32-byte x-only key.
 The signature is a type of its curve and scheme, the table's last column, and
 nothing else is taken where one is expected (<<crypto-curves-signature-types>>).
 
+[#crypto-curves-policies]
+*Verification policies.* Every verification takes a policy second, after the
+scheme, from `crypto::verification_policies`, and each scheme accepts its own;
+another one, or none, stops the build with a message that names the ones it
+accepts (design D9):
+
+.The policies each scheme accepts
+[cols="2,2,2,4",options="header"]
+|===
+| Scheme | Key | Policies | What the policy does
+
+| `ecdsa_sha256`
+| `curves::secp256k1::public_key`
+| `low_s_only`
+| a high S is `invalid_signature`, as libsecp256k1 and Bitcoin's policy refuse it
+(link:https://github.com/bitcoin/bips/blob/master/bip-0146.mediawiki[BIP 146])
+
+| `ecdsa_sha256_recoverable`, `ecdsa_keccak256_recoverable` (`recover`)
+| none: recovered
+| `low_s_only`
+| a high S is `invalid_signature` before recovery, as EIP-2 refuses one in a
+transaction
+
+| `ecdsa_sha256`
+| `curves::p256::basic_public_key`
+| `low_s_only`, `any_s`
+| `low_s_only`: a high S is `invalid_signature` before any backend call, for a
+signature crypto made; `any_s`: either form, as FIPS 186-5 and WebCrypto accept,
+for a signature a browser or a passkey made
+
+| `eddsa`, `eddsa_prehashed`
+| `curves::ed25519::public_key`
+| `canonical`
+| libsodium's rules: S below L, canonical R and A, A not of small order
+
+| `schnorr`
+| `curves::secp256k1::public_key`, its 32-byte x-only key
+| `canonical`
+| BIP 340's verification, which accepts only r below p and s below n
+|===
+
 ECDSA signs low S on both curves, s at most (n - 1) / 2: libsecp256k1 signs
 so, and P-256's RFC 6979 signature is normalized after it is made, n - s
-selected by a mask, without a branch on the secret. Verification differs on
-purpose. secp256k1's `crypto::verify` refuses a high S, as libsecp256k1 and
-Bitcoin's policy do
-(link:https://github.com/bitcoin/bips/blob/master/bip-0146.mediawiki[BIP
-146]); P-256's accepts both forms, as FIPS 186-5 and WebCrypto do, whose own
-signatures may be high. A protocol that requires low S from a P-256 peer
-checks `is_low_s` before `crypto::verify` (<<crypto-p256-ecdsa>>).
+selected by a mask, without a branch on the secret. So `low_s_only` verifies
+what crypto signs on either curve; P-256 also takes `any_s` because WebCrypto's
+own signatures may be high (<<crypto-p256-ecdsa>>).
 
 secp256k1 keeps a third argument where it has a reason of its own: hedged ECDSA,
 `sign(crypto::signing_schemes::ecdsa_sha256, input, extra_entropy)`, mixes 32 fresh bytes of the
@@ -210,20 +248,18 @@ auxiliary_random_bytes)` takes BIP 340's auxiliary randomness from the caller,
 for test vectors; `sign(crypto::signing_schemes::schnorr, message)` draws it from
 `random_device`, and returns `entropy_unavailable` when it cannot. `recover`
 takes the scheme and the inputs of signing,
-`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, signature, input)` or
-`recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, signature, input)`
+`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)` or
+`recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, crypto::verification_policies::low_s_only, signature, input)`
 (<<crypto-secp256k1-recovery>>).
 
 Every `crypto::verify` takes its backend as its first template parameter,
-`crypto::verify<Backend>(scheme, signature, input, public_key)`, so that the
-call reads the same on every curve: P-256 deduces it from the key, Ed25519
+`crypto::verify<Backend>(scheme, policy, signature, input, public_key)`, so that
+the call reads the same on every curve: P-256 deduces it from the key, Ed25519
 takes its family's default, and secp256k1 libsecp256k1, its only backend.
-`recover` and `async_verify` take it first too. Ed25519's verification policy
-is a trailing argument, `curves::ed25519::strict` by default
-(<<crypto-ed25519>>).
+`recover` and `async_verify` take it first too.
 
 In an event loop, `async_sign(executor, key_pair, scheme, input, token)` and
-`async_verify(executor, scheme, signature, input, public_key, token)`, and the
+`async_verify(executor, scheme, policy, signature, input, public_key, token)`, and the
 members `key_pair.async_sign` and `public_key.async_verify`, take the same
 schemes and inputs on the curves WebCrypto has, Ed25519 and P-256, and check
 them as `crypto::can_sign` and `crypto::can_verify` do
@@ -480,14 +516,14 @@ event loop.
 | Member
 | `K::from_secret(secret_bytes)`, `T::from_bytes(bytes)`, `C::from_key(key)`,
 `K::generate()`, `key_pair.sign(scheme, input)`,
-`key_pair.agree(peer)`, `public_key.verify(scheme, signature, input)`,
+`key_pair.agree(peer)`, `public_key.verify(scheme, policy, signature, input)`,
 `aead.seal(nonce, associated_data, data)`,
 `aead.open(nonce, associated_data, data, tag)`
 | `K::async_from_secret(executor, secret_bytes, token)`,
 `C::async_from_key(executor, key, token)`, `K::async_generate(executor, token)`,
 `key_pair.async_sign(executor, scheme, input, token)`,
 `key_pair.async_agree(executor, peer, token)`,
-`public_key.async_verify(executor, scheme, signature, input, token)`,
+`public_key.async_verify(executor, scheme, policy, signature, input, token)`,
 `aead.async_seal(executor, nonce, associated_data, data, token)`,
 `aead.async_open(executor, nonce, associated_data, data, tag, token)`
 
@@ -495,7 +531,7 @@ event loop.
 | `crypto::from_secret<K>(secret_bytes)`, `crypto::from_bytes<T>(bytes)`,
 `crypto::from_key<C>(key)`, `crypto::generate<K>()`,
 `crypto::sign(key_pair, scheme, input)`, `crypto::agree(key_pair, peer)`,
-`crypto::verify(scheme, signature, input, public_key)`,
+`crypto::verify(scheme, policy, signature, input, public_key)`,
 `secret_key_encryption::aead::seal(aead, nonce, associated_data, data)`,
 `secret_key_encryption::aead::open(aead, nonce, associated_data, data, tag)`
 | `crypto::async_from_secret<K>(executor, secret_bytes, token)`,
@@ -503,7 +539,7 @@ event loop.
 `crypto::async_generate<K>(executor, token)`,
 `crypto::async_sign(executor, key_pair, scheme, input, token)`,
 `crypto::async_agree(executor, key_pair, peer, token)`,
-`crypto::async_verify(executor, scheme, signature, input, public_key, token)`,
+`crypto::async_verify(executor, scheme, policy, signature, input, public_key, token)`,
 `secret_key_encryption::aead::async_seal(executor, aead, nonce,
 associated_data, data, token)`,
 `secret_key_encryption::aead::async_open(executor, aead, nonce,
@@ -520,8 +556,8 @@ Ed25519's, X25519's and P-256's key pairs and public keys (`async_agree` on
 X25519 and P-256), and AES-GCM; and, on a native backend, every other AEAD and
 box (<<crypto-async>>). A public key has no `async_from_bytes`: the asynchronous
 family makes key pairs (`async_from_secret`), AEADs and secret boxes
-(`async_from_key`) only. Ed25519's verification policy is an optional argument
-of all four, before the token in the asynchronous ones; secp256k1's 32 bytes of
+(`async_from_key`) only. The verification policy follows the scheme in all
+four (<<crypto-curves-policies>>); secp256k1's 32 bytes of
 extra entropy or auxiliary randomness follow the input of `sign` and
 `crypto::sign`.
 
@@ -544,7 +580,7 @@ guard there would only set DIT around a copy (<<crypto-backends-dit>>), at the
 guard's own cost (<<crypto-performance-timing>>).
 
 An unqualified call finds the free forms by argument-dependent lookup, a scheme
-tag being of the namespace `webcpp::crypto`: `verify(crypto::signing_schemes::eddsa, signature,
+tag being of the namespace `webcpp::crypto`: `verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature,
 message, public_key)` is `crypto::verify`. The catch-alls that stop the build
 with a message, those of `crypto::sign`, `crypto::verify` and
 `crypto::async_verify`, take only a scheme tag in the place of the scheme, and

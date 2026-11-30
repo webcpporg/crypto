@@ -683,7 +683,7 @@ struct ed25519_engine<families::ed25519, backends::sodium> {
     }
 
     /**
-     * Verifies a signature, `crypto_sign_ed25519_verify_detached`: the policy `strict`.
+     * Verifies a signature, `crypto_sign_ed25519_verify_detached`: the policy `canonical`.
      *
      * @return Nothing; `invalid_signature`; `backend_failure`.
      */

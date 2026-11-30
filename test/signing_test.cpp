@@ -4,13 +4,14 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// signing.hpp's vocabulary, over stand-in key types that this test declares: the tags take no
-// `{}`, prehashed deduces its size from a fixed-size digest and converts to and from nothing,
-// can_sign and can_verify accept a message or a marker of the scheme's digest size, and refuse
-// a marker on a backend that completes by itself; can_verify takes the signature type the key's
-// curve names for the scheme (detail::signature_of) and no other, bytes included; the catch-all
-// verify is a candidate only where
-// no curve declares a verifier; sha256_of gives FIPS 180-2's digest.
+// signing.hpp's vocabulary, over stand-in key types that this test declares: the scheme and
+// policy tags take no `{}`, prehashed deduces its size from a fixed-size digest and converts to
+// and from nothing, can_sign and can_verify accept a message or a marker of the scheme's digest
+// size, and refuse a marker on a backend that completes by itself; can_verify takes a policy the
+// key's curve accepts for the scheme (detail::accepted_policies) and no other, and the signature
+// type the key's curve names for the scheme (detail::signature_of) and no other, bytes included;
+// the catch-all verify is a candidate only where no curve declares a verifier, and the one of the
+// arity before the policies takes every scheme; sha256_of gives FIPS 180-2's digest.
 
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/signing.hpp>
@@ -86,6 +87,11 @@ struct signature_of<stand_in_public_key, signing_schemes::ecdsa_sha256_t> {
 };
 
 template <>
+struct accepted_policies<signing_schemes::ecdsa_sha256_t, stand_in_public_key> {
+    using type = policy_list<verification_policies::low_s_only_t, verification_policies::any_s_t>;
+};
+
+template <>
 struct key_backend<stand_in_keypair> {
     using type = stand_in_backend;
 };
@@ -131,6 +137,37 @@ constexpr bool none_from_empty_braces(crypto::detail::scheme_list<Schemes...> /*
 }
 
 static_assert(none_from_empty_braces(crypto::detail::all_schemes{}));
+
+// The policies, the same: no `{}`, each one in the library's one list, and nothing else.
+template <class... Policies>
+constexpr bool no_policy_from_empty_braces(
+    crypto::detail::policy_list<Policies...> /*list*/) noexcept {
+    return (!from_empty_braces<Policies> && ...);
+}
+
+static_assert(no_policy_from_empty_braces(crypto::detail::all_policies{}));
+static_assert(std::is_same_v<decltype(crypto::verification_policies::low_s_only),
+                             crypto::verification_policies::low_s_only_t const>);
+static_assert(std::is_same_v<decltype(crypto::verification_policies::any_s),
+                             crypto::verification_policies::any_s_t const>);
+static_assert(std::is_same_v<decltype(crypto::verification_policies::canonical),
+                             crypto::verification_policies::canonical_t const>);
+static_assert(crypto::detail::is_policy_v<crypto::verification_policies::low_s_only_t>);
+static_assert(crypto::detail::is_policy_v<crypto::verification_policies::any_s_t>);
+static_assert(crypto::detail::is_policy_v<crypto::verification_policies::canonical_t>);
+static_assert(!crypto::detail::is_policy_v<crypto::signing_schemes::ecdsa_sha256_t>);
+static_assert(!crypto::detail::is_policy_v<plain_tag>);
+static_assert(!crypto::detail::is_scheme_v<crypto::verification_policies::canonical_t>);
+// A key no curve declares policies for accepts none; the stand-in's, the two of its row.
+static_assert(!crypto::detail::policy_accepted_v<crypto::verification_policies::low_s_only_t,
+                                                 crypto::signing_schemes::ecdsa_sha256_t,
+                                                 stand_in_verified_key>);
+static_assert(crypto::detail::policy_accepted_v<crypto::verification_policies::any_s_t,
+                                                crypto::signing_schemes::ecdsa_sha256_t,
+                                                stand_in_public_key>);
+static_assert(!crypto::detail::policy_accepted_v<crypto::verification_policies::canonical_t,
+                                                 crypto::signing_schemes::ecdsa_sha256_t,
+                                                 stand_in_public_key>);
 static_assert(!std::is_constructible_v<crypto::signing_schemes::ecdsa_sha256_t, int>);
 static_assert(std::is_same_v<decltype(crypto::signing_schemes::eddsa),
                              crypto::signing_schemes::eddsa_t const>);
@@ -229,23 +266,38 @@ static_assert(!crypto::can_sign<stand_in_async_keypair, crypto::signing_schemes:
                                 crypto::signing_schemes::prehashed<32>>);
 
 // can_verify: the same, over the public key, with the key's signature type.
-static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, stand_in_signature,
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                 crypto::verification_policies::low_s_only_t, stand_in_signature,
                                  message_span, stand_in_public_key>);
 static_assert(
-    crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, stand_in_signature const&,
+    crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                       crypto::verification_policies::low_s_only_t, stand_in_signature const&,
                        crypto::signing_schemes::prehashed<32>, stand_in_public_key const&>);
-static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, stand_in_signature,
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::low_s_only_t, stand_in_signature,
                                   crypto::signing_schemes::prehashed<48>, stand_in_public_key>);
-static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t, stand_in_signature,
+static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t,
+                                  crypto::verification_policies::canonical_t, stand_in_signature,
                                   message_span, stand_in_public_key>);
+// A policy the scheme does not accept on the key, and a type that is no policy, are refused.
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::canonical_t, stand_in_signature,
+                                  message_span, stand_in_public_key>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, plain_tag,
+                                  stand_in_signature, message_span, stand_in_public_key>);
+static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                 crypto::verification_policies::any_s_t const&, stand_in_signature,
+                                 message_span, stand_in_public_key>);
 // Another type of the same size, and bytes, are no signature of the key's (design R1).
-static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, other_signature,
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::low_s_only_t, other_signature,
                                   message_span, stand_in_public_key>);
 static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::low_s_only_t,
                                   std::array<std::uint8_t, 64>, message_span, stand_in_public_key>);
-static_assert(
-    !crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, std::span<std::uint8_t const>,
-                        message_span, stand_in_public_key>);
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::ecdsa_sha256_t, crypto::verification_policies::low_s_only_t,
+              std::span<std::uint8_t const>, message_span, stand_in_public_key>);
 // A key whose curve names no signature type verifies nothing.
 static_assert(std::is_void_v<
               crypto::detail::signature_of_t<stand_in_keypair, crypto::signing_schemes::eddsa_t>>);
@@ -253,7 +305,8 @@ static_assert(std::is_void_v<
 // The two traits are apart: a key pair does not verify, a public key does not sign.
 static_assert(
     !crypto::can_sign<stand_in_public_key, crypto::signing_schemes::ecdsa_sha256_t, message_span>);
-static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t, stand_in_signature,
+static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
+                                  crypto::verification_policies::low_s_only_t, stand_in_signature,
                                   message_span, stand_in_keypair>);
 
 // The catch-all verify is a candidate where no curve declares a verifier, and steps aside where
@@ -262,7 +315,8 @@ template <class PublicKey>
 concept catch_all_verify = requires(std::array<std::uint8_t, 64> const& signature,
                                     message_span message, PublicKey const& public_key) {
     {
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, signature, message, public_key)
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                       crypto::verification_policies::low_s_only, signature, message, public_key)
     } -> std::same_as<boost::system::result<void>>;
 };
 static_assert(
@@ -276,13 +330,17 @@ static_assert(!catch_all_verify<stand_in_verified_key>);
 template <class Backend, class PublicKey>
 concept catch_all_verify_on = requires(std::array<std::uint8_t, 64> const& signature,
                                        message_span message, PublicKey const& public_key) {
-    crypto::verify<Backend>(crypto::signing_schemes::ecdsa_sha256, signature, message, public_key);
+    crypto::verify<Backend>(crypto::signing_schemes::ecdsa_sha256,
+                            crypto::verification_policies::low_s_only, signature, message,
+                            public_key);
 };
 static_assert(!catch_all_verify_on<stand_in_backend, stand_in_public_key>);
 static_assert(catch_all_verify_on<crypto::signing_schemes::ecdsa_sha256_t, stand_in_public_key>);
 
-// The catch-all takes a scheme tag alone: a four-argument verify whose first argument is not a
-// scheme, found by argument-dependent lookup through a crypto type, is not captured.
+// The catch-all of the arity before the policies, verify(scheme, signature, input, key), takes a
+// scheme tag alone: a four-argument verify whose first argument is not a scheme, found by
+// argument-dependent lookup through a crypto type, is not captured; one whose second argument is
+// a policy is not either (it lacks its key, and no verify takes it).
 template <class Scheme>
 concept catch_all_takes = requires(Scheme scheme, std::array<std::uint8_t, 64> const& signature,
                                    message_span message, stand_in_public_key const& public_key) {
@@ -296,6 +354,14 @@ constexpr bool catch_all_takes_each(crypto::detail::scheme_list<Schemes...> /*li
 
 static_assert(catch_all_takes_each(crypto::detail::all_schemes{}));
 static_assert(!catch_all_takes<int>);
+
+template <class Policy>
+concept catch_all_takes_policy =
+    requires(Policy policy, message_span message, stand_in_public_key const& public_key) {
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, policy, message, public_key);
+    };
+static_assert(!catch_all_takes_policy<crypto::verification_policies::low_s_only_t>);
+static_assert(catch_all_takes_policy<plain_tag>);
 static_assert(!catch_all_takes<crypto::signing_schemes::prehashed<32>>);
 static_assert(crypto::detail::is_scheme_v<crypto::signing_schemes::ecdsa_sha256_recoverable_t>);
 static_assert(crypto::detail::is_scheme_v<crypto::signing_schemes::ecdsa_keccak256_recoverable_t>);

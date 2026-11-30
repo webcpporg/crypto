@@ -50,7 +50,9 @@ bool sign_and_verify(secp256k1::keypair const& key, std::span<std::uint8_t const
     }
     print("public key", public_key->xonly());
     print("signature ", signature->bytes());
-    return crypto::verify(crypto::signing_schemes::schnorr, *signature, message, *public_key)
+    return crypto::verify(crypto::signing_schemes::schnorr,
+                          crypto::verification_policies::canonical, *signature, message,
+                          *public_key)
         .has_value();
 }
 

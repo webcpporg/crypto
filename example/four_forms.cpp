@@ -118,17 +118,23 @@ int main() {
     // tag::verify[]
     // Synchronous: the public key's member, and its free form, crypto::verify.
     bool const verified =
-        public_key->verify(crypto::signing_schemes::ecdsa_sha256, *signature, message).has_value();
+        public_key
+            ->verify(crypto::signing_schemes::ecdsa_sha256,
+                     crypto::verification_policies::low_s_only, *signature, message)
+            .has_value();
     bool const free_verified =
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature, message, *public_key)
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                       crypto::verification_policies::low_s_only, *signature, message, *public_key)
             .has_value();
 
     // Asynchronous: the member and its free form complete with the error code alone.
     bool async_verified = false;
     bool free_async_verified = false;
-    public_key->async_verify(executor, crypto::signing_schemes::ecdsa_sha256, *signature, message,
+    public_key->async_verify(executor, crypto::signing_schemes::ecdsa_sha256,
+                             crypto::verification_policies::low_s_only, *signature, message,
                              [&](boost::system::error_code code) { async_verified = !code; });
-    crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, *signature, message,
+    crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256,
+                         crypto::verification_policies::low_s_only, *signature, message,
                          *public_key,
                          [&](boost::system::error_code code) { free_async_verified = !code; });
     loop.restart();

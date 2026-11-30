@@ -78,7 +78,8 @@ int main() {
     // signer's key from the 65-byte signature and the message, and compares the two.
     auto const expected = secp256k1::public_key::from_bytes(published);
     auto const signer = secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
-                                           *signature, bytes_of(message));
+                                           crypto::verification_policies::low_s_only, *signature,
+                                           bytes_of(message));
     if (!expected || !signer || *signer != *expected) {
         return 1;
     }
@@ -87,7 +88,8 @@ int main() {
     // A changed message still recovers a key, but not the wallet's.
     message = "pay 99 to bob";
     auto const other = secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
-                                          *signature, bytes_of(message));
+                                          crypto::verification_policies::low_s_only, *signature,
+                                          bytes_of(message));
     if (other && *other == *expected) {
         return 1;
     }

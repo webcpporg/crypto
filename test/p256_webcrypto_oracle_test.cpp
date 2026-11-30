@@ -257,10 +257,11 @@ void judge(our_case const& ours, oracle_answer const& answer, p256::public_key c
     auto const theirs = p256::ecdsa_signature::from_bytes(answer.signature);
     bool const we_verify =
         ran && theirs.has_value() &&
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *theirs, ours.message, public_key)
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
+                       *theirs, ours.message, public_key)
             .has_value() &&
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *theirs,
-                       crypto::signing_schemes::prehashed{ours.digest}, public_key)
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
+                       *theirs, crypto::signing_schemes::prehashed{ours.digest}, public_key)
             .has_value();
     found.check(we_verify, "we verify WebCrypto's", index);
     if (ran && theirs.has_value() && p256::is_low_s(*theirs)) {
@@ -305,9 +306,10 @@ void one_case(std::mt19937_64& rng, std::size_t index, tally& found) {
         return;
     }
     BOOST_TEST(p256::is_low_s(*signature));
-    BOOST_TEST(
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature, ours.message, *public_key)
-            .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::any_s, *signature, ours.message,
+                              *public_key)
+                   .has_value());
     ours.signature = signature->bytes();
     if (corrupted && index == corrupted_signature) {
         ours.signature[5] ^= 0x01U;

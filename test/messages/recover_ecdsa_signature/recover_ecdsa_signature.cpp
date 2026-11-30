@@ -30,7 +30,8 @@ int main() {
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     auto const signature = key->sign(crypto::signing_schemes::ecdsa_sha256, message);
     return signature && crypto::curves::secp256k1::recover(
-                            crypto::signing_schemes::ecdsa_sha256_recoverable, *signature, message)
+                            crypto::signing_schemes::ecdsa_sha256_recoverable,
+                            crypto::verification_policies::low_s_only, *signature, message)
                ? 0
                : 1;
 }

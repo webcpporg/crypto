@@ -5,14 +5,14 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // On libsodium nothing allocates: from_key, seal and open of the three ChaCha20-Poly1305 AEADs and
-// of the two secret boxes, a failed open included; Ed25519's key pair, signature, strict
-// verification, Ed25519ph and the conversion to X25519; X25519's public key and agreement, a
-// refused one included; crypto_kx's key pairs, from a seed and from an X25519 key pair, and session
-// keys, a refused peer included; RFC 8410's SPKI and PKCS#8 of both curves and their PEM, both
-// ways; the two boxes' from_keys, seal and open, a refused peer key and a failed open included; and
-// the sealed boxes' seal and open, a failed open included, make no call of operator new, nor of the
-// C library's allocator where the target lets a program count it; a control proves the counter
-// moves. Each later family on libsodium adds its calls here.
+// of the two secret boxes, a failed open included; Ed25519's key pair, signature,
+// verification under canonical, Ed25519ph and the conversion to X25519; X25519's public key and
+// agreement, a refused one included; crypto_kx's key pairs, from a seed and from an X25519 key
+// pair, and session keys, a refused peer included; RFC 8410's SPKI and PKCS#8 of both curves and
+// their PEM, both ways; the two boxes' from_keys, seal and open, a refused peer key and a failed
+// open included; and the sealed boxes' seal and open, a failed open included, make no call of
+// operator new, nor of the C library's allocator where the target lets a program count it; a
+// control proves the counter moves. Each later family on libsodium adds its calls here.
 
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
@@ -103,9 +103,9 @@ void expect_no_allocation_ed25519() {
     // Strict verification on libsodium, named once: a call's commas would split a macro's
     // argument.
     auto const verify = [](auto const& signature, auto const& message, auto const& public_key) {
-        return crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa, signature,
-                                                        message, public_key,
-                                                        crypto::curves::ed25519::strict);
+        return crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa,
+                                                        crypto::verification_policies::canonical,
+                                                        signature, message, public_key);
     };
     std::array<std::uint8_t, 32> seed{};
     seed.fill(5);
@@ -143,9 +143,9 @@ void expect_no_allocation_ed25519() {
                                                  crypto::signing_schemes::prehashed{digest});
         BOOST_TEST(scheme_signature.has_value() && *scheme_signature == *streamed_signature);
         BOOST_TEST(crypto::verify<crypto::backends::sodium>(
-                       crypto::signing_schemes::eddsa_prehashed, *scheme_signature,
-                       crypto::signing_schemes::prehashed{digest}, *public_key,
-                       crypto::curves::ed25519::strict)
+                       crypto::signing_schemes::eddsa_prehashed,
+                       crypto::verification_policies::canonical, *scheme_signature,
+                       crypto::signing_schemes::prehashed{digest}, *public_key)
                        .has_value());
         auto const converted_pair = made->to_x25519();
         BOOST_TEST(converted_pair.has_value());

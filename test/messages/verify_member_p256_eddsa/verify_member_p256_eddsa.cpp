@@ -30,6 +30,9 @@ int main() {
     auto const public_key = key->public_key();
     crypto::curves::p256::ecdsa_signature const signature{};
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    return public_key && public_key->verify(crypto::signing_schemes::eddsa, signature, message) ? 0
-                                                                                                : 1;
+    return public_key &&
+                   public_key->verify(crypto::signing_schemes::eddsa,
+                                      crypto::verification_policies::canonical, signature, message)
+               ? 0
+               : 1;
 }

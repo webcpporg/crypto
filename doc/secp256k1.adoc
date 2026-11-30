@@ -46,7 +46,11 @@ secp256k1 is not in WebCrypto, whose algorithms the asynchronous family
 follows. `sign` and `crypto::sign` take the 32 bytes of hedged ECDSA's extra
 entropy or BIP 340's auxiliary randomness after the input; `public_key.verify`
 takes `crypto::signing_schemes::ecdsa_sha256` and `crypto::signing_schemes::schnorr`, and `crypto::verify` with
-`crypto::signing_schemes::schnorr` also takes the 32-byte x-only key:
+`crypto::signing_schemes::schnorr` also takes the 32-byte x-only key. Every
+verification takes a policy second, after the scheme: ECDSA
+`crypto::verification_policies::low_s_only` alone, Schnorr
+`crypto::verification_policies::canonical`, and `recover` `low_s_only`; another
+one, or none, stops the build with the one the scheme takes:
 
 .secp256k1's operations in their two forms
 [cols="1,3,3",options="header"]
@@ -66,8 +70,8 @@ takes `crypto::signing_schemes::ecdsa_sha256` and `crypto::signing_schemes::schn
 | `crypto::sign(key_pair, scheme, input)`
 
 | Verify
-| `public_key.verify(scheme, signature, input)`
-| `crypto::verify(scheme, signature, input, public_key)`
+| `public_key.verify(scheme, policy, signature, input)`
+| `crypto::verify(scheme, policy, signature, input, public_key)`
 
 | Agree
 | `key_pair.agree(peer)`
@@ -164,8 +168,8 @@ pair wipes its copy, the program wipes its own.
 auxiliary_random_bytes)` takes the caller's 32 bytes; a fixed value is safe
 only because the nonce also depends on the key and the message, and the
 examples pass zeros only to print fixed signatures.
-* `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, ...)+` refuses a high-S signature, as
-libsecp256k1 does: `normalize_low_s` gives the low-S form of a signature from a
+* `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, ...)+` refuses a high-S signature, as
+libsecp256k1 does, and secp256k1's ECDSA takes no other policy: `normalize_low_s` gives the low-S form of a signature from a
 signer that does not enforce it. A verifier that normalizes before verifying
 accepts both forms of a signature, so it must not rely on the signature's bytes
 being unique
@@ -270,7 +274,7 @@ the uncompressed form without its prefix
 
 `public_key::from_bytes` reads either, and a `public_key` writes itself in each:
 `compressed()`, `uncompressed()`, and BIP 340's x-only form, `xonly()`, its x
-coordinate alone, 32 bytes, which `+crypto::verify(crypto::signing_schemes::schnorr, ...)+` takes
+coordinate alone, 32 bytes, which `+crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...)+` takes
 as it takes the `public_key` itself. Two `public_key` values compare
 with `==`, and order with `+<=>+` as their compressed encodings do, the order
 MuSig2's key sorting uses
@@ -307,12 +311,12 @@ recovery id, 0 to 3, names the one that made it
 `sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` gives a
 `recoverable_signature`, 65 bytes, r, s and the id, with the same r and s as
 `sign(crypto::signing_schemes::ecdsa_sha256, input)`, and
-`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, signature, input)` returns the
+`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)` returns the
 `public_key` from that signature (65 bytes received are made into one with
 `recoverable_signature::from_bytes`) and the same input, the message it hashes or
 a digest marked `crypto::signing_schemes::prehashed`. It refuses with `invalid_signature` an id
-above 3, an r or an s not below the group order, and a signature from which no
-key is recovered. Ethereum's digest is Keccak-256's, not SHA-256's: its scheme
+above 3, an r or an s not below the group order, a high S, before recovery, and
+a signature from which no key is recovered. Ethereum's digest is Keccak-256's, not SHA-256's: its scheme
 is `crypto::signing_schemes::ecdsa_keccak256_recoverable` (<<crypto-secp256k1-ethereum>>).
 
 include::generated/backends-recovery.adoc[]
@@ -367,7 +371,7 @@ paper, appendix F]), the scheme `crypto::signing_schemes::ecdsa_keccak256_recove
 `sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, input)` gives the
 `recoverable_signature` of <<crypto-secp256k1-recovery>>, r, s with a low S as
 EIP-2 requires (link:https://eips.ethereum.org/EIPS/eip-2[EIP-2]) and the
-recovery id, and `recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, signature,
+recovery id, and `recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, crypto::verification_policies::low_s_only, signature,
 input)` gives the signer's `public_key`. The input is a message, which the call
 hashes with Keccak-256 (`webcpp::hash::keccak_256`, the original padding, never
 SHA3-256), or the 32-byte digest the program builds, given as
@@ -448,9 +452,11 @@ with the other hash and gives another key, not an error: both schemes give one
 signature type, and the comparison with the key expected is the check.
 * Give the scheme the digest the protocol signs: a message passed in place of
 EIP-191's digest is hashed without its prefix and recovers another key.
-* `recover` accepts a high S, as libsecp256k1's recovery and Ethereum's
-`ecrecover` do; `sign` gives a low S always. A node that applies EIP-2 to a
-transaction checks `is_low_s` of its r and s itself.
+* `recover` takes `low_s_only` alone and refuses a high S before recovery, as
+EIP-2 does for a transaction, although libsecp256k1's recovery and Ethereum's
+`ecrecover` precompile accept one; `sign` gives a low S always. A program that
+must recover a high-S signature makes it low first with `normalize_low_s` of
+its r and s and the recovery id's bit 0 flipped, which keeps the signer.
 
 [#crypto-secp256k1-tweaks]
 ==== Tweaks, negation and combination
@@ -721,7 +727,7 @@ send;
 * `partial_sign` signs this signer's part, consuming its secret nonce;
 `partial_signature_verify` checks one signer's part, and
 `partial_signature_aggregate` adds the parts into 64 bytes that
-`+crypto::verify(crypto::signing_schemes::schnorr, ...)+` checks;
+`+crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...)+` checks;
 * `parse_public_nonce`, `parse_aggregate_nonce` and `parse_partial_signature`
 read what the other signers send, and the `serialize_` functions write it.
 

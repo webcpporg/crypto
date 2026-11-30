@@ -65,10 +65,12 @@ void p256_calls() {
         !BOOST_TEST(key.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature,
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *signature,
                               crypto::signing_schemes::prehashed{digest}, *key)
                    .has_value());
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256, *of_message, digest, *key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *of_message, digest, *key)
                    .has_value());
     std::array<std::uint8_t, p256::max_der_size> der{};
     auto const written = p256::to_der(*signature, der);

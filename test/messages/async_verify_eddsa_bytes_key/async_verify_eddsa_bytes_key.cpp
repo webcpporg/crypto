@@ -30,7 +30,8 @@ int main() {
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     std::array<std::uint8_t, 32> const key_bytes{};
     webcpp::asio::io_context context;
-    crypto::async_verify(context.get_executor(), crypto::signing_schemes::eddsa, signature, message,
-                         key_bytes, [](boost::system::error_code) {});
+    crypto::async_verify(context.get_executor(), crypto::signing_schemes::eddsa,
+                         crypto::verification_policies::canonical, signature, message, key_bytes,
+                         [](boost::system::error_code) {});
     return 0;
 }

@@ -32,7 +32,8 @@ int main() {
     auto const signature = key->sign(crypto::signing_schemes::ecdsa_keccak256_recoverable,
                                      crypto::signing_schemes::prehashed{digest});
     return public_key && signature &&
-                   crypto::verify(crypto::signing_schemes::ecdsa_keccak256_recoverable, *signature,
+                   crypto::verify(crypto::signing_schemes::ecdsa_keccak256_recoverable,
+                                  crypto::verification_policies::low_s_only, *signature,
                                   crypto::signing_schemes::prehashed{digest}, *public_key)
                ? 0
                : 1;

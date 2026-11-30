@@ -39,11 +39,14 @@ int main() {
         return 1;
     }
     // The synchronous verification compiles.
-    if (!crypto::verify(crypto::signing_schemes::ecdsa_sha256, *signature, message, *public_key)) {
+    if (!crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                        crypto::verification_policies::low_s_only, *signature, message,
+                        *public_key)) {
         return 1;
     }
     webcpp::asio::io_context context;
-    crypto::async_verify(context.get_executor(), crypto::signing_schemes::ecdsa_sha256, *signature,
-                         message, *public_key, [](boost::system::error_code) {});
+    crypto::async_verify(context.get_executor(), crypto::signing_schemes::ecdsa_sha256,
+                         crypto::verification_policies::low_s_only, *signature, message,
+                         *public_key, [](boost::system::error_code) {});
     return 0;
 }

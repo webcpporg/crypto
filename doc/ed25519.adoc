@@ -28,7 +28,7 @@ its seed back (`secret()`, a `secure::secret<32>`), signs
 (`sign(crypto::signing_schemes::eddsa, message)`), and converts itself to an X25519 key pair
 (`to_x25519()`, <<crypto-x25519>>), so that one seed serves for signatures and
 for key agreement. The key pair wipes its secret key when it is moved from and
-destroyed. `crypto::verify(crypto::signing_schemes::eddsa, signature, message, public_key)`
+destroyed. `crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)`
 checks a signature with the public key alone. The scheme `crypto::signing_schemes::eddsa` signs
 the message itself, of any length: a `crypto::signing_schemes::prehashed` digest does not
 compile, and the key pair is a `crypto::signing_keypair` and no
@@ -43,8 +43,8 @@ Each operation has its four forms, the member and its free form, synchronous
 and asynchronous, with the same work, errors and refusals
 (<<crypto-curves-four-forms>>); `public_key::from_bytes(bytes)` and
 `crypto::from_bytes<public_key>(bytes)` make the public key, synchronously only.
-Verification takes the policy as an optional last argument, before the token
-in the asynchronous forms. An asynchronous form needs
+Verification takes the policy second, after the scheme, in every form:
+`crypto::verification_policies::canonical`, the only one Ed25519 takes. An asynchronous form needs
 `<webcpp/crypto/async.hpp>` and `<library>/webcpp/asio//asio` in the Jamfile:
 
 .Ed25519's operations in their four forms
@@ -71,10 +71,10 @@ in the asynchronous forms. An asynchronous form needs
 `crypto::async_sign(executor, key_pair, crypto::signing_schemes::eddsa, message, token)`
 
 | Verify
-| `public_key.verify(crypto::signing_schemes::eddsa, signature, message)` +
-`crypto::verify(crypto::signing_schemes::eddsa, signature, message, public_key)`
-| `public_key.async_verify(executor, crypto::signing_schemes::eddsa, signature, message, token)` +
-`crypto::async_verify(executor, crypto::signing_schemes::eddsa, signature, message, public_key, token)`
+| `public_key.verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message)` +
+`crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)`
+| `public_key.async_verify(executor, crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, token)` +
+`crypto::async_verify(executor, crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key, token)`
 |===
 
 *Ed25519ph* signs the SHA-512 of a message instead of the message (RFC 8032's
@@ -82,9 +82,9 @@ prehashed form). A program that has the digest already signs it under the
 scheme `crypto::signing_schemes::eddsa_prehashed`, marked as one:
 `+key_pair.sign(crypto::signing_schemes::eddsa_prehashed, crypto::signing_schemes::prehashed{digest})+`, `digest`
 the 64 bytes of the message's SHA-512 (webcpp::hash's `sha2_512` computes it),
-and `+crypto::verify(crypto::signing_schemes::eddsa_prehashed, signature, crypto::signing_schemes::prehashed{digest},
-public_key)+` or `+public_key.verify(crypto::signing_schemes::eddsa_prehashed, signature,
-crypto::signing_schemes::prehashed{digest})+` checks it, strictly, as `crypto::signing_schemes::eddsa` does. The
+and `+crypto::verify(crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical, signature, crypto::signing_schemes::prehashed{digest},
+public_key)+` or `+public_key.verify(crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical, signature,
+crypto::signing_schemes::prehashed{digest})+` checks it, under `canonical`, as `crypto::signing_schemes::eddsa` does. The
 scheme takes the digest alone: a message, even one of 64 bytes, and a digest of
 another size do not compile.
 
@@ -123,10 +123,10 @@ its sources, and RFC 8032's Ed25519ph vectors check the result on every target.
 `+crypto::async_sign(executor, key_pair, crypto::signing_schemes::eddsa_prehashed, crypto::signing_schemes::prehashed{digest}, token)+`
 
 | Verify a digest
-| `+public_key.verify(crypto::signing_schemes::eddsa_prehashed, signature, crypto::signing_schemes::prehashed{digest})+` +
-`+crypto::verify(crypto::signing_schemes::eddsa_prehashed, signature, crypto::signing_schemes::prehashed{digest}, public_key)+`
-| `+public_key.async_verify(executor, crypto::signing_schemes::eddsa_prehashed, signature, crypto::signing_schemes::prehashed{digest}, token)+` +
-`+crypto::async_verify(executor, crypto::signing_schemes::eddsa_prehashed, signature, crypto::signing_schemes::prehashed{digest}, public_key, token)+`
+| `+public_key.verify(crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical, signature, crypto::signing_schemes::prehashed{digest})+` +
+`+crypto::verify(crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical, signature, crypto::signing_schemes::prehashed{digest}, public_key)+`
+| `+public_key.async_verify(executor, crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical, signature, crypto::signing_schemes::prehashed{digest}, token)+` +
+`+crypto::async_verify(executor, crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical, signature, crypto::signing_schemes::prehashed{digest}, public_key, token)+`
 
 | A message in pieces
 | `prehashed_signer<webcpp::hash::sha2_512>::begin()`, `update(piece)`, then
@@ -156,12 +156,13 @@ include::{examples}/ed25519_sign.cpp[tag=program]
 include::{examples}/ed25519_sign.expected[]
 ----
 
-*Strict verification.* Implementations of Ed25519 disagree on some signatures
+*Canonical verification.* Implementations of Ed25519 disagree on some signatures
 that no honest signer produces: a scalar `S` not reduced below the group order,
 a point encoded in a non-canonical form, a public key of small order.
-`crypto::verify` takes a verification policy as its last argument,
-`curves::ed25519::strict` by default and the only one in this version:
-libsodium's rules, which refuse all three
+`crypto::verify` takes a verification policy second, after the scheme,
+`crypto::verification_policies::canonical`, the only one `eddsa` and
+`eddsa_prehashed` take (another one, or none, stops the build with the policy
+they take): libsodium's rules, which refuse all three
 (link:https://doc.libsodium.org/public-key_cryptography/public-key_signatures[libsodium's documentation]).
 Every valid signature of Wycheproof's EdDSA file is accepted and every invalid
 one refused (`ed25519_wycheproof_sodium`).
@@ -171,11 +172,11 @@ EdDSAs" (link:https://eprint.iacr.org/2020/1244[IACR ePrint 2020/1244]), give
 twelve signatures on which implementations disagree, in their suite
 (link:https://github.com/novifinancial/ed25519-speccheck[novifinancial/ed25519-speccheck]).
 They run against every Ed25519 backend: its own verdict (raw), and its verdict
-under `strict`, which is libsodium's on every backend. The test
+under `canonical`, which is libsodium's on every backend. The test
 `ed25519_speccheck` asserts the table below, so that a new version of a backend
 that changes a verdict fails until the table is regenerated. WebCrypto in node
 is an outside view, recorded with the node and the OpenSSL that gave it (node's
-Ed25519 is OpenSSL's) and never held to `strict`. The suite's results of 2021
+Ed25519 is OpenSSL's) and never held to `canonical`. The suite's results of 2021
 show OpenSSL 3.0 accepting cases 0 to 2 and 11; the newer OpenSSL of the
 column's node refuses them, as libsodium does.
 
@@ -187,11 +188,11 @@ for them. In the suite's results of 2021
 (link:https://github.com/novifinancial/ed25519-speccheck#results[the suite's
 results], whose `Cargo.toml` pins them), Rust peers that used the default
 `verify` of ed25519-dalek 1.0.0-pre.4 accepted cases 0 to 2 and 11, which
-`strict` refuses, and ed25519-zebra 2.1.1, a ZIP-215 verifier
+`canonical` refuses, and ed25519-zebra 2.1.1, a ZIP-215 verifier
 (link:https://zips.z.cash/zip-0215[ZIP 215], the rule of Zcash), accepted every
 case but 6 to 8. ZIP-215 does so by design: it verifies with the
 cofactor and accepts non-canonical encodings of `A` and `R`, so that every
-ZIP-215 verifier agrees on every signature. `strict` refuses the cases ZIP-215
+ZIP-215 verifier agrees on every signature. `canonical` refuses the cases ZIP-215
 accepts beyond it; `zip215` is not a policy of this version, and waits for a
 mature C or {cpp} implementation of ZIP-215.
 
@@ -204,7 +205,7 @@ print fixed signatures.
 that must refuse a replayed message signs a counter, a time or a context with
 it.
 
-Parts of this section, libsodium's rules of strict verification, are adapted
+Parts of this section, libsodium's rules of canonical verification, are adapted
 from libsodium's documentation
 (link:https://github.com/jedisct1/libsodium-doc/tree/6d1ea27b79b853b2a04f09ae9e1a8231c90e3b56[jedisct1/libsodium-doc]
 at `6d1ea27`, ISC, `LICENSE-LIBSODIUM-DOC.txt`).

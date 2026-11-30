@@ -100,7 +100,8 @@ int main() {
     // The reader recovers the key from the signature and the same digest, and makes its address:
     // the last 20 bytes of Keccak-256 over the uncompressed key without its 0x04.
     auto const signer = secp256k1::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
-                                           *signature, crypto::signing_schemes::prehashed{digest});
+                                           crypto::verification_policies::low_s_only, *signature,
+                                           crypto::signing_schemes::prehashed{digest});
     if (!signer) {
         return 1;
     }

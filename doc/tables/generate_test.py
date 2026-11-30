@@ -244,18 +244,18 @@ def test_the_edge_cases_table_has_a_row_per_case_and_a_column_per_verdict(_: Pat
     data = {'backends': {'sodium': {'title': 'libsodium'}}}
     cases = {'source': {'repository': 'novifinancial/ed25519-speccheck', 'commit': '65519336',
                         'file': 'cases.json'},
-             'backends': {'sodium': {'raw': ['reject', 'accept'], 'strict': ['reject', 'accept']}},
+             'backends': {'sodium': {'raw': ['reject', 'accept'], 'canonical': ['reject', 'accept']}},
              'outside': {'webcrypto-node': {'node': '26.13.0', 'openssl': '4.1.0',
                                             'verdicts': ['accept', 'accept']}},
              'cases': ['`S` = 0', '`A` non-canonical']}
     page = generate.ed25519_cases_page(data, cases)
-    header = ('|Case |What it tests |libsodium, raw |libsodium, strict '
+    header = ('|Case |What it tests |libsodium, raw |libsodium, canonical '
               '|WebCrypto in node 26.13.0 (OpenSSL 4.1.0), outside view')
     assert header in page, page
     assert '\n|0\n|`+S+` = 0\n|reject\n|reject\n|accept\n' in page, page
     assert '\n|1\n|`+A+` non-canonical\n|accept\n|accept\n|accept\n' in page, page
-    for broken in ({'raw': ['reject'], 'strict': ['reject', 'accept']},
-                   {'raw': ['reject', 'maybe'], 'strict': ['reject', 'accept']}):
+    for broken in ({'raw': ['reject'], 'canonical': ['reject', 'accept']},
+                   {'raw': ['reject', 'maybe'], 'canonical': ['reject', 'accept']}):
         try:
             generate.ed25519_cases_page(data, {**cases, 'backends': {'sodium': broken}})
         except generate.Fault:
@@ -268,7 +268,7 @@ def test_an_edge_cases_key_the_generator_does_not_know_is_a_fault(_: Path) -> No
     # A backend misnamed, an outside view without a title, or one whose node or OpenSSL is not
     # recorded would leave the page silently short of a row or of its provenance.
     data = {'backends': {'sodium': {'title': 'libsodium'}}}
-    row = {'raw': ['reject'], 'strict': ['reject']}
+    row = {'raw': ['reject'], 'canonical': ['reject']}
     view = {'node': '26.13.0', 'openssl': '4.1.0', 'verdicts': ['reject']}
     for backends, outside in (({'libsodium': row}, {'webcrypto-node': view}),
                               ({'sodium': row}, {'webcrypto-deno': view}),

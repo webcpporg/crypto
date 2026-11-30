@@ -81,7 +81,8 @@ void recovery(secp256k1_context const* context, secret_key const& secret,
     auto const typed = secp::recoverable_signature::from_bytes(with_id);
     BOOST_TEST(typed.has_value());
     auto const wrapped = typed ? secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
-                                               *typed, crypto::signing_schemes::prehashed{hash})
+                                               crypto::verification_policies::low_s_only, *typed,
+                                               crypto::signing_schemes::prehashed{hash})
                                : boost::system::result<secp::public_key>(typed.error());
     auto const expected_key = secp::public_key::from_bytes(expected);
     if (BOOST_TEST(wrapped && expected_key)) {

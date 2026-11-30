@@ -203,7 +203,8 @@ crypto-run error : error_test.cpp ;
 # concepts, over stand-in key types; the catch-all verify; sha256_of.
 crypto-run signing : signing_test.cpp ;
 # The scheme tags and prehashed in crypto::signing_schemes: each of the six is a
-# scheme, constructible by name and from no braces; prehashed signs what the message signs.
+# scheme, constructible by name and from no braces; prehashed signs what the
+# message signs.
 crypto-run signing_namespaces : signing_namespaces_test.cpp
   : <library>/third_party//bearssl ;
 # The three key pair concepts, keypair, signing_keypair and agreement_keypair:
@@ -404,7 +405,7 @@ crypto-run secp256k1_keys : secp256k1_keys_test.cpp : <library>/third_party//sec
 # Recoverable ECDSA signatures, libsecp256k1's edge cases, and hedged ECDSA.
 crypto-run secp256k1_recovery : secp256k1_recovery_test.cpp : <library>/third_party//secp256k1 ;
 # Ethereum's recoverable ECDSA over Keccak-256
-# (crypto::signing_schemes::ecdsa_keccak256_recoverable): go-ethereum's recovery vector,
+# (signing_schemes::ecdsa_keccak256_recoverable): go-ethereum's recovery vector,
 # web3.js's personal_sign, a message hashed with Keccak-256 (XKCP's) and never
 # SHA3-256, low S, and a signature recovered under the other recoverable scheme
 # giving another key.
@@ -622,7 +623,7 @@ crypto-run ed25519_sodium : ed25519_sodium_test.cpp
 crypto-run ed25519_wycheproof_sodium : ed25519_wycheproof_sodium_test.cpp
   : <library>/third_party//sodium <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
-# Ed25519ph on libsodium, the scheme crypto::signing_schemes::eddsa_prehashed and the streaming
+# Ed25519ph on libsodium, the scheme signing_schemes::eddsa_prehashed and the streaming
 # signer: RFC 8032 section 7.3's case, the signer equal to the scheme, the two
 # Ed25519 schemes not interchangeable; P-256's and secp256k1's key pairs, which
 # do not sign under the scheme, are linked for can_sign's checks.

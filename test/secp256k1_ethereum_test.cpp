@@ -352,9 +352,10 @@ void moved_from() {
     auto source = key_of(web3_secret);
     auto const target = std::move(source);
     static_cast<void>(target);
-    // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from key pair is the point
+    // NOLINTBEGIN(bugprone-use-after-move): the moved-from key pair is the point
     auto const refused =
         source.sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, bytes_of(web3_message));
+    // NOLINTEND(bugprone-use-after-move)
     BOOST_TEST(refused.has_error() && refused.error() == crypto::error::invalid_state);
 }
 

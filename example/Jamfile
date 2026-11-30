@@ -63,8 +63,8 @@ webcpp.example ecdh_x_coordinate.cpp : <library>/third_party//secp256k1 ;
 webcpp.example recover_signer.cpp : <library>/third_party//secp256k1 ;
 
 # Ethereum's personal_sign: EIP-191's digest built over webcpp::hash's
-# Keccak-256, signed with crypto::signing_schemes::ecdsa_keccak256_recoverable, r, s and v
-# printed, and the signer's address recovered (web3.js's documented vector).
+# Keccak-256, signed with signing_schemes::ecdsa_keccak256_recoverable, r, s and v printed,
+# and the signer's address recovered (web3.js's documented vector).
 webcpp.example ethereum_personal_sign.cpp
   : <library>/third_party//secp256k1 <library>/third_party//xkcp ;
 
@@ -107,7 +107,7 @@ webcpp.example wallet_key.cpp : <library>/third_party//secp256k1 <library>/webcp
 webcpp.example ecdsa_der.cpp : <library>/third_party//secp256k1 ;
 
 # A Bitcoin legacy or segwit v0 sighash: SHA-256d computed with webcpp::hash,
-# signed as crypto::signing_schemes::prehashed under crypto::signing_schemes::ecdsa_sha256, verified, as DER.
+# signed as signing_schemes::prehashed under signing_schemes::ecdsa_sha256, verified, as DER.
 webcpp.example bitcoin_sighash.cpp : <library>/third_party//secp256k1 ;
 
 # BIP341 key-path tweak of an internal key and a signature under the output key.

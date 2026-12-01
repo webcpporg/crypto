@@ -379,7 +379,8 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::basic_keyp
         if (!seed_secret) {
             return seed_secret.error();
         }
-        return crypto::detail::ed25519_write(seed_secret->bytes(), output_bytes);
+        // Read unchecked: the error was returned above.
+        return crypto::detail::ed25519_write(seed_secret.unsafe_value().bytes(), output_bytes);
     }
 
     /**
@@ -650,6 +651,7 @@ struct ed25519_formats_engine {
 }  // namespace webcpp::crypto::detail
 
 /** Defined once this header's declarations are, which libsodium's engine specialises. */
+// NOLINTNEXTLINE(modernize-macro-to-enum): read by backends/sodium.hpp's #if, not a value
 #define WEBCPP_CRYPTO_DETAIL_ED25519_FORMATS_DECLARED 1
 
 // The default backend's engine, when the program links it (design D32): libsodium on every

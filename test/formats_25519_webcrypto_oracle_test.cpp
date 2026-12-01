@@ -189,35 +189,43 @@ void ed25519_through_webcrypto(std::mt19937_64& generator) {
     }
 }
 
+/**
+ * One Ed25519 key pair WebCrypto generated: its "pkcs8", "spki" and "raw" in `out`, then its
+ * signature of the message, decoded to a key pair that signs the same and to the same public key,
+ * each encoded again to WebCrypto's bytes.
+ */
+void ed25519_case_from_webcrypto(std::span<std::uint8_t const, 188> out) {
+    auto const pkcs8 = out.first(48);
+    auto const spki = out.subspan(48, 44);
+    auto const raw = out.subspan(92, 32);
+    auto const pair = crypto::decode<ed25519::keypair>(formats::pkcs8, pkcs8);
+    auto const public_key = crypto::decode<ed25519::public_key>(formats::spki, spki);
+    auto const raw_key = crypto::decode<ed25519::public_key>(formats::raw, raw);
+    if (!BOOST_TEST(pair.has_value() && public_key.has_value() && raw_key.has_value())) {
+        return;
+    }
+    auto const its_public = pair->public_key();
+    auto const signature = pair->sign(crypto::signing_schemes::eddsa, message);
+    if (!BOOST_TEST(its_public.has_value() && signature.has_value())) {
+        return;
+    }
+    BOOST_TEST(*its_public == *public_key);
+    BOOST_TEST(*raw_key == *public_key);
+    BOOST_TEST(std::ranges::equal(signature->bytes(), out.subspan(124, 64)));
+    auto const pkcs8_again = crypto::encode(formats::pkcs8, *pair);
+    auto const spki_again = crypto::encode(formats::spki, *public_key);
+    auto const raw_again = crypto::encode(formats::raw, *raw_key);
+    BOOST_TEST(pkcs8_again.has_value() && std::ranges::equal(pkcs8_again->view(), pkcs8));
+    BOOST_TEST(spki_again.has_value() && std::ranges::equal(spki_again->view(), spki));
+    BOOST_TEST(raw_again.has_value() && std::ranges::equal(raw_again->view(), raw));
+}
+
 void ed25519_from_webcrypto() {
     for (std::size_t round = 0; round < cases; ++round) {
         std::array<std::uint8_t, 188> out{};
-        if (!BOOST_TEST_EQ(subtle_generated(0, message.data(), message.size(), out.data()), 0)) {
-            continue;
+        if (BOOST_TEST_EQ(subtle_generated(0, message.data(), message.size(), out.data()), 0)) {
+            ed25519_case_from_webcrypto(out);
         }
-        auto const pkcs8 = std::span<std::uint8_t const>(out).first(48);
-        auto const spki = std::span<std::uint8_t const>(out).subspan(48, 44);
-        auto const raw = std::span<std::uint8_t const>(out).subspan(92, 32);
-        auto const pair = crypto::decode<ed25519::keypair>(formats::pkcs8, pkcs8);
-        auto const public_key = crypto::decode<ed25519::public_key>(formats::spki, spki);
-        auto const raw_key = crypto::decode<ed25519::public_key>(formats::raw, raw);
-        if (!BOOST_TEST(pair.has_value() && public_key.has_value() && raw_key.has_value())) {
-            continue;
-        }
-        auto const its_public = pair->public_key();
-        auto const signature = pair->sign(crypto::signing_schemes::eddsa, message);
-        if (!BOOST_TEST(its_public.has_value() && signature.has_value())) {
-            continue;
-        }
-        BOOST_TEST(*its_public == *public_key);
-        BOOST_TEST(*raw_key == *public_key);
-        BOOST_TEST(std::ranges::equal(signature->bytes(), std::span(out).subspan(124, 64)));
-        auto const pkcs8_again = crypto::encode(formats::pkcs8, *pair);
-        auto const spki_again = crypto::encode(formats::spki, *public_key);
-        auto const raw_again = crypto::encode(formats::raw, *raw_key);
-        BOOST_TEST(pkcs8_again.has_value() && std::ranges::equal(pkcs8_again->view(), pkcs8));
-        BOOST_TEST(spki_again.has_value() && std::ranges::equal(spki_again->view(), spki));
-        BOOST_TEST(raw_again.has_value() && std::ranges::equal(raw_again->view(), raw));
     }
 }
 

@@ -260,9 +260,9 @@ void rfc8410_keys() {
  * RFC 7468's (design D4).
  */
 void bounds() {
-    using public_key = ed25519::public_key;
+    using ed25519::public_key;
+    using ed25519::signature;
     using key_pair = ed25519::keypair;
-    using signature = ed25519::signature;
     static_assert(formats::max_encoded_size<formats::raw_t<>, public_key> == 32);
     static_assert(formats::max_decode_input_size<formats::raw_t<>, public_key> == 32);
     static_assert(formats::max_encoded_size<formats::spki_t<>, public_key> == 44);
@@ -468,6 +468,16 @@ void layouts() {
     static_assert(pem::armoured_size(11, 0) == 28 + 26);
 }
 
+/** A signature through its raw bytes and back, by the members. */
+void signature_round_trip(ed25519::signature const& signature) {
+    auto const signature_bytes = signature.encode(formats::raw);
+    if (!BOOST_TEST(signature_bytes.has_value())) {
+        return;
+    }
+    auto const signature_again = ed25519::signature::decode(formats::raw, signature_bytes->view());
+    BOOST_TEST(signature_again.has_value() && *signature_again == signature);
+}
+
 /**
  * A generated Ed25519 key pair through its SPKI, its PKCS#8 and their PEM, and back, by the free
  * verbs and by the members; the decoded key pair signs as the first does.
@@ -495,20 +505,16 @@ void ed25519_round_trip() {
     }
     auto const decoded = ed25519::keypair::decode(formats::pem(formats::pkcs8), text->view());
     BOOST_TEST(decoded.has_value());
-    if (decoded) {
-        BOOST_TEST(decoded->public_key().has_value() && *decoded->public_key() == *public_key);
-        auto const signed_again = decoded->sign(crypto::signing_schemes::eddsa, message);
-        auto const signed_first = pair->sign(crypto::signing_schemes::eddsa, message);
-        BOOST_TEST(signed_again.has_value() && signed_first.has_value() &&
-                   *signed_again == *signed_first);
-        if (signed_first) {
-            auto const signature_bytes = signed_first->encode(formats::raw);
-            auto const signature_again =
-                signature_bytes
-                    ? ed25519::signature::decode(formats::raw, signature_bytes->view())
-                    : codecs::result<ed25519::signature>(crypto::error::invalid_encoding);
-            BOOST_TEST(signature_again.has_value() && *signature_again == *signed_first);
-        }
+    if (!decoded) {
+        return;
+    }
+    BOOST_TEST(decoded->public_key().has_value() && *decoded->public_key() == *public_key);
+    auto const signed_again = decoded->sign(crypto::signing_schemes::eddsa, message);
+    auto const signed_first = pair->sign(crypto::signing_schemes::eddsa, message);
+    BOOST_TEST(signed_again.has_value() && signed_first.has_value() &&
+               *signed_again == *signed_first);
+    if (signed_first) {
+        signature_round_trip(*signed_first);
     }
 }
 

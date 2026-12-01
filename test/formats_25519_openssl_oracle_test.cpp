@@ -153,7 +153,7 @@ std::vector<std::uint8_t> bytes_of(std::span<std::uint8_t const> key) {
 }
 
 /** OpenSSL's PEM writer of a private key, unencrypted. */
-int write_private(BIO* bio, EVP_PKEY* key) {
+int write_private(BIO* bio, EVP_PKEY const* key) {
     return PEM_write_bio_PrivateKey(bio, key, nullptr, nullptr, 0, nullptr, nullptr);
 }
 
@@ -260,10 +260,12 @@ void ed25519_against_openssl(std::mt19937_64& generator) {
         if (!BOOST_TEST(spki && pkcs8 && public_text && private_text)) {
             continue;
         }
-        our_encodings const ours{.spki = spki->view(),
-                                 .pkcs8 = pkcs8->view(),
-                                 .public_text = public_text->view(),
-                                 .private_text = private_text->view()};
+        our_encodings const ours{
+            .spki = spki->view(),
+            .pkcs8 = pkcs8->view(),
+            .public_text = public_text->view(),
+            .private_text = private_text->view(),
+        };
         if (!agree(EVP_PKEY_ED25519, seed_bytes, ours) ||
             !ed25519_reads_openssl(seed_bytes, *public_key)) {
             static_cast<void>(std::fprintf(stderr, "Ed25519 disagrees with OpenSSL: seed %s\n",
@@ -288,7 +290,11 @@ void x25519_against_openssl(std::mt19937_64& generator) {
         std::string const public_text = armoured(pem::public_key_label, spki);
         std::string const private_text = armoured(pem::private_key_label, pkcs8);
         our_encodings const ours{
-            .spki = spki, .pkcs8 = pkcs8, .public_text = public_text, .private_text = private_text};
+            .spki = spki,
+            .pkcs8 = pkcs8,
+            .public_text = public_text,
+            .private_text = private_text,
+        };
         if (!agree(EVP_PKEY_X25519, secret_key, ours)) {
             static_cast<void>(std::fprintf(stderr, "X25519 disagrees with OpenSSL: secret key %s\n",
                                            test::to_hex(secret_key).c_str()));

@@ -41,7 +41,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/secret_key_encryption/secretbox.hpp
   crypto/detail/p_curves.hpp crypto/signing.hpp crypto/keypair.hpp
   crypto/factories.hpp crypto/detail/asynchronous.hpp
-  crypto/detail/signature.hpp ;
+  crypto/detail/signature.hpp crypto/formats.hpp ;
 # detail/heavy.hpp compiles alone only with webcpp::asio, which it includes
 # where the build has threads; async.hpp, which includes it, only with
 # webcpp::asio on every target.
@@ -214,6 +214,30 @@ crypto-run signing : signing_test.cpp ;
 # message signs.
 crypto-run signing_namespaces : signing_namespaces_test.cpp
   : <library>/third_party//bearssl ;
+# The formats' vocabulary (design D1): each tag a codecs::format, named
+# whatever its point form and made from no braces; raw and spki take a point
+# form, spki no x-only one; pem's label from the inner format; the one list,
+# is_format_v and base_format_t.
+crypto-run formats_vocabulary : formats_vocabulary_test.cpp ;
+# The verbs over the tests' toy type (support/formats_toy.hpp): every form
+# gives one encoding, nothing on the heap, strict decoding, secret results
+# wiped when moved from, the two bounds and check_bounds, a moved-from key
+# pair refused, a type crypto does not own passed to codecs untouched; the
+# wipes through secure's seam (support/wipe_record.hpp).
+crypto-run formats_verbs : formats_verbs_test.cpp
+  : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+# The in-place PEM decode over the toy (design R24): the text OpenSSL writes,
+# its CRLF form and one without the final line feed, no heap where codecs'
+# decode of a std::string_view has one, the armor's refusals, a payload past
+# the decode bound (an RSA key's) invalid_encoding, the DER buffer wiped after
+# a pkcs8, the guard held for a private format alone, the same values and
+# errors as codecs::decode.
+crypto-run formats_pem : formats_pem_test.cpp
+  : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+# The room for JWK (design R17): a stand-in text format of the tests' own,
+# added to a copy of the list, through crypto::encode and crypto::decode with
+# no change to either.
+crypto-run formats_stand_in : formats_stand_in_test.cpp ;
 # The three key pair concepts, keypair, signing_keypair and agreement_keypair:
 # stand-ins that sign, agree, do both, lack a member or sign or agree into
 # another type give each verdict; the four curves' key pairs give D4's table,

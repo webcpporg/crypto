@@ -299,6 +299,18 @@ The fix: Call `+webcpp::secure::constant_time_equal+`, from `+<webcpp/secure/con
 
 The fix: Add `+/third_party//ctaes+`.
 
+|`+decode_bound_differs+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: the decode bound equals max_encoded_size until a change rules otherwise+`
+
+The fix: Make `+max_decode_input_size+` equal to `+max_encoded_size+`, or, where a change rules that the decode accepts a longer form (as PKCS#8 version 2 will), specialize `+detail::bounds_may_differ_v+` for the pair beside its value codec.
+
+|`+decode_bound_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a value codec that decodes states max_decode_input_size, its decode bound+`
+
+The fix: State `+static constexpr std::size_t max_decode_input_size+` in the value codec that decodes: the longest encoded input its `+decode+` accepts, equal to its `+max_encoded_size+` unless a change rules otherwise.
+
 |`+default_openssl_wasm+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: WEBCPP_CRYPTO_DEFAULT_BACKEND_OPENSSL no longer chooses a default. Write the backend in the type where the program wants it, as in ciphers::gcm<ciphers::aes256<backends::openssl>>.+`
@@ -358,6 +370,24 @@ The fix: Call `+webcpp::secure::constant_time_equal+`, the same comparison of tw
 |`+no type named 'erase_secret' in namespace 'webcpp::crypto'+`
 
 The fix: Call `+webcpp::secure::erase_secret+`, from `+<webcpp/secure/erase_secret.hpp>+`, the same erasure; `+crypto::erase_secret+` moved to webcpp::secure, with no alias.
+
+|`+format_header_missing_toy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: include <webcpp/crypto/curves/ed25519/formats.hpp> to encode or decode this type+`
+
+The fix: Include the formats header of the type's curve, the one the assertion names, `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, beside the curve's own header, which declares no format.
+
+|`+format_refused_toy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto::detail::format_list<webcpp::crypto::formats::raw_t<webcpp::crypto::formats::default_form_t>, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, webcpp::codecs::over<webcpp::codecs::formats::armor_t, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, std::allocator<unsigned char>>>>': webcpp::crypto: this type has no such format; the formats it has are the format_list named in this assertion+`
+
+The fix: Encode or decode a type in a format of its list, the `+format_list+` the assertion names: another type's format (`+der+` is an ECDSA signature's, `+pkcs8+` a key pair's) does not convert it.
+
+|`+format_without_header+`
+|native, wasip2, wasip3
+|`+no member named 'spki' in namespace 'webcpp::crypto::formats'+`
+
+The fix: Include `+<webcpp/crypto/formats.hpp>+`, or the curve's `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, which includes it: `+crypto::formats+` is declared by `+config.hpp+` and filled by the formats headers alone.
 
 |`+gcm_default_openssl_not_linked+`
 |native
@@ -512,6 +542,18 @@ The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backe
 |`+webcpp::crypto: PEM's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//pem-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//pem-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 The fix: Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+pem_of_der+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: PEM carries a DER key: pem(formats::spki) or pem(formats::pkcs8)+`
+
+The fix: Armor the DER of a key: `+crypto::formats::pem(crypto::formats::spki)+` for a public key, `+crypto::formats::pem(crypto::formats::pkcs8)+` for a key pair; a signature's DER has no PEM.
+
+|`+pem_of_raw+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: PEM carries a DER key: pem(formats::spki) or pem(formats::pkcs8)+`
+
+The fix: As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; a key's raw bytes have no PEM.
 
 |`+ph_removed+`
 |native, wasip2, wasip3
@@ -1736,6 +1778,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Add `+/third_party//ctaes+`.
 
+|`+decode_bound_differs+`
+|the compile
+|Make `+max_decode_input_size+` equal to `+max_encoded_size+`, or, where a change rules that the decode accepts a longer form (as PKCS#8 version 2 will), specialize `+detail::bounds_may_differ_v+` for the pair beside its value codec.
+
+|`+decode_bound_missing+`
+|the compile
+|State `+static constexpr std::size_t max_decode_input_size+` in the value codec that decodes: the longest encoded input its `+decode+` accepts, equal to its `+max_encoded_size+` unless a change rules otherwise.
+
 |`+default_openssl_wasm+`
 |the compile
 |Remove the define, and name `+gcm<aes256<backends::openssl>>+` where the program wants OpenSSL.
@@ -1763,6 +1813,18 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+ellswift_other_backend+`
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::ellswift_decode(encoded_key)+`.
+
+|`+format_header_missing_toy+`
+|the compile
+|Include the formats header of the type's curve, the one the assertion names, `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, beside the curve's own header, which declares no format.
+
+|`+format_refused_toy+`
+|the compile
+|Encode or decode a type in a format of its list, the `+format_list+` the assertion names: another type's format (`+der+` is an ECDSA signature's, `+pkcs8+` a key pair's) does not convert it.
+
+|`+format_without_header+`
+|the compile
+|Include `+<webcpp/crypto/formats.hpp>+`, or the curve's `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, which includes it: `+crypto::formats+` is declared by `+config.hpp+` and filled by the formats headers alone.
 
 |`+gcm_default_openssl_not_linked+`
 |the compile
@@ -1831,6 +1893,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+pem_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+pem_of_der+`
+|the compile
+|Armor the DER of a key: `+crypto::formats::pem(crypto::formats::spki)+` for a public key, `+crypto::formats::pem(crypto::formats::pkcs8)+` for a key pair; a signature's DER has no PEM.
+
+|`+pem_of_raw+`
+|the compile
+|As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; a key's raw bytes have no PEM.
 
 |`+prehashed_signer_verify_without_policy+`
 |the compile

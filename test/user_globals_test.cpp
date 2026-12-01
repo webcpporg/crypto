@@ -48,6 +48,8 @@
 #include <webcpp/asio/executor_work_guard.hpp>
 #include <webcpp/asio/post.hpp>
 #include <webcpp/asio/query.hpp>
+#include <webcpp/codecs.hpp>
+#include <webcpp/codecs/armor.hpp>
 #include <webcpp/config.hpp>
 #include <webcpp/hash/algorithms.hpp>
 #include <webcpp/hash/keccak.hpp>
@@ -140,6 +142,7 @@ extern int const encrypt;
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/openssl.hpp>
 #include <webcpp/crypto/backends/secp256k1.hpp>
+#include <webcpp/crypto/formats.hpp>
 
 int main() {
     return 0;

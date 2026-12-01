@@ -12,9 +12,11 @@ specific to crypto.
 - **webcpp's own library** (`"port-of": null`) over C backends: BearSSL, OpenSSL, ctaes,
   libsecp256k1 and libsodium (the superproject's `/third_party//sodium`, shared with
   webcpp::hash). The algorithms are the backends'; crypto is the interface shaped as Boost.Hash2's.
-  crypto depends on config, hash and secure: the timing guard, `erase_secret`,
+  crypto depends on config, hash, secure and codecs: the timing guard, `erase_secret`,
   `constant_time_equal`, `secret<N>` and `declassify` are webcpp::secure's, with no copy and no
-  alias in crypto.
+  alias in crypto; the key formats are codecs formats, registered through `codecs::value_codec`,
+  and only `include/webcpp/crypto/formats.hpp` and each `curves/<curve>/formats.hpp` include a
+  codecs header (an include boundary).
 - **No oracle.** No original runs beside crypto: the evidence is the published vectors (the GCM
   specification's cases, Wycheproof, FIPS 197, RFC 8439 and RFC 8032, BIP340 and BIP341), the
   backends' own suites in the lane `c-suites`, and the agreement tests, which compare two backends

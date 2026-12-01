@@ -16,6 +16,20 @@
             ],
             "must-not-include": ["bearssl", "openssl/", "ctaes", "secp256k1", "webcpp/crypto/backends/"],
             "why": "a program that only draws random bytes names no backend library (spec section 2.2), nor does the signing vocabulary every curve shares, nor the key pair concepts with their free sign and agree, which give webcpp::secure's self-wiping secret<N>, nor the free factories (from_secret, from_bytes, from_key, generate) every AEAD's header includes, nor the AEAD and box contracts with their free seal and open, which every AEAD's and box's header includes; the detail headers these include are in the boundary too, since the rule is not transitive"
+        },
+        {
+            "headers": [
+                "include/webcpp/crypto.hpp",
+                "include/webcpp/crypto/*.hpp",
+                "include/webcpp/crypto/*/*.hpp",
+                "include/webcpp/crypto/*/*/*.hpp"
+            ],
+            "except": [
+                "include/webcpp/crypto/formats.hpp",
+                "include/webcpp/crypto/curves/*/formats.hpp"
+            ],
+            "must-not-include": ["webcpp/codecs"],
+            "why": "only the formats headers register into codecs: formats.hpp and each curve's formats.hpp include a codecs header, and no other header of crypto includes one: a curve's own header never includes its formats header (design D2), so that a program that includes a curve's header and not its formats header compiles no codecs (design R32)"
         }
     ]
 }

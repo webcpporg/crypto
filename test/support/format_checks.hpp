@@ -86,7 +86,7 @@ auto as_input(std::span<std::uint8_t const> encoding) {
  * `expected`.
  */
 template <class Format, class Value>
-void check_default_results(Format format, Value const& value,
+void check_default_results(Format const& format, Value const& value,
                            std::span<std::uint8_t const> expected) {
     auto const free_form = crypto::encode(format, value);
     if (BOOST_TEST(free_form.has_value())) {
@@ -109,7 +109,7 @@ void check_default_results(Format format, Value const& value,
  * element short is `codecs::error::output_too_small`, written nowhere.
  */
 template <class Format, class Value>
-void check_caller_outputs(Format format, Value const& value,
+void check_caller_outputs(Format const& format, Value const& value,
                           std::span<std::uint8_t const> expected) {
     using element = element_of<Format, Value>;
     constexpr std::size_t capacity = formats::max_encoded_size<Format, Value>;
@@ -145,7 +145,7 @@ void check_caller_outputs(Format format, Value const& value,
 
 /** Checks that `decoded` holds a value that encodes to `expected` again. */
 template <class Format, class Value>
-void check_encodes_back(Format format, codecs::result<Value> const& decoded,
+void check_encodes_back(Format const& format, codecs::result<Value> const& decoded,
                         std::span<std::uint8_t const> expected) {
     if (!BOOST_TEST(decoded.has_value())) {
         return;
@@ -163,7 +163,8 @@ void check_encodes_back(Format format, codecs::result<Value> const& decoded,
  * element short is `codecs::error::output_too_small`, written nowhere.
  */
 template <class Format, class Value>
-void check_every_form(Format format, Value const& value, std::span<std::uint8_t const> expected) {
+void check_every_form(Format const& format, Value const& value,
+                      std::span<std::uint8_t const> expected) {
     check_default_results(format, value, expected);
     check_caller_outputs(format, value, expected);
     check_encodes_back(format, crypto::decode<Value>(format, as_input<Format, Value>(expected)),
@@ -179,7 +180,7 @@ void check_every_form(Format format, Value const& value, std::span<std::uint8_t 
  * encoding allocate nothing: the counter of support/counting.hpp is unchanged.
  */
 template <class Format, class Value>
-void check_no_heap(Format format, Value const& value) {
+void check_no_heap(Format const& format, Value const& value) {
     using element = element_of<Format, Value>;
     std::array<element, formats::max_encoded_size<Format, Value>> buffer{};
 
@@ -214,7 +215,7 @@ void check_no_heap(Format format, Value const& value) {
  * to the changed input: no two encodings decode to one value.
  */
 template <class Format, class Value>
-void check_strict(Format format, std::span<std::uint8_t const> valid) {
+void check_strict(Format const& format, std::span<std::uint8_t const> valid) {
     auto const decodes_back = [&](std::span<std::uint8_t const> changed) {
         auto const decoded = crypto::decode<Value>(format, as_input<Format, Value>(changed));
         if (!decoded) {
@@ -255,7 +256,7 @@ inline constexpr bool is_secret_result<codecs::secret_text<N>> = true;
  * storage, its whole capacity, secure's wipe record sees erased when it is moved from.
  */
 template <class Format, class Value>
-void check_secret_result(Format format, Value const& value) {
+void check_secret_result(Format const& format, Value const& value) {
     auto encoded = crypto::encode(format, value);
     using result_type = decltype(encoded)::value_type;
     static_assert(is_secret_result<result_type>);

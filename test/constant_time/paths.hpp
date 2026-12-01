@@ -965,38 +965,61 @@ int bearssl_p256_ecdh() {
 }
 
 /**
- * P-256's PKCS#8 on BearSSL: a peer's encoding, public, whose scalar's bytes are then marked
- * secret, decoded; the range check's verdict and the re-encoding's comparison of the public
- * point are declassified where the library branches on them, and the decoded key pair's scalar
- * is traced.
+ * P-256's private formats on BearSSL, its value codecs (design R35): the key pair of a secret
+ * scalar encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
+ * encoding traced; then each read back, the PKCS#8 and the raw scalar with their secret bytes still
+ * secret: the range check's verdict, the layout's and the comparison of the public point are
+ * declassified where the library branches on them, and the decoded key pair's own PKCS#8 is
+ * traced. The PEM's text is traced where the checker's shadow follows a subtraction's carry
+ * (codecs' base64 reduces a secret through one), and its decode is checked to give the key pair
+ * back.
  */
 template <class Checker>
-int bearssl_p256_pkcs8() {
-    namespace p256 = crypto::curves::p256;
-    auto const pair = p256_public_pair(0x42);
+int bearssl_p256_formats() {
+    namespace formats = crypto::formats;
+    auto const pair = p256_secret_pair<Checker>(0x42);
     if (!pair) {
-        return check(false, "P-256's key pair for PKCS#8 on BearSSL");
+        return check(false, "P-256's key pair for its formats on BearSSL");
     }
-    std::array<std::uint8_t, p256::max_pkcs8_size> encoded{};
-    if (!p256::encode_pkcs8(*pair, encoded)) {
-        return check(false, "P-256's encode_pkcs8 on BearSSL");
+    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
+    auto const raw = crypto::encode(formats::raw, *pair);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), *pair);
+    int failures =
+        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
+              "P-256's pkcs8 encode on BearSSL") +
+        check(raw.has_value() && carries_mark<Checker>(raw->view()),
+              "P-256's raw encode on BearSSL") +
+        check(text.has_value() && (!Checker::exact_subtraction ||
+                                   carries_mark<Checker>(std::span<std::uint8_t const>(
+                                       reinterpret_cast<std::uint8_t const*>(text->view().data()),
+                                       text->view().size()))),
+              "P-256's pem(pkcs8) encode on BearSSL");
+    if (!pkcs8 || !raw || !text) {
+        return failures;
     }
-    Checker::mark_secret(std::span<std::uint8_t>(encoded).subspan(
-        crypto::detail::p256_pkcs8_prefix.size(), p256::secret_key_size));
-    auto const decoded = p256::decode_pkcs8<crypto::backends::bearssl>(encoded);
-    if (!decoded) {
-        return check(false, "P-256's decode_pkcs8 on BearSSL");
-    }
-    auto const kept = decoded->secret();
-    return check(kept.has_value() && carries_mark<Checker>(kept->bytes()),
-                 "P-256's decode_pkcs8 on BearSSL");
+    auto const traced_again = [](boost::system::result<p256_pair> const& decoded) {
+        if (!decoded) {
+            return false;
+        }
+        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
+        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
+    };
+    failures += check(traced_again(crypto::decode<p256_pair>(formats::pkcs8, pkcs8->view())),
+                      "P-256's pkcs8 decode on BearSSL");
+    failures += check(traced_again(crypto::decode<p256_pair>(formats::raw, raw->view())),
+                      "P-256's raw decode on BearSSL");
+    auto const from_text = crypto::decode<p256_pair>(formats::pem(formats::pkcs8), text->view());
+    failures +=
+        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
+              "P-256's pem(pkcs8) decode on BearSSL");
+    return failures;
 }
 
 /** Every P-256 path above, on the checker: the number of failed checks. */
 template <class Checker>
 int bearssl_p256_paths() {
     return bearssl_p256_make<Checker>() + bearssl_p256_sign<Checker>() +
-           bearssl_p256_ecdh<Checker>() + bearssl_p256_pkcs8<Checker>();
+           bearssl_p256_ecdh<Checker>() + bearssl_p256_formats<Checker>();
 }
 
 #ifdef WEBCPP_TEST_CRYPTO_PLANTED_SCALAR_CHECK

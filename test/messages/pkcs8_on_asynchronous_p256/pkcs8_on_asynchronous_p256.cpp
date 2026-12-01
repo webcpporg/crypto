@@ -1,0 +1,32 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+// A P-256 key pair of a backend whose key pairs live in WebCrypto, the stand-in asynchronous
+// backend (test/support/asynchronous_stand_in.hpp), encoded in formats::pkcs8: crypto's check
+// stops at the pair's own reason (design D7), the sentence that names WebCrypto's exportKey, and
+// with that error alone.
+
+// clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
+// whole text stays on one line.
+// clang-format off
+// expected-error@webcpp/crypto/formats.hpp:* {{webcpp::crypto: this key pair's secret lives in WebCrypto: export it with WebCrypto's exportKey, which this backend does not offer synchronously}}
+// clang-format on
+#include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/p256/formats.hpp>
+#include <webcpp/crypto/formats.hpp>
+
+#include "../../support/asynchronous_stand_in.hpp"
+
+namespace p256 = webcpp::crypto::curves::p256;
+
+bool exported(p256::basic_keypair<stand_in_async_backend> const& key_pair) {
+    namespace crypto = webcpp::crypto;
+    return crypto::encode(crypto::formats::pkcs8, key_pair).has_value();
+}
+
+int main() {
+    return 0;
+}

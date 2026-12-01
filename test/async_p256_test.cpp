@@ -63,6 +63,7 @@
 #include <webcpp/secure/secret.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include "support/asynchronous_stand_in.hpp"
 #include "support/hex.hpp"
 #include "support/p256_data.hpp"
 #include "support/test_data.hpp"
@@ -101,17 +102,6 @@ namespace p256 = webcpp::crypto::curves::p256;
 namespace data = webcpp::test::p256;
 namespace test = webcpp::test;
 namespace json = boost::json;
-
-// A backend that completes by itself, as part B's browser backend will: it is only named, never
-// defined, and no key pair of it is made.
-struct stand_in_async_backend;
-
-namespace webcpp::crypto::detail {
-
-template <>
-inline constexpr bool asynchronous_backend_v<stand_in_async_backend> = true;
-
-}  // namespace webcpp::crypto::detail
 
 // Such a backend signs a message and no digest (WebCrypto has no prehash mode); the concept answers
 // from the traits' partial specializations, without instantiating the key pair's class.

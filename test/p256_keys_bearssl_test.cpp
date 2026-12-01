@@ -7,8 +7,10 @@
 // P-256 key pairs and public keys on BearSSL: RFC 6979's key made from its scalar, its public
 // point the RFC's and its scalar read back; the scalar's range, 0 < d < n, checked before
 // BearSSL (the engine's seam counts its calls); generate; a public key from its point and from
-// its coordinates, and every refusal of a point (sizes, prefixes, the compressed form, off the
-// curve, a coordinate not below p, the identity's encodings); a moved-from key pair; the key
+// its coordinates, and from its compressed point, 33 bytes, whose y crypto computes on every
+// backend (both parities; an x not below p and an x that is no point's refused before BearSSL, as
+// the engine's seam counts), and every refusal of a point (sizes, prefixes, the hybrid forms, off
+// the curve, a coordinate not below p, the identity's encodings); a moved-from key pair; the key
 // pair's storage zero once moved from and once destroyed, read at -O2 with every call inlined
 // (the Jamfile's requirements), as ed25519_wipe_sodium_test.cpp reads Ed25519's; the types'
 // traits, the key pair contract included; and secret()'s scalar, which makes the same key pair.
@@ -177,14 +179,16 @@ void public_key_refusals() {
     std::ranges::copy(data::rfc6979_public, longer.begin());
     BOOST_TEST(refused(std::span(data::rfc6979_public).first(64)));
     BOOST_TEST(refused(longer));
-    // The compressed form: BearSSL decodes uncompressed points alone (design D36).
-    std::array<std::uint8_t, 33> compressed{};
-    std::ranges::copy(std::span(data::rfc6979_public).first(33), compressed.begin());
-    compressed[0] = 0x02;
-    BOOST_TEST(refused(compressed));
-    auto other_prefix = data::rfc6979_public;
-    other_prefix[0] = 0x05;
-    BOOST_TEST(refused(other_prefix));
+    // A compressed size with the uncompressed prefix, and an uncompressed size with a compressed
+    // or a hybrid prefix (06, 07: SEC 1's hybrid form, which crypto does not take).
+    std::array<std::uint8_t, 33> short_uncompressed{};
+    std::ranges::copy(std::span(data::rfc6979_public).first(33), short_uncompressed.begin());
+    BOOST_TEST(refused(short_uncompressed));
+    for (std::uint8_t const prefix : {0x02, 0x03, 0x05, 0x06, 0x07}) {
+        auto other_prefix = data::rfc6979_public;
+        other_prefix[0] = prefix;
+        BOOST_TEST(refused(other_prefix));
+    }
     // y + 1: off the curve (the last byte of y is 0x99, so no carry).
     auto off_curve = data::rfc6979_public;
     ++off_curve.back();
@@ -209,6 +213,44 @@ void public_key_refusals() {
     std::span<std::uint8_t const, 65> const off(off_curve);
     BOOST_TEST(public_key::from_coordinates(off.subspan<1, 32>(), off.subspan<33, 32>()).error() ==
                error::invalid_public_key);
+}
+
+// The compressed point (design D5, R16): 03 and the RFC's x, its y being odd, is the RFC's key; 02
+// is the other point of that x, (x, p - y); the key's compressed() is the 33 bytes. An x not
+// below p, an x whose x^3 - 3x + b has no square root and another prefix are refused before
+// BearSSL is called; a point found by the square root is checked by BearSSL, once.
+void public_key_from_compressed_point() {
+    std::array<std::uint8_t, 33> compressed{};
+    std::ranges::copy(std::span(data::rfc6979_public).first(33), compressed.begin());
+    compressed[0] = 0x03;
+    std::size_t const calls_before = engine_calls;
+    auto const from_compressed = public_key::from_bytes(compressed);
+    BOOST_TEST_EQ(engine_calls, calls_before + 1);
+    if (BOOST_TEST(from_compressed.has_value())) {
+        BOOST_TEST(from_compressed->uncompressed() == data::rfc6979_public);
+        BOOST_TEST(from_compressed->compressed() == compressed);
+    }
+    compressed[0] = 0x02;
+    auto const other_point = public_key::from_bytes(compressed);
+    if (BOOST_TEST(other_point.has_value())) {
+        BOOST_TEST(other_point->compressed() == compressed);
+        auto const point = other_point->uncompressed();
+        BOOST_TEST(point != data::rfc6979_public);
+        BOOST_TEST(std::ranges::equal(std::span(point).subspan(1, 32),
+                                      std::span(data::rfc6979_public).subspan(1, 32)));
+        BOOST_TEST((point.back() & 1U) == 0U);
+    }
+    std::size_t const calls_refused = engine_calls;
+    std::array<std::uint8_t, 33> x_is_p{0x02};
+    std::ranges::copy(data::field_prime, x_is_p.begin() + 1);
+    BOOST_TEST(public_key::from_bytes(x_is_p).error() == error::invalid_public_key);
+    std::array<std::uint8_t, 33> x_is_one{0x03};
+    x_is_one.back() = 1;
+    BOOST_TEST(public_key::from_bytes(x_is_one).error() == error::invalid_public_key);
+    std::array<std::uint8_t, 33> hybrid_size{0x06};
+    std::ranges::copy(std::span(data::rfc6979_public).subspan(1, 32), hybrid_size.begin() + 1);
+    BOOST_TEST(public_key::from_bytes(hybrid_size).error() == error::invalid_public_key);
+    BOOST_TEST_EQ(engine_calls, calls_refused);
 }
 
 void backend_choice() {
@@ -300,7 +342,7 @@ void traits() {
                                  crypto::backends::bearssl>);
     static_assert(p256::secret_key_size == 32 && p256::coordinate_size == 32 &&
                   p256::public_key_size == 65 && p256::digest_size == 32 &&
-                  p256::signature_size == 64 && p256::max_der_size == 72);
+                  p256::signature_size == 64 && p256::compressed_public_key_size == 33);
     static_assert(std::is_same_v<decltype(std::declval<keypair const&>().secret()),
                                  boost::system::result<secure::secret<32>>>);
     static_assert(crypto::keypair<keypair>);
@@ -345,6 +387,7 @@ int main() {
     generate_makes_distinct_valid_keys();
     public_key_from_point_and_coordinates();
     public_key_refusals();
+    public_key_from_compressed_point();
     backend_choice();
     moved_from();
     wipe();

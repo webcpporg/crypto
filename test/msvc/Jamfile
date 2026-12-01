@@ -100,3 +100,5 @@ build-project forms_without_default ;
 build-project der_on_ed25519 ;
 build-project ed25519_formats_header_missing ;
 build-project x25519_formats_header_missing ;
+build-project der_short_name_removed_p256 ;
+build-project pkcs8_on_asynchronous_p256 ;

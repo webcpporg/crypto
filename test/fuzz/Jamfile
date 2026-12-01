@@ -110,8 +110,28 @@ crypto-fuzz x25519_pkcs8 : <library>/third_party//sodium ;
 crypto-fuzz x25519_pem_spki : <library>/third_party//sodium ;
 crypto-fuzz x25519_pem_pkcs8 : <library>/third_party//sodium ;
 
+# P-256's decoders (curves/p256/formats.hpp), on BearSSL, each seeded with RFC
+# 6979 section A.2.5's key and signatures, Wycheproof's
+# ecdh_secp256r1_ecpoint_test.json (compressed points, the 7 that are no
+# point's among them), ecdh_secp256r1_test.json and ecdh_secp256r1_pem_test.json
+# (SPKIs and PEMs, a compressed one and explicit parameters among them) and
+# ecdsa_secp256r1_sha256_test.json (DER, BER's and needless zeros among them),
+# and the formats test's refusals, one a file: raw, a public key's point in
+# both forms and a key pair's scalar, one target for the two; spki in both
+# forms; pkcs8, the 150 bytes with [0] parameters and the 67 without the public
+# key among them; der, a signature's strict DER and its raw 64 bytes; pem(spki)
+# and pem(pkcs8), with CRLF lines, without the final line feed and with
+# explanatory text before BEGIN, an RSA key's PEM among them.
+crypto-fuzz p256_raw : <library>/third_party//bearssl ;
+crypto-fuzz p256_spki : <library>/third_party//bearssl ;
+crypto-fuzz p256_pkcs8 : <library>/third_party//bearssl ;
+crypto-fuzz p256_der : <library>/third_party//bearssl ;
+crypto-fuzz p256_pem_spki : <library>/third_party//bearssl ;
+crypto-fuzz p256_pem_pkcs8 : <library>/third_party//bearssl ;
+
 webcpp.lane fuzz : toy_pem_spki_fuzz base58_with_checksum_fuzz ed25519_raw_fuzz
     ed25519_spki_fuzz ed25519_pkcs8_fuzz ed25519_pem_spki_fuzz ed25519_pem_pkcs8_fuzz
     x25519_raw_fuzz x25519_spki_fuzz x25519_pkcs8_fuzz x25519_pem_spki_fuzz
-    x25519_pem_pkcs8_fuzz
+    x25519_pem_pkcs8_fuzz p256_raw_fuzz p256_spki_fuzz p256_pkcs8_fuzz p256_der_fuzz
+    p256_pem_spki_fuzz p256_pem_pkcs8_fuzz
   : native ;

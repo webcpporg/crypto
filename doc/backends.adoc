@@ -139,7 +139,8 @@ ElligatorSwift's `ellswift_create` and `ellswift_xdh`, MuSig2's
 `scan_outputs`, with the wipe of their workspaces; and BearSSL's P-256: the key
 pair's making, `sign` of a digest (`crypto::signing_schemes::prehashed`), which makes its
 signature low S without a branch, then `low_s()` and `is_low_s()` of the
-fresh signature, `agree` and `decode_pkcs8`. Both checkers run the same paths,
+fresh signature, `agree`, and its private formats, `pkcs8`, `raw` and
+`pem(pkcs8)` both ways. Both checkers run the same paths,
 written once (`paths.hpp`), memcheck OpenSSL's besides. Each check is shown to
 fail on a planted branch on a key byte, and on a copy of P-256's range check of
 a scalar that returns at the first byte that differs, and each path's output is

@@ -14,14 +14,18 @@
 // that BearSSL refuses; a 32-byte message hashed, never read as a digest; the empty message;
 // is_low_s and low_s at their boundary; low S over 1,000 signatures of random digests
 // under a key and 256 of random messages under keys of their own, all drawn from a printed seed
-// that a define replays; DER both ways against encodings written by hand, the short buffer, the
-// strict decoder's refusals and integers shorter than 32 bytes, typed both ways.
+// that a define replays; DER both ways through crypto::formats::der against encodings written by
+// hand, a buffer one byte short of the exact encoding, the strict decoder's refusals and integers
+// shorter than 32 bytes, typed both ways.
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/p256/formats.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/hash/digest.hpp>
 #include <webcpp/test/exit_status.hpp>
@@ -46,6 +50,7 @@
 
 namespace {
 
+namespace codecs = webcpp::codecs;
 namespace crypto = webcpp::crypto;
 namespace p256 = webcpp::crypto::curves::p256;
 namespace data = webcpp::test::p256;
@@ -58,6 +63,9 @@ using webcpp::test::hex;
 using signature = p256::ecdsa_signature;
 using signature_bytes = std::array<std::uint8_t, p256::signature_size>;
 using digest = std::array<std::uint8_t, p256::digest_size>;
+// The longest strict DER of a signature, the der format's bound.
+constexpr std::size_t der_size =
+    crypto::formats::max_encoded_size<crypto::formats::der_t, signature>;
 
 // The signature of 64 bytes, as one received is made.
 signature typed(signature_bytes const& value) {
@@ -515,14 +523,14 @@ void der_round_trip() {
              std::pair{data::rfc6979_sample, rfc_der},
              std::pair{data::rfc6979_sample_low_s, low_der},
          }) {
-        std::array<std::uint8_t, p256::max_der_size> output{};
-        auto const written = p256::to_der(typed(value), output);
+        std::array<std::uint8_t, der_size> output{};
+        auto const written = crypto::encode(crypto::formats::der, typed(value), std::span(output));
         if (!BOOST_TEST(written.has_value())) {
             continue;
         }
         BOOST_TEST_EQ(*written, expected.size());
         BOOST_TEST(std::ranges::equal(std::span(output).first(*written), expected));
-        auto const decoded = p256::from_der(expected);
+        auto const decoded = crypto::decode<signature>(crypto::formats::der, expected);
         static_assert(std::is_same_v<std::remove_cvref_t<decltype(*decoded)>, signature>);
         if (BOOST_TEST(decoded.has_value())) {
             BOOST_TEST(*decoded == typed(value));
@@ -531,20 +539,29 @@ void der_round_trip() {
     BOOST_TEST_EQ(rfc_der.size(), 72U);
     BOOST_TEST_EQ(low_der.size(), 71U);
 
-    // A buffer shorter than max_der_size is refused whatever the signature's length, untouched.
-    for (std::size_t const size : {std::size_t{71}, std::size_t{70}}) {
+    // A buffer shorter than the signature's exact encoding is refused, untouched (design R34);
+    // one of the exact size takes it.
+    for (std::size_t const size : {std::size_t{70}, std::size_t{69}}) {
         bytes buffer(size, 0xa5);
-        BOOST_TEST(p256::to_der(typed(data::rfc6979_sample_low_s), buffer).error() ==
-                   error::invalid_input_size);
+        BOOST_TEST(crypto::encode(crypto::formats::der, typed(data::rfc6979_sample_low_s),
+                                  std::span(buffer))
+                       .error() == codecs::error::output_too_small);
         BOOST_TEST(std::ranges::all_of(buffer, [](std::uint8_t byte) { return byte == 0xa5; }));
     }
+    bytes exact(low_der.size());
+    BOOST_TEST(
+        crypto::encode(crypto::formats::der, typed(data::rfc6979_sample_low_s), std::span(exact))
+            .has_value() &&
+        exact == low_der);
 
     std::array<std::uint8_t, 32> const zero{};
-    std::array<std::uint8_t, p256::max_der_size> output{};
-    BOOST_TEST(p256::to_der(typed(joined(zero, s_of(data::rfc6979_test))), output).error() ==
-               error::invalid_signature);
-    BOOST_TEST(p256::to_der(typed(joined(r, data::order)), output).error() ==
-               error::invalid_signature);
+    std::array<std::uint8_t, der_size> output{};
+    BOOST_TEST(crypto::encode(crypto::formats::der, typed(joined(zero, s_of(data::rfc6979_test))),
+                              std::span(output))
+                   .error() == error::invalid_signature);
+    BOOST_TEST(
+        crypto::encode(crypto::formats::der, typed(joined(r, data::order)), std::span(output))
+            .error() == error::invalid_signature);
 }
 
 void der_strict() {
@@ -552,10 +569,10 @@ void der_strict() {
     auto const low = s_of(data::rfc6979_sample_low_s);
     auto const high = r_of(data::rfc6979_sample);
     bytes const strict = concat({header({0x30, 0x44, 0x02, 0x20}), low, header({0x02, 0x20}), low});
-    BOOST_TEST(p256::from_der(strict).has_value());
+    BOOST_TEST(crypto::decode<signature>(crypto::formats::der, strict).has_value());
 
     auto const refused = [](bytes const& der) {
-        auto const decoded = p256::from_der(der);
+        auto const decoded = crypto::decode<signature>(crypto::formats::der, der);
         return !decoded.has_value() && decoded.error() == error::invalid_signature;
     };
     // A needless leading zero in r.
@@ -586,12 +603,12 @@ void der_short_integers() {
     bytes const r_short = concat({header({0x30, 0x25, 0x02, 0x01, 0x01, 0x02, 0x20}), low});
     for (auto const& [value, expected] :
          {std::pair{joined(one, two), both_short}, std::pair{joined(one, low), r_short}}) {
-        std::array<std::uint8_t, p256::max_der_size> output{};
-        auto const written = p256::to_der(typed(value), output);
+        std::array<std::uint8_t, der_size> output{};
+        auto const written = crypto::encode(crypto::formats::der, typed(value), std::span(output));
         if (BOOST_TEST(written.has_value())) {
             BOOST_TEST(std::ranges::equal(std::span(output).first(*written), expected));
         }
-        auto const decoded = p256::from_der(expected);
+        auto const decoded = crypto::decode<signature>(crypto::formats::der, expected);
         if (BOOST_TEST(decoded.has_value())) {
             BOOST_TEST(decoded->bytes() == value);
         }

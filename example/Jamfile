@@ -142,10 +142,8 @@ webcpp.example p256_sign.cpp : <library>/webcpp/crypto//p256-default ;
 # shared x coordinate, then HKDF-SHA-256 derives a key from it.
 webcpp.example p256_ecdh.cpp : <library>/webcpp/crypto//p256-default ;
 # The guide's P-256 key formats program: RFC 6979's key written as PEM SPKI,
-# printed, and as PEM PKCS#8, kept secret, each read back; PEM on its default,
-# libsodium.
-webcpp.example p256_key_formats.cpp : <library>/webcpp/crypto//p256-default
-  <library>/webcpp/crypto//pem-default ;
+# printed, its compressed point, and as PEM PKCS#8, kept secret, each read back.
+webcpp.example p256_key_formats.cpp : <library>/webcpp/crypto//p256-default ;
 # The guide's signed handshake on P-256 (doc/p2p.adoc): two peers' identities
 # kept as scalars, the handshake's SHA-256 signed low S and checked low S first,
 # a signature not normalized refused, and the session key from ECDH's x

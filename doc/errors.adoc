@@ -29,7 +29,7 @@ of 32 bytes.
 empty or longer than 128 bytes, another AEAD's or a box's nonce of another size than its own.
 |3 |`invalid_tag_size` |A tag given to `open` or `verify` that is not of 16 bytes.
 |4 |`invalid_input_size` |Data given to a block cipher that is not a whole number of blocks, a
-DER output shorter than `max_der_size`, or the incremental open's `decrypt` past the
+secp256k1 DER output shorter than `max_der_size`, or the incremental open's `decrypt` past the
 authenticated length and `end_open` short of it.
 |5 |`message_too_long` |A message or associated data longer than the algorithm allows.
 |6 |`authentication_failed` |The tag does not match: the message or its associated data changed, or

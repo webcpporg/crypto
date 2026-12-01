@@ -268,7 +268,7 @@
 |<<crypto-p256-keys,[.keep]`+p256_keys.cpp+`>>
 
 |Sign what a browser's WebCrypto verifies and verify what it signs (ECDSA on P-256 with SHA-256), low S where a protocol requires it, as webcpp::trystero's handshakes
-|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+crypto::verify+`, `+signature.is_low_s()+`, `+signature.low_s()+`; `+to_der+`, `+from_der+` for X.509
+|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+crypto::verify+`, `+signature.is_low_s()+`, `+signature.low_s()+`; `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::der+` for X.509
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`
@@ -281,12 +281,11 @@
 `+/webcpp/crypto//p256-default+`
 |<<crypto-p256-ecdh,[.keep]`+p256_ecdh.cpp+`>>
 
-|Export or import a P-256 key in the forms OpenSSL and WebCrypto's spki and pkcs8 use (SPKI, PKCS#8), as DER or PEM text
-|In `+curves::p256+`: `+encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`; `+webcpp::crypto::pem::armour+`, `+unarmour+`
-|BearSSL, libsodium for PEM
+|Export or import a P-256 key in the forms OpenSSL and WebCrypto's raw, spki and pkcs8 use (the point, compressed or not, SPKI, PKCS#8), as DER or PEM text
+|In `+curves::p256+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, and `+crypto::formats::compressed+`, on P-256's keys
+|BearSSL
 |`+/webcpp/crypto//crypto+` +
-`+/webcpp/crypto//p256-default+` +
-`+/webcpp/crypto//pem-default+`
+`+/webcpp/crypto//p256-default+`
 |<<crypto-p256-formats,[.keep]`+p256_key_formats.cpp+`>>
 
 |Sign a peer-to-peer handshake a browser's WebCrypto verifies, low S, check the peer's, and derive the session key from ECDH (Trystero's protocol is webcpp::trystero's)

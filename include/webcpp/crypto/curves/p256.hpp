@@ -6,15 +6,16 @@
 
 /**
  P-256, NIST's curve of FIPS 186-5 (secp256r1): a key pair made from its 32-byte scalar, which
- `secret()` gives back, or drawn from the system's generator, and a public key validated once, as
- SEC 1's uncompressed point;
+ `secret()` gives back, or drawn from the system's generator, and a public key validated once,
+ kept as SEC 1's uncompressed point and made from it or from the compressed point;
  ECDSA over SHA-256 with RFC 6979's nonce, `key.sign(crypto::signing_schemes::ecdsa_sha256, input)`
  and `crypto::verify(crypto::signing_schemes::ecdsa_sha256, policy, signature, input, public_key)`,
  the input a message, hashed inside, or `crypto::signing_schemes::prehashed{digest}`, the
  signature a `curves::p256::ecdsa_signature`: signing gives low S, verification under
- `crypto::verification_policies::low_s_only` accepts low S alone and under `any_s` both; the
- signature's DER form, and low S as the members `is_low_s()` and `low_s()` of the signature; ECDH's
- `agree`, the shared point's raw x coordinate, as WebCrypto's `deriveBits` gives it.
+ `crypto::verification_policies::low_s_only` accepts low S alone and under `any_s` both; low S as
+ the members `is_low_s()` and `low_s()` of the signature; ECDH's `agree`, the shared point's raw x
+ coordinate, as WebCrypto's `deriveBits` gives it. The keys' and the signature's formats (SPKI,
+ PKCS#8, PEM, the signature's DER) are `<webcpp/crypto/curves/p256/formats.hpp>`'s.
 
  The family's default backend, BearSSL on every target, is included when the program links it;
  a program that uses the family without linking it stops where it calls it, with the Jamfile
@@ -31,6 +32,7 @@
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -58,12 +60,12 @@ inline constexpr std::size_t secret_key_size = 32;
 inline constexpr std::size_t coordinate_size = 32;
 /** The size of a public key, SEC 1's uncompressed point 04 || x || y. */
 inline constexpr std::size_t public_key_size = 65;
+/** The size of SEC 1's compressed point, 02 or 03 by y's parity, then x. */
+inline constexpr std::size_t compressed_public_key_size = 33;
 /** The size of the digest ECDSA signs, SHA-256's. */
 inline constexpr std::size_t digest_size = 32;
 /** The size of a signature, r || s (IEEE P1363, WebCrypto's form). */
 inline constexpr std::size_t signature_size = 64;
-/** The longest strict DER encoding of a signature. */
-inline constexpr std::size_t max_der_size = 72;
 
 }  // namespace webcpp::crypto::curves::p256
 
@@ -218,26 +220,43 @@ public:
     using name_type = families::p256;
     /** The backend. */
     using backend_type = Backend;
-    /** The size of the encoded point. */
+    /** The size of the encoded point, uncompressed. */
     static constexpr std::size_t public_key_size = p256::public_key_size;
+    /** The size of the compressed point. */
+    static constexpr std::size_t compressed_public_key_size = p256::compressed_public_key_size;
     /** The size of a coordinate. */
     static constexpr std::size_t coordinate_size = p256::coordinate_size;
 
     /**
      * Makes a public key from SEC 1's uncompressed point, as WebCrypto's `exportKey("raw")`
-     * writes it.
+     * writes it, or from its compressed point, on every backend.
      *
-     * @param uncompressed_point 65 bytes: 04, x, y.
-     * @return The public key; `invalid_public_key` for another size, another first byte (the
-     * compressed form included), a coordinate not below p or a point off the curve.
+     * A compressed point's y is computed by crypto, a square root modulo p on public data
+     * (`detail::p_curve_decompress`), and the point is then checked as an uncompressed one is.
+     *
+     * @param encoded_point 65 bytes, 04, x, y; or 33 bytes, 02 or 03 by y's parity, then x.
+     * @return The public key; `invalid_public_key` for another size, a first byte that is not its
+     * size's (the hybrid forms 06 and 07 included), a coordinate not below p, an x that is no
+     * point's, or a point off the curve.
      */
     [[nodiscard]] static boost::system::result<basic_public_key> from_bytes(
-        std::span<std::uint8_t const> uncompressed_point) noexcept {
+        std::span<std::uint8_t const> encoded_point) noexcept {
         secure::timing_guard const timing_scope;
-        if (uncompressed_point.size() != public_key_size || uncompressed_point[0] != 0x04) {
+        if (encoded_point.size() == compressed_public_key_size) {
+            std::array<std::uint8_t, public_key_size> point_bytes{0x04};
+            auto const x_coordinate = encoded_point.subspan(1).template first<coordinate_size>();
+            std::ranges::copy(x_coordinate, point_bytes.begin() + 1);
+            if (!detail::p_curve_decompress<families::p256>(
+                    encoded_point[0], x_coordinate,
+                    std::span(point_bytes).template last<coordinate_size>())) {
+                return error::invalid_public_key;
+            }
+            return checked(point_bytes);
+        }
+        if (encoded_point.size() != public_key_size || encoded_point[0] != 0x04) {
             return error::invalid_public_key;
         }
-        return checked(uncompressed_point.template first<public_key_size>());
+        return checked(encoded_point.template first<public_key_size>());
     }
 
     /**
@@ -266,6 +285,52 @@ public:
     [[nodiscard]] std::array<std::uint8_t, public_key_size> uncompressed() const noexcept {
         return point_;
     }
+
+    /**
+     * The compressed point, as OpenSSL's `POINT_CONVERSION_COMPRESSED` writes it: copied from the
+     * point the key holds, with no backend call.
+     *
+     * @return 33 bytes: 02 when y is even, 03 when it is odd, then x.
+     */
+    [[nodiscard]] std::array<std::uint8_t, compressed_public_key_size> compressed() const noexcept {
+        std::array<std::uint8_t, compressed_public_key_size> compressed_point{};
+        compressed_point[0] = static_cast<std::uint8_t>(0x02U | (point_.back() & 1U));
+        std::ranges::copy(std::span<std::uint8_t const>(point_).subspan(1, coordinate_size),
+                          compressed_point.begin() + 1);
+        return compressed_point;
+    }
+
+    /**
+     * Encodes the key in `format`, as `crypto::encode(format, key)` does.
+     *
+     * The formats are `formats::raw`, the uncompressed point, 65 bytes (`raw(formats::compressed)`
+     * 33), `formats::spki`, RFC 5480's 91 bytes (`spki(formats::compressed)` 59), and
+     * `formats::pem(formats::spki)`, their PEM. Defined by
+     * `<webcpp/crypto/curves/p256/formats.hpp>`: without it, the call is the compiler's "deduced
+     * return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_public_key>());
+
+    /**
+     * Decodes a public key from `input` in `format`, as `crypto::decode<basic_public_key>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/p256/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<basic_public_key>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_public_key, Format, Input>());
 
     /**
      * Verifies an ECDSA signature over SHA-256 with this key under a verification policy:
@@ -779,6 +844,38 @@ public:
     auto async_agree(Executor const& completion_executor, basic_public_key<Backend> const& peer_key,
                      CompletionToken&& completion_token) const;
 
+    /**
+     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)` does.
+     *
+     * The formats are `formats::raw`, its secret scalar (`secret()` under the format's name),
+     * `formats::pkcs8`, RFC 5208's 138 bytes around RFC 5915's ECPrivateKey, and
+     * `formats::pem(formats::pkcs8)`, their PEM; each result is secret. Defined by
+     * `<webcpp/crypto/curves/p256/formats.hpp>`: without it, the call is the compiler's "deduced
+     * return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key_pair)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_keypair>());
+
+    /**
+     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/p256/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_keypair, Format, Input>());
+
 private:
     basic_keypair() noexcept = default;
 
@@ -817,62 +914,6 @@ private:
 /** The key pair on the default backend. */
 using keypair = basic_keypair<>;
 
-/**
- * Encodes a signature as strict DER, the ECDSA-Sig-Value SEQUENCE of two INTEGERs that X.509
- * and OpenSSL carry.
- *
- * @tparam Backend The backend that encodes; by default the family's.
- * @param signature_value The signature.
- * @param der_output At least `max_der_size` bytes, whatever this signature's length; nothing is
- * written on an error.
- * @return The number of bytes written, 8 to `max_der_size`; `invalid_input_size` when
- * `der_output` is shorter than `max_der_size`; `invalid_signature` when r or s is 0 or not below
- * n.
- */
-template <class Backend = default_backend_t<families::p256>>
-[[nodiscard]] boost::system::result<std::size_t> to_der(
-    ecdsa_signature const& signature_value, std::span<std::uint8_t> der_output) noexcept {
-    secure::timing_guard const timing_scope;
-    using engine = detail::p_curve_engine<families::p256, Backend>;
-    if (der_output.size() < max_der_size) {
-        return error::invalid_input_size;
-    }
-    std::span<std::uint8_t const, signature_size> const signature_bytes(signature_value.bytes());
-    if (!detail::p_curve_signature_in_range<families::p256>(signature_bytes)) {
-        return error::invalid_signature;
-    }
-    std::array<std::uint8_t, max_der_size> der_bytes{};
-    std::size_t const der_length = engine::to_der(signature_bytes, der_bytes);
-    std::ranges::copy(std::span<std::uint8_t const>(der_bytes).first(der_length),
-                      der_output.begin());
-    return der_length;
-}
-
-/**
- * Decodes a strict DER signature to its raw form: only the encoding `to_der` writes is accepted.
- *
- * @tparam Backend The backend that decodes; by default the family's.
- * @param der_signature The encoding, exactly: nothing may follow it.
- * @return The signature, r then s; `invalid_signature` for anything that is not strict DER (a
- * needless zero byte, a long length where a short one holds it, a negative integer, bytes after
- * it, nothing), and for an r or an s that is 0 or not below n.
- */
-template <class Backend = default_backend_t<families::p256>>
-[[nodiscard]] boost::system::result<ecdsa_signature> from_der(
-    std::span<std::uint8_t const> der_signature) noexcept {
-    secure::timing_guard const timing_scope;
-    using engine = detail::p_curve_engine<families::p256, Backend>;
-    if (der_signature.empty()) {
-        return error::invalid_signature;
-    }
-    std::array<std::uint8_t, signature_size> signature_bytes{};
-    if (!engine::from_der(der_signature, signature_bytes) ||
-        !detail::p_curve_signature_in_range<families::p256>(signature_bytes)) {
-        return error::invalid_signature;
-    }
-    return detail::signature_access::of<ecdsa_signature>(signature_bytes);
-}
-
 }  // namespace webcpp::crypto::curves::p256
 
 namespace webcpp::crypto {
@@ -898,7 +939,7 @@ namespace webcpp::crypto {
  * @param verification_policy `crypto::verification_policies::low_s_only` or `any_s`.
  * @param signature_value The signature, r then s (IEEE P1363, WebCrypto's form); bytes from a
  * peer are made into one by `curves::p256::ecdsa_signature::from_bytes`, and DER by
- * `curves::p256::from_der`.
+ * `crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)`.
  * @param signing_input The signed message, hashed with SHA-256 inside the call; or
  * `crypto::signing_schemes::prehashed{digest}`, its 32-byte SHA-256 digest.
  * @param public_key The signer's public key.

@@ -36,7 +36,7 @@ static_assert(std::is_same_v<webcpp::crypto::curves::p256::keypair::backend_type
 static_assert(webcpp::crypto::supports_v<webcpp::crypto::curves::p256::keypair,
                                          webcpp::crypto::backends::bearssl>);
 // curves/p256/formats.hpp is included with it.
-static_assert(webcpp::crypto::curves::p256::max_pkcs8_size == 138);
+static_assert(webcpp::crypto::detail::p256_pkcs8_size == 138);
 // signing.hpp is included: the scheme tags and the concepts.
 static_assert(std::is_same_v<decltype(webcpp::crypto::signing_schemes::ecdsa_sha256),
                              webcpp::crypto::signing_schemes::ecdsa_sha256_t const>);

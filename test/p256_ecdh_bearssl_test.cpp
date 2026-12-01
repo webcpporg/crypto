@@ -8,9 +8,9 @@
 // two sides agree, 100 times, on key pairs drawn from a printed seed that a define replays;
 // fixed points of the algebra, with no table: d * (d * G) is the public point of d * d mod n,
 // and d * (2 * G) the public point of 2 * d mod n, those scalars computed in the test by byte
-// arithmetic; Wycheproof's ECDH vectors on points (every case: valid ones agree, invalid ones are
-// refused, and the compressed points BearSSL does not decode are listed refusals); a moved-from
-// key pair; the output's type.
+// arithmetic; Wycheproof's ECDH vectors on points (every case: valid ones agree, the acceptable
+// compressed point, decompressed by crypto, agrees too, and invalid ones are refused, the
+// compressed ones that are no point's among them); a moved-from key pair; the output's type.
 
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
@@ -256,10 +256,10 @@ struct counts {
     int valid = 0;
     /** Invalid cases refused. */
     int invalid = 0;
-    /** Acceptable cases. */
+    /** Acceptable cases whose x agreed: the compressed point. */
     int acceptable = 0;
-    /** Valid or acceptable cases with a compressed point, refused by public_key::from_bytes. */
-    int compressed_refused = 0;
+    /** Cases with a compressed point, every one decompressed or refused by crypto. */
+    int compressed = 0;
 };
 
 // Whether a case carries a flag.
@@ -310,18 +310,13 @@ void report(json::value const& t, std::string_view what) {
     BOOST_ERROR(message.c_str());
 }
 
-// The listed refusal of a valid or acceptable case: a compressed point, which BearSSL does not
-// decode.
-constexpr std::string_view compressed_reason =
-    "BearSSL decodes uncompressed points alone, design D36";
-
 // One case: an invalid one is refused at one of the three steps; a valid or acceptable one agrees
-// with its shared x, unless its point is compressed, an expected refusal of public_key::from_bytes,
-// printed with its reason; any other outcome fails.
+// with its shared x, its point compressed or not; any other outcome fails.
 void ecpoint_case(json::value const& t, counts& seen) {
     ++seen.total;
     auto const verdict = str(t.at("result"));
     auto const point = test::from_hex(str(t.at("public")));
+    seen.compressed += point.size() == 33 && flagged(t, "CompressedPoint") ? 1 : 0;
     auto const derived = derive(test::from_hex(str(t.at("private"))), point);
     if (verdict == "invalid") {
         // Every invalid case of the file is a defect of its point: refused by
@@ -339,22 +334,13 @@ void ecpoint_case(json::value const& t, counts& seen) {
         report(t, verdict + ", not expected");
         return;
     }
-    seen.acceptable += verdict == "acceptable" ? 1 : 0;
-    bool const compressed =
-        point.size() == 33 && (flagged(t, "CompressedPoint") || flagged(t, "CompressedPublic"));
-    if (compressed && public_key::from_bytes(point).error() == error::invalid_public_key) {
-        ++seen.compressed_refused;
-        std::cout << "ecdh_secp256r1_ecpoint_test tcId " << t.at("tcId").to_number<std::int64_t>()
-                  << " " << verdict << ", refused by public_key::from_bytes: " << compressed_reason
-                  << '\n';
-        return;
-    }
     auto const shared = test::from_hex(str(t.at("shared")));
     if (!derived.has_value() || !std::ranges::equal(derived->bytes(), shared)) {
         report(t, verdict + " case refused or disagreed");
         return;
     }
     seen.valid += verdict == "valid" ? 1 : 0;
+    seen.acceptable += verdict == "acceptable" ? 1 : 0;
 }
 
 // Wycheproof's ECDH on P-256 with the peer's key as a bare point (SEC 1's encoding), every case
@@ -369,13 +355,15 @@ void wycheproof_ecpoint() {
     }
     std::cout << "ecdh_secp256r1_ecpoint_test: tests=" << seen.total
               << " valid_agreed=" << seen.valid << " invalid_refused=" << seen.invalid
-              << " acceptable=" << seen.acceptable
-              << " compressed_refused=" << seen.compressed_refused << '\n';
+              << " acceptable_agreed=" << seen.acceptable << " compressed=" << seen.compressed
+              << '\n';
     BOOST_TEST_EQ(seen.total, 355);
     BOOST_TEST_EQ(seen.valid, 330);
+    // The 24 invalid cases are 17 uncompressed points and the 7 compressed ones that are no
+    // point's (no square root of x^3 - 3x + b), each refused by public_key::from_bytes.
     BOOST_TEST_EQ(seen.invalid, 24);
     BOOST_TEST_EQ(seen.acceptable, 1);
-    BOOST_TEST_EQ(seen.compressed_refused, 1);
+    BOOST_TEST_EQ(seen.compressed, 8);
 }
 
 }  // namespace

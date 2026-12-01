@@ -20,7 +20,7 @@
 // without linking it stops here, with the line to write.
 #ifndef WEBCPP_CRYPTO_HAS_BEARSSL
 // clang-format off
-#error "webcpp::crypto: the backend BearSSL is used and not linked. In the program's Jamfile, add /third_party//bearssl beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"
+#error "webcpp::crypto: the backend BearSSL is used and not linked. In the program's Jamfile, add /third_party//bearssl beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c and src/p256_decompress_bearssl.c)"
 // clang-format on
 #else
 

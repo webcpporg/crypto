@@ -405,6 +405,31 @@ def a_fault(data: generate.Data, declared: dict[str, list[str]], wanted: str) ->
         raise AssertionError(f'no fault saying {wanted}')
 
 
+def test_a_without_b2_text_names_every_c_file_of_the_backend(_: Path) -> None:
+    sources = ['canary_bearssl.c', 'p256_decompress_bearssl.c', 'canary_sodium.c']
+
+    def refused(data: generate.Data, wanted: str) -> None:
+        try:
+            generate.check_backend_sources(data, sources)
+        except generate.Fault as fault:
+            assert wanted in str(fault), fault
+        else:
+            raise AssertionError(f'no fault saying {wanted}')
+
+    data = small_table()
+    data['backends']['bearssl']['without_b2'] = 'link BearSSL built with src/canary_bearssl.c'
+    data['backends']['sodium']['without_b2'] = 'link libsodium built with src/canary_sodium.c'
+    refused(data, 'the backend bearssl\'s without_b2 names no src/p256_decompress_bearssl.c')
+    data['backends']['bearssl']['without_b2'] = ('link BearSSL built with src/canary_bearssl.c '
+                                                 'and src/p256_decompress_bearssl.c')
+    data['fixes'] = {'canary_without': 'Compile `src/canary_bearssl.c` with the library.'}
+    refused(data, 'the fix canary_without names src/canary_bearssl.c and not '
+                  'src/p256_decompress_bearssl.c')
+    data['fixes'] = {'canary_without': ('Compile `src/canary_bearssl.c` and '
+                                        '`src/p256_decompress_bearssl.c` with the library.')}
+    generate.check_backend_sources(data, sources)
+
+
 def test_a_backend_without_a_family_is_refused_naming_those_that_have_it(_: Path) -> None:
     header = generate.capabilities_header(small_table())
     assert ('static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, '
@@ -1631,6 +1656,7 @@ CASES: list[Callable[[Path], None]] = [
     test_llms_gives_no_default_where_the_family_has_none,
     test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it,
     test_a_namespace_table_is_split_into_its_parts,
+    test_a_without_b2_text_names_every_c_file_of_the_backend,
 ]
 
 

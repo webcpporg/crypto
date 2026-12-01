@@ -60,8 +60,6 @@ inline constexpr std::size_t secret_key_size = 32;
 inline constexpr std::size_t coordinate_size = 32;
 /** The size of a public key, SEC 1's uncompressed point 04 || x || y. */
 inline constexpr std::size_t public_key_size = 65;
-/** The size of SEC 1's compressed point, 02 or 03 by y's parity, then x. */
-inline constexpr std::size_t compressed_public_key_size = 33;
 /** The size of the digest ECDSA signs, SHA-256's. */
 inline constexpr std::size_t digest_size = 32;
 /** The size of a signature, r || s (IEEE P1363, WebCrypto's form). */
@@ -222,8 +220,6 @@ public:
     using backend_type = Backend;
     /** The size of the encoded point, uncompressed. */
     static constexpr std::size_t public_key_size = p256::public_key_size;
-    /** The size of the compressed point. */
-    static constexpr std::size_t compressed_public_key_size = p256::compressed_public_key_size;
     /** The size of a coordinate. */
     static constexpr std::size_t coordinate_size = p256::coordinate_size;
 
@@ -243,7 +239,7 @@ public:
     [[nodiscard]] static boost::system::result<basic_public_key> from_bytes(
         std::span<std::uint8_t const> encoded_point) noexcept {
         secure::timing_guard const timing_scope;
-        if (encoded_point.size() == compressed_public_key_size) {
+        if (encoded_point.size() == 1 + coordinate_size) {
             if (encoded_point[0] != 0x02 && encoded_point[0] != 0x03) {
                 return error::invalid_public_key;
             }
@@ -295,8 +291,8 @@ public:
      *
      * @return 33 bytes: 02 when y is even, 03 when it is odd, then x.
      */
-    [[nodiscard]] std::array<std::uint8_t, compressed_public_key_size> compressed() const noexcept {
-        std::array<std::uint8_t, compressed_public_key_size> compressed_point{};
+    [[nodiscard]] std::array<std::uint8_t, 1 + coordinate_size> compressed() const noexcept {
+        std::array<std::uint8_t, 1 + coordinate_size> compressed_point{};
         compressed_point[0] = static_cast<std::uint8_t>(0x02U | (point_.back() & 1U));
         std::ranges::copy(std::span<std::uint8_t const>(point_).subspan(1, coordinate_size),
                           compressed_point.begin() + 1);

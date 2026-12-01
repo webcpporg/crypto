@@ -475,6 +475,38 @@ def cell_targets(data: Data, family: Data, backend: str) -> List[str]:
     return [target for target in data['targets'] if target in wanted]
 
 
+def check_backend_sources(data: Data, sources: List[str]) -> None:
+    """Checks that each text telling a build without b2 what to compile into a backend's library
+    names every C file of crypto's for it: `src/<name>_<backend>.c` of `sources` (libs/crypto/src),
+    the canary and, for BearSSL, P-256's decompression. A backend's `without_b2` names them all, and
+    so does every other text of crypto.json that names one, a canary's fixture or fix; else a
+    library built as the text says fails at link with a symbol whose name is no instruction."""
+    for tag, facts in data['backends'].items():
+        files = sorted(f'src/{name}' for name in sources if name.endswith(f'_{tag}.c'))
+        if not files:
+            continue
+        if 'without_b2' in facts:
+            for file in files:
+                if file not in facts['without_b2']:
+                    raise Fault(f'crypto.json: the backend {tag}\'s without_b2 names no {file}')
+
+        def texts(value: object, path: str) -> List[Tuple[str, str]]:
+            if isinstance(value, dict):
+                return [found for key, item in value.items()
+                        for found in texts(item, key if path == '' else f'{path} {key}')]
+            if isinstance(value, list):
+                return [found for item in value for found in texts(item, path)]
+            return [(path, value)] if isinstance(value, str) else []
+
+        for section, kind in (('fixes', 'fix'), ('fixtures', 'fixture')):
+            for key, text in texts(data.get(section, {}), ''):
+                named = [file for file in files if file in text]
+                for file in files:
+                    if named and file not in text:
+                        raise Fault(f'crypto.json: the {kind} {key} names {named[0]} '
+                                    f'and not {file}')
+
+
 def check_families(data: Data, declared: Dict[str, List[str]]) -> None:
     """Checks crypto.json's families against its backends, its operations and the tests: a cell is
     claimed only for a tag of `backends`, on a target it is built for and where a test of the
@@ -1967,6 +1999,7 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
             raise Fault(f'crypto.json describes the fixture {name}, which the tree does not hold')
     matrix = Matrix(data, declared, refusals)
     check_families(data, declared)
+    check_backend_sources(data, sorted(path.name for path in (library / 'src').glob('*.c')))
     generated = DOC / 'generated'
     files: Dict[Path, str] = {}
     performance = read_performance(library)

@@ -92,6 +92,10 @@ constexpr std::uint64_t generator_seed = 0x5032353673736cULL;
 using bytes = std::vector<std::uint8_t>;
 using scalar_bytes = std::array<std::uint8_t, p256::secret_key_size>;
 
+// The size of the compressed point, raw(compressed)'s.
+constexpr std::size_t compressed_size =
+    formats::max_encoded_size<formats::raw_t<formats::compressed_t>, p256::public_key>;
+
 /** Frees an EVP_PKEY. */
 struct pkey_free {
     void operator()(EVP_PKEY* key) const noexcept { EVP_PKEY_free(key); }
@@ -472,7 +476,7 @@ bytes openssl_compressed(EVP_PKEY const* key) {
         EC_GROUP_new_by_curve_name(NID_X9_62_prime256v1)};
     std::unique_ptr<EC_POINT, point_free> const point{group ? EC_POINT_new(group.get()) : nullptr};
     bytes const uncompressed = openssl_point(key);
-    bytes compressed(p256::compressed_public_key_size);
+    bytes compressed(compressed_size);
     if (!point ||
         EC_POINT_oct2point(group.get(), point.get(), uncompressed.data(), uncompressed.size(),
                            nullptr) != 1 ||
@@ -634,7 +638,7 @@ void compressed_points() {
     for (auto const& group : document.at("testGroups").as_array()) {
         for (auto const& test_case : group.at("tests").as_array()) {
             auto const input = test::from_hex(str(test_case.at("public")));
-            if (input.size() != p256::compressed_public_key_size) {
+            if (input.size() != compressed_size) {
                 continue;
             }
             bytes const by_crypto = crypto_decoded_point(input);

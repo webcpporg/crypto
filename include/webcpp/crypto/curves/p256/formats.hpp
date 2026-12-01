@@ -104,7 +104,7 @@ inline constexpr std::size_t p256_spki_size =
 
 /** The size of P-256's SPKI around the compressed point. */
 inline constexpr std::size_t p256_spki_compressed_size =
-    p256_spki_compressed_prefix.size() + curves::p256::compressed_public_key_size;
+    p256_spki_compressed_prefix.size() + 1 + curves::p256::coordinate_size;
 
 /** The size of P-256's PKCS#8: the prefix, the scalar, the infix and the public point. */
 inline constexpr std::size_t p256_pkcs8_size =
@@ -280,7 +280,7 @@ struct value_codec<crypto::formats::raw_t<Form>, crypto::curves::p256::basic_pub
     static constexpr output_kind output = output_kind::bytes;
     /** The point's size, 65 bytes, or 33 compressed. */
     static constexpr std::size_t max_encoded_size =
-        compressed_form ? key_type::compressed_public_key_size : key_type::public_key_size;
+        compressed_form ? 1 + key_type::coordinate_size : key_type::public_key_size;
     /** The decode takes at most the form's size: the default form's 65 bytes or 33. */
     static constexpr std::size_t max_decode_input_size = max_encoded_size;
 

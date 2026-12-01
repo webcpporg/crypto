@@ -60,9 +60,9 @@ extern "C" int LLVMFuzzerTestOneInput(std::uint8_t const* data, std::size_t size
     std::span<std::uint8_t const> const input{data, size};
     webcpp::crypto::test::fuzz_decode<p256::public_key>(formats::raw(formats::compressed), input);
     webcpp::crypto::test::fuzz_decode<p256::public_key>(formats::raw(formats::uncompressed), input);
-    same_as_named<p256::public_key>(formats::raw, formats::raw(formats::compressed),
-                                    formats::raw(formats::uncompressed), input,
-                                    p256::compressed_public_key_size);
+    same_as_named<p256::public_key>(
+        formats::raw, formats::raw(formats::compressed), formats::raw(formats::uncompressed), input,
+        formats::max_encoded_size<formats::raw_t<formats::compressed_t>, p256::public_key>);
     webcpp::crypto::test::fuzz_decode<p256::keypair>(formats::raw, input);
     return 0;
 }

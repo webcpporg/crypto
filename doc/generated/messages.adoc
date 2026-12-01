@@ -235,7 +235,7 @@ The fix: Call `+crypto::verify+` for a key the asynchronous family lacks (secp25
 
 |`+bearssl_not_linked+`
 |native, wasip2
-|`+webcpp::crypto: the backend BearSSL is used and not linked. In the program's Jamfile, add /third_party//bearssl beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+|`+webcpp::crypto: the backend BearSSL is used and not linked. In the program's Jamfile, add /third_party//bearssl beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c and src/p256_decompress_bearssl.c)+`
 
 The fix: Add `+/third_party//bearssl+`.
 
@@ -517,7 +517,7 @@ The fix: Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp2
 
 |`+no_backend_wasm+`
 |wasip2, wasip3
-|`+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+|`+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c and src/p256_decompress_bearssl.c)+`
 
 The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/third_party//bearssl+` there, or, with OpenSSL linked, name it in the type, as in `+gcm<aes256<backends::openssl>>+`.
 
@@ -553,13 +553,13 @@ The fix: Name `+/webcpp/crypto//openssl+`, which builds OpenSSL 3.5.9; without b
 
 |`+openssl_only_on_wasi+`
 |wasip2, wasip3
-|`+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+|`+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c and src/p256_decompress_bearssl.c)+`
 
 The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/third_party//bearssl+` there, or, with OpenSSL linked, name it in the type, as in `+gcm<aes256<backends::openssl>>+`.
 
 |`+p256_default_not_linked+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+|`+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c and src/p256_decompress_bearssl.c)+`
 
 The fix: Add `+/webcpp/crypto//p256-default+`, which links `+/third_party//bearssl+` on every target.
 
@@ -1180,7 +1180,7 @@ On each target, the build's output contains:
 ** `+undefined symbol: webcpp_crypto_ctaes_9be056a_default__add_third_party_ctaes_to_your_link+`
 ** `pass:[em++: error:]`
 
-`+canary_missing+`:: BearSSL's headers used without its library, built by other means than b2. The fix: Link the library through b2, `+/third_party//bearssl+`; built by other means, it must be the pinned commit, with webcpp's `+src/canary_bearssl.c+`.
+`+canary_missing+`:: BearSSL's headers used without its library, built by other means than b2. The fix: Link the library through b2, `+/third_party//bearssl+`; built by other means, it must be the pinned commit, with webcpp's `+src/canary_bearssl.c+` and `+src/p256_decompress_bearssl.c+`.
 +
 Its Jamfile:
 +
@@ -1348,7 +1348,7 @@ On each target, the build's output contains:
 ** `+undefined symbol: webcpp_crypto_sodium_0000000_portable__add_third_party_sodium_to_your_link+`
 ** `pass:[em++: error:]`
 
-`+canary_without+`:: A BearSSL built from its sources without webcpp's `+src/canary_bearssl.c+`. The fix: Compile webcpp's `+src/canary_bearssl.c+` with the library, or link it through b2.
+`+canary_without+`:: A BearSSL built from its sources without webcpp's `+src/canary_bearssl.c+` and `+src/p256_decompress_bearssl.c+`. The fix: Compile webcpp's `+src/canary_bearssl.c+` and `+src/p256_decompress_bearssl.c+` with the library, or link it through b2.
 +
 Its Jamfile:
 +
@@ -1620,7 +1620,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/no_backend_on_emscrip
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+** `+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c and src/p256_decompress_bearssl.c)+`
 
 `+openssl_memory_on_emscripten+`:: The memory option of the OpenSSL backend set in a build for Emscripten. The fix: Remove `+<define>WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE+` from the WebAssembly build: give that build a project of its own, without the define and OpenSSL, naming `+/third_party//bearssl+`. On WebAssembly the backend is BearSSL, which allocates nothing.
 +
@@ -1662,7 +1662,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/p256_default_not_link
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+** `+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c and src/p256_decompress_bearssl.c)+`
 
 `+p256_on_sodium_on_emscripten+`:: A program for Emscripten that names libsodium, which has no P-256, in a P-256 key pair's type. The fix: As `+p256_on_sodium+`.
 +
@@ -1784,7 +1784,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+canary_missing+`
 |the link
-|Link the library through b2, `+/third_party//bearssl+`; built by other means, it must be the pinned commit, with webcpp's `+src/canary_bearssl.c+`.
+|Link the library through b2, `+/third_party//bearssl+`; built by other means, it must be the pinned commit, with webcpp's `+src/canary_bearssl.c+` and `+src/p256_decompress_bearssl.c+`.
 
 |`+canary_other_commit+`
 |the link

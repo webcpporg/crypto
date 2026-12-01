@@ -37,9 +37,12 @@ extern "C" int LLVMFuzzerTestOneInput(std::uint8_t const* data, std::size_t size
         formats::pem(formats::spki(formats::compressed)), text);
     auto const uncompressed = webcpp::crypto::decode<p256::public_key>(
         formats::pem(formats::spki(formats::uncompressed)), text);
+    // Refused by both, either named form's error is the default's: the armor's own, or the SPKI's
+    // invalid_encoding, whatever the payload.
     auto const& by_name = compressed ? compressed : uncompressed;
     webcpp::crypto::test::fuzz_detail::expect(
-        by_default.has_value() == by_name.has_value() && (!by_default || *by_default == *by_name),
+        by_default.has_value() == by_name.has_value() &&
+            (by_default ? *by_default == *by_name : by_default.error() == by_name.error()),
         "the default form decodes otherwise than the named one");
     return 0;
 }

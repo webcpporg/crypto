@@ -47,6 +47,7 @@ std::size_t engine_calls = 0;
 #include <cstdint>
 #include <memory>
 #include <span>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -346,7 +347,9 @@ void traits() {
                                  crypto::backends::bearssl>);
     static_assert(p256::secret_key_size == 32 && p256::coordinate_size == 32 &&
                   p256::public_key_size == 65 && p256::digest_size == 32 &&
-                  p256::signature_size == 64 && p256::compressed_public_key_size == 33);
+                  p256::signature_size == 64);
+    static_assert(std::tuple_size_v<decltype(std::declval<public_key const&>().compressed())> ==
+                  33);
     static_assert(std::is_same_v<decltype(std::declval<keypair const&>().secret()),
                                  boost::system::result<secure::secret<32>>>);
     static_assert(crypto::keypair<keypair>);

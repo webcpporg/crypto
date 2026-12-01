@@ -1825,8 +1825,13 @@ def declared_brief(library: Path, operation: Data, function: str) -> str:
 
 def llms_entry(library: Path, operation: Data, function: str) -> str:
     """The line of llms.txt that lists a function of an operation, under the operation's entry:
-    its bare name, a function written `class::name` included, and its brief."""
+    its bare name, a function written `class::name` included, and its brief; `class::name` where
+    another function of the operation has the same bare name (the members `encode` and `decode`
+    of each of a curve's types), so that each line says whose it is."""
     name = function.rpartition('::')[2]
+    bare_names = [listed.rpartition('::')[2] for listed in operation.get('functions', [])]
+    if bare_names.count(name) > 1:
+        name = function
     return f'  - {name}: {declared_brief(library, operation, function)}'
 
 

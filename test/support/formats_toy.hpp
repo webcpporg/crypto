@@ -377,13 +377,13 @@ struct value_codec<crypto::formats::raw_t<>, crypto::test::toy_key> {
         return 8;
     }
 
-    static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
-                                      crypto::test::toy_key const& key,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
+                                                    crypto::test::toy_key const& key,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         return crypto::test::write_toy({}, key.bytes(), output_bytes);
     }
 
-    static result<crypto::test::toy_key> decode(
+    [[nodiscard]] static result<crypto::test::toy_key> decode(
         crypto::formats::raw_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         if (!crypto::test::toy_layout(input_bytes, {}, crypto::test::toy_key::size)) {
@@ -407,13 +407,13 @@ struct value_codec<crypto::formats::spki_t<>, crypto::test::toy_key> {
         return 12;
     }
 
-    static result<std::size_t> encode(crypto::formats::spki_t<> const& /*format*/,
-                                      crypto::test::toy_key const& key,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::spki_t<> const& /*format*/,
+                                                    crypto::test::toy_key const& key,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         return crypto::test::write_toy(crypto::test::toy_spki_prefix, key.bytes(), output_bytes);
     }
 
-    static result<crypto::test::toy_key> decode(
+    [[nodiscard]] static result<crypto::test::toy_key> decode(
         crypto::formats::spki_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         if (!crypto::test::toy_layout(input_bytes, crypto::test::toy_spki_prefix,
@@ -440,9 +440,9 @@ struct value_codec<crypto::formats::raw_t<>, crypto::test::toy_keypair> {
         return 8;
     }
 
-    static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
-                                      crypto::test::toy_keypair const& key_pair,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
+                                                    crypto::test::toy_keypair const& key_pair,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         secure::timing_guard const timing_scope{true};
         if (!key_pair.valid()) {
             return crypto::error::invalid_state;
@@ -450,7 +450,7 @@ struct value_codec<crypto::formats::raw_t<>, crypto::test::toy_keypair> {
         return crypto::test::write_toy({}, key_pair.secret(), output_bytes);
     }
 
-    static result<crypto::test::toy_keypair> decode(
+    [[nodiscard]] static result<crypto::test::toy_keypair> decode(
         crypto::formats::raw_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         secure::timing_guard const timing_scope{true};
@@ -478,9 +478,9 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::test::toy_keypair> {
         return 12;
     }
 
-    static result<std::size_t> encode(crypto::formats::pkcs8_t const& /*format*/,
-                                      crypto::test::toy_keypair const& key_pair,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::pkcs8_t const& /*format*/,
+                                                    crypto::test::toy_keypair const& key_pair,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         secure::timing_guard const timing_scope{true};
         if (!key_pair.valid()) {
             return crypto::error::invalid_state;
@@ -489,7 +489,7 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::test::toy_keypair> {
                                        output_bytes);
     }
 
-    static result<crypto::test::toy_keypair> decode(
+    [[nodiscard]] static result<crypto::test::toy_keypair> decode(
         crypto::formats::pkcs8_t const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         secure::timing_guard const timing_scope{true};
@@ -529,13 +529,13 @@ struct value_codec<crypto::formats::raw_t<>, crypto::test::toy_point> {
         return 8;
     }
 
-    static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
-                                      crypto::test::toy_point const& point,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
+                                                    crypto::test::toy_point const& point,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         return crypto::test::write_toy({}, point.bytes(), output_bytes);
     }
 
-    static result<crypto::test::toy_point> decode(
+    [[nodiscard]] static result<crypto::test::toy_point> decode(
         crypto::formats::raw_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         if (!crypto::test::toy_layout(input_bytes, {}, crypto::test::toy_point::size)) {
@@ -559,7 +559,7 @@ struct value_codec<crypto::formats::raw_t<crypto::formats::xonly_t>, crypto::tes
         return 4;
     }
 
-    static result<std::size_t> encode(
+    [[nodiscard]] static result<std::size_t> encode(
         crypto::formats::raw_t<crypto::formats::xonly_t> const& /*format*/,
         crypto::test::toy_point const& point, std::span<std::uint8_t> output_bytes) noexcept {
         return crypto::test::write_toy({}, std::span(point.bytes()).first<4>(), output_bytes);
@@ -578,13 +578,13 @@ struct value_codec<crypto::formats::raw_t<>, crypto::test::toy_signature> {
         return 4;
     }
 
-    static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
-                                      crypto::test::toy_signature const& signature,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
+                                                    crypto::test::toy_signature const& signature,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         return crypto::test::write_toy({}, signature.bytes(), output_bytes);
     }
 
-    static result<crypto::test::toy_signature> decode(
+    [[nodiscard]] static result<crypto::test::toy_signature> decode(
         crypto::formats::raw_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         if (!crypto::test::toy_layout(input_bytes, {}, crypto::test::toy_signature::size)) {
@@ -608,9 +608,9 @@ struct value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key> {
         return 16;
     }
 
-    static result<std::size_t> encode(crypto::test::stand_in_text_t const& /*format*/,
-                                      crypto::test::toy_key const& key,
-                                      std::span<char> output_text) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::test::stand_in_text_t const& /*format*/,
+                                                    crypto::test::toy_key const& key,
+                                                    std::span<char> output_text) noexcept {
         constexpr std::string_view digits = "0123456789abcdef";
         if (output_text.size() < 16) {
             return error::output_too_small;
@@ -623,8 +623,8 @@ struct value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key> {
         return std::size_t{16};
     }
 
-    static result<crypto::test::toy_key> decode(crypto::test::stand_in_text_t const& /*format*/,
-                                                std::string_view input_text) noexcept {
+    [[nodiscard]] static result<crypto::test::toy_key> decode(
+        crypto::test::stand_in_text_t const& /*format*/, std::string_view input_text) noexcept {
         constexpr std::string_view digits = "0123456789abcdef";
         if (input_text.size() != 16) {
             return crypto::error::invalid_encoding;

@@ -33,6 +33,7 @@
 #include <webcpp/codecs.hpp>
 #include <webcpp/codecs/armor.hpp>
 #include <webcpp/crypto/detail/curve_of.hpp>
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/erase_secret.hpp>
@@ -1067,7 +1068,8 @@ namespace webcpp::crypto::detail {
  */
 template <class Tag, std::size_t Size>
 template <class Format>
-auto basic_signature<Tag, Size>::encode(Format const& format) const noexcept {
+auto basic_signature<Tag, Size>::encode(Format const& format) const
+    noexcept(detail::encode_is_noexcept<Format, basic_signature>()) {
     return crypto::encode(format, *this);
 }
 
@@ -1082,7 +1084,8 @@ auto basic_signature<Tag, Size>::encode(Format const& format) const noexcept {
  */
 template <class Tag, std::size_t Size>
 template <class Format, class Input>
-auto basic_signature<Tag, Size>::decode(Format const& format, Input const& input) noexcept {
+auto basic_signature<Tag, Size>::decode(Format const& format, Input const& input) noexcept(
+    detail::decode_is_noexcept<basic_signature, Format, Input>()) {
     return crypto::decode<basic_signature>(format, input);
 }
 

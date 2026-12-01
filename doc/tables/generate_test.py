@@ -227,7 +227,8 @@ def test_a_qualified_function_is_read_in_its_class(scratch: Path) -> None:
 
 def test_an_index_entry_names_a_qualified_function_bare(scratch: Path) -> None:
     # llms.txt lists a class's functions under the class: `signer::sign` is read in its class
-    # and written `sign`, as every other entry is.
+    # and written `sign`, as every other entry is, unless another function of the operation has
+    # that bare name: then it is written whole.
     written(scratch, 'include/webcpp/crypto/two.hpp', (
         'namespace webcpp::crypto {\n'
         'class key {\npublic:\n    /** Signs a message. */\n    int sign(int message);\n};\n'
@@ -238,6 +239,10 @@ def test_an_index_entry_names_a_qualified_function_bare(scratch: Path) -> None:
     assert entry == '  - sign: Signs the message given in pieces.', entry
     entry = generate.llms_entry(scratch, operation, 'sign')
     assert entry == '  - sign: Signs a message.', entry
+    # Two functions of one bare name in the operation: each line names its class.
+    operation['functions'] = ['signer::sign', 'sign']
+    entry = generate.llms_entry(scratch, operation, 'signer::sign')
+    assert entry == '  - signer::sign: Signs the message given in pieces.', entry
 
 
 def test_the_edge_cases_table_has_a_row_per_case_and_a_column_per_verdict(_: Path) -> None:

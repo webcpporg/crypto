@@ -41,7 +41,8 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/secret_key_encryption/secretbox.hpp
   crypto/detail/p_curves.hpp crypto/signing.hpp crypto/keypair.hpp
   crypto/factories.hpp crypto/detail/asynchronous.hpp
-  crypto/detail/signature.hpp crypto/detail/curve_of.hpp crypto/formats.hpp ;
+  crypto/detail/signature.hpp crypto/detail/curve_of.hpp
+  crypto/detail/format_members.hpp crypto/formats.hpp ;
 # detail/heavy.hpp compiles alone only with webcpp::asio, which it includes
 # where the build has threads; async.hpp, which includes it, only with
 # webcpp::asio on every target.

@@ -323,6 +323,34 @@ void refused_pairs() {
                                          ed25519::public_key>());
 }
 
+// Every pair has the members, so that support/format_checks.hpp never skips them, and they are
+// noexcept, as the verbs are on crypto's pairs.
+namespace member_checks {
+using crypto::test::has_members;
+using ed25519::keypair;
+using ed25519::public_key;
+using ed25519::signature;
+using bytes_input = std::span<std::uint8_t const>;
+using formats::pem_t;
+using formats::pkcs8_t;
+using formats::raw_t;
+using formats::spki_t;
+static_assert(has_members<raw_t<>, public_key>);
+static_assert(has_members<spki_t<>, public_key>);
+static_assert(has_members<pem_t<spki_t<>>, public_key>);
+static_assert(has_members<raw_t<>, keypair>);
+static_assert(has_members<pkcs8_t, keypair>);
+static_assert(has_members<pem_t<pkcs8_t>, keypair>);
+static_assert(has_members<raw_t<>, signature>);
+static_assert(noexcept(std::declval<public_key const&>().encode(formats::spki)));
+static_assert(noexcept(public_key::decode(formats::spki, std::declval<bytes_input>())));
+static_assert(noexcept(public_key::decode(formats::pem(formats::spki), std::string_view{})));
+static_assert(noexcept(std::declval<keypair const&>().encode(formats::pem(formats::pkcs8))));
+static_assert(noexcept(keypair::decode(formats::pkcs8, std::declval<bytes_input>())));
+static_assert(noexcept(std::declval<signature const&>().encode(formats::raw)));
+static_assert(noexcept(signature::decode(formats::raw, std::declval<bytes_input>())));
+}  // namespace member_checks
+
 /**
  * Every form of every pair on RFC 8410's key pair and a signature of it: the same encoding from
  * crypto::encode, codecs::encode, the members, the span form and codecs' token; the decodes; a
@@ -746,6 +774,21 @@ void moved_from_key_pair() {
         crypto::encode(formats::pem(formats::pkcs8), source, std::span(text_out));
     BOOST_TEST(!text_written.has_value() && text_written.error() == crypto::error::invalid_state);
     BOOST_TEST(all_untouched(text_out));
+
+    // A span too short as well: the value codecs give the value's fault first, as codecs orders an
+    // encode's; codecs' buffer form, which checks the exact size before it calls them, refuses the
+    // size first. Nothing is written either way.
+    using raw_codec = codecs::value_codec<formats::raw_t<>, ed25519::keypair>;
+    using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, ed25519::keypair>;
+    auto const short_raw = raw_codec::encode(formats::raw, source, std::span(raw_out).first(31));
+    BOOST_TEST(!short_raw.has_value() && short_raw.error() == crypto::error::invalid_state);
+    auto const short_pkcs8 =
+        pkcs8_codec::encode(formats::pkcs8, source, std::span(pkcs8_out).first(47));
+    BOOST_TEST(!short_pkcs8.has_value() && short_pkcs8.error() == crypto::error::invalid_state);
+    auto const short_span = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out).first(47));
+    BOOST_TEST(!short_span.has_value() && short_span.error() == codecs::error::output_too_small);
+    BOOST_TEST(all_untouched(raw_out));
+    BOOST_TEST(all_untouched(pkcs8_out));
     // NOLINTEND(bugprone-use-after-move,hicpp-invalid-access-moved)
 }
 

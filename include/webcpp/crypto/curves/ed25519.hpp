@@ -36,6 +36,7 @@
 #include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -454,7 +455,8 @@ public:
      * @return What `crypto::encode(format, key)` returns.
      */
     template <class Format>
-    [[nodiscard]] auto encode(Format const& format) const noexcept;
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, public_key>());
 
     /**
      * Decodes a public key from `input` in `format`, as `crypto::decode<public_key>` does.
@@ -468,7 +470,8 @@ public:
      * @return What `crypto::decode<public_key>(format, input)` returns.
      */
     template <class Format, class Input>
-    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept;
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<public_key, Format, Input>());
 
     /**
      * Whether two keys are the same bytes.
@@ -825,7 +828,8 @@ public:
      * @return What `crypto::encode(format, key_pair)` returns.
      */
     template <class Format>
-    [[nodiscard]] auto encode(Format const& format) const noexcept;
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_keypair>());
 
     /**
      * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>` does.
@@ -839,7 +843,8 @@ public:
      * @return What `crypto::decode<basic_keypair>(format, input)` returns.
      */
     template <class Format, class Input>
-    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept;
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_keypair, Format, Input>());
 
 private:
     basic_keypair() noexcept = default;

@@ -15,6 +15,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/error.hpp>
 
 #include <boost/system/result.hpp>
@@ -134,16 +135,16 @@ public:
      * Encodes the signature in `format`, as `crypto::encode(format, signature)` does.
      *
      * The formats are `formats::raw`, its bytes, and, for an ECDSA signature, `formats::der`.
-     * Defined by
-     * `<webcpp/crypto/formats.hpp>`, which the curve's formats header includes: without it, the
-     * call is the compiler's "deduced return type used before it is defined".
+     * Defined by `<webcpp/crypto/formats.hpp>`, which the curve's formats header includes:
+     * without it, the call is the compiler's "deduced return type used before it is defined".
      *
      * @tparam Format The format's type.
      * @param format The format.
      * @return What `crypto::encode(format, signature)` returns.
      */
     template <class Format>
-    [[nodiscard]] auto encode(Format const& format) const noexcept;
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_signature>());
 
     /**
      * Decodes a signature from `input` in `format`, as `crypto::decode<T>` does.
@@ -157,7 +158,8 @@ public:
      * @return What `crypto::decode<T>(format, input)` returns.
      */
     template <class Format, class Input>
-    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept;
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_signature, Format, Input>());
 
     /**
      * Whether two signatures hold the same bytes; a signature is public, so the comparison need

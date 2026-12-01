@@ -151,7 +151,7 @@
 |native, wasip2, wasip3, emscripten
 |`+x25519_sodium+`, `+oracle_25519+`
 
-|`+crypto::encode+`, `+crypto::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::keypair::decode+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::ed25519::public_key::encode+`, `+public_key::decode+`, `+keypair::encode+`, `+keypair::decode+`, `+signature::encode+`, `+signature::decode+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+formats_ed25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
@@ -438,7 +438,7 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 
-|`+crypto::encode+`, `+crypto::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::keypair::decode+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::ed25519::public_key::encode+`, `+public_key::decode+`, `+keypair::encode+`, `+keypair::decode+`, `+signature::encode+`, `+signature::decode+`
 |libsodium
 |libsodium
 |libsodium

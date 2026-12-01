@@ -82,6 +82,17 @@ struct ed25519_formats_engine;
 template <class Backend>
 struct ed25519_keypair_access {
     /**
+     * Whether the key pair holds a key: false moved from.
+     *
+     * @param key_pair The key pair.
+     * @return Whether it holds a key.
+     */
+    [[nodiscard]] static bool keyed(
+        curves::ed25519::basic_keypair<Backend> const& key_pair) noexcept {
+        return key_pair.keyed_;
+    }
+
+    /**
      * Writes the key pair's PKCS#8.
      *
      * @param key_pair The key pair.
@@ -234,9 +245,9 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::public_key
      * @param output_bytes The caller's output.
      * @return 32; `output_too_small`, with nothing written.
      */
-    static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
-                                      crypto::curves::ed25519::public_key const& key,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
+                                                    crypto::curves::ed25519::public_key const& key,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         auto const key_bytes = key.bytes();
         return crypto::detail::ed25519_write(key_bytes, output_bytes);
     }
@@ -247,7 +258,7 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::public_key
      * @param input_bytes The bytes.
      * @return The key; `invalid_public_key` for another size.
      */
-    static result<crypto::curves::ed25519::public_key> decode(
+    [[nodiscard]] static result<crypto::curves::ed25519::public_key> decode(
         crypto::formats::raw_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         return crypto::curves::ed25519::public_key::from_bytes(input_bytes);
@@ -289,9 +300,9 @@ struct value_codec<crypto::formats::spki_t<>, crypto::curves::ed25519::public_ke
      * @return 44; `output_too_small`, with nothing written.
      */
     template <class Backend = crypto::default_backend_t<crypto::families::ed25519>>
-    static result<std::size_t> encode(crypto::formats::spki_t<> const& /*format*/,
-                                      crypto::curves::ed25519::public_key const& key,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::spki_t<> const& /*format*/,
+                                                    crypto::curves::ed25519::public_key const& key,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         if (output_bytes.size() < max_encoded_size) {
             return error::output_too_small;
         }
@@ -310,7 +321,7 @@ struct value_codec<crypto::formats::spki_t<>, crypto::curves::ed25519::public_ke
      * @return The public key; `invalid_encoding`.
      */
     template <class Backend = crypto::default_backend_t<crypto::families::ed25519>>
-    static result<crypto::curves::ed25519::public_key> decode(
+    [[nodiscard]] static result<crypto::curves::ed25519::public_key> decode(
         crypto::formats::spki_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         secure::timing_guard const timing_scope;
@@ -368,16 +379,17 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::basic_keyp
      * @param output_bytes The caller's output.
      * @return 32; `invalid_state` moved from; `output_too_small`; nothing is written on an error.
      */
-    static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
-                                      keypair_type const& key_pair,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
+                                                    keypair_type const& key_pair,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if (output_bytes.size() < max_encoded_size) {
-            return error::output_too_small;
-        }
+        // The value's fault before the size's, as codecs orders an encode's faults.
         auto const seed_secret = key_pair.secret();
         if (!seed_secret) {
             return seed_secret.error();
+        }
+        if (output_bytes.size() < max_encoded_size) {
+            return error::output_too_small;
         }
         // Read unchecked: the error was returned above.
         return crypto::detail::ed25519_write(seed_secret.unsafe_value().bytes(), output_bytes);
@@ -389,8 +401,9 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::basic_keyp
      * @param input_bytes The seed.
      * @return The key pair; `invalid_key_size`; `backend_failure`.
      */
-    static result<keypair_type> decode(crypto::formats::raw_t<> const& /*format*/,
-                                       std::span<std::uint8_t const> input_bytes) noexcept {
+    [[nodiscard]] static result<keypair_type> decode(
+        crypto::formats::raw_t<> const& /*format*/,
+        std::span<std::uint8_t const> input_bytes) noexcept {
         secure::timing_guard const timing_scope;
         return keypair_type::from_secret(input_bytes);
     }
@@ -437,10 +450,14 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::curves::ed25519::basic_keyp
      * @param output_bytes The caller's output.
      * @return 48; `invalid_state` moved from; `output_too_small`; nothing is written on an error.
      */
-    static result<std::size_t> encode(crypto::formats::pkcs8_t const& /*format*/,
-                                      keypair_type const& key_pair,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(crypto::formats::pkcs8_t const& /*format*/,
+                                                    keypair_type const& key_pair,
+                                                    std::span<std::uint8_t> output_bytes) noexcept {
         secure::timing_guard const timing_scope;
+        // The value's fault before the size's, as codecs orders an encode's faults.
+        if (!crypto::detail::ed25519_keypair_access<Backend>::keyed(key_pair)) {
+            return crypto::error::invalid_state;
+        }
         if (output_bytes.size() < max_encoded_size) {
             return error::output_too_small;
         }
@@ -459,8 +476,9 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::curves::ed25519::basic_keyp
      * @param input_bytes The DER.
      * @return The key pair, made from the seed at once; `invalid_encoding`; `backend_failure`.
      */
-    static result<keypair_type> decode(crypto::formats::pkcs8_t const& /*format*/,
-                                       std::span<std::uint8_t const> input_bytes) noexcept {
+    [[nodiscard]] static result<keypair_type> decode(
+        crypto::formats::pkcs8_t const& /*format*/,
+        std::span<std::uint8_t const> input_bytes) noexcept {
         secure::timing_guard const timing_scope;
         if (input_bytes.size() != max_decode_input_size) {
             return crypto::error::invalid_encoding;
@@ -508,9 +526,10 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::signature>
      * @param output_bytes The caller's output.
      * @return 64; `output_too_small`, with nothing written.
      */
-    static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
-                                      crypto::curves::ed25519::signature const& signature,
-                                      std::span<std::uint8_t> output_bytes) noexcept {
+    [[nodiscard]] static result<std::size_t> encode(
+        crypto::formats::raw_t<> const& /*format*/,
+        crypto::curves::ed25519::signature const& signature,
+        std::span<std::uint8_t> output_bytes) noexcept {
         return crypto::detail::ed25519_write(signature.bytes(), output_bytes);
     }
 
@@ -520,7 +539,7 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::signature>
      * @param input_bytes The bytes.
      * @return The signature; `invalid_signature` for another size.
      */
-    static result<crypto::curves::ed25519::signature> decode(
+    [[nodiscard]] static result<crypto::curves::ed25519::signature> decode(
         crypto::formats::raw_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         return crypto::curves::ed25519::signature::from_bytes(input_bytes);
@@ -562,7 +581,8 @@ namespace webcpp::crypto::curves::ed25519 {
  * @return What `crypto::encode(format, *this)` returns.
  */
 template <class Format>
-auto public_key::encode(Format const& format) const noexcept {
+auto public_key::encode(Format const& format) const
+    noexcept(detail::encode_is_noexcept<Format, public_key>()) {
     return crypto::encode(format, *this);
 }
 
@@ -576,7 +596,8 @@ auto public_key::encode(Format const& format) const noexcept {
  * @return What `crypto::decode<public_key>(format, input)` returns.
  */
 template <class Format, class Input>
-auto public_key::decode(Format const& format, Input const& input) noexcept {
+auto public_key::decode(Format const& format, Input const& input) noexcept(
+    detail::decode_is_noexcept<public_key, Format, Input>()) {
     return crypto::decode<public_key>(format, input);
 }
 
@@ -589,7 +610,8 @@ auto public_key::decode(Format const& format, Input const& input) noexcept {
  */
 template <class Backend>
 template <class Format>
-auto basic_keypair<Backend>::encode(Format const& format) const noexcept {
+auto basic_keypair<Backend>::encode(Format const& format) const
+    noexcept(detail::encode_is_noexcept<Format, basic_keypair>()) {
     return crypto::encode(format, *this);
 }
 
@@ -604,7 +626,8 @@ auto basic_keypair<Backend>::encode(Format const& format) const noexcept {
  */
 template <class Backend>
 template <class Format, class Input>
-auto basic_keypair<Backend>::decode(Format const& format, Input const& input) noexcept {
+auto basic_keypair<Backend>::decode(Format const& format, Input const& input) noexcept(
+    detail::decode_is_noexcept<basic_keypair, Format, Input>()) {
     return crypto::decode<basic_keypair>(format, input);
 }
 

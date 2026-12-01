@@ -1785,9 +1785,9 @@ def declared_brief(library: Path, operation: Data, function: str) -> str:
     operation's headers: the description llms.txt gives it. A function written `class::name` is
     read in that class's body alone, for a name that another class of the header declares first.
     A function the operation's `function_headers` map to a header is read in that header instead
-    of the operation's. A function the operation's `overloads` name is read in the first declaration that holds the
-    text they give it, for a name another family's overload declares first. A function no header
-    declares is a fault."""
+    of the operation's. A function the operation's `overloads` name is read in the first
+    declaration that holds the text they give it, for a name another family's overload declares
+    first. A function no header declares is a fault."""
     scope, _, name = function.rpartition('::')
     overload = operation.get('overloads', {}).get(function)
     if name == 'operator()':

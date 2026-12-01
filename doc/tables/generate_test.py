@@ -1217,7 +1217,8 @@ def test_a_function_is_read_in_the_header_the_operation_maps_it_to(scratch: Path
         'namespace webcpp::crypto {\n/** Its own. */\nint low_s();\n}\n'))
     written(scratch, 'include/webcpp/crypto/detail/sig.hpp', (
         'namespace webcpp::crypto::detail {\n'
-        'class basic_signature {\npublic:\n/** Whether it is low. */\nbool is_low_s() const;\n};\n}\n'))
+        'class basic_signature {\npublic:\n/** Whether it is low. */\nbool is_low_s() const;\n};\n'
+        '}\n'))
     operation = {'id': 'e', 'header': '<webcpp/crypto/own.hpp>', 'free': True,
                  'function_headers': {
                      'basic_signature::is_low_s': '<webcpp/crypto/detail/sig.hpp>'}}

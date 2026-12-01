@@ -38,6 +38,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <ranges>
 #include <span>
 #include <string_view>
 #include <type_traits>
@@ -535,6 +536,11 @@ using formats_of_t = formats_of<T>::type;
  * The point forms `T` accepts for `Format`, a base form of its list: the default form alone unless
  * the type's formats header specializes it.
  *
+ * A specialization lists `formats::default_form_t` among its forms: a format named without a
+ * point form names it, and every pair of design D4 has its default form (the uncompressed point,
+ * or the x-only key's own 32 bytes). The verbs' check stops the build on a list without it, before
+ * the type's list is read.
+ *
  * @tparam Format The base form of a format.
  * @tparam T The value's type.
  */
@@ -700,6 +706,17 @@ inline constexpr bool checked_by_crypto_v =
     curve_of_v<Value> != curve_id::none && is_format_v<Format>;
 
 /**
+ * Whether `T`'s `forms_of` for `Format` lists `formats::default_form_t`, as every specialization
+ * must (a format named without a point form names it).
+ *
+ * @tparam Format The format's type.
+ * @tparam T The value's type.
+ */
+template <class Format, class T>
+inline constexpr bool default_form_listed_v =
+    in_list_v<formats::default_form_t, forms_of_t<typename form_owner<Format>::type, T>>;
+
+/**
  * Whether the pair passes crypto's check, in the direction `Decoding` says: always for a pair
  * crypto does not check; else the type's formats are declared, the pair has no reason of its own,
  * its list holds the format and its form, and codecs converts it.
@@ -714,13 +731,13 @@ consteval bool pair_accepted() noexcept {
     if constexpr (!checked_by_crypto_v<Format, Value>) {
         return true;
     } else if constexpr (Decoding) {
-        return formats_declared_v<Value> &&
+        return formats_declared_v<Value> && default_form_listed_v<Format, Value> &&
                decode_refusal_reason_v<Format, Value> == refusal_reason::none &&
                refusal_reason_v<Format, Value> == refusal_reason::none &&
                !format_refused<Format, Value, formats_of_t<Value>> &&
                codecs::decodable<Value, Format>;
     } else {
-        return formats_declared_v<Value> &&
+        return formats_declared_v<Value> && default_form_listed_v<Format, Value> &&
                refusal_reason_v<Format, Value> == refusal_reason::none &&
                !format_refused<Format, Value, formats_of_t<Value>> &&
                codecs::encodable<Value, Format>;
@@ -749,9 +766,9 @@ constexpr void refuse_for_reason() noexcept {
 
 /**
  * Stops the build for a pair `pair_accepted` refuses, with the first of crypto's sentences that
- * applies (design D3): the formats header to include; the pair's own reason; that the type has no
- * such format, the type's list printed in the failed requirement; or that codecs does not convert
- * the pair in this direction.
+ * applies (design D3): the formats header to include; a `forms_of` without the default form; the
+ * pair's own reason; that the type has no such format, the type's list printed in the failed
+ * requirement; or that codecs does not convert the pair in this direction.
  *
  * @tparam Decoding Whether the call decodes.
  * @tparam Format The format's type.
@@ -772,6 +789,10 @@ constexpr void refuse_pair() noexcept {
         static_assert(curve_of_v<Value> != curve_id::secp256k1 || formats_declared_v<Value>,
                       "webcpp::crypto: include <webcpp/crypto/curves/secp256k1/formats.hpp> to "
                       "encode or decode this type");
+    } else if constexpr (!default_form_listed_v<Format, Value>) {
+        static_assert(default_form_listed_v<Format, Value>,
+                      "webcpp::crypto: a forms_of specialization lists formats::default_form_t, "
+                      "the form of a format named without one");
     } else if constexpr (Decoding &&
                          decode_refusal_reason_v<Format, Value> != refusal_reason::none) {
         refuse_for_reason<decode_refusal_reason_v<Format, Value>>();
@@ -828,9 +849,34 @@ struct pem_inner<formats::pem_t<Inner>> {
 };
 
 /**
+ * Whether `Text` is a text a PEM decodes from, as codecs takes one: a type that converts to
+ * `std::string_view`, or a contiguous sized range of `char` (`std::span<char const>`,
+ * `std::vector<char>`).
+ *
+ * @tparam Text The input's type.
+ */
+template <class Text>
+concept pem_text =
+    std::is_convertible_v<Text const&, std::string_view> ||
+    (std::ranges::contiguous_range<Text const> && std::ranges::sized_range<Text const> &&
+     std::is_same_v<std::ranges::range_value_t<Text const>, char>);
+
+/**
+ * Whether the inner value codec of a PEM of `Value` states its decode bound, which sizes the
+ * in-place decode (owner decision 23).
+ *
+ * @tparam Inner The PEM's inner format.
+ * @tparam Value The value's type.
+ */
+template <class Inner, class Value>
+inline constexpr bool states_decode_bound_v =
+    requires { codecs::value_codec<Inner, Value>::max_decode_input_size; };
+
+/**
  * Whether `crypto::decode<Value>(format, input)` decodes in place (design R24): `Format` is a PEM,
- * `Input` is a text, and the inner value codec decodes bytes into `Value` and states its decode
- * bound.
+ * and either the pair is crypto's, which never goes to codecs' heap path (`decode_pem` stops the
+ * build on an input that is no text or an inner pair without its decode bound), or `Input` is a
+ * text and the inner value codec decodes bytes into `Value` and states its decode bound.
  *
  * @tparam Value The value's type.
  * @tparam Format The format's type.
@@ -839,14 +885,15 @@ struct pem_inner<formats::pem_t<Inner>> {
 template <class Value, class Format, class Input>
 inline constexpr bool decodes_in_place_v = false;
 
-/** A PEM of a text, whose inner value codec states its decode bound, decodes in place. */
+/** A PEM of crypto's pair, or of a text whose inner value codec states its bound, is in place. */
 template <class Value, class Inner, class Input>
-inline constexpr bool decodes_in_place_v<Value, formats::pem_t<Inner>, Input> = requires {
-    requires std::is_convertible_v<Input const&, std::string_view>;
-    requires codecs::decodable<Value, Inner>;
-    requires codecs::value_codec<Inner, Value>::output == codecs::output_kind::bytes;
-    requires codecs::value_codec<Inner, Value>::max_decode_input_size > 0;
-};
+inline constexpr bool decodes_in_place_v<Value, formats::pem_t<Inner>, Input> =
+    checked_by_crypto_v<formats::pem_t<Inner>, Value> || requires {
+        requires pem_text<Input>;
+        requires codecs::decodable<Value, Inner>;
+        requires codecs::value_codec<Inner, Value>::output == codecs::output_kind::bytes;
+        requires codecs::value_codec<Inner, Value>::max_decode_input_size > 0;
+    };
 
 /**
  * Whether `crypto::decode<Value>` of `Input` in `Format` cannot throw: the in-place PEM decode is
@@ -869,20 +916,35 @@ consteval bool decode_is_noexcept() {
 }
 
 /**
+ * The text of `text` as a `std::string_view`: its conversion, or its characters.
+ *
+ * @tparam Text A `pem_text`.
+ * @param text The text.
+ * @return A view of its characters.
+ */
+template <pem_text Text>
+[[nodiscard]] std::string_view pem_text_view(Text const& text) noexcept {
+    if constexpr (std::is_convertible_v<Text const&, std::string_view>) {
+        return text;
+    } else {
+        return {std::ranges::data(text), std::ranges::size(text)};
+    }
+}
+
+/**
  * The two steps of the in-place PEM decode into `der`: the armor through codecs' buffer form, then
  * the inner value codec over the bytes it wrote. A payload longer than `der` is crypto's
  * `invalid_encoding`; every other error of either step is returned unchanged.
  *
  * @tparam Value The value's type.
  * @tparam Format The PEM format's type.
- * @tparam Text The text's type.
  * @param format The PEM format.
  * @param text The PEM text.
  * @param der The buffer of the inner format's decode bound.
  * @return The value, or the error.
  */
-template <class Value, class Format, class Text>
-[[nodiscard]] codecs::result<Value> decode_pem_into(Format const& format, Text const& text,
+template <class Value, class Format>
+[[nodiscard]] codecs::result<Value> decode_pem_into(Format const& format, std::string_view text,
                                                     std::span<std::uint8_t> der) noexcept {
     codecs::result<std::size_t> const written = codecs::decode(format.outer, text, der);
     if (!written) {
@@ -899,11 +961,14 @@ template <class Value, class Format, class Text>
 /**
  * Decodes the PEM `text` into a `Value` in place (design R24): the armor through codecs' buffer
  * form into a stack buffer of the inner format's decode bound, `max_decode_input_size` (owner
- * decision 23), then the inner value codec, allocating nothing. A payload longer than that buffer
- * is crypto's `invalid_encoding`; the armor's errors are codecs', unchanged, and come first, as
- * `codecs::decode` gives them. When the inner value codec is secret, or the value is
- * (`codecs::is_secret_v`), the call holds `secure::timing_guard` and the buffer is wiped by
- * `secure::erase_secret` on every path.
+ * decision 23), then the inner value codec, allocating nothing.
+ *
+ * `text` converts to a `std::string_view` or is a contiguous sized range of `char`, as codecs
+ * takes a text; any other input, and an inner pair that states no decode bound, stop the build. A
+ * payload longer than the buffer is crypto's `invalid_encoding`; the armor's errors are codecs',
+ * unchanged, and come first, as `codecs::decode` gives them. When the inner value codec is secret,
+ * or the value is (`codecs::is_secret_v`), the call holds `secure::timing_guard` and the buffer is
+ * wiped by `secure::erase_secret` on every path.
  *
  * @tparam Value The value's type.
  * @tparam Format The PEM format's type, `formats::pem_t<Inner>`.
@@ -917,12 +982,27 @@ template <class Value, class Format, class Text>
     using inner_type = pem_inner<Format>::type;
     constexpr bool secret = value_codec_secret_v<inner_type, Value> || codecs::is_secret_v<Value>;
     secure::timing_guard const timing_scope{secret};
-    std::array<std::uint8_t, formats::max_decode_input_size<inner_type, Value>> der{};
-    codecs::result<Value> decoded = decode_pem_into<Value>(format, text, std::span(der));
-    if constexpr (secret) {
-        secure::erase_secret(der);
+    static_assert(pem_text<Text>,
+                  "webcpp::crypto: a PEM decodes from a text: a std::string_view, or a contiguous "
+                  "range of char");
+    if constexpr (pem_text<Text>) {
+        static_assert(states_decode_bound_v<inner_type, Value>,
+                      "webcpp::crypto: a value codec that decodes states max_decode_input_size, "
+                      "its decode bound");
+        if constexpr (states_decode_bound_v<inner_type, Value>) {
+            std::array<std::uint8_t, formats::max_decode_input_size<inner_type, Value>> der{};
+            codecs::result<Value> decoded =
+                decode_pem_into<Value>(format, pem_text_view(text), std::span(der));
+            if constexpr (secret) {
+                secure::erase_secret(der);
+            }
+            return decoded;
+        } else {
+            return error::invalid_encoding;
+        }
+    } else {
+        return error::invalid_encoding;
     }
-    return decoded;
 }
 
 }  // namespace detail
@@ -969,9 +1049,9 @@ template <class Format, class Value, class... Rest>
  * `std::string_view` (or any text) for a PEM, as the value codec's output kind says (design R4).
  * The PEM's armor is codecs': lines ended by a line feed or a carriage return and a line feed, the
  * last ending optional, nothing before BEGIN or after END; its errors are codecs'; a payload longer
- * than the inner format's decode bound is `crypto::error::invalid_encoding`. `noexcept` on every
- * pair of crypto's; a pair crypto does not check is as `codecs::decode<Value>` is, which allocates
- * for a heap result.
+ * than the inner format's decode bound is `crypto::error::invalid_encoding`. A PEM of crypto's pair
+ * is always decoded in place, never on codecs' heap path. `noexcept` on every pair of crypto's; a
+ * pair crypto does not check is as `codecs::decode<Value>` is, which allocates for a heap result.
  *
  * @tparam Value The value's type.
  * @tparam Format The format's type.

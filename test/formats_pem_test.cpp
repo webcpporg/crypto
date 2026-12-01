@@ -172,6 +172,20 @@ void decode_in_place() {
     BOOST_TEST_GT(after_codecs, after_in_place);
     BOOST_TEST(in_place.has_value());
     BOOST_TEST(through_codecs.has_value());
+
+    // Every text codecs takes decodes in place too, never on codecs' heap path: a span of
+    // characters and a vector of them, the vector made before the count.
+    std::vector<char> const characters(key_pem.begin(), key_pem.end());
+    std::span<char const> const span_text(key_pem.data(), key_pem.size());
+    std::size_t const before_ranges = webcpp::test::allocations();
+    auto const from_span = crypto::decode<toy_key>(formats::pem(formats::spki), span_text);
+    auto const from_vector = crypto::decode<toy_key>(formats::pem(formats::spki), characters);
+    std::size_t const after_ranges = webcpp::test::allocations();
+    BOOST_TEST_EQ(after_ranges, before_ranges);
+    if (BOOST_TEST(from_span.has_value()) && BOOST_TEST(from_vector.has_value()) && in_place) {
+        BOOST_TEST(*from_span == *in_place);
+        BOOST_TEST(*from_vector == *in_place);
+    }
 }
 
 /**
@@ -245,11 +259,17 @@ void buffer_wiped() {
     }
     constexpr std::size_t buffer_size =
         formats::max_decode_input_size<formats::pkcs8_t, toy_keypair>;
+    // The buffer is found by its address, which the toy's pkcs8 decode records as its input.
+    webcpp::crypto::test::toy_pkcs8_decoded_from = nullptr;
     webcpp::test::clear_wipes();
+    void const* buffer = nullptr;
     {
         auto const decoded =
             crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), encoded->view());
         BOOST_TEST(decoded.has_value());
+        buffer = webcpp::crypto::test::toy_pkcs8_decoded_from;
+        BOOST_TEST(buffer != nullptr);
+        BOOST_TEST(webcpp::test::wiped(buffer, buffer_size));
         std::vector<std::size_t> const sizes = webcpp::test::wiped_sizes();
         BOOST_TEST(std::ranges::count(sizes, buffer_size) == 1);
     }
@@ -258,6 +278,20 @@ void buffer_wiped() {
         std::string const corrupt = armored("PRIVATE KEY", std::span(key_pair_pkcs8_v2).first(15));
         auto const refused = crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), corrupt);
         BOOST_TEST(refused.error() == crypto::error::invalid_encoding);
+        BOOST_TEST(webcpp::test::wiped(webcpp::crypto::test::toy_pkcs8_decoded_from, buffer_size));
+        std::vector<std::size_t> const sizes = webcpp::test::wiped_sizes();
+        BOOST_TEST(std::ranges::count(sizes, buffer_size) == 1);
+    }
+    {
+        // A payload past the decode bound (Review Focus 5 for a secret): the armor refuses to
+        // write it, and the buffer, whose address the same call made before gave, is wiped all
+        // the same.
+        std::array<std::uint8_t, 17> longer{};
+        std::ranges::copy(key_pair_pkcs8_v2, longer.begin());
+        auto const refused = crypto::decode<toy_keypair>(formats::pem(formats::pkcs8),
+                                                         armored("PRIVATE KEY", longer));
+        BOOST_TEST(refused.error() == crypto::error::invalid_encoding);
+        BOOST_TEST(webcpp::test::wiped(buffer, buffer_size));
         std::vector<std::size_t> const sizes = webcpp::test::wiped_sizes();
         BOOST_TEST(std::ranges::count(sizes, buffer_size) == 1);
     }
@@ -339,6 +373,19 @@ void same_as_codecs() {
             BOOST_TEST(*in_place == *through_codecs);
         } else if (!in_place && !through_codecs) {
             BOOST_TEST(in_place.error() == through_codecs.error());
+        }
+        std::span<char const> const span_text(text.data(), text.size());
+        std::vector<char> const characters(text.begin(), text.end());
+        auto const from_span = crypto::decode<toy_key>(formats::pem(formats::spki), span_text);
+        auto const from_vector = crypto::decode<toy_key>(formats::pem(formats::spki), characters);
+        BOOST_TEST_EQ(from_span.has_value(), in_place.has_value());
+        BOOST_TEST_EQ(from_vector.has_value(), in_place.has_value());
+        if (in_place && from_span && from_vector) {
+            BOOST_TEST(*from_span == *in_place);
+            BOOST_TEST(*from_vector == *in_place);
+        } else if (!in_place && !from_span && !from_vector) {
+            BOOST_TEST(from_span.error() == in_place.error());
+            BOOST_TEST(from_vector.error() == in_place.error());
         }
         auto const private_in_place =
             crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), text);

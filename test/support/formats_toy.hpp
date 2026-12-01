@@ -7,10 +7,12 @@
 // A toy value type of the tests' own, on which <webcpp/crypto/formats.hpp> is proven before any
 // curve registers into it (design D1 to D3, D11, R17 to R25, R37): a public key of 8 bytes,
 // toy_key; a key pair of 8 secret bytes, move-only and wiped, toy_keypair; a signature of 4 bytes,
-// toy_signature. Each borrows Ed25519's curve id, so that crypto's check treats it as a type of
-// crypto's, and so that a translation unit that defines WEBCPP_TEST_CRYPTO_TOY_FORMATS_UNDECLARED
-// before including this header, which then leaves out the part that declares the toy's formats,
-// sees crypto's sentence for a formats header not included.
+// toy_signature; a point of 8 bytes, toy_point, whose raw(xonly), its first 4 bytes, encodes and
+// does not decode into it (decode_refusal_reason_v), while toy_signature has no DER for a reason of
+// both directions (refusal_reason_v). Each borrows Ed25519's curve id, so that crypto's check
+// treats it as a type of crypto's, and so that a translation unit that defines
+// WEBCPP_TEST_CRYPTO_TOY_FORMATS_UNDECLARED before including this header, which then leaves out the
+// part that declares the toy's formats, sees crypto's sentence for a formats header not included.
 //
 // The formats part: toy_key has raw (its 8 bytes), spki (the prefix 30 0a 30 00, then the 8 bytes)
 // and pem(spki); toy_keypair has raw (its 8 secret bytes), pkcs8 (the prefix 30 0a 02 00, then the
@@ -169,6 +171,33 @@ private:
     std::array<std::uint8_t, size> bytes_{};
 };
 
+/**
+ * A public key of 8 bytes with an x-only form, its first 4 bytes, which encodes and does not decode
+ * into this type: the shape of secp256k1's `raw(xonly)` (design D4, the refusal of F14's
+ * direction).
+ */
+class toy_point {
+public:
+    /** Its size, in bytes. */
+    static constexpr std::size_t size = 8;
+
+    /** A point of 8 zero bytes. */
+    toy_point() = default;
+
+    /** The point of `point_bytes`. */
+    explicit toy_point(std::array<std::uint8_t, size> const& point_bytes) noexcept
+        : bytes_(point_bytes) {}
+
+    /** Its bytes. */
+    [[nodiscard]] std::array<std::uint8_t, size> const& bytes() const noexcept { return bytes_; }
+
+    /** Whether two points hold the same bytes. */
+    friend bool operator==(toy_point const&, toy_point const&) = default;
+
+private:
+    std::array<std::uint8_t, size> bytes_{};
+};
+
 }  // namespace webcpp::crypto::test
 
 namespace webcpp::crypto::detail {
@@ -184,6 +213,10 @@ inline constexpr curve_id curve_of_v<test::toy_keypair> = curve_id::ed25519;
 /** The toy signature borrows Ed25519's curve id. */
 template <>
 inline constexpr curve_id curve_of_v<test::toy_signature> = curve_id::ed25519;
+
+/** The toy point borrows Ed25519's curve id. */
+template <>
+inline constexpr curve_id curve_of_v<test::toy_point> = curve_id::ed25519;
 
 }  // namespace webcpp::crypto::detail
 
@@ -259,6 +292,13 @@ inline codecs::result<std::size_t> write_toy(std::span<std::uint8_t const> prefi
     return total;
 }
 
+/**
+ * Where the toy key pair's pkcs8 decode last read its input: the DER buffer of the in-place PEM
+ * decode, which a test finds again in secure's wipe record.
+ */
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the test's record
+inline std::uint8_t const* toy_pkcs8_decoded_from = nullptr;
+
 /** Whether `input` is `prefix` followed by `body_size` bytes. */
 inline bool toy_layout(std::span<std::uint8_t const> input, std::span<std::uint8_t const> prefix,
                        std::size_t body_size) noexcept {
@@ -291,6 +331,31 @@ struct formats_of<test::toy_signature> {
     /** Its formats. */
     using type = format_list<formats::raw_t<>>;
 };
+
+/** The toy point has raw, and raw(xonly) to encode only. */
+template <>
+struct formats_of<test::toy_point> {
+    /** Its formats. */
+    using type = format_list<formats::raw_t<>>;
+};
+
+/** The toy point's raw takes its default form and the x-only one. */
+template <>
+struct forms_of<formats::raw_t<>, test::toy_point> {
+    /** Its forms. */
+    using type = form_list<formats::default_form_t, formats::xonly_t>;
+};
+
+/** An x-only point does not decode into the toy point: the reason of decoding alone. */
+template <>
+inline constexpr refusal_reason
+    decode_refusal_reason_v<formats::raw_t<formats::xonly_t>, test::toy_point> =
+        refusal_reason::xonly_into_public_key;
+
+/** The toy signature has no DER form, as Ed25519's: the reason of both directions. */
+template <>
+inline constexpr refusal_reason refusal_reason_v<formats::der_t, test::toy_signature> =
+    refusal_reason::no_der_ed25519_bip340;
 
 /** The toy key pair's pkcs8 decodes a "version 2" longer than its encoding. */
 template <>
@@ -428,6 +493,7 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::test::toy_keypair> {
         crypto::formats::pkcs8_t const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
         secure::timing_guard const timing_scope{true};
+        crypto::test::toy_pkcs8_decoded_from = input_bytes.data();
         constexpr std::size_t secret_offset = crypto::test::toy_pkcs8_prefix.size();
         constexpr std::size_t secret_size = crypto::test::toy_keypair::size;
         if (crypto::test::toy_layout(input_bytes, crypto::test::toy_pkcs8_prefix, secret_size)) {
@@ -448,6 +514,55 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::test::toy_keypair> {
                 input_bytes.subspan<secret_offset, secret_size>());
         }
         return crypto::error::invalid_encoding;
+    }
+};
+
+/** The toy point's raw: its 8 bytes. */
+template <>
+struct value_codec<crypto::formats::raw_t<>, crypto::test::toy_point> {
+    static constexpr output_kind output = output_kind::bytes;
+    static constexpr std::size_t max_encoded_size = 8;
+    static constexpr std::size_t max_decode_input_size = 8;
+
+    static std::size_t encoded_size(crypto::formats::raw_t<> const& /*format*/,
+                                    crypto::test::toy_point const& /*point*/) noexcept {
+        return 8;
+    }
+
+    static result<std::size_t> encode(crypto::formats::raw_t<> const& /*format*/,
+                                      crypto::test::toy_point const& point,
+                                      std::span<std::uint8_t> output_bytes) noexcept {
+        return crypto::test::write_toy({}, point.bytes(), output_bytes);
+    }
+
+    static result<crypto::test::toy_point> decode(
+        crypto::formats::raw_t<> const& /*format*/,
+        std::span<std::uint8_t const> input_bytes) noexcept {
+        if (!crypto::test::toy_layout(input_bytes, {}, crypto::test::toy_point::size)) {
+            return crypto::error::invalid_encoding;
+        }
+        std::array<std::uint8_t, crypto::test::toy_point::size> point_bytes{};
+        std::ranges::copy(input_bytes, point_bytes.begin());
+        return crypto::test::toy_point{point_bytes};
+    }
+};
+
+/** The toy point's raw(xonly): its first 4 bytes, to encode only. */
+template <>
+struct value_codec<crypto::formats::raw_t<crypto::formats::xonly_t>, crypto::test::toy_point> {
+    static constexpr output_kind output = output_kind::bytes;
+    static constexpr std::size_t max_encoded_size = 4;
+
+    static std::size_t encoded_size(
+        crypto::formats::raw_t<crypto::formats::xonly_t> const& /*format*/,
+        crypto::test::toy_point const& /*point*/) noexcept {
+        return 4;
+    }
+
+    static result<std::size_t> encode(
+        crypto::formats::raw_t<crypto::formats::xonly_t> const& /*format*/,
+        crypto::test::toy_point const& point, std::span<std::uint8_t> output_bytes) noexcept {
+        return crypto::test::write_toy({}, std::span(point.bytes()).first<4>(), output_bytes);
     }
 };
 
@@ -548,6 +663,10 @@ static_assert(webcpp::crypto::detail::check_bounds<webcpp::crypto::formats::pkcs
                                                    webcpp::crypto::test::toy_keypair>());
 static_assert(webcpp::crypto::detail::check_bounds<webcpp::crypto::formats::raw_t<>,
                                                    webcpp::crypto::test::toy_signature>());
+static_assert(webcpp::crypto::detail::known_formats_v<
+              webcpp::crypto::detail::formats_of_t<webcpp::crypto::test::toy_point>>);
+static_assert(webcpp::crypto::detail::check_bounds<webcpp::crypto::formats::raw_t<>,
+                                                   webcpp::crypto::test::toy_point>());
 
 #endif  // WEBCPP_TEST_CRYPTO_TOY_FORMATS_UNDECLARED
 

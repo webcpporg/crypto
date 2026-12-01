@@ -42,6 +42,7 @@ namespace detail = webcpp::crypto::detail;
 using webcpp::crypto::test::joined;
 using webcpp::crypto::test::toy_key;
 using webcpp::crypto::test::toy_keypair;
+using webcpp::crypto::test::toy_point;
 using webcpp::crypto::test::toy_signature;
 
 namespace {
@@ -108,6 +109,24 @@ static_assert(detail::checked_by_crypto_v<formats::raw_t<>, toy_signature>);
 static_assert(!detail::checked_by_crypto_v<codecs::formats::base64_t, toy_key>);
 static_assert(!detail::checked_by_crypto_v<formats::raw_t<>, std::array<std::uint8_t, 8>>);
 
+// A pair's own reasons (design D3, F14's direction): the toy point's raw(xonly) encodes and does
+// not decode into it; the toy signature's der is refused both ways, though der is not in its list,
+// by its reason first.
+static_assert(detail::pair_accepted<false, formats::raw_t<formats::xonly_t>, toy_point>());
+static_assert(!detail::pair_accepted<true, formats::raw_t<formats::xonly_t>, toy_point>());
+static_assert(!detail::format_refused<formats::raw_t<formats::xonly_t>, toy_point,
+                                      detail::formats_of_t<toy_point>>);
+static_assert(detail::decode_refusal_reason_v<formats::raw_t<formats::xonly_t>, toy_point> ==
+              detail::refusal_reason::xonly_into_public_key);
+static_assert(detail::refusal_reason_v<formats::raw_t<formats::xonly_t>, toy_point> ==
+              detail::refusal_reason::none);
+static_assert(detail::pair_accepted<true, formats::raw_t<>, toy_point>());
+static_assert(!detail::pair_accepted<false, formats::der_t, toy_signature>());
+static_assert(!detail::pair_accepted<true, formats::der_t, toy_signature>());
+static_assert(detail::refusal_reason_v<formats::der_t, toy_signature> ==
+              detail::refusal_reason::no_der_ed25519_bip340);
+static_assert(detail::pair_accepted<true, formats::raw_t<>, toy_signature>());
+
 // The secrecy decode_pem reads through a requires check: absent on the public value codecs.
 static_assert(!detail::value_codec_secret_v<formats::spki_t<>, toy_key>);
 static_assert(detail::value_codec_secret_v<formats::pkcs8_t, toy_keypair>);
@@ -121,8 +140,22 @@ static_assert(noexcept(crypto::decode<toy_key>(formats::spki,
                                                std::declval<std::span<std::uint8_t const>>())));
 static_assert(noexcept(crypto::decode<toy_key>(formats::pem(formats::spki),
                                                std::declval<std::string const&>())));
+static_assert(noexcept(crypto::decode<toy_key>(formats::pem(formats::spki),
+                                               std::declval<std::span<char const>>())));
+static_assert(noexcept(crypto::decode<toy_keypair>(formats::pem(formats::pkcs8),
+                                                   std::declval<std::vector<char> const&>())));
 static_assert(!noexcept(crypto::decode<std::vector<std::uint8_t>>(
     codecs::formats::base64, std::declval<std::string const&>())));
+
+/** The toy point's raw(xonly), which only encodes, gives its first 4 bytes. */
+void encode_only_form() {
+    toy_point const point{key_bytes};
+    auto const xonly = crypto::encode(formats::raw(formats::xonly), point);
+    if (BOOST_TEST(xonly.has_value())) {
+        BOOST_TEST(std::ranges::equal(xonly->view(), std::span(key_bytes).first(4)));
+    }
+    crypto::test::check_every_form(formats::raw, point, key_bytes);
+}
 
 /** Every form of every pair of the toy gives one encoding and decodes it back. */
 void every_form() {
@@ -256,6 +289,7 @@ void foreign_pairs() {
 
 int main() {
     every_form();
+    encode_only_form();
     no_heap();
     strict();
     secret_results();

@@ -93,3 +93,7 @@ build-project format_header_missing_toy ;
 build-project decode_bound_missing ;
 build-project decode_bound_differs ;
 build-project format_without_header ;
+build-project decode_refusal_reason_toy ;
+build-project refusal_reason_toy ;
+build-project pem_decode_from_bytes ;
+build-project forms_without_default ;

@@ -311,6 +311,12 @@ The fix: Make `+max_decode_input_size+` equal to `+max_encoded_size+`, or, where
 
 The fix: State `+static constexpr std::size_t max_decode_input_size+` in the value codec that decodes: the longest encoded input its `+decode+` accepts, equal to its `+max_encoded_size+` unless a change rules otherwise.
 
+|`+decode_refusal_reason_toy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: an x-only key decodes into curves::secp256k1::xonly_public_key+`
+
+The fix: Decode the x-only form into the type that holds it, as secp256k1's `+curves::secp256k1::xonly_public_key+`; the type this refuses has the form to encode only.
+
 |`+default_openssl_wasm+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: WEBCPP_CRYPTO_DEFAULT_BACKEND_OPENSSL no longer chooses a default. Write the backend in the type where the program wants it, as in ciphers::gcm<ciphers::aes256<backends::openssl>>.+`
@@ -388,6 +394,12 @@ The fix: Encode or decode a type in a format of its list, the `+format_list+` th
 |`+no member named 'spki' in namespace 'webcpp::crypto::formats'+`
 
 The fix: Include `+<webcpp/crypto/formats.hpp>+`, or the curve's `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, which includes it: `+crypto::formats+` is declared by `+config.hpp+` and filled by the formats headers alone.
+
+|`+forms_without_default+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a forms_of specialization lists formats::default_form_t, the form of a format named without one+`
+
+The fix: List `+crypto::formats::default_form_t+` first in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
 
 |`+gcm_default_openssl_not_linked+`
 |native
@@ -537,6 +549,12 @@ The fix: Add `+/webcpp/crypto//p256-default+`, which links `+/third_party//bears
 
 The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backends::bearssl+`, and add `+/third_party//bearssl+`.
 
+|`+pem_decode_from_bytes+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a PEM decodes from a text: a std::string_view, or a contiguous range of char+`
+
+The fix: Give a PEM to `+crypto::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
+
 |`+pem_default_not_linked+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: PEM's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//pem-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//pem-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
@@ -610,6 +628,12 @@ The fix: Give `+recover+` a recoverable scheme and its policy, `+recover(crypto:
 |`+webcpp::crypto: recover takes a verification policy after the scheme: curves::secp256k1::recover takes crypto::verification_policies::low_s_only.+`
 
 The fix: Name the policy after the scheme: `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, its only policy.
+
+|`+refusal_reason_toy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: Ed25519 and BIP340 signatures have no DER form; their 64 bytes are the signature+`
+
+The fix: Encode the signature with `+crypto::formats::raw+`: an Ed25519 or BIP340 signature has no DER form, its 64 bytes are the signature.
 
 |`+scheme_in_crypto_namespace+`
 |native, wasip2, wasip3
@@ -1786,6 +1810,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |State `+static constexpr std::size_t max_decode_input_size+` in the value codec that decodes: the longest encoded input its `+decode+` accepts, equal to its `+max_encoded_size+` unless a change rules otherwise.
 
+|`+decode_refusal_reason_toy+`
+|the compile
+|Decode the x-only form into the type that holds it, as secp256k1's `+curves::secp256k1::xonly_public_key+`; the type this refuses has the form to encode only.
+
 |`+default_openssl_wasm+`
 |the compile
 |Remove the define, and name `+gcm<aes256<backends::openssl>>+` where the program wants OpenSSL.
@@ -1825,6 +1853,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+format_without_header+`
 |the compile
 |Include `+<webcpp/crypto/formats.hpp>+`, or the curve's `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, which includes it: `+crypto::formats+` is declared by `+config.hpp+` and filled by the formats headers alone.
+
+|`+forms_without_default+`
+|the compile
+|List `+crypto::formats::default_form_t+` first in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
 
 |`+gcm_default_openssl_not_linked+`
 |the compile
@@ -1890,6 +1922,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Leave the backend out, as in `+curves::p256::keypair+`, or name `+backends::bearssl+`, and add `+/third_party//bearssl+`.
 
+|`+pem_decode_from_bytes+`
+|the compile
+|Give a PEM to `+crypto::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
+
 |`+pem_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium+` on every target.
@@ -1917,6 +1953,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+recover_without_policy+`
 |the compile
 |Name the policy after the scheme: `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, its only policy.
+
+|`+refusal_reason_toy+`
+|the compile
+|Encode the signature with `+crypto::formats::raw+`: an Ed25519 or BIP340 signature has no DER form, its 64 bytes are the signature.
 
 |`+secp256k1_not_linked+`
 |the compile

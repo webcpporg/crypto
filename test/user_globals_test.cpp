@@ -29,6 +29,13 @@
 // `size` (ed25519's `public_key::size`) and `order` (`p_curve_traits`) are static data members
 // too, listed only because they were also locals.
 //
+// The formats headers, formats.hpp and each curves/<curve>/formats.hpp, are left out, and so is
+// every header that includes one: they include webcpp::codecs' headers, whose templates' locals
+// (`value`, `code`, `label`) are names of this list, and MSVC instantiates a template at the end
+// of the translation unit, after the globals, whatever the order of the includes. codecs' locals
+// are not renamed, and the owner rejected the two-word naming rule for new code; the formats
+// headers' own code is checked by the formats tests.
+//
 // A name that the platform's C library already declares as a global (`encrypt`, <unistd.h>'s)
 // cannot be a program's global there anyway: it is declared on MSVC alone.
 

@@ -920,6 +920,16 @@ void cover_verbs(coverage_values const& values) {
     enters_crypto("ed25519 crypto::decode of spki on sodium", [&] {
         BOOST_TEST(crypto::decode<ed25519::public_key>(formats::spki, values.spki).has_value());
     });
+    enters_crypto("ed25519 crypto::decode of pem(pkcs8) on sodium", [&] {
+        auto const text = crypto::encode(formats::pem(formats::pkcs8), values.key);
+        BOOST_TEST(text.has_value() &&
+                   crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
+    });
+    enters_crypto("ed25519 crypto::encode of raw of a key pair on sodium",
+                  [&] { BOOST_TEST(crypto::encode(formats::raw, values.key).has_value()); });
+    enters_crypto("ed25519 crypto::decode of raw of a key pair on sodium", [&] {
+        BOOST_TEST(crypto::decode<keypair>(formats::raw, values.seed).has_value());
+    });
 }
 
 /**
@@ -1156,6 +1166,16 @@ void cover_verbs(coverage_values const& values) {
     });
     enters_crypto("x25519 crypto::decode of spki on sodium", [&] {
         BOOST_TEST(crypto::decode<x25519::public_key>(formats::spki, values.spki).has_value());
+    });
+    enters_crypto("x25519 crypto::decode of pem(pkcs8) on sodium", [&] {
+        auto const text = crypto::encode(formats::pem(formats::pkcs8), values.key);
+        BOOST_TEST(text.has_value() &&
+                   crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
+    });
+    enters_crypto("x25519 crypto::encode of raw of a key pair on sodium",
+                  [&] { BOOST_TEST(crypto::encode(formats::raw, values.key).has_value()); });
+    enters_crypto("x25519 crypto::decode of raw of a key pair on sodium", [&] {
+        BOOST_TEST(crypto::decode<keypair>(formats::raw, values.secret_key).has_value());
     });
 }
 

@@ -118,8 +118,8 @@ public:
      * @return The low-S signature; `invalid_signature` when r or s is 0 or not below n, or a
      * recovery id is above 3.
      */
-    // NOLINTNEXTLINE(bugprone-exception-escape): the result's accessor throws only on an error,
-    // which the branch below has returned; the rest allocates nothing.
+    // The result's accessor throws only on an error value, which the branch below has returned.
+    // NOLINTNEXTLINE(bugprone-exception-escape): see above
     [[nodiscard]] boost::system::result<basic_signature> low_s() const noexcept
         requires Tag::ecdsa
     {

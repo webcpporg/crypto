@@ -510,6 +510,31 @@ void layouts() {
                test::to_hex(pkcs8->view()) == std::string(pkcs8_prefix) + key_hex);
 }
 
+/** A public key through its SPKI and its PEM, and back, by the members. */
+void public_key_round_trip(x25519::public_key const& public_key) {
+    auto const spki = public_key.encode(formats::spki);
+    if (BOOST_TEST(spki.has_value())) {
+        auto const decoded = x25519::public_key::decode(formats::spki, spki->view());
+        BOOST_TEST(decoded.has_value() && *decoded == public_key);
+    }
+    auto const text = public_key.encode(formats::pem(formats::spki));
+    if (BOOST_TEST(text.has_value())) {
+        auto const decoded = x25519::public_key::decode(formats::pem(formats::spki), text->view());
+        BOOST_TEST(decoded.has_value() && *decoded == public_key);
+    }
+}
+
+/** Whether `decoded` has `public_key` and agrees with `peer` on `agreed`. */
+bool agrees_again(codecs::result<x25519::keypair> const& decoded,
+                  x25519::public_key const& public_key, x25519::public_key const& peer,
+                  std::span<std::uint8_t const> agreed) {
+    if (!decoded || !decoded->public_key() || *decoded->public_key() != public_key) {
+        return false;
+    }
+    auto const agreed_again = decoded->agree(peer);
+    return agreed_again.has_value() && std::ranges::equal(agreed_again->bytes(), agreed);
+}
+
 /**
  * A generated key pair through its SPKI, its PKCS#8 and their PEM, and back, by the free verbs and
  * by the members; the decoded key pair agrees with a peer as the first does.
@@ -525,36 +550,18 @@ void round_trip() {
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(peer_public.has_value())) {
         return;
     }
-    auto const spki = public_key->encode(formats::spki);
-    if (!BOOST_TEST(spki.has_value())) {
-        return;
-    }
-    auto const decoded_public = x25519::public_key::decode(formats::spki, spki->view());
-    BOOST_TEST(decoded_public.has_value() && *decoded_public == *public_key);
-    auto const public_text = public_key->encode(formats::pem(formats::spki));
-    if (BOOST_TEST(public_text.has_value())) {
-        auto const from_public_text =
-            x25519::public_key::decode(formats::pem(formats::spki), public_text->view());
-        BOOST_TEST(from_public_text.has_value() && *from_public_text == *public_key);
-    }
+    public_key_round_trip(*public_key);
     auto const text = pair->encode(formats::pem(formats::pkcs8));
     auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
-    if (!BOOST_TEST(text.has_value()) || !BOOST_TEST(pkcs8.has_value())) {
+    auto const agreed = pair->agree(*peer_public);
+    if (!BOOST_TEST(text.has_value()) || !BOOST_TEST(pkcs8.has_value()) ||
+        !BOOST_TEST(agreed.has_value())) {
         return;
     }
-    auto const from_text = x25519::keypair::decode(formats::pem(formats::pkcs8), text->view());
-    auto const from_pkcs8 = crypto::decode<x25519::keypair>(formats::pkcs8, pkcs8->view());
-    auto const agreed_first = pair->agree(*peer_public);
-    if (!BOOST_TEST(from_text.has_value()) || !BOOST_TEST(from_pkcs8.has_value()) ||
-        !BOOST_TEST(agreed_first.has_value())) {
-        return;
-    }
-    for (auto const* decoded : {&*from_text, &*from_pkcs8}) {
-        BOOST_TEST(decoded->public_key().has_value() && *decoded->public_key() == *public_key);
-        auto const agreed_again = decoded->agree(*peer_public);
-        BOOST_TEST(agreed_again.has_value() &&
-                   std::ranges::equal(agreed_again->bytes(), agreed_first->bytes()));
-    }
+    BOOST_TEST(agrees_again(x25519::keypair::decode(formats::pem(formats::pkcs8), text->view()),
+                            *public_key, *peer_public, agreed->bytes()));
+    BOOST_TEST(agrees_again(crypto::decode<x25519::keypair>(formats::pkcs8, pkcs8->view()),
+                            *public_key, *peer_public, agreed->bytes()));
 }
 
 void round_trips() {

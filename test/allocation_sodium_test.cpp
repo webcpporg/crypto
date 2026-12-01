@@ -280,14 +280,11 @@ void expect_no_allocation_sealed_box() {
 }
 
 /**
- * Encodes and decodes, through crypto::encode and crypto::decode, an Ed25519 and an X25519 key
- * pair's raw, PKCS#8 and PEM and their public keys' SPKI and PEM; refuses a PKCS#8 of the other
- * curve; and armours X25519's PKCS#8 with crypto::pem and reads it back: none of it allocates.
+ * Encodes and decodes, through crypto::encode and crypto::decode, an Ed25519 key pair's raw,
+ * PKCS#8 and PEM and its public key's SPKI and PEM: none of it allocates.
  */
 void expect_no_allocation_formats() {
     namespace ed25519 = crypto::curves::ed25519;
-    namespace x25519 = crypto::curves::x25519;
-    namespace pem = crypto::pem;
     namespace formats = crypto::formats;
     std::array<std::uint8_t, 32> key{};
     key.fill(11);
@@ -316,13 +313,31 @@ void expect_no_allocation_formats() {
             ed_public_text.has_value() &&
             crypto::decode<ed25519::public_key>(formats::pem(formats::spki), ed_public_text->view())
                 .has_value());
+    }
+    BOOST_TEST_EQ(webcpp::test::allocations(), before);
+}
+
+/**
+ * Encodes and decodes, through crypto::encode and crypto::decode, an X25519 key pair's raw, PKCS#8
+ * and PEM and its public key's SPKI and PEM; refuses its PKCS#8 as Ed25519's; and armours it with
+ * crypto::pem and reads it back: none of it allocates.
+ */
+void expect_no_allocation_x25519_formats() {
+    namespace x25519 = crypto::curves::x25519;
+    namespace pem = crypto::pem;
+    namespace formats = crypto::formats;
+    using ed_keypair = crypto::curves::ed25519::basic_keypair<crypto::backends::sodium>;
+    std::array<std::uint8_t, 32> key{};
+    key.fill(11);
+    std::size_t const before = webcpp::test::allocations();
+    {
         using x_keypair = x25519::basic_keypair<crypto::backends::sodium>;
         auto const x_pair = x_keypair::from_secret(key);
         BOOST_TEST(x_pair.has_value());
         auto const pkcs8 = crypto::encode(formats::pkcs8, *x_pair);
         BOOST_TEST(pkcs8.has_value() &&
                    crypto::decode<x_keypair>(formats::pkcs8, pkcs8->view()).has_value());
-        BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, pkcs8->view()).error() ==
+        BOOST_TEST(crypto::decode<ed_keypair>(formats::pkcs8, pkcs8->view()).error() ==
                    crypto::error::invalid_encoding);
         auto const x_raw = crypto::encode(formats::raw, *x_pair);
         BOOST_TEST(x_raw.has_value() &&
@@ -428,6 +443,7 @@ int main() {
         crypto::families::box_xchacha20poly1305, crypto::backends::sodium>>();
     expect_no_allocation_sealed_box();
     expect_no_allocation_formats();
+    expect_no_allocation_x25519_formats();
     expect_no_allocation_kx();
     return webcpp::test::exit_status(boost::report_errors());
 }

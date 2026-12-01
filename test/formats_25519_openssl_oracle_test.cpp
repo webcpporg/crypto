@@ -202,7 +202,7 @@ bool agree(int type, std::span<std::uint8_t const, 32> secret, our_encodings con
 template <class KeyPair>
 bool reads_openssl(int type, std::span<std::uint8_t const, 32> seed,
                    typename KeyPair::public_key_type const& public_key) {
-    using public_key_type = typename KeyPair::public_key_type;
+    using public_key_type = KeyPair::public_key_type;
     pkey_ptr const key{EVP_PKEY_new_raw_private_key(type, nullptr, seed.data(), seed.size())};
     if (!BOOST_TEST(key)) {
         return false;

@@ -728,6 +728,29 @@ void pem_variants() {
 }
 
 /**
+ * A moved-from key pair and a span too short as well: the value codecs give the value's fault
+ * first, as codecs orders an encode's; codecs' buffer form, which checks the exact size before it
+ * calls them, refuses the size first. Nothing is written either way.
+ */
+void moved_from_short_spans(ed25519::keypair const& source) {
+    std::array<std::uint8_t, 48> pkcs8_out{};
+    pkcs8_out.fill(untouched_byte);
+    std::array<std::uint8_t, 32> raw_out{};
+    raw_out.fill(untouched_byte);
+    using raw_codec = codecs::value_codec<formats::raw_t<>, ed25519::keypair>;
+    using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, ed25519::keypair>;
+    auto const short_raw = raw_codec::encode(formats::raw, source, std::span(raw_out).first(31));
+    BOOST_TEST(!short_raw.has_value() && short_raw.error() == crypto::error::invalid_state);
+    auto const short_pkcs8 =
+        pkcs8_codec::encode(formats::pkcs8, source, std::span(pkcs8_out).first(47));
+    BOOST_TEST(!short_pkcs8.has_value() && short_pkcs8.error() == crypto::error::invalid_state);
+    auto const short_span = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out).first(47));
+    BOOST_TEST(!short_span.has_value() && short_span.error() == codecs::error::output_too_small);
+    BOOST_TEST(all_untouched(raw_out));
+    BOOST_TEST(all_untouched(pkcs8_out));
+}
+
+/**
  * A moved-from key pair given to every private format (Review Focus 3): invalid_state, nothing
  * written to a span, no partial secret in a result; encode takes its key pair by reference, so
  * a std::move at the call moves nothing.
@@ -775,20 +798,7 @@ void moved_from_key_pair() {
     BOOST_TEST(!text_written.has_value() && text_written.error() == crypto::error::invalid_state);
     BOOST_TEST(all_untouched(text_out));
 
-    // A span too short as well: the value codecs give the value's fault first, as codecs orders an
-    // encode's; codecs' buffer form, which checks the exact size before it calls them, refuses the
-    // size first. Nothing is written either way.
-    using raw_codec = codecs::value_codec<formats::raw_t<>, ed25519::keypair>;
-    using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, ed25519::keypair>;
-    auto const short_raw = raw_codec::encode(formats::raw, source, std::span(raw_out).first(31));
-    BOOST_TEST(!short_raw.has_value() && short_raw.error() == crypto::error::invalid_state);
-    auto const short_pkcs8 =
-        pkcs8_codec::encode(formats::pkcs8, source, std::span(pkcs8_out).first(47));
-    BOOST_TEST(!short_pkcs8.has_value() && short_pkcs8.error() == crypto::error::invalid_state);
-    auto const short_span = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out).first(47));
-    BOOST_TEST(!short_span.has_value() && short_span.error() == codecs::error::output_too_small);
-    BOOST_TEST(all_untouched(raw_out));
-    BOOST_TEST(all_untouched(pkcs8_out));
+    moved_from_short_spans(source);
     // NOLINTEND(bugprone-use-after-move,hicpp-invalid-access-moved)
 }
 

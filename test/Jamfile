@@ -555,6 +555,11 @@ build-project c_suites ;
 # constant-time.
 build-project constant_time ;
 
+# The own lane fuzz: libFuzzer on Linux over every decoder of crypto's formats
+# and over hash's Base58Check, each target replayed here on every lane, over its
+# corpus and a fixed stream.
+build-project fuzz ;
+
 # A backend named and not called adds no byte (webcpp.same-program).
 build-project unused ;
 

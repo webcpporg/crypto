@@ -1,0 +1,236 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+// The checks of the own lane fuzz (design R33, the spec's "Formats: every decoder is fuzzed"),
+// which every target's LLVMFuzzerTestOneInput calls, on webcpp::codecs' model (its
+// test/fuzz/target.hpp). An input is the decoder's input as is: bytes for a binary format, a text
+// for a PEM. fuzz_decode decodes it through crypto::decode, with no heap counted, and what decodes
+// is encoded again through crypto::encode, with no heap counted, which must give the input back: a
+// binary format its bytes, a PEM its text with each carriage return before a line feed removed and
+// a final line feed added, the lines as the armor writes them (codecs' armor takes both line ends
+// and no final one, and writes line feeds). For a secret format (a secret value codec, or a secret
+// value), every wipe secure's record holds must have left only zero bytes, and a PEM's decode must
+// have wiped its buffer of the inner format's decode bound, on success and on error. A mismatch
+// prints what failed and ends the program by a trap, which libFuzzer reports with the input and
+// the replay with the test's failure.
+//
+// The heap is counted by fuzz_allocations, which this header declares and each program defines
+// once: the replay, on every lane, through support/counting.hpp's replaced allocation functions
+// (support/fuzz_replay_main.cpp), and the libFuzzer build, whose sanitizer owns the allocator,
+// through the sanitizer's malloc hooks (libfuzzer_hooks.cpp). secure's wipes are recorded by
+// support/wipe_record.hpp, which fuzz_wipes.cpp includes once in every program, and read through
+// fuzz_wipes.
+
+#ifndef WEBCPP_CRYPTO_TEST_FUZZ_TARGET_HPP
+#define WEBCPP_CRYPTO_TEST_FUZZ_TARGET_HPP
+
+#include <webcpp/codecs.hpp>
+#include <webcpp/crypto/formats.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <span>
+#include <string_view>
+
+/**
+ The fuzz target, libFuzzer's entry point, which each `<name>_fuzz.cpp` defines and the replay
+ calls (support/fuzz_replay_main.cpp).
+
+ @param data The input's first byte.
+ @param size The input's size.
+ @return 0, as libFuzzer asks.
+*/
+// NOLINTNEXTLINE(readability-identifier-naming): libFuzzer's name for the target
+extern "C" int LLVMFuzzerTestOneInput(std::uint8_t const* data, std::size_t size);
+
+namespace webcpp::crypto::test {
+
+/**
+ The allocations counted so far, through the global operator new and the C library, by the
+ program's one definition: support/fuzz_replay_main.cpp's or libfuzzer_hooks.cpp's.
+
+ @return The count, which only grows.
+*/
+std::size_t fuzz_allocations() noexcept;
+
+/** What secure's wipe record held, read by fuzz_wipes. */
+struct fuzz_wipe_summary {
+    /** The wipes recorded. */
+    std::size_t count = 0;
+    /** Those that found a byte that was not zero after the wipe. */
+    std::size_t not_zero = 0;
+    /** Those of the size asked about, among the wipes the record kept. */
+    std::size_t of_size = 0;
+    /** Whether the record kept every wipe: it holds a fixed number. */
+    bool all_kept = true;
+};
+
+/**
+ Reads secure's wipe record since the last call, and clears it, allocating nothing: the
+ program's one definition, fuzz_wipes.cpp's, over support/wipe_record.hpp.
+
+ @param size The size of the wipes to count.
+ @return What the record held.
+*/
+fuzz_wipe_summary fuzz_wipes(std::size_t size) noexcept;
+
+namespace fuzz_detail {
+
+/**
+ Prints what failed and ends the program, by a trap where the compiler has one.
+
+ @param what The check that failed.
+*/
+[[noreturn]] inline void mismatch(char const* what) noexcept {
+    // The program ends here: a failure to print changes nothing of that.
+    static_cast<void>(std::fprintf(stderr, "fuzz: %s\n", what));
+    static_cast<void>(std::fflush(stderr));
+#if defined(__GNUC__) || defined(__clang__)
+    __builtin_trap();
+#else
+    std::abort();
+#endif
+}
+
+/**
+ Ends the program, naming `what`, unless `holds`.
+
+ @param holds The check's verdict.
+ @param what The check.
+*/
+inline void expect(bool holds, char const* what) noexcept {
+    if (!holds) {
+        mismatch(what);
+    }
+}
+
+/**
+ Whether the text encode wrote equals `original` with each carriage return before a line feed
+ removed and a line feed added at its end when it has none: the lines as the armor writes them.
+ Compared in place, allocating nothing.
+
+ @param encoded The text encode wrote.
+ @param original The text that decoded.
+ @return Whether they are equal.
+*/
+[[nodiscard]] inline bool same_lines(std::string_view encoded, std::string_view original) noexcept {
+    std::size_t at = 0;
+    for (std::size_t index = 0; index < original.size(); ++index) {
+        if (original[index] == '\r' && index + 1 < original.size() && original[index + 1] == '\n') {
+            continue;
+        }
+        if (at == encoded.size() || encoded[at] != original[index]) {
+            return false;
+        }
+        ++at;
+    }
+    if (!original.ends_with('\n')) {
+        if (at == encoded.size() || encoded[at] != '\n') {
+            return false;
+        }
+        ++at;
+    }
+    return at == encoded.size();
+}
+
+/** The parts of a format: whether it is a PEM, and the format its payload is in. */
+template <class Format>
+struct format_parts {
+    /** Not a PEM. */
+    static constexpr bool pem = false;
+    /** The format itself. */
+    using inner = Format;
+};
+
+/** A PEM, over `Inner`. */
+template <class Inner>
+struct format_parts<formats::pem_t<Inner>> {
+    /** A PEM. */
+    static constexpr bool pem = true;
+    /** The DER format inside the armor. */
+    using inner = Inner;
+};
+
+/**
+ Checks secure's wipe record after a secret call: every wipe left only zero bytes and was kept,
+ and, after a PEM's decode, its buffer of the inner format's decode bound was wiped.
+
+ @param buffer_size The size of the buffer whose wipe is required, or 0 for none.
+ @param what The call, for the message.
+*/
+inline void expect_wiped(std::size_t buffer_size, char const* what) noexcept {
+    fuzz_wipe_summary const wipes = fuzz_wipes(buffer_size);
+    expect(wipes.all_kept, what);
+    expect(wipes.not_zero == 0, what);
+    expect(buffer_size == 0 || wipes.of_size != 0, what);
+}
+
+}  // namespace fuzz_detail
+
+/**
+ Checks a decoder of crypto's on a fuzzer's input: `crypto::decode<Value>(format, input)`, the
+ input read as a text for a PEM and as bytes otherwise, allocates nothing; what decodes encodes
+ back through `crypto::encode(format, value)`, allocating nothing, to the input (a PEM to its lines
+ as the armor writes them); for a secret format every wipe leaves zero bytes, and a PEM's decode
+ wipes its buffer.
+
+ @tparam Value The value's type.
+ @tparam Format The format's type.
+ @param format The format.
+ @param input The fuzzer's input.
+*/
+template <class Value, class Format>
+void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
+    using fuzz_detail::expect;
+    using parts = fuzz_detail::format_parts<Format>;
+    constexpr bool secret = crypto::detail::value_codec_secret_v<typename parts::inner, Value> ||
+                            codecs::is_secret_v<Value>;
+    constexpr std::size_t pem_buffer_size =
+        parts::pem && secret ? formats::max_decode_input_size<typename parts::inner, Value> : 0;
+    std::string_view const text{reinterpret_cast<char const*>(input.data()), input.size()};
+    if constexpr (secret) {
+        // The wipes since the last check, the previous input's values' among them.
+        expect(fuzz_wipes(0).not_zero == 0, "a wipe left a byte not zero");
+    }
+
+    std::size_t const before = fuzz_allocations();
+    auto const decoded = [&] {
+        if constexpr (parts::pem) {
+            return crypto::decode<Value>(format, text);
+        } else {
+            return crypto::decode<Value>(format, input);
+        }
+    }();
+    expect(fuzz_allocations() == before, "the decode allocated");
+    if constexpr (secret) {
+        fuzz_detail::expect_wiped(pem_buffer_size, "the decode left a buffer not wiped");
+    }
+    if (!decoded) {
+        return;
+    }
+
+    std::size_t const before_encode = fuzz_allocations();
+    auto const encoded = crypto::encode(format, *decoded);
+    expect(fuzz_allocations() == before_encode, "the encode allocated");
+    expect(encoded.has_value(), "what decoded does not encode");
+    if constexpr (parts::pem) {
+        expect(fuzz_detail::same_lines(encoded->view(), text),
+               "what decoded encodes to another text than its lines");
+    } else {
+        expect(std::ranges::equal(encoded->view(), input),
+               "what decoded encodes to other bytes than the input");
+    }
+    if constexpr (secret) {
+        fuzz_detail::expect_wiped(0, "the encode left a buffer not wiped");
+    }
+}
+
+}  // namespace webcpp::crypto::test
+
+#endif  // WEBCPP_CRYPTO_TEST_FUZZ_TARGET_HPP

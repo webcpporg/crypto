@@ -258,6 +258,39 @@ void choose(int which, Generator& generator, std::array<std::uint8_t, Size> cons
 }
 
 /**
+ * Writes `first` into `input` for class 0 and `second` for class 1, by the instructions of
+ * `choose<true>`: the same draws, then both inputs read through a volatile and blended through the
+ * same volatile mask, so that what the preparation does is the same for both classes; the two
+ * classes of a case that compares two fixed inputs of one length (two WIF keys' texts).
+ * @param which The class, 0 or 1.
+ * @param generator The seeded generator.
+ * @param first The class 0 input.
+ * @param second The class 1 input.
+ * @param input Where the input of the class is written.
+ */
+template <std::size_t Size, class Generator>
+void choose_between(int which, Generator& generator, std::array<std::uint8_t, Size> const& first,
+                    std::array<std::uint8_t, Size> const& second,
+                    std::array<std::uint8_t, Size>& input) {
+    std::array<std::uint8_t, Size> drawn{};
+    for (auto& byte : drawn) {
+        byte = static_cast<std::uint8_t>(generator());
+    }
+    // Read through a volatile, as choose<true> reads its fixed input, so that the compiler blends
+    // as every case does.
+    for (std::size_t index = 0; index < Size; ++index) {
+        drawn[index] = static_cast<std::uint8_t const volatile&>(second[index]);
+    }
+    std::uint8_t volatile const chosen = which == 0 ? 0xFFU : 0x00U;
+    unsigned const keep = chosen;
+    unsigned const drop = keep ^ 0xFFU;
+    for (std::size_t index = 0; index < Size; ++index) {
+        input[index] = static_cast<std::uint8_t>((unsigned{first[index]} & keep) |
+                                                 (unsigned{drawn[index]} & drop));
+    }
+}
+
+/**
  * The largest |t| of `count` measurements of `run`, each after `prepare(class, generator)`
  * with a class drawn at random from the seeded generator, prepare unmeasured; each clock read
  * is fenced by `serialise`.

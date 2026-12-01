@@ -27,6 +27,7 @@
 #ifndef WEBCPP_TEST_CRYPTO_CONSTANT_TIME_PATHS_HPP
 #define WEBCPP_TEST_CRYPTO_CONSTANT_TIME_PATHS_HPP
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/ctaes.hpp>
 #include <webcpp/crypto/backends/secp256k1.hpp>
@@ -51,6 +52,7 @@
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
 #include <webcpp/crypto/signing.hpp>
+#include <webcpp/hash/base58_with_checksum.hpp>
 #include <webcpp/secure/constant_time_equal.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 #include <webcpp/secure/secret.hpp>
@@ -65,6 +67,7 @@
 #include <new>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <utility>
 
 namespace webcpp::test::constant_time {
@@ -938,6 +941,66 @@ int secp256k1_paths() {
            secp256k1_silent_payments<Checker>();
 }
 
+/**
+ * hash's Base58Check, hash::formats::base58_with_checksum (hash's design D4: hash's constant-time
+ * lane is crypto's), as a WIF key is read and written: the secret encode of a 34-byte secret, the
+ * payload of a compressed WIF key (0x80, the key, 0x01); then the secret decode of its text, made
+ * secret, into a codecs::secret_bytes. codecs runs base58's constant-time conversion for a secret
+ * operation, and declassifies the checksum's verdict where it branches on it. Each output carries
+ * the mark where the checker's shadow follows a subtraction's carry (codecs' lookups reduce a
+ * secret through one), then, marked public, equals the plain value: the public encode's text, made
+ * before the mark, and the payload.
+ */
+template <class Checker>
+int base58_with_checksum_path() {
+    namespace codecs = webcpp::codecs;
+    constexpr auto const& format = webcpp::hash::formats::base58_with_checksum;
+    secure::secret<34> payload;
+    std::ranges::fill(payload.writable(), std::uint8_t{0x42});
+    payload.writable().front() = 0x80;
+    payload.writable().back() = 0x01;
+    std::array<std::uint8_t, 34> plain_payload{};
+    std::ranges::copy(payload.bytes(), plain_payload.begin());
+    auto const plain_text = codecs::encode(format, plain_payload);
+    if (!plain_text) {
+        return check(false, "Base58Check's public encode");
+    }
+    auto const traced_and_equal = [](std::span<std::uint8_t const> output,
+                                     std::span<std::uint8_t const> expected, char const* what) {
+        int const untraced =
+            Checker::exact_subtraction ? check(carries_mark<Checker>(output), what) : 0;
+        Checker::mark_public(output);
+        return untraced + check(std::ranges::equal(output, expected), what);
+    };
+    auto const characters = [](std::string_view text) {
+        return std::span<std::uint8_t const>{reinterpret_cast<std::uint8_t const*>(text.data()),
+                                             text.size()};
+    };
+
+    Checker::mark_secret(payload.writable());
+    auto const encoded = codecs::encode(format, payload);
+    if (!encoded) {
+        return check(false, "Base58Check's secret encode");
+    }
+    int const failures = traced_and_equal(
+        characters(encoded->view()), characters(plain_text->view()), "Base58Check's secret encode");
+
+    // The text, a copy marked secret on its own, as a WIF key read from a file is.
+    std::array<std::uint8_t, webcpp::hash::formats::base58_with_checksum_t::maximum_characters>
+        text{};
+    std::ranges::copy(plain_text->view(), text.begin());
+    std::span<std::uint8_t> const text_bytes = std::span{text}.first(plain_text->view().size());
+    Checker::mark_secret(text_bytes);
+    auto const decoded = codecs::decode<codecs::secret_bytes<100>>(
+        format,
+        std::string_view{reinterpret_cast<char const*>(text_bytes.data()), text_bytes.size()});
+    if (!decoded) {
+        return failures + check(false, "Base58Check's secret decode");
+    }
+    return failures +
+           traced_and_equal(decoded->view(), plain_payload, "Base58Check's secret decode");
+}
+
 /** Every path above, on the checker: the number of failed checks. */
 template <class Checker>
 int common_paths() {
@@ -966,7 +1029,7 @@ int common_paths() {
                                    crypto::families::box_xchacha20poly1305, sodium>>(
                "box_xchacha20poly1305 on libsodium") +
            sodium_sealed_box<Checker>() + sodium_kx<Checker>() + secp256k1_paths<Checker>() +
-           bearssl_p256_paths<Checker>();
+           bearssl_p256_paths<Checker>() + base58_with_checksum_path<Checker>();
 }
 
 }  // namespace webcpp::test::constant_time

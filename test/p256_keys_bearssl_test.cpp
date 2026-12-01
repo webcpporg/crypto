@@ -184,7 +184,7 @@ void public_key_refusals() {
     std::array<std::uint8_t, 33> short_uncompressed{};
     std::ranges::copy(std::span(data::rfc6979_public).first(33), short_uncompressed.begin());
     BOOST_TEST(refused(short_uncompressed));
-    for (std::uint8_t const prefix : {0x02, 0x03, 0x05, 0x06, 0x07}) {
+    for (std::uint8_t const prefix : std::array<std::uint8_t, 5>{0x02, 0x03, 0x05, 0x06, 0x07}) {
         auto other_prefix = data::rfc6979_public;
         other_prefix[0] = prefix;
         BOOST_TEST(refused(other_prefix));

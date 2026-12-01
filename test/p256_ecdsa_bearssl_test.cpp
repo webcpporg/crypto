@@ -64,7 +64,7 @@ using signature = p256::ecdsa_signature;
 using signature_bytes = std::array<std::uint8_t, p256::signature_size>;
 using digest = std::array<std::uint8_t, p256::digest_size>;
 // The longest strict DER of a signature, the der format's bound.
-constexpr std::size_t der_size =
+constexpr std::size_t longest_der =
     crypto::formats::max_encoded_size<crypto::formats::der_t, signature>;
 
 // The signature of 64 bytes, as one received is made.
@@ -523,7 +523,7 @@ void der_round_trip() {
              std::pair{data::rfc6979_sample, rfc_der},
              std::pair{data::rfc6979_sample_low_s, low_der},
          }) {
-        std::array<std::uint8_t, der_size> output{};
+        std::array<std::uint8_t, longest_der> output{};
         auto const written = crypto::encode(crypto::formats::der, typed(value), std::span(output));
         if (!BOOST_TEST(written.has_value())) {
             continue;
@@ -555,7 +555,7 @@ void der_round_trip() {
         exact == low_der);
 
     std::array<std::uint8_t, 32> const zero{};
-    std::array<std::uint8_t, der_size> output{};
+    std::array<std::uint8_t, longest_der> output{};
     BOOST_TEST(crypto::encode(crypto::formats::der, typed(joined(zero, s_of(data::rfc6979_test))),
                               std::span(output))
                    .error() == error::invalid_signature);
@@ -603,7 +603,7 @@ void der_short_integers() {
     bytes const r_short = concat({header({0x30, 0x25, 0x02, 0x01, 0x01, 0x02, 0x20}), low});
     for (auto const& [value, expected] :
          {std::pair{joined(one, two), both_short}, std::pair{joined(one, low), r_short}}) {
-        std::array<std::uint8_t, der_size> output{};
+        std::array<std::uint8_t, longest_der> output{};
         auto const written = crypto::encode(crypto::formats::der, typed(value), std::span(output));
         if (BOOST_TEST(written.has_value())) {
             BOOST_TEST(std::ranges::equal(std::span(output).first(*written), expected));

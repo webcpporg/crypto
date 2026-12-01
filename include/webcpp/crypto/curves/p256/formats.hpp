@@ -411,13 +411,17 @@ struct value_codec<crypto::formats::spki_t<Form>, crypto::curves::p256::basic_pu
         constexpr std::size_t prefix_size = crypto::detail::p256_spki_prefix.size();
         static_assert(crypto::detail::p256_spki_compressed_prefix.size() == prefix_size);
         bool layout_matches = false;
-        if (takes_uncompressed && input_bytes.size() == crypto::detail::p256_spki_size) {
-            layout_matches = secure::constant_time_equal(input_bytes.first(prefix_size),
-                                                         crypto::detail::p256_spki_prefix);
-        } else if (takes_compressed &&
-                   input_bytes.size() == crypto::detail::p256_spki_compressed_size) {
-            layout_matches = secure::constant_time_equal(
-                input_bytes.first(prefix_size), crypto::detail::p256_spki_compressed_prefix);
+        if constexpr (takes_uncompressed) {
+            if (input_bytes.size() == crypto::detail::p256_spki_size) {
+                layout_matches = secure::constant_time_equal(input_bytes.first(prefix_size),
+                                                             crypto::detail::p256_spki_prefix);
+            }
+        }
+        if constexpr (takes_compressed) {
+            if (input_bytes.size() == crypto::detail::p256_spki_compressed_size) {
+                layout_matches = secure::constant_time_equal(
+                    input_bytes.first(prefix_size), crypto::detail::p256_spki_compressed_prefix);
+            }
         }
         if (!layout_matches) {
             return crypto::error::invalid_encoding;

@@ -8,7 +8,7 @@
 // with the instruction to add it (spec section 4.3).
 
 // clang-format off
-// expected-error@webcpp/crypto/backends/bearssl.hpp:* {{webcpp::crypto: the backend BearSSL is used and not linked. In the program's Jamfile, add /third_party//bearssl beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c and src/p256_decompress_bearssl.c)}}
+// expected-error@webcpp/crypto/backends/bearssl.hpp:* {{webcpp::crypto: the backend BearSSL is used and not linked. In the program's Jamfile, add /third_party//bearssl beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)}}
 // clang-format on
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>

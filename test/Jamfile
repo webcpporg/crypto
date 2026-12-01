@@ -628,6 +628,11 @@ crypto-run p256_ecdh_bearssl : p256_ecdh_bearssl_test.cpp
 # compressed point's square root, BearSSL's own PKCS#8 encoder as an oracle of
 # the layout, the strict decoders' refusals, Wycheproof's compressed points,
 # ECDH SPKIs and PEMs and ECDSA DER, PEM through codecs' armor.
+# The prototypes of BearSSL's internal i31 integers that P-256's decompression
+# calls (detail/bearssl_i31.hpp) are BearSSL's own: a C program that includes
+# BearSSL's src/inner.h and then them, conflicting declarations failing it.
+crypto-run bearssl_i31_prototypes : bearssl_i31_prototypes_test.c
+  : <library>/third_party//bearssl <library>/third_party//bearssl-test-config ;
 crypto-run p256_formats_bearssl : p256_formats_bearssl_test.cpp
   : <library>/third_party//bearssl <library>/third_party//wycheproof
     <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;

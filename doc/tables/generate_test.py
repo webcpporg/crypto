@@ -406,7 +406,7 @@ def a_fault(data: generate.Data, declared: dict[str, list[str]], wanted: str) ->
 
 
 def test_a_without_b2_text_names_every_c_file_of_the_backend(_: Path) -> None:
-    sources = ['canary_bearssl.c', 'p256_decompress_bearssl.c', 'canary_sodium.c']
+    sources = ['canary_bearssl.c', 'second_bearssl.c', 'canary_sodium.c']
 
     def refused(data: generate.Data, wanted: str) -> None:
         try:
@@ -419,14 +419,14 @@ def test_a_without_b2_text_names_every_c_file_of_the_backend(_: Path) -> None:
     data = small_table()
     data['backends']['bearssl']['without_b2'] = 'link BearSSL built with src/canary_bearssl.c'
     data['backends']['sodium']['without_b2'] = 'link libsodium built with src/canary_sodium.c'
-    refused(data, 'the backend bearssl\'s without_b2 names no src/p256_decompress_bearssl.c')
+    refused(data, 'the backend bearssl\'s without_b2 names no src/second_bearssl.c')
     data['backends']['bearssl']['without_b2'] = ('link BearSSL built with src/canary_bearssl.c '
-                                                 'and src/p256_decompress_bearssl.c')
+                                                 'and src/second_bearssl.c')
     data['fixes'] = {'canary_without': 'Compile `src/canary_bearssl.c` with the library.'}
     refused(data, 'the fix canary_without names src/canary_bearssl.c and not '
-                  'src/p256_decompress_bearssl.c')
+                  'src/second_bearssl.c')
     data['fixes'] = {'canary_without': ('Compile `src/canary_bearssl.c` and '
-                                        '`src/p256_decompress_bearssl.c` with the library.')}
+                                        '`src/second_bearssl.c` with the library.')}
     generate.check_backend_sources(data, sources)
 
 

@@ -126,7 +126,8 @@ public:
             return low_form.error();
         }
         basic_signature made_signature;
-        made_signature.signature_bytes_ = *low_form;
+        // The result holds a value: its pointer reads it without the check that throws.
+        std::copy(low_form->begin(), low_form->end(), made_signature.signature_bytes_.begin());
         return made_signature;
     }
 

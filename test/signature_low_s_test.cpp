@@ -68,9 +68,9 @@ static_assert(std::is_same_v<decltype(std::declval<secp::recoverable_signature c
                              boost::system::result<secp::recoverable_signature>>);
 
 // secp256k1's group order n and (n - 1) / 2, SEC 2.
-bytes32 const secp_order =
+constexpr bytes32 secp_order =
     test::hex<32>("fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141");
-bytes32 const secp_half_order =
+constexpr bytes32 secp_half_order =
     test::hex<32>("7fffffffffffffffffffffffffffffff5d576e7357a4501ddfe92f46681b20a0");
 
 /** Adds one to a big-endian number, which does not overflow in these tests. */
@@ -97,12 +97,12 @@ Signature made(bytes32 const& r_value, bytes32 const& s_value, std::uint8_t reco
     return signature ? *signature : Signature{};
 }
 
-bytes32 const one = [] {
+constexpr bytes32 one = [] {
     bytes32 value{};
     value.back() = 1;
     return value;
 }();
-bytes32 const zero{};
+constexpr bytes32 zero{};
 
 /**
  * The boundaries of one curve: s at (n - 1) / 2 is low and one above it is not; r and s of 0 and
@@ -124,9 +124,14 @@ void boundaries(bytes32 const& order, bytes32 const& half_order) {
     }
     auto const lowest = made<Signature>(one, one).low_s();
     BOOST_TEST(lowest.has_value() && *lowest == made<Signature>(one, one));
-    for (auto const& bad : {made<Signature>(zero, one), made<Signature>(one, zero),
-                            made<Signature>(order, one), made<Signature>(one, order),
-                            made<Signature>(zero, zero), made<Signature>(order, order)}) {
+    for (auto const& bad : {
+             made<Signature>(zero, one),
+             made<Signature>(one, zero),
+             made<Signature>(order, one),
+             made<Signature>(one, order),
+             made<Signature>(zero, zero),
+             made<Signature>(order, order),
+         }) {
         BOOST_TEST(!bad.is_low_s());
         BOOST_TEST(bad.low_s().error() == crypto::error::invalid_signature);
     }
@@ -176,7 +181,7 @@ boost::system::result<secp::keypair> signer() {
     return secp::keypair::from_secret(secret);
 }
 
-bytes32 const digest = [] {
+constexpr bytes32 digest = [] {
     bytes32 value{};
     value.fill(0x5e);
     return value;
@@ -205,6 +210,27 @@ void secp256k1_ecdsa_members() {
     auto const unchanged = original->low_s();
     BOOST_TEST(unchanged.has_value() && *unchanged == *original);
     boundaries<secp::ecdsa_signature>(secp_order, secp_half_order);
+}
+
+/** The recovery ids: above 3 refused by both members, and a high s flips the id's bit 0. */
+void recovery_ids() {
+    // The id above 3 is refused by both members, with a low s.
+    for (unsigned const id : {4U, 5U, 255U}) {
+        auto const bad = made<secp::recoverable_signature>(one, one, static_cast<std::uint8_t>(id));
+        BOOST_TEST(!bad.is_low_s());
+        BOOST_TEST(bad.low_s().error() == crypto::error::invalid_signature);
+    }
+    for (unsigned const id : {0U, 1U, 2U, 3U}) {
+        auto const fine =
+            made<secp::recoverable_signature>(one, one, static_cast<std::uint8_t>(id));
+        BOOST_TEST(fine.is_low_s());
+        BOOST_TEST(fine.low_s().value() == fine);
+        // A high s with id 2 or 3 flips to 3 or 2.
+        auto const high_s = made<secp::recoverable_signature>(one, plus_one(secp_half_order),
+                                                              static_cast<std::uint8_t>(id));
+        auto const flipped = high_s.low_s();
+        BOOST_TEST(flipped.has_value() && flipped->recovery_id() == (id ^ 1U));
+    }
 }
 
 /** secp256k1's recoverable signature: low_s() flips the id with s, and the signer is recovered. */
@@ -246,23 +272,7 @@ void secp256k1_recoverable_members() {
     auto const unchanged = original->low_s();
     BOOST_TEST(unchanged.has_value() && *unchanged == *original);
     boundaries<secp::recoverable_signature>(secp_order, secp_half_order);
-    // The id above 3 is refused by both members, with a low s.
-    for (unsigned id : {4U, 5U, 255U}) {
-        auto const bad = made<secp::recoverable_signature>(one, one, static_cast<std::uint8_t>(id));
-        BOOST_TEST(!bad.is_low_s());
-        BOOST_TEST(bad.low_s().error() == crypto::error::invalid_signature);
-    }
-    for (unsigned id : {0U, 1U, 2U, 3U}) {
-        auto const fine =
-            made<secp::recoverable_signature>(one, one, static_cast<std::uint8_t>(id));
-        BOOST_TEST(fine.is_low_s());
-        BOOST_TEST(fine.low_s().value() == fine);
-        // A high s with id 2 or 3 flips to 3 or 2.
-        auto const high_s = made<secp::recoverable_signature>(one, plus_one(secp_half_order),
-                                                              static_cast<std::uint8_t>(id));
-        auto const flipped = high_s.low_s();
-        BOOST_TEST(flipped.has_value() && flipped->recovery_id() == (id ^ 1U));
-    }
+    recovery_ids();
 }
 
 }  // namespace

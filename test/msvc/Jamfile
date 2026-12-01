@@ -99,3 +99,4 @@ build-project pem_decode_from_bytes ;
 build-project forms_without_default ;
 build-project der_on_ed25519 ;
 build-project ed25519_formats_header_missing ;
+build-project x25519_formats_header_missing ;

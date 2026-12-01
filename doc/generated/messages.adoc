@@ -1061,6 +1061,12 @@ The fix: Name a backend that has X25519 as well, as libsodium, the default of cr
 
 The fix: Add `+/webcpp/crypto//x25519-default+`, which links `+/third_party//sodium+` on every target.
 
+|`+x25519_formats_header_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: include <webcpp/crypto/curves/x25519/formats.hpp> to encode or decode this type+`
+
+The fix: Include `+<webcpp/crypto/curves/x25519/formats.hpp>+`, which registers X25519's formats, beside `+<webcpp/crypto/curves/x25519.hpp>+`.
+
 |`+x25519_free_functions_removed+`
 |native, wasip2, wasip3
 |`+no member named 'agree' in namespace 'webcpp::crypto::curves::x25519'+`
@@ -2025,6 +2031,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+x25519_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//x25519-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+x25519_formats_header_missing+`
+|the compile
+|Include `+<webcpp/crypto/curves/x25519/formats.hpp>+`, which registers X25519's formats, beside `+<webcpp/crypto/curves/x25519.hpp>+`.
 |===
 
 Elsewhere than MSVC these mistakes build, and nothing stops them; the fixtures record it:

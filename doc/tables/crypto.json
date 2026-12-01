@@ -1488,6 +1488,7 @@
         "forms_without_default": "List `crypto::formats::default_form_t` in each `detail::forms_of` specialization, with the other point forms the type accepts.",
         "der_on_ed25519": "Encode an Ed25519 signature with `crypto::formats::raw`, or its member `signature.encode(crypto::formats::raw)`: its 64 bytes are the signature, and it has no DER form.",
         "ed25519_formats_header_missing": "Include `<webcpp/crypto/curves/ed25519/formats.hpp>`, which registers Ed25519's formats, beside `<webcpp/crypto/curves/ed25519.hpp>`.",
+        "x25519_formats_header_missing": "Include `<webcpp/crypto/curves/x25519/formats.hpp>`, which registers X25519's formats, beside `<webcpp/crypto/curves/x25519.hpp>`.",
         "recover_ecdsa_signature": "Give `recover` a `curves::secp256k1::recoverable_signature`, which `sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` gives, or made from 65 bytes with `from_bytes`; an ECDSA signature without its recovery id verifies with `crypto::verify` and the signer's public key.",
         "async_verify_p256_bytes_signature": "As `verify_p256_secp256k1_signature`: make the 64 bytes received into a `curves::p256::ecdsa_signature` with `from_bytes`, then give it to `async_verify`.",
         "agree_free_wrong_peer": "Give `agree` the peer's typed public key of the key pair's own curve and backend: `curves::x25519::public_key::from_bytes(bytes)` for X25519, `curves::p256::basic_public_key<Backend>::from_bytes(bytes)` for P-256, `curves::secp256k1::public_key::from_bytes(bytes)` for secp256k1.",

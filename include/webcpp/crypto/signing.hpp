@@ -917,7 +917,7 @@ enum class policy_row {
  */
 template <class Scheme, class Key>
 [[nodiscard]] consteval policy_row policy_row_of() noexcept {
-    using accepted = typename accepted_policies<Scheme, Key>::type;
+    using accepted = accepted_policies<Scheme, Key>::type;
     if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t>) {
         return policy_row::eddsa;
     } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {

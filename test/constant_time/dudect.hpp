@@ -259,8 +259,9 @@ void choose(int which, Generator& generator, std::array<std::uint8_t, Size> cons
 
 /**
  * Writes `first` into `input` for class 0 and `second` for class 1, by the instructions of
- * `choose<true>`: the same draws, then both inputs read through a volatile and blended through the
- * same volatile mask, so that what the preparation does is the same for both classes; the two
+ * `choose<true>`: the same draws, then the second input read through a volatile, as `choose<true>`
+ * reads its fixed input, and both blended through the same volatile mask, so that what the
+ * preparation does is the same for both classes; the two
  * classes of a case that compares two fixed inputs of one length (two WIF keys' texts).
  * @param which The class, 0 or 1.
  * @param generator The seeded generator.

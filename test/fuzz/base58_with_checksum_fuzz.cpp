@@ -12,7 +12,8 @@
 // text, through the buffer form and as a secret into a stack buffer (a token of the target's own),
 // with no heap. The input's first 100 bytes are
 // also encoded with their checksum and their text checked alike, which must decode to them: the
-// one way the fuzzer's inputs reach a valid checksum.
+// one way the fuzzer's inputs reach a valid checksum. After each text, every wipe secure's record
+// holds, the secret decode's and codecs' secret scratch's, must have left only zero bytes.
 
 #include "target.hpp"
 
@@ -136,6 +137,8 @@ extern "C" int LLVMFuzzerTestOneInput(std::uint8_t const* data, std::size_t size
     payload_buffer payload{};
     static_cast<void>(
         check_text({reinterpret_cast<char const*>(input.data()), input.size()}, payload));
+    expect(webcpp::crypto::test::fuzz_wipes(0).not_zero == 0,
+           "a wipe of the input's text left a byte not zero");
 
     std::span<std::uint8_t const> const kept =
         input.first(std::min(input.size(), format_type::maximum_bytes));
@@ -146,5 +149,7 @@ extern "C" int LLVMFuzzerTestOneInput(std::uint8_t const* data, std::size_t size
     expect(decoded.has_value(), "the text of the input's first bytes does not decode");
     expect(std::ranges::equal(std::span{payload}.first(*decoded), kept),
            "the text of the input's first bytes decodes to other bytes");
+    expect(webcpp::crypto::test::fuzz_wipes(0).not_zero == 0,
+           "a wipe of the first bytes' text left a byte not zero");
     return 0;
 }

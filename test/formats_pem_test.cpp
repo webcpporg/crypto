@@ -262,12 +262,11 @@ void buffer_wiped() {
     // The buffer is found by its address, which the toy's pkcs8 decode records as its input.
     webcpp::crypto::test::toy_pkcs8_decoded_from = nullptr;
     webcpp::test::clear_wipes();
-    void const* buffer = nullptr;
     {
         auto const decoded =
             crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), encoded->view());
         BOOST_TEST(decoded.has_value());
-        buffer = webcpp::crypto::test::toy_pkcs8_decoded_from;
+        void const* const buffer = webcpp::crypto::test::toy_pkcs8_decoded_from;
         BOOST_TEST(buffer != nullptr);
         BOOST_TEST(webcpp::test::wiped(buffer, buffer_size));
         std::vector<std::size_t> const sizes = webcpp::test::wiped_sizes();
@@ -284,14 +283,14 @@ void buffer_wiped() {
     }
     {
         // A payload past the decode bound (Review Focus 5 for a secret): the armor refuses to
-        // write it, and the buffer, whose address the same call made before gave, is wiped all
-        // the same.
+        // write it, so the toy's decode never sees the buffer and records no address; one wipe of
+        // the buffer's size is all the record shows (another call's address would not be this
+        // one's under other inlining or AddressSanitizer's fake stacks).
         std::array<std::uint8_t, 17> longer{};
         std::ranges::copy(key_pair_pkcs8_v2, longer.begin());
         auto const refused = crypto::decode<toy_keypair>(formats::pem(formats::pkcs8),
                                                          armored("PRIVATE KEY", longer));
         BOOST_TEST(refused.error() == crypto::error::invalid_encoding);
-        BOOST_TEST(webcpp::test::wiped(buffer, buffer_size));
         std::vector<std::size_t> const sizes = webcpp::test::wiped_sizes();
         BOOST_TEST(std::ranges::count(sizes, buffer_size) == 1);
     }

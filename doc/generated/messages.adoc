@@ -399,7 +399,7 @@ The fix: Include `+<webcpp/crypto/formats.hpp>+`, or the curve's `+<webcpp/crypt
 |native, wasip2, wasip3
 |`+webcpp::crypto: a forms_of specialization lists formats::default_form_t, the form of a format named without one+`
 
-The fix: List `+crypto::formats::default_form_t+` first in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
+The fix: List `+crypto::formats::default_form_t+` in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
 
 |`+gcm_default_openssl_not_linked+`
 |native
@@ -1856,7 +1856,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+forms_without_default+`
 |the compile
-|List `+crypto::formats::default_form_t+` first in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
+|List `+crypto::formats::default_form_t+` in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
 
 |`+gcm_default_openssl_not_linked+`
 |the compile

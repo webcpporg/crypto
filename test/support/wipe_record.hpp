@@ -107,8 +107,8 @@ void webcpp::secure::test::wipe_record(void const* wiped_data, std::size_t byte_
     // Checked here, so that the store cannot throw: the seam is noexcept. A wipe past the storage
     // is only counted, and the readers fail the test on it.
     if (log.count < log.entries.size()) {
-        log.entries[log.count] = {.first = reinterpret_cast<std::uintptr_t>(wiped_data),
-                                  .size = byte_count};
+        auto const first = reinterpret_cast<std::uintptr_t>(wiped_data);
+        log.entries[log.count] = {.first = first, .size = byte_count};
     }
     ++log.count;
     if (!std::all_of(bytes, bytes + byte_count, [](unsigned char b) { return b == 0; })) {

@@ -579,7 +579,7 @@ function without a backend call does, so the free form adds none either: a
 guard there would only set DIT around a copy (<<crypto-backends-dit>>), at the
 guard's own cost (<<crypto-performance-timing>>).
 
-The free forms are called qualified, `crypto::verify(...)`, or after
+The free forms are called qualified, `+crypto::verify(...)+`, or after
 `using webcpp::crypto::verify;`: argument-dependent lookup does not find them, the
 scheme and policy tags being of the nested namespaces `crypto::signing_schemes`
 and `crypto::verification_policies`, not of `webcpp::crypto` itself. The

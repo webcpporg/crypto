@@ -221,7 +221,7 @@ template <std::size_t N>
     std::span<std::uint8_t const, 4 * N> input_bytes) noexcept {
     p_field_element<N> limbs{};
     for (std::size_t byte_index = 0; byte_index < 4 * N; ++byte_index) {
-        std::size_t const from_end = 4 * N - 1 - byte_index;
+        std::size_t const from_end = (4 * N) - 1 - byte_index;
         limbs[from_end / 4] |= std::uint32_t{input_bytes[byte_index]} << (8U * (from_end % 4));
     }
     return limbs;
@@ -238,7 +238,7 @@ template <std::size_t N>
 constexpr void p_field_to_bytes(p_field_element<N> const& limbs,
                                 std::span<std::uint8_t, 4 * N> output_bytes) noexcept {
     for (std::size_t byte_index = 0; byte_index < 4 * N; ++byte_index) {
-        std::size_t const from_end = 4 * N - 1 - byte_index;
+        std::size_t const from_end = (4 * N) - 1 - byte_index;
         output_bytes[byte_index] =
             static_cast<std::uint8_t>(limbs[from_end / 4] >> (8U * (from_end % 4)));
     }
@@ -384,7 +384,8 @@ template <std::size_t N>
     for (std::size_t outer = 0; outer < N; ++outer) {
         std::uint64_t carry_bits = 0;
         for (std::size_t inner = 0; inner < N; ++inner) {
-            carry_bits += std::uint64_t{partial[inner]} + std::uint64_t{left[inner]} * right[outer];
+            carry_bits +=
+                std::uint64_t{partial[inner]} + (std::uint64_t{left[inner]} * right[outer]);
             partial[inner] = static_cast<std::uint32_t>(carry_bits);
             carry_bits >>= 32U;
         }
@@ -392,9 +393,9 @@ template <std::size_t N>
         partial[N] = static_cast<std::uint32_t>(carry_bits);
         partial[N + 1] = static_cast<std::uint32_t>(carry_bits >> 32U);
         std::uint32_t const multiple = partial[0] * montgomery_constant;
-        carry_bits = (std::uint64_t{partial[0]} + std::uint64_t{multiple} * prime[0]) >> 32U;
+        carry_bits = (std::uint64_t{partial[0]} + (std::uint64_t{multiple} * prime[0])) >> 32U;
         for (std::size_t inner = 1; inner < N; ++inner) {
-            carry_bits += std::uint64_t{partial[inner]} + std::uint64_t{multiple} * prime[inner];
+            carry_bits += std::uint64_t{partial[inner]} + (std::uint64_t{multiple} * prime[inner]);
             partial[inner - 1] = static_cast<std::uint32_t>(carry_bits);
             carry_bits >>= 32U;
         }

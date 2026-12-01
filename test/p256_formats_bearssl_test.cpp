@@ -174,7 +174,7 @@ bytes pkcs8_of(std::uint8_t version, bytes const& curve, ec_private_key const& k
 // An unsigned big-endian number as a DER INTEGER's content: its significant bytes, one at least,
 // with a leading zero when the first has its top bit set.
 bytes der_integer(std::span<std::uint8_t const> number) {
-    auto first = std::ranges::find_if(number, [](std::uint8_t b) { return b != 0; });
+    auto const first = std::ranges::find_if(number, [](std::uint8_t b) { return b != 0; });
     bytes significant(first, number.end());
     if (significant.empty()) {
         significant.push_back(0);
@@ -187,8 +187,9 @@ bytes der_integer(std::span<std::uint8_t const> number) {
 
 // The ECDSA-Sig-Value SEQUENCE of a signature r || s.
 bytes der_of(std::span<std::uint8_t const> signature) {
-    return der(0x30, cat({der(0x02, der_integer(signature.first(32))),
-                          der(0x02, der_integer(signature.last(32)))}));
+    auto const r = der(0x02, der_integer(signature.first(32)));
+    auto const s = der(0x02, der_integer(signature.last(32)));
+    return der(0x30, cat({r, s}));
 }
 
 // The elements of a range, bytes or the characters of a text, as bytes.
@@ -804,10 +805,12 @@ void pkcs8_refusals(keypair const& pair) {
             with({.version = 1, .scalar = {}, .parameters = false, .point = point_of(*other)})),
         "another key's public key");
     pkcs8_refused(pkcs8_of(0, p256_oid(),
-                           with({.version = 1,
-                                 .scalar = {},
-                                 .parameters = false,
-                                 .point = compressed_by_hand(point)})),
+                           with({
+                               .version = 1,
+                               .scalar = {},
+                               .parameters = false,
+                               .point = compressed_by_hand(point),
+                           })),
                   "compressed public key");
     pkcs8_refused(
         pkcs8_of(0, p256_oid(),
@@ -840,32 +843,38 @@ void refusals() {
 
 // One key pair: its SPKI and PEM in both forms, and its PKCS#8 and PEM, through the free verbs and
 // the members, back to the same key, scalar and point.
+void public_round_trip(public_key const& key) {
+    auto const spki = encoded_bytes(formats::spki, key);
+    auto const compressed_spki = encoded_bytes(formats::spki(formats::compressed), key);
+    for (auto const& encoding : {spki, compressed_spki}) {
+        auto const decoded = public_key::decode(formats::spki, encoding);
+        BOOST_TEST(decoded.has_value() && *decoded == key);
+    }
+    auto const text = key.encode(formats::pem(formats::spki));
+    if (BOOST_TEST(text.has_value())) {
+        auto const decoded = public_key::decode(formats::pem(formats::spki), text->view());
+        BOOST_TEST(decoded.has_value() && *decoded == key);
+    }
+}
+
 void round_trip(keypair const& pair) {
     auto const key = pair.public_key();
     if (!BOOST_TEST(key.has_value())) {
         return;
     }
-    for (auto const& spki : {encoded_bytes(formats::spki, *key),
-                             encoded_bytes(formats::spki(formats::compressed), *key)}) {
-        auto const decoded = public_key::decode(formats::spki, spki);
-        BOOST_TEST(decoded.has_value() && *decoded == *key);
-    }
-    auto const text = key->encode(formats::pem(formats::spki));
-    if (BOOST_TEST(text.has_value())) {
-        auto const decoded = public_key::decode(formats::pem(formats::spki), text->view());
-        BOOST_TEST(decoded.has_value() && *decoded == *key);
-    }
+    public_round_trip(*key);
     auto const pkcs8 = pair.encode(formats::pkcs8);
     auto const private_text = crypto::encode(formats::pem(formats::pkcs8), pair);
     if (!BOOST_TEST(pkcs8.has_value()) || !BOOST_TEST(private_text.has_value())) {
         return;
     }
-    for (auto const& decoded :
-         {keypair::decode(formats::pkcs8, pkcs8->view()),
-          crypto::decode<keypair>(formats::pem(formats::pkcs8), private_text->view())}) {
-        if (BOOST_TEST(decoded.has_value())) {
-            BOOST_TEST(scalar_of(*decoded) == scalar_of(pair));
-            BOOST_TEST(point_of(*decoded) == point_of(pair));
+    auto const from_pkcs8 = keypair::decode(formats::pkcs8, pkcs8->view());
+    auto const from_text =
+        crypto::decode<keypair>(formats::pem(formats::pkcs8), private_text->view());
+    for (auto const* decoded : {&from_pkcs8, &from_text}) {
+        if (BOOST_TEST(decoded->has_value())) {
+            BOOST_TEST(scalar_of(**decoded) == scalar_of(pair));
+            BOOST_TEST(point_of(**decoded) == point_of(pair));
         }
     }
 }
@@ -992,22 +1001,26 @@ bool all_untouched(std::span<char const> out) {
     return std::ranges::all_of(out, [](char c) { return c == untouched_char; });
 }
 
+// r then s, as one signature's 64 bytes.
+bytes joined(std::span<std::uint8_t const> r, std::span<std::uint8_t const> s) {
+    bytes out(r.begin(), r.end());
+    out.insert(out.end(), s.begin(), s.end());
+    return out;
+}
+
 // A signature out of range given to DER (Review Focus 4): r = 0, s = 0, r = n, s = n are
-// invalid_signature from encode, with nothing written, and from decode of their DER; a span one
-// byte short of a valid signature's DER is output_too_small, untouched; the exact size of each
-// length of r and s.
-void der_refusals() {
-    auto const with = [](std::span<std::uint8_t const> r, std::span<std::uint8_t const> s) {
-        bytes out(r.begin(), r.end());
-        out.insert(out.end(), s.begin(), s.end());
-        return out;
-    };
+// invalid_signature from encode, with nothing written, and from decode of their DER.
+void der_out_of_range() {
     auto const s_value = std::span(data::rfc6979_test).last(32);
     auto const r_value = std::span(data::rfc6979_test).first(32);
     bytes const zero(32);
-    for (auto const& out_of_range :
-         {with(zero, s_value), with(r_value, zero), with(data::order, s_value),
-          with(r_value, data::order), with(bytes(32, 0xff), s_value)}) {
+    for (auto const& out_of_range : {
+             joined(zero, s_value),
+             joined(r_value, zero),
+             joined(data::order, s_value),
+             joined(r_value, data::order),
+             joined(bytes(32, 0xff), s_value),
+         }) {
         auto const signature = signature_of(out_of_range);
         std::array<std::uint8_t, 72> out{};
         out.fill(untouched_byte);
@@ -1023,7 +1036,11 @@ void der_refusals() {
         // Its raw form is a signature still: only verification and DER judge the range.
         BOOST_TEST(crypto::encode(formats::raw, signature).has_value());
     }
+}
 
+// A span one byte short of a valid signature's DER is output_too_small, untouched; one of the
+// exact size takes it, and nothing past it is written.
+void der_short_span() {
     auto const signature = signature_of(data::rfc6979_test);
     auto const expected = der_of(data::rfc6979_test);
     std::array<std::uint8_t, 72> out{};
@@ -1037,20 +1054,31 @@ void der_refusals() {
     BOOST_TEST(exact.has_value() && *exact == expected.size() &&
                std::ranges::equal(std::span(out).first(expected.size()), expected));
     BOOST_TEST(all_untouched(std::span(out).subspan(expected.size())));
+}
 
-    // Every length of r and s, from 1 byte to 33 with the leading zero: the exact size is 6 +
-    // len(r) + len(s), from 8 to 72, and the DER the builder's.
+// A signature whose r and s both have `significant` bytes, the first `top`, below n.
+bytes signature_of_length(std::size_t significant, std::uint8_t top) {
+    bytes number(32);
+    number[32 - significant] = top;
+    number[31] |= 0x01U;
+    if (significant == 32 && top == 0x80) {
+        number[0] = 0x7f;  // below n, whose top byte is ff
+        number[1] = 0xff;
+    }
+    return joined(number, number);
+}
+
+// Every length of r and s, from 1 byte to 33 with the leading zero: the exact size is 6 + len(r)
+// + len(s), from 8 to 72, and the DER the builder's; nothing, more than 72 bytes and a needless
+// zero byte are refused.
+void der_lengths() {
     for (std::size_t significant = 1; significant <= 32; ++significant) {
-        for (std::uint8_t const top :
-             {std::uint8_t{0x01}, std::uint8_t{0x7f}, std::uint8_t{0x80}}) {
-            bytes number(32);
-            number[32 - significant] = top;
-            number[31] |= 0x01U;
-            if (significant == 32 && top == 0x80) {
-                number[0] = 0x7f;  // below n, whose top byte is ff
-                number[1] = 0xff;
-            }
-            auto const both = with(number, number);
+        for (std::uint8_t const top : {
+                 std::uint8_t{0x01},
+                 std::uint8_t{0x7f},
+                 std::uint8_t{0x80},
+             }) {
+            auto const both = signature_of_length(significant, top);
             auto const typed = signature_of(both);
             auto const der_bytes = der_of(both);
             BOOST_TEST_EQ(codecs::encoded_size(formats::der, typed), der_bytes.size());
@@ -1060,20 +1088,25 @@ void der_refusals() {
             BOOST_TEST(decoded.has_value() && std::ranges::equal(decoded->bytes(), both));
         }
     }
-    auto const largest = with(bytes(32, 0x80), bytes(32, 0x80));
+    auto const largest = joined(bytes(32, 0x80), bytes(32, 0x80));
     BOOST_TEST_EQ(encoded_bytes(formats::der, signature_of(largest)).size(), 72U);
     bytes one(32);
     one[31] = 1;
-    BOOST_TEST_EQ(encoded_bytes(formats::der, signature_of(with(one, one))).size(), 8U);
-    // Nothing, more than 72 bytes, and a needless zero byte.
+    BOOST_TEST_EQ(encoded_bytes(formats::der, signature_of(joined(one, one))).size(), 8U);
     BOOST_TEST(crypto::decode<ecdsa_signature>(formats::der, bytes{}).error() ==
                error::invalid_signature);
     BOOST_TEST(crypto::decode<ecdsa_signature>(formats::der, bytes(73, 0x30)).error() ==
                error::invalid_signature);
-    auto padded = der_of(with(one, one));
+    auto padded = der_of(joined(one, one));
     padded = cat({{0x30, 0x07, 0x02, 0x02, 0x00, 0x01}, bytes(padded.begin() + 4, padded.end())});
     BOOST_TEST(crypto::decode<ecdsa_signature>(formats::der, padded).error() ==
                error::invalid_signature);
+}
+
+void der_refusals() {
+    der_out_of_range();
+    der_short_span();
+    der_lengths();
 }
 
 // A moved-from key pair given to every private format (Review Focus 3): invalid_state, nothing
@@ -1192,6 +1225,45 @@ boost::system::result<bytes> derive(json::value const& test_case, public_key con
 // encodes again with raw(compressed) to its input; the 7 invalid ones (no square root, 349 to 355)
 // are invalid_public_key. Its uncompressed points: the valid ones decode and agree, the invalid
 // ones are refused by the decode or after it.
+// What one ecpoint case gave: its point's form and whether it was refused, or nothing when it
+// went wrong.
+enum class ecpoint_outcome : unsigned char {
+    failed,
+    compressed_valid,
+    compressed_invalid,
+    uncompressed_agreed,
+    uncompressed_refused,
+};
+
+// One case of ecdh_secp256r1_ecpoint_test.json; `twin` is tcId 1, whose point tcId 2 compresses.
+ecpoint_outcome ecpoint_case(json::value const& test_case, json::value const& twin) {
+    auto const input = test::from_hex(str(test_case.at("public")));
+    auto const decoded = crypto::decode<public_key>(formats::raw, input);
+    bool const compressed = input.size() == 33;
+    if (str(test_case.at("result")) == "invalid") {
+        bool const refused = !decoded.has_value() || !derive(test_case, *decoded).has_value();
+        bool const as_expected =
+            refused && (!compressed || decoded.error() == error::invalid_public_key);
+        if (!as_expected) {
+            return ecpoint_outcome::failed;
+        }
+        return compressed ? ecpoint_outcome::compressed_invalid
+                          : ecpoint_outcome::uncompressed_refused;
+    }
+    auto const derived = decoded ? derive(test_case, *decoded) : decoded.error();
+    if (!derived.has_value() || test::to_hex(*derived) != str(test_case.at("shared"))) {
+        return ecpoint_outcome::failed;
+    }
+    if (!compressed) {
+        return ecpoint_outcome::uncompressed_agreed;
+    }
+    bool const same_point =
+        encoded_bytes(formats::raw(formats::compressed), *decoded) == input &&
+        bytes_of(decoded->uncompressed()) == test::from_hex(str(twin.at("public"))) &&
+        str(twin.at("private")) == str(test_case.at("private"));
+    return same_point ? ecpoint_outcome::compressed_valid : ecpoint_outcome::failed;
+}
+
 void wycheproof_ecpoint() {
     auto const document = wycheproof_file("/testvectors_v1/ecdh_secp256r1_ecpoint_test.json");
     std::map<long long, json::value> cases;
@@ -1200,44 +1272,18 @@ void wycheproof_ecpoint() {
             cases.emplace(case_id(test_case), test_case);
         }
     }
-    int compressed_valid = 0;
-    int compressed_invalid = 0;
-    int uncompressed_agreed = 0;
-    int uncompressed_refused = 0;
+    std::map<ecpoint_outcome, int> seen;
     for (auto const& [id, test_case] : cases) {
-        auto const input = test::from_hex(str(test_case.at("public")));
-        auto const verdict = str(test_case.at("result"));
-        auto const decoded = crypto::decode<public_key>(formats::raw, input);
-        bool const compressed = input.size() == 33;
-        if (verdict == "invalid") {
-            bool const refused = !decoded.has_value() || !derive(test_case, *decoded).has_value();
-            if (!BOOST_TEST(refused) ||
-                (compressed && !BOOST_TEST(decoded.error() == error::invalid_public_key))) {
-                static_cast<void>(std::fprintf(stderr, "ecpoint tcId %lld accepted\n", id));
-            }
-            ++(compressed ? compressed_invalid : uncompressed_refused);
-            continue;
+        auto const outcome = ecpoint_case(test_case, cases.at(1));
+        if (!BOOST_TEST(outcome != ecpoint_outcome::failed)) {
+            static_cast<void>(std::fprintf(stderr, "ecpoint tcId %lld went wrong\n", id));
         }
-        auto const derived = decoded ? derive(test_case, *decoded) : decoded.error();
-        if (!BOOST_TEST(derived.has_value() &&
-                        test::to_hex(*derived) == str(test_case.at("shared")))) {
-            static_cast<void>(std::fprintf(stderr, "ecpoint tcId %lld disagreed\n", id));
-            continue;
-        }
-        if (compressed) {
-            ++compressed_valid;
-            BOOST_TEST(encoded_bytes(formats::raw(formats::compressed), *decoded) == input);
-            auto const twin = test::from_hex(str(cases.at(1).at("public")));
-            BOOST_TEST(bytes_of(decoded->uncompressed()) == twin);
-            BOOST_TEST(str(cases.at(1).at("private")) == str(test_case.at("private")));
-        } else {
-            ++uncompressed_agreed;
-        }
+        ++seen[outcome];
     }
-    BOOST_TEST_EQ(compressed_valid, 1);
-    BOOST_TEST_EQ(compressed_invalid, 7);
-    BOOST_TEST_EQ(uncompressed_agreed, 330);
-    BOOST_TEST_EQ(uncompressed_refused, 17);
+    BOOST_TEST_EQ(seen[ecpoint_outcome::compressed_valid], 1);
+    BOOST_TEST_EQ(seen[ecpoint_outcome::compressed_invalid], 7);
+    BOOST_TEST_EQ(seen[ecpoint_outcome::uncompressed_agreed], 330);
+    BOOST_TEST_EQ(seen[ecpoint_outcome::uncompressed_refused], 17);
 }
 
 // The flags of an acceptable case the SPKI decoder may refuse, each with its reason. Every case
@@ -1346,9 +1392,9 @@ void spki_case(Format const& format, json::value const& test_case, Input const& 
         return;
     }
     // What decodes encodes again to its input, in the form it came in.
+    auto const& flags = test_case.at("flags").as_array();
     bool const compressed =
-        std::ranges::find(test_case.at("flags").as_array(), json::value("CompressedPublic")) !=
-        test_case.at("flags").as_array().end();
+        std::ranges::find(flags, json::value("CompressedPublic")) != flags.end();
     auto const again = compressed ? encoded_bytes(formats::spki(formats::compressed), *decoded)
                                   : encoded_bytes(formats::spki, *decoded);
     if constexpr (std::is_same_v<Input, bytes>) {
@@ -1401,14 +1447,43 @@ void wycheproof_pem() {
 
 // The flags whose DER is not strict DER: refused by the der format whatever the case's verdict.
 bool encoding_fault(json::value const& test_case) {
-    for (auto const& f : test_case.at("flags").as_array()) {
+    auto const& flags = test_case.at("flags").as_array();
+    return std::ranges::any_of(flags, [](json::value const& f) {
         auto const flag = str(f);
-        if (flag == "BerEncodedSignature" || flag == "InvalidEncoding" || flag == "MissingZero" ||
-            flag == "InvalidTypesInSignature") {
-            return true;
-        }
+        return flag == "BerEncodedSignature" || flag == "InvalidEncoding" ||
+               flag == "MissingZero" || flag == "InvalidTypesInSignature";
+    });
+}
+
+// What one DER case gave, or nothing when it went wrong.
+enum class der_outcome : unsigned char {
+    failed,
+    valid_parsed,
+    invalid_refused,
+    invalid_not_verified,
+};
+
+// One case of ecdsa_secp256r1_sha256_test.json through der, its group's key verifying.
+der_outcome der_case(json::value const& test_case, public_key const& key) {
+    auto const input = test::from_hex(str(test_case.at("sig")));
+    auto const decoded = crypto::decode<ecdsa_signature>(formats::der, input);
+    bool const fault = encoding_fault(test_case);
+    if (!decoded) {
+        bool const invalid = str(test_case.at("result")) == "invalid";
+        return invalid && decoded.error() == error::invalid_signature ? der_outcome::invalid_refused
+                                                                      : der_outcome::failed;
     }
-    return false;
+    if (fault || encoded_bytes(formats::der, *decoded) != input) {
+        return der_outcome::failed;
+    }
+    if (str(test_case.at("result")) == "valid") {
+        return der_outcome::valid_parsed;
+    }
+    auto const message = test::from_hex(str(test_case.at("msg")));
+    auto const verified =
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
+                       *decoded, message, key);
+    return verified ? der_outcome::failed : der_outcome::invalid_not_verified;
 }
 
 // Wycheproof's ecdsa_secp256r1_sha256_test.json through der: a valid case's DER parses and
@@ -1416,9 +1491,7 @@ bool encoding_fault(json::value const& test_case) {
 // invalid case that parses encodes again to its bytes and does not verify under any_s.
 void wycheproof_der() {
     auto const document = wycheproof_file("/testvectors_v1/ecdsa_secp256r1_sha256_test.json");
-    int valid_parsed = 0;
-    int invalid_refused = 0;
-    int invalid_not_verified = 0;
+    std::map<der_outcome, int> seen;
     int faults_refused = 0;
     for (auto const& group : document.at("testGroups").as_array()) {
         auto const key_point = test::from_hex(str(group.at("publicKey").at("uncompressed")));
@@ -1427,45 +1500,21 @@ void wycheproof_der() {
             continue;
         }
         for (auto const& test_case : group.at("tests").as_array()) {
-            auto const input = test::from_hex(str(test_case.at("sig")));
-            auto const decoded = crypto::decode<ecdsa_signature>(formats::der, input);
-            bool const refused = !decoded.has_value();
-            if (refused && !BOOST_TEST(decoded.error() == error::invalid_signature)) {
-                continue;
-            }
-            bool const encodes_back = !refused && encoded_bytes(formats::der, *decoded) == input;
-            bool const fault = encoding_fault(test_case);
-            faults_refused += fault && refused ? 1 : 0;
-            bool passed = false;
-            if (str(test_case.at("result")) == "valid") {
-                passed = !fault && encodes_back;
-                valid_parsed += passed ? 1 : 0;
-            } else if (refused) {
-                passed = true;
-                ++invalid_refused;
-            } else {
-                auto const message = test::from_hex(str(test_case.at("msg")));
-                auto const verified =
-                    crypto::verify(crypto::signing_schemes::ecdsa_sha256,
-                                   crypto::verification_policies::any_s, *decoded, message, *key);
-                passed = !fault && encodes_back && !verified.has_value();
-                invalid_not_verified += passed ? 1 : 0;
-            }
-            if (!BOOST_TEST(passed)) {
+            auto const outcome = der_case(test_case, *key);
+            if (!BOOST_TEST(outcome != der_outcome::failed)) {
                 static_cast<void>(std::fprintf(stderr, "ecdsa_secp256r1_sha256_test tcId %lld\n",
                                                case_id(test_case)));
             }
+            ++seen[outcome];
+            faults_refused +=
+                encoding_fault(test_case) && outcome == der_outcome::invalid_refused ? 1 : 0;
         }
     }
-    std::cout << "ecdsa_secp256r1_sha256_test der: valid_parsed=" << valid_parsed
-              << " invalid_refused=" << invalid_refused
-              << " invalid_parsed_not_verified=" << invalid_not_verified
-              << " encoding_faults_refused=" << faults_refused << '\n';
-    BOOST_TEST_EQ(valid_parsed, 174);
+    BOOST_TEST_EQ(seen[der_outcome::valid_parsed], 174);
     // Of the 310 invalid cases, 287 are refused by der, every one of the 163 flagged for an
     // encoding fault among them; the 23 that parse are strict DER that does not verify.
-    BOOST_TEST_EQ(invalid_refused, 287);
-    BOOST_TEST_EQ(invalid_not_verified, 23);
+    BOOST_TEST_EQ(seen[der_outcome::invalid_refused], 287);
+    BOOST_TEST_EQ(seen[der_outcome::invalid_not_verified], 23);
     BOOST_TEST_EQ(faults_refused, 163);
 }
 

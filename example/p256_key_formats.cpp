@@ -33,7 +33,7 @@ bool public_key_to_pem(p256::public_key const& key) {
     if (!text) {
         return false;
     }
-    std::printf("%.*s", static_cast<int>(text->size()), text->view().data());
+    std::printf("%.*s", static_cast<int>(text->view().size()), text->view().data());
     auto const back = crypto::decode<p256::public_key>(formats::pem(formats::spki), text->view());
     return back && *back == key;
 }

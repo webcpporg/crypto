@@ -408,12 +408,13 @@ using bio_ptr = std::unique_ptr<BIO, bio_free>;
 /** What a memory BIO holds, as a text. */
 std::string bio_text(BIO* bio) {
     char* data = nullptr;
-    long const size = BIO_get_mem_data(bio, &data);
+    // BIO_get_mem_data's own call, without the macro's C-style cast.
+    long const size = BIO_ctrl(bio, BIO_CTRL_INFO, 0, static_cast<void*>(&data));
     return size > 0 ? std::string(data, static_cast<std::size_t>(size)) : std::string{};
 }
 
 /** OpenSSL's PEM of a key's SPKI, PEM_write_bio_PUBKEY. */
-std::string openssl_public_pem(EVP_PKEY* key) {
+std::string openssl_public_pem(EVP_PKEY const* key) {
     bio_ptr const bio{BIO_new(BIO_s_mem())};
     if (!bio || PEM_write_bio_PUBKEY(bio.get(), key) != 1) {
         return {};
@@ -422,7 +423,7 @@ std::string openssl_public_pem(EVP_PKEY* key) {
 }
 
 /** OpenSSL's PEM of a key's PKCS#8, PEM_write_bio_PrivateKey, unencrypted. */
-std::string openssl_private_pem(EVP_PKEY* key) {
+std::string openssl_private_pem(EVP_PKEY const* key) {
     bio_ptr const bio{BIO_new(BIO_s_mem())};
     if (!bio ||
         PEM_write_bio_PrivateKey(bio.get(), key, nullptr, nullptr, 0, nullptr, nullptr) != 1) {
@@ -648,7 +649,14 @@ void compressed_points() {
     }
     BOOST_TEST_EQ(decoded_by_both, 1);
     BOOST_TEST_EQ(refused_by_both, 7);
+}
 
+/**
+ * Review Focus 2's four compressed points that are no point (x not below p, x^3 - 3x + b no
+ * square, prefix 02 with 65 bytes, 04 with 33) refused by both, and both parities of the RFC's x
+ * decoded by both to the same point.
+ */
+void points_that_are_none() {
     namespace data = webcpp::test::p256;
     auto const with_prefix = [](std::uint8_t prefix, std::span<std::uint8_t const> rest) {
         bytes out{prefix};
@@ -657,9 +665,12 @@ void compressed_points() {
     };
     bytes x_one(32);
     x_one.back() = 1;
-    for (auto const& point : {with_prefix(0x02, data::field_prime), with_prefix(0x03, x_one),
-                              with_prefix(0x02, std::span(data::rfc6979_public).subspan(1)),
-                              with_prefix(0x04, std::span(data::rfc6979_public).subspan(1, 32))}) {
+    auto const x_not_below_p = with_prefix(0x02, data::field_prime);
+    auto const no_square = with_prefix(0x03, x_one);
+    auto const long_compressed = with_prefix(0x02, std::span(data::rfc6979_public).subspan(1));
+    auto const short_uncompressed =
+        with_prefix(0x04, std::span(data::rfc6979_public).subspan(1, 32));
+    for (auto const& point : {x_not_below_p, no_square, long_compressed, short_uncompressed}) {
         BOOST_TEST(crypto_decoded_point(point).empty());
         BOOST_TEST(openssl_decoded_point(point).empty());
     }
@@ -691,6 +702,7 @@ int main() {
     std::printf("oracle ok %zu\n", agreed);
     BOOST_TEST_EQ(agreed, 3 * cases);
     compressed_points();
+    points_that_are_none();
     // OpenSSL's error queue holds nothing of this program's calls.
     BOOST_TEST_EQ(ERR_peek_error(), 0UL);
     return test::exit_status(boost::report_errors());

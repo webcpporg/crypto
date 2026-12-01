@@ -626,17 +626,17 @@ crypto-run p256_ecdh_bearssl : p256_ecdh_bearssl_test.cpp
     <library>/webcpp//boost_json ;
 # P-256's formats on BearSSL: every pair of design D4 in every form, the
 # compressed point's square root, BearSSL's own PKCS#8 encoder as an oracle of
-# the layout, the strict decoders' refusals, Wycheproof's compressed points, ECDH
-# SPKIs and PEMs and ECDSA DER, PEM through codecs' armor.
+# the layout, the strict decoders' refusals, Wycheproof's compressed points,
+# ECDH SPKIs and PEMs and ECDSA DER, PEM through codecs' armor.
 crypto-run p256_formats_bearssl : p256_formats_bearssl_test.cpp
   : <library>/third_party//bearssl <library>/third_party//wycheproof
     <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
 # OpenSSL as an outside oracle of P-256 on native, wasip2 and wasip3 (linked in
 # the test alone), from a printed seed, 200 cases each: its RFC 6979 signature
 # of a digest equals ours and each side verifies the other's; its ECDH equals
-# agree's; its compressed point, its SPKI in both point forms, its PrivateKeyInfo
-# and their PEM decode and encode again to its bytes, and ours load in it to the
-# same key. It prints `oracle ok 600`; then Wycheproof's compressed points and
+# agree's; its compressed point, its SPKI in both point forms, its
+# PrivateKeyInfo and their PEM decode and encode again to its bytes, and ours
+# load in it to the same key. It prints `oracle ok 600`; then Wycheproof's compressed points and
 # Review Focus 2's four decode, or are refused, as OpenSSL decodes them.
 crypto-run p256_openssl_oracle : p256_openssl_oracle_test.cpp
   : <library>/webcpp/crypto//openssl <library>/third_party//bearssl

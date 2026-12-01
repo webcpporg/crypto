@@ -428,6 +428,175 @@ void cover_p256_ecdh() {
     });
 }
 
+namespace p256_formats {
+
+namespace p256 = crypto::curves::p256;
+namespace data = webcpp::test::p256;
+namespace formats = crypto::formats;
+namespace codecs = webcpp::codecs;
+using keypair = p256::basic_keypair<bearssl>;
+using public_key = p256::basic_public_key<bearssl>;
+using raw_codec = codecs::value_codec<formats::raw_t<>, keypair>;
+using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, keypair>;
+using spki_codec = codecs::value_codec<formats::spki_t<>, public_key>;
+using compressed_spki_codec =
+    codecs::value_codec<formats::spki_t<formats::compressed_t>, public_key>;
+using point_codec = codecs::value_codec<formats::raw_t<>, public_key>;
+using compressed_codec = codecs::value_codec<formats::raw_t<formats::compressed_t>, public_key>;
+
+/** The key pair the checks encode and decode, its public key, and the buffers of its encodings. */
+struct buffers {
+    /** The key pair. */
+    keypair const& made;
+    /** Its public key. */
+    public_key const& key;
+    /** The SPKI. */
+    std::array<std::uint8_t, 91> spki{};
+    /** The compressed SPKI. */
+    std::array<std::uint8_t, 59> compressed_spki{};
+    /** The PKCS#8. */
+    std::array<std::uint8_t, 138> pkcs8{};
+    /** The scalar, the key pair's raw. */
+    std::array<std::uint8_t, 32> scalar{};
+    /** The point, the public key's raw. */
+    std::array<std::uint8_t, 65> point{};
+    /** The compressed point. */
+    std::array<std::uint8_t, 33> compressed{};
+};
+
+/** The encodes of the public pairs and compressed(), which copy what the key holds and enter no
+ * guard. */
+void cover_unguarded(buffers& values) {
+    webcpp::test::uncovered("p256 value_codec::encode of spki on bearssl", [&] {
+        BOOST_TEST(spki_codec::encode(formats::spki, values.key, values.spki).has_value());
+    });
+    webcpp::test::uncovered("p256 value_codec::encode of spki(compressed) on bearssl", [&] {
+        BOOST_TEST(compressed_spki_codec::encode(formats::spki(formats::compressed), values.key,
+                                                 values.compressed_spki)
+                       .has_value());
+    });
+    webcpp::test::uncovered("p256 value_codec::encode of raw of a public key on bearssl", [&] {
+        BOOST_TEST(point_codec::encode(formats::raw, values.key, values.point).has_value());
+    });
+    webcpp::test::uncovered("p256 value_codec::encode of raw(compressed) on bearssl", [&] {
+        BOOST_TEST(compressed_codec::encode(formats::raw(formats::compressed), values.key,
+                                            values.compressed)
+                       .has_value());
+    });
+    webcpp::test::uncovered("p256::basic_public_key::compressed on bearssl",
+                            [&] { BOOST_TEST(values.key.compressed() == values.compressed); });
+}
+
+/** The public key's decodes, spki and raw in their forms, each entering its own guard first. */
+void cover_public_decodes(buffers const& values) {
+    webcpp::test::covered(
+        "p256 value_codec::decode of spki on bearssl", "value_codec::decode",
+        [&] { BOOST_TEST(spki_codec::decode(formats::spki, values.spki).has_value()); });
+    webcpp::test::covered(
+        "p256 value_codec::decode of a compressed spki on bearssl", "value_codec::decode",
+        [&] { BOOST_TEST(spki_codec::decode(formats::spki, values.compressed_spki).has_value()); });
+    webcpp::test::covered(
+        "p256 value_codec::decode of a short spki on bearssl", "value_codec::decode", [&] {
+            BOOST_TEST(spki_codec::decode(formats::spki, std::span(values.spki).first(1)).error() ==
+                       crypto::error::invalid_encoding);
+        });
+    webcpp::test::covered(
+        "p256 value_codec::decode of raw of a public key on bearssl", "value_codec::decode",
+        [&] { BOOST_TEST(point_codec::decode(formats::raw, values.point).has_value()); });
+    webcpp::test::covered(
+        "p256 value_codec::decode of raw(compressed) on bearssl", "value_codec::decode", [&] {
+            BOOST_TEST(
+                compressed_codec::decode(formats::raw(formats::compressed), values.compressed)
+                    .has_value());
+        });
+    webcpp::test::covered(
+        "p256 value_codec::decode of raw(compressed) of 65 bytes on bearssl", "value_codec::decode",
+        [&] {
+            BOOST_TEST(
+                compressed_codec::decode(formats::raw(formats::compressed), values.point).error() ==
+                crypto::error::invalid_public_key);
+        });
+}
+
+/** Every function of the key pair's raw and pkcs8, each entering its own guard first. */
+void cover_private(buffers& values) {
+    webcpp::test::covered(
+        "p256 value_codec::encode of pkcs8 on bearssl", "value_codec::encode", [&] {
+            BOOST_TEST(pkcs8_codec::encode(formats::pkcs8, values.made, values.pkcs8).has_value());
+        });
+    webcpp::test::covered("p256 value_codec::encode of pkcs8 into a short output on bearssl",
+                          "value_codec::encode", [&] {
+                              BOOST_TEST(pkcs8_codec::encode(formats::pkcs8, values.made,
+                                                             std::span(values.pkcs8).first(137))
+                                             .error() == codecs::error::output_too_small);
+                          });
+    webcpp::test::covered(
+        "p256 value_codec::decode of pkcs8 on bearssl", "value_codec::decode",
+        [&] { BOOST_TEST(pkcs8_codec::decode(formats::pkcs8, values.pkcs8).has_value()); });
+    webcpp::test::covered(
+        "p256 value_codec::decode of a short pkcs8 on bearssl", "value_codec::decode", [&] {
+            BOOST_TEST(
+                pkcs8_codec::decode(formats::pkcs8, std::span(values.pkcs8).first(1)).error() ==
+                crypto::error::invalid_encoding);
+        });
+    webcpp::test::covered(
+        "p256 value_codec::encode of raw of a key pair on bearssl", "value_codec::encode", [&] {
+            BOOST_TEST(raw_codec::encode(formats::raw, values.made, values.scalar).has_value());
+        });
+    webcpp::test::covered(
+        "p256 value_codec::decode of raw of a key pair on bearssl", "value_codec::decode",
+        [&] { BOOST_TEST(raw_codec::decode(formats::raw, values.scalar).has_value()); });
+    webcpp::test::covered(
+        "p256 value_codec::decode of a short raw of a key pair on bearssl", "value_codec::decode",
+        [&] {
+            BOOST_TEST(
+                raw_codec::decode(formats::raw, std::span(values.scalar).first(31)).error() ==
+                crypto::error::invalid_key_size);
+        });
+}
+
+/** from_bytes of a compressed point, and of one refused before BearSSL. */
+void cover_from_bytes(buffers const& values) {
+    std::array<std::uint8_t, 33> x_is_p{0x02};
+    std::ranges::copy(data::field_prime, x_is_p.begin() + 1);
+    webcpp::test::covered("p256::basic_public_key::from_bytes of a compressed point on bearssl",
+                          "basic_public_key::from_bytes", [&] {
+                              BOOST_TEST(public_key::from_bytes(values.compressed).has_value());
+                          });
+    webcpp::test::covered(
+        "p256::basic_public_key::from_bytes of a compressed x not below p on bearssl",
+        "basic_public_key::from_bytes", [&] {
+            BOOST_TEST(public_key::from_bytes(x_is_p).error() == crypto::error::invalid_public_key);
+        });
+}
+
+/** crypto::encode and crypto::decode of the guarded pairs, each entering a guard of crypto's. */
+void cover_verbs(buffers const& values) {
+    enters_crypto("p256 crypto::encode of pkcs8 on bearssl",
+                  [&] { BOOST_TEST(crypto::encode(formats::pkcs8, values.made).has_value()); });
+    enters_crypto("p256 crypto::decode of pkcs8 on bearssl", [&] {
+        BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, values.pkcs8).has_value());
+    });
+    enters_crypto("p256 crypto::encode of pem(pkcs8) on bearssl", [&] {
+        BOOST_TEST(crypto::encode(formats::pem(formats::pkcs8), values.made).has_value());
+    });
+    enters_crypto("p256 crypto::decode of pem(pkcs8) on bearssl", [&] {
+        auto const text = crypto::encode(formats::pem(formats::pkcs8), values.made);
+        BOOST_TEST(text.has_value() &&
+                   crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
+    });
+    enters_crypto("p256 crypto::decode of spki on bearssl", [&] {
+        BOOST_TEST(crypto::decode<public_key>(formats::spki, values.spki).has_value());
+    });
+    enters_crypto("p256 crypto::encode of raw of a key pair on bearssl",
+                  [&] { BOOST_TEST(crypto::encode(formats::raw, values.made).has_value()); });
+    enters_crypto("p256 crypto::decode of raw of a key pair on bearssl", [&] {
+        BOOST_TEST(crypto::decode<keypair>(formats::raw, values.scalar).has_value());
+    });
+}
+
+}  // namespace p256_formats
+
 // P-256's formats (design R35): the value codecs as codecs calls them, spki's and raw's decodes in
 // every point form and every function of the key pair's raw and pkcs8, each with an encoding and
 // one refused before BearSSL, inside their own guards (from_secret's and from_bytes', which they
@@ -435,20 +604,8 @@ void cover_p256_ecdh() {
 // enter a guard of crypto's; and the encodes of the public pairs, which copy what the key holds and
 // enter no guard.
 void cover_p256_formats() {
-    namespace p256 = crypto::curves::p256;
-    namespace data = webcpp::test::p256;
-    namespace formats = crypto::formats;
-    namespace codecs = webcpp::codecs;
-    using keypair = p256::basic_keypair<bearssl>;
-    using public_key = p256::basic_public_key<bearssl>;
-    using raw_codec = codecs::value_codec<formats::raw_t<>, keypair>;
-    using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, keypair>;
-    using spki_codec = codecs::value_codec<formats::spki_t<>, public_key>;
-    using compressed_spki_codec =
-        codecs::value_codec<formats::spki_t<formats::compressed_t>, public_key>;
-    using point_codec = codecs::value_codec<formats::raw_t<>, public_key>;
-    using compressed_codec = codecs::value_codec<formats::raw_t<formats::compressed_t>, public_key>;
-    auto const made = keypair::from_secret(data::rfc6979_scalar);
+    using p256_formats::keypair;
+    auto const made = keypair::from_secret(webcpp::test::p256::rfc6979_scalar);
     if (!BOOST_TEST(made.has_value())) {
         return;
     }
@@ -456,111 +613,12 @@ void cover_p256_formats() {
     if (!BOOST_TEST(key.has_value())) {
         return;
     }
-    std::array<std::uint8_t, 91> spki{};
-    std::array<std::uint8_t, 59> compressed_spki{};
-    std::array<std::uint8_t, 138> pkcs8{};
-    std::array<std::uint8_t, 32> scalar{};
-    std::array<std::uint8_t, 65> point{};
-    std::array<std::uint8_t, 33> compressed{};
-    webcpp::test::uncovered("p256 value_codec::encode of spki on bearssl", [&] {
-        BOOST_TEST(spki_codec::encode(formats::spki, *key, spki).has_value());
-    });
-    webcpp::test::uncovered("p256 value_codec::encode of spki(compressed) on bearssl", [&] {
-        BOOST_TEST(
-            compressed_spki_codec::encode(formats::spki(formats::compressed), *key, compressed_spki)
-                .has_value());
-    });
-    webcpp::test::uncovered("p256 value_codec::encode of raw of a public key on bearssl", [&] {
-        BOOST_TEST(point_codec::encode(formats::raw, *key, point).has_value());
-    });
-    webcpp::test::uncovered("p256 value_codec::encode of raw(compressed) on bearssl", [&] {
-        BOOST_TEST(compressed_codec::encode(formats::raw(formats::compressed), *key, compressed)
-                       .has_value());
-    });
-    webcpp::test::uncovered("p256::basic_public_key::compressed on bearssl",
-                            [&] { BOOST_TEST(key->compressed() == compressed); });
-    webcpp::test::covered("p256 value_codec::decode of spki on bearssl", "value_codec::decode",
-                          [&] { BOOST_TEST(spki_codec::decode(formats::spki, spki).has_value()); });
-    webcpp::test::covered(
-        "p256 value_codec::decode of a compressed spki on bearssl", "value_codec::decode",
-        [&] { BOOST_TEST(spki_codec::decode(formats::spki, compressed_spki).has_value()); });
-    webcpp::test::covered(
-        "p256 value_codec::decode of a short spki on bearssl", "value_codec::decode", [&] {
-            BOOST_TEST(spki_codec::decode(formats::spki, std::span(spki).first(1)).error() ==
-                       crypto::error::invalid_encoding);
-        });
-    webcpp::test::covered(
-        "p256 value_codec::decode of raw of a public key on bearssl", "value_codec::decode",
-        [&] { BOOST_TEST(point_codec::decode(formats::raw, point).has_value()); });
-    webcpp::test::covered(
-        "p256 value_codec::decode of raw(compressed) on bearssl", "value_codec::decode", [&] {
-            BOOST_TEST(compressed_codec::decode(formats::raw(formats::compressed), compressed)
-                           .has_value());
-        });
-    webcpp::test::covered(
-        "p256 value_codec::decode of raw(compressed) of 65 bytes on bearssl", "value_codec::decode",
-        [&] {
-            BOOST_TEST(compressed_codec::decode(formats::raw(formats::compressed), point).error() ==
-                       crypto::error::invalid_public_key);
-        });
-    webcpp::test::covered(
-        "p256 value_codec::encode of pkcs8 on bearssl", "value_codec::encode",
-        [&] { BOOST_TEST(pkcs8_codec::encode(formats::pkcs8, *made, pkcs8).has_value()); });
-    webcpp::test::covered(
-        "p256 value_codec::encode of pkcs8 into a short output on bearssl", "value_codec::encode",
-        [&] {
-            BOOST_TEST(
-                pkcs8_codec::encode(formats::pkcs8, *made, std::span(pkcs8).first(137)).error() ==
-                codecs::error::output_too_small);
-        });
-    webcpp::test::covered(
-        "p256 value_codec::decode of pkcs8 on bearssl", "value_codec::decode",
-        [&] { BOOST_TEST(pkcs8_codec::decode(formats::pkcs8, pkcs8).has_value()); });
-    webcpp::test::covered(
-        "p256 value_codec::decode of a short pkcs8 on bearssl", "value_codec::decode", [&] {
-            BOOST_TEST(pkcs8_codec::decode(formats::pkcs8, std::span(pkcs8).first(1)).error() ==
-                       crypto::error::invalid_encoding);
-        });
-    webcpp::test::covered(
-        "p256 value_codec::encode of raw of a key pair on bearssl", "value_codec::encode",
-        [&] { BOOST_TEST(raw_codec::encode(formats::raw, *made, scalar).has_value()); });
-    webcpp::test::covered("p256 value_codec::decode of raw of a key pair on bearssl",
-                          "value_codec::decode",
-                          [&] { BOOST_TEST(raw_codec::decode(formats::raw, scalar).has_value()); });
-    webcpp::test::covered(
-        "p256 value_codec::decode of a short raw of a key pair on bearssl", "value_codec::decode",
-        [&] {
-            BOOST_TEST(raw_codec::decode(formats::raw, std::span(scalar).first(31)).error() ==
-                       crypto::error::invalid_key_size);
-        });
-    std::array<std::uint8_t, 33> x_is_p{0x02};
-    std::ranges::copy(data::field_prime, x_is_p.begin() + 1);
-    webcpp::test::covered("p256::basic_public_key::from_bytes of a compressed point on bearssl",
-                          "basic_public_key::from_bytes",
-                          [&] { BOOST_TEST(public_key::from_bytes(compressed).has_value()); });
-    webcpp::test::covered(
-        "p256::basic_public_key::from_bytes of a compressed x not below p on bearssl",
-        "basic_public_key::from_bytes", [&] {
-            BOOST_TEST(public_key::from_bytes(x_is_p).error() == crypto::error::invalid_public_key);
-        });
-    enters_crypto("p256 crypto::encode of pkcs8 on bearssl",
-                  [&] { BOOST_TEST(crypto::encode(formats::pkcs8, *made).has_value()); });
-    enters_crypto("p256 crypto::decode of pkcs8 on bearssl",
-                  [&] { BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, pkcs8).has_value()); });
-    enters_crypto("p256 crypto::encode of pem(pkcs8) on bearssl", [&] {
-        BOOST_TEST(crypto::encode(formats::pem(formats::pkcs8), *made).has_value());
-    });
-    enters_crypto("p256 crypto::decode of pem(pkcs8) on bearssl", [&] {
-        auto const text = crypto::encode(formats::pem(formats::pkcs8), *made);
-        BOOST_TEST(text.has_value() &&
-                   crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
-    });
-    enters_crypto("p256 crypto::decode of spki on bearssl",
-                  [&] { BOOST_TEST(crypto::decode<public_key>(formats::spki, spki).has_value()); });
-    enters_crypto("p256 crypto::encode of raw of a key pair on bearssl",
-                  [&] { BOOST_TEST(crypto::encode(formats::raw, *made).has_value()); });
-    enters_crypto("p256 crypto::decode of raw of a key pair on bearssl",
-                  [&] { BOOST_TEST(crypto::decode<keypair>(formats::raw, scalar).has_value()); });
+    p256_formats::buffers values{.made = *made, .key = *key};
+    p256_formats::cover_unguarded(values);
+    p256_formats::cover_public_decodes(values);
+    p256_formats::cover_private(values);
+    p256_formats::cover_from_bytes(values);
+    p256_formats::cover_verbs(values);
 }
 
 // P-256's asynchronous functions, each with valid input and with input refused before BearSSL (a

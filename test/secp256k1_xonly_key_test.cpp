@@ -271,6 +271,10 @@ int bip341() {
         secp::tweaked_xonly_key const flipped{.key = tweaked->key, .parity = 1 - tweaked->parity};
         BOOST_TEST(internal->verify_tweak(tweak, flipped).error() ==
                    crypto::error::invalid_public_key);
+        // A parity that is neither 0 nor 1 is no parity: refused, never an abort.
+        secp::tweaked_xonly_key const no_parity{.key = tweaked->key, .parity = 2};
+        BOOST_TEST(internal->verify_tweak(tweak, no_parity).error() ==
+                   crypto::error::invalid_public_key);
         // Another key under the same tweak is not this one tweaked.
         secp::tweaked_xonly_key const other{.key = *internal, .parity = tweaked->parity};
         BOOST_TEST(internal->verify_tweak(tweak, other).error() ==

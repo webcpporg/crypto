@@ -29,7 +29,7 @@
 //   and free each under any_s and under low_s_only, with the answers of the synchronous calls.
 // The policies the schemes do not accept are refused at compile time: the message tests
 // verify_secp256k1_any_s, verify_p256_canonical, verify_eddsa_low_s_only, verify_schnorr_any_s,
-// recover_any_s, verify_without_policy and async_verify_without_policy.
+// verify_xonly_any_s, recover_any_s, verify_without_policy and async_verify_without_policy.
 
 #include <cstddef>
 

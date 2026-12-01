@@ -1001,6 +1001,35 @@ public:
     }
 
     /**
+     * Stops the build: a `verify` of `crypto::signing_schemes::schnorr` under a policy BIP340 does
+     * not take (`any_s`, `low_s_only`); the message names the one it takes,
+     * `crypto::verification_policies::canonical` (design D9, owner decision 17).
+     *
+     * @tparam Backend The backend.
+     * @tparam Policy A verification policy other than `canonical_t`.
+     * @tparam Signature The signature's type.
+     * @tparam Input The input's type.
+     * @param signing_scheme `crypto::signing_schemes::schnorr`.
+     * @param verification_policy The policy.
+     * @param signature_value The signature.
+     * @param message_input The message.
+     * @return Never: the call does not compile.
+     */
+    template <class Backend = default_backend_t<families::secp256k1>, class Policy, class Signature,
+              class Input>
+        requires(webcpp::crypto::detail::is_policy_v<Policy> &&
+                 !std::is_same_v<Policy, verification_policies::canonical_t>)
+    [[nodiscard]] boost::system::result<void> verify(
+        [[maybe_unused]] signing_schemes::schnorr_t signing_scheme,
+        [[maybe_unused]] Policy verification_policy,
+        [[maybe_unused]] Signature const& signature_value,
+        [[maybe_unused]] Input const& message_input) const noexcept {
+        static_cast<void>(webcpp::crypto::detail::check_policy<Policy, signing_schemes::schnorr_t,
+                                                               xonly_public_key>());
+        return error::invalid_signature;
+    }
+
+    /**
      * Stops the build: a `verify` of the arity before the verification policies,
      * `key.verify(scheme, signature, input)`, with no policy after the scheme; the message names
      * the policy of the scheme, `crypto::verification_policies::canonical`.
@@ -2354,6 +2383,36 @@ template <class Backend = default_backend_t<families::secp256k1>, class Signatur
         detail::checked_signature_bytes<curves::secp256k1::schnorr_signature,
                                         signing_schemes::schnorr_t>(signature_value),
         message_input, detail::secp256k1_access::native(xonly_key));
+}
+
+/**
+ * Stops the build: `crypto::verify` of `crypto::signing_schemes::schnorr` against an x-only key
+ * under a policy BIP340 does not take (`any_s`, `low_s_only`); the message names the one it
+ * takes, `crypto::verification_policies::canonical` (design D9, owner decision 17).
+ *
+ * @tparam Backend The backend.
+ * @tparam Policy A verification policy other than `canonical_t`.
+ * @tparam Signature The signature's type.
+ * @tparam Input The input's type.
+ * @param signing_scheme `crypto::signing_schemes::schnorr`.
+ * @param verification_policy The policy.
+ * @param signature_value The signature.
+ * @param message_input The message.
+ * @param xonly_key The x-only key.
+ * @return Never: the call does not compile.
+ */
+template <class Backend = default_backend_t<families::secp256k1>, class Policy, class Signature,
+          class Input>
+    requires(detail::is_policy_v<Policy> &&
+             !std::is_same_v<Policy, verification_policies::canonical_t>)
+[[nodiscard]] boost::system::result<void> verify(
+    [[maybe_unused]] signing_schemes::schnorr_t signing_scheme,
+    [[maybe_unused]] Policy verification_policy, [[maybe_unused]] Signature const& signature_value,
+    [[maybe_unused]] Input const& message_input,
+    [[maybe_unused]] curves::secp256k1::xonly_public_key const& xonly_key) noexcept {
+    static_cast<void>(detail::check_policy<Policy, signing_schemes::schnorr_t,
+                                           curves::secp256k1::xonly_public_key>());
+    return error::invalid_signature;
 }
 
 /**

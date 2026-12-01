@@ -1049,6 +1049,12 @@ The fix: Verify secp256k1's ECDSA under `+crypto::verification_policies::low_s_o
 
 The fix: Name the verification policy after the scheme: `+crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)+`; each scheme takes its own, `+canonical+` for Ed25519 and BIP340, `+low_s_only+` for secp256k1's ECDSA and `+recover+`, `+low_s_only+` or `+any_s+` for P-256's ECDSA.
 
+|`+verify_xonly_any_s+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify: crypto::signing_schemes::schnorr takes crypto::verification_policies::canonical.+`
+
+The fix: Verify BIP340 against the x-only key under `+crypto::verification_policies::canonical+`, its only policy, member and free; `+low_s_only+` and `+any_s+` are ECDSA's.
+
 |`+wipe_removed+`
 |native, wasip2, wasip3
 |`+no type named 'wipe' in namespace 'webcpp::crypto'+`
@@ -2054,6 +2060,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Verify BIP340 under `+crypto::verification_policies::canonical+`, its only policy; `+low_s_only+` and `+any_s+` are ECDSA's.
 
+|`+verify_schnorr_span_removed+`
+|the compile
+|Make the 32 bytes into a typed key first, `+curves::secp256k1::xonly_public_key::from_bytes(bytes)+`, and give it to `+crypto::verify+`: the overload over a 32-byte span is removed, verification is typed.
+
 |`+verify_secp256k1_any_s+`
 |the compile
 |Verify secp256k1's ECDSA under `+crypto::verification_policies::low_s_only+`, its only policy, as libsecp256k1 and Bitcoin's rule; a signature whose S is high is made low with `+signature.low_s()+` first.
@@ -2062,6 +2072,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name the verification policy after the scheme: `+crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)+`; each scheme takes its own, `+canonical+` for Ed25519 and BIP340, `+low_s_only+` for secp256k1's ECDSA and `+recover+`, `+low_s_only+` or `+any_s+` for P-256's ECDSA.
 
+|`+verify_xonly_any_s+`
+|the compile
+|Verify BIP340 against the x-only key under `+crypto::verification_policies::canonical+`, its only policy, member and free; `+low_s_only+` and `+any_s+` are ECDSA's.
+
 |`+x25519_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//x25519-default+`, which links `+/third_party//sodium+` on every target.
@@ -2069,6 +2083,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+x25519_formats_header_missing+`
 |the compile
 |Include `+<webcpp/crypto/curves/x25519/formats.hpp>+`, which registers X25519's formats, beside `+<webcpp/crypto/curves/x25519.hpp>+`.
+
+|`+xonly_default_constructed+`
+|the compile
+|Make the x-only key with a value: `+curves::secp256k1::xonly_public_key::from_bytes(bytes)+`, a public key's `+xonly()+`, a key pair's `+xonly_public_key()+` or MuSig2's `+aggregate_key::xonly_public_key()+`; it is never unset, since libsecp256k1 aborts on an unset key.
 |===
 
 Elsewhere than MSVC these mistakes build, and nothing stops them; the fixtures record it:

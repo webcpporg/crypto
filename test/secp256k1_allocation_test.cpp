@@ -269,6 +269,8 @@ int main() {
         none("xonly_public_key::bytes",
              [&] { return xonly.bytes() != std::array<std::uint8_t, 32>{}; });
         none("xonly_public_key <=>", [&] { return (xonly <=> xonly) == 0; });
+        auto const same_xonly = public_key->xonly();
+        none("xonly_public_key ==", [&] { return xonly == same_xonly; });
         none("xonly_public_key::verify", [&] {
             return xonly.verify(crypto::signing_schemes::schnorr,
                                 crypto::verification_policies::canonical, *schnorr, message);

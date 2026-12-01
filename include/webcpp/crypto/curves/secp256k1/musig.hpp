@@ -95,15 +95,8 @@ public:
         secure::timing_guard const timing_scope;
         webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
         secp256k1_selftest();
-        using access = webcpp::crypto::detail::secp256k1_access;
-        secp256k1_pubkey full_point{};
-        // The cache is valid, made by key_aggregate: libsecp256k1 returns 1. The status is named
-        // and dropped, since GCC's warn_unused_result does not yield to a cast to void.
-        int const get_status =
-            secp256k1_musig_pubkey_get(secp256k1_context_static, &full_point, &native_value_);
-        static_cast<void>(get_status);
-        return access::make_xonly_public_key(
-            webcpp::crypto::detail::secp256k1_xonly_of(full_point));
+        return webcpp::crypto::detail::secp256k1_access::make_xonly_public_key(
+            webcpp::crypto::detail::secp256k1_xonly_of(full_point()));
     }
 
     /**
@@ -117,11 +110,7 @@ public:
         secp256k1_selftest();
         using access = webcpp::crypto::detail::secp256k1_access;
         public_key full_key = access::make_public_key();
-        // The cache is valid, made by key_aggregate: libsecp256k1 returns 1. The status is named
-        // and dropped, since GCC's warn_unused_result does not yield to a cast to void.
-        int const get_status = secp256k1_musig_pubkey_get(secp256k1_context_static,
-                                                          &access::point(full_key), &native_value_);
-        static_cast<void>(get_status);
+        access::point(full_key) = full_point();
         return full_key;
     }
 
@@ -157,6 +146,22 @@ private:
     friend struct webcpp::crypto::detail::secp256k1_access;
 
     aggregate_key() noexcept = default;
+
+    /**
+     * The aggregate as libsecp256k1's point (`secp256k1_musig_pubkey_get`), the work of both
+     * public keys' members, which hold the guard, read the canary and run the self-test.
+     *
+     * @return The point, the tweaks included.
+     */
+    [[nodiscard]] secp256k1_pubkey full_point() const noexcept {
+        secp256k1_pubkey point_value{};
+        // The cache is valid, made by key_aggregate: libsecp256k1 returns 1. The status is named
+        // and dropped, since GCC's warn_unused_result does not yield to a cast to void.
+        int const get_status =
+            secp256k1_musig_pubkey_get(secp256k1_context_static, &point_value, &native_value_);
+        static_cast<void>(get_status);
+        return point_value;
+    }
 
     /**
      * The cache tweaked by libsecp256k1, which leaves it as it was when it refuses.

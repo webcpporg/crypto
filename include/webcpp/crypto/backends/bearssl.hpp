@@ -524,16 +524,16 @@ struct p_curve_engine<families::p256, backends::bearssl> {
     }
 
     /**
-     * difference - subtrahend modulo p, both below p: p added back when it borrowed.
+     * difference_value - subtrahend modulo p, both below p: p added back when it borrowed.
      *
-     * @param difference The first, and the difference.
+     * @param difference_value The first, and the difference.
      * @param subtrahend The second.
      * @param modulus p.
      */
-    static void subtract_modulo(i31_integer& difference, i31_integer const& subtrahend,
+    static void subtract_modulo(i31_integer& difference_value, i31_integer const& subtrahend,
                                 i31_integer const& modulus) noexcept {
-        std::uint32_t const borrow_bit = br_i31_sub(difference.data(), subtrahend.data(), 1);
-        static_cast<void>(br_i31_add(difference.data(), modulus.data(), borrow_bit));
+        std::uint32_t const borrow_bit = br_i31_sub(difference_value.data(), subtrahend.data(), 1);
+        static_cast<void>(br_i31_add(difference_value.data(), modulus.data(), borrow_bit));
     }
 
     /**

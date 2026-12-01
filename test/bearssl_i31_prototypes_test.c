@@ -9,7 +9,16 @@
  * BearSSL's own: this C program includes BearSSL's src/inner.h, which does not compile as C++,
  * then crypto's header, so that a prototype that differs is a conflicting declaration, an error
  * of the compile; and it takes each function's address as the type crypto declares. */
+/* BearSSL's own header, at its own warnings: MSVC's /W4 warns in it (C4244), which BearSSL's
+ * build does not ask for; crypto's header after it keeps every warning, a differing prototype's
+ * C4028 among them, an error under /WX. */
+#ifdef _MSC_VER
+#pragma warning(push, 0)
+#endif
 #include "inner.h"
+#ifdef _MSC_VER
+#pragma warning(pop)
+#endif
 
 #include <webcpp/crypto/detail/bearssl_i31.hpp>
 

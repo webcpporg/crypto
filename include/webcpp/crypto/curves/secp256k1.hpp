@@ -1699,7 +1699,8 @@ template <class Backend = default_backend_t<families::secp256k1>, class Policy, 
 /**
  * Stops the build: a `recover` of the arity before the verification policies,
  * `recover(scheme, signature, input)`, with no policy after the scheme; the message names the
- * policy `recover` takes, `crypto::verification_policies::low_s_only`.
+ * policy `recover` takes, `crypto::verification_policies::low_s_only`, and for a scheme that is not
+ * recoverable the two schemes `recover` takes.
  *
  * @tparam Backend The backend.
  * @tparam Scheme A scheme tag.
@@ -1716,7 +1717,16 @@ template <class Backend = default_backend_t<families::secp256k1>, class Scheme, 
 [[nodiscard]] boost::system::result<public_key> recover(
     [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,
     [[maybe_unused]] Input const& signing_input) noexcept {
-    detail::refuse_missing_policy<Scheme, void>();
+    if constexpr (detail::is_recoverable_scheme_v<Scheme>) {
+        detail::refuse_missing_policy<Scheme, void>();
+    } else {
+        static_assert(detail::refused_v<Scheme>,
+                      "webcpp::crypto: curves::secp256k1::recover takes "
+                      "crypto::signing_schemes::ecdsa_sha256_recoverable or "
+                      "crypto::signing_schemes::ecdsa_keccak256_recoverable, then "
+                      "crypto::verification_policies::low_s_only; another scheme's signature "
+                      "verifies with crypto::verify.");
+    }
     return error::invalid_signature;
 }
 

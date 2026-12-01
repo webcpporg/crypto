@@ -8,7 +8,8 @@
 // signer curves::ed25519::prehashed_signer:
 // - rfc8032_ph: RFC 8032 section 7.3's test, the message "abc" given to the signer in one piece and
 //   in two, signed into the RFC's signature, a curves::ed25519::signature, and verified with
-//   verify(signature, public_key), the signature first, of that type, and the key a
+//   verify(canonical, signature, public_key), the policy first, the signature of that type, and
+//   the key a
 //   curves::ed25519::public_key; the key's bytes, and 63 bytes, refused as a signature by
 //   from_bytes; a signature changed in one bit and a different message refused.
 // - rfc8032_ph_scheme: the same key pair signs crypto::signing_schemes::prehashed{sha512("abc")}
@@ -128,18 +129,22 @@ void rfc8032_ph() {
         auto const signature = signing.sign(*key);
         BOOST_TEST(signature && *signature == expected);
         auto verifying = begun(pieces);
-        BOOST_TEST(verifying.verify(expected, public_key).has_value());
+        BOOST_TEST(verifying.verify(crypto::verification_policies::canonical, expected, public_key)
+                       .has_value());
     }
 
     // Changed in one bit, the signature is refused; so is another message.
     auto changed = expected_bytes;
     changed[40] ^= 0x01U;
     auto verifying = begun(two_pieces);
-    BOOST_TEST(
-        verifying.verify(ed25519::signature::from_bytes(changed).value(), public_key).error() ==
-        crypto::error::invalid_signature);
+    BOOST_TEST(verifying
+                   .verify(crypto::verification_policies::canonical,
+                           ed25519::signature::from_bytes(changed).value(), public_key)
+                   .error() == crypto::error::invalid_signature);
     auto other = begun({{0x61, 0x62}});
-    BOOST_TEST(other.verify(expected, public_key).error() == crypto::error::invalid_signature);
+    BOOST_TEST(
+        other.verify(crypto::verification_policies::canonical, expected, public_key).error() ==
+        crypto::error::invalid_signature);
 
     // Ed25519ph's signature is not Ed25519's of the same message.
     BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
@@ -175,7 +180,8 @@ void spent_and_moved() {
     BOOST_TEST(signing.sign(*key).error() == crypto::error::invalid_state);
     auto const public_key = ed25519::public_key::from_bytes(test::from_hex(public_key_hex));
     BOOST_TEST(public_key &&
-               signing.verify(ed25519::signature::from_bytes(test::from_hex(signature_hex)).value(),
+               signing.verify(crypto::verification_policies::canonical,
+                              ed25519::signature::from_bytes(test::from_hex(signature_hex)).value(),
                               *public_key)
                        .error() == crypto::error::invalid_state);
 
@@ -292,7 +298,10 @@ void streaming_equals_scheme() {
             auto const streamed = signing.sign(key);
             BOOST_TEST(streamed && *streamed == *scheme_signature);
             auto verifying = begun(pieces);
-            BOOST_TEST(verifying.verify(*scheme_signature, public_key).has_value());
+            BOOST_TEST(
+                verifying
+                    .verify(crypto::verification_policies::canonical, *scheme_signature, public_key)
+                    .has_value());
             if (streamed) {
                 BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed,
                                           crypto::verification_policies::canonical, *streamed,

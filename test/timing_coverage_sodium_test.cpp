@@ -783,8 +783,11 @@ void cover_ed25519ph() {
             signature = *signed_message;
         }
     });
-    covered("ed25519::prehashed_signer::verify on sodium",
-            [&] { BOOST_TEST(verifier->verify(signature, *public_key).has_value()); });
+    covered("ed25519::prehashed_signer::verify on sodium", [&] {
+        BOOST_TEST(
+            verifier->verify(crypto::verification_policies::canonical, signature, *public_key)
+                .has_value());
+    });
 }
 
 /**
@@ -812,11 +815,12 @@ void cover_ed25519ph_refusals() {
     covered("ed25519::prehashed_signer::sign of an ended message on sodium",
             [&] { BOOST_TEST(ended->sign(*key).error() == crypto::error::invalid_state); });
     covered("ed25519::prehashed_signer::verify of an ended message on sodium", [&] {
-        BOOST_TEST(ended->verify(signature, *public_key).error() == crypto::error::invalid_state);
+        BOOST_TEST(ended->verify(crypto::verification_policies::canonical, signature, *public_key)
+                       .error() == crypto::error::invalid_state);
     });
     covered("ed25519::prehashed_signer::verify with a zero signature on sodium", [&] {
-        BOOST_TEST(refused->verify(signature, *public_key).error() ==
-                   crypto::error::invalid_signature);
+        BOOST_TEST(refused->verify(crypto::verification_policies::canonical, signature, *public_key)
+                       .error() == crypto::error::invalid_signature);
     });
 }
 

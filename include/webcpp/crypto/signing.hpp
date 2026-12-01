@@ -886,22 +886,63 @@ inline constexpr bool is_recoverable_scheme_v =
     std::is_same_v<Scheme, signing_schemes::ecdsa_keccak256_recoverable_t>;
 
 /**
- * Whether `ecdsa_sha256` on the key `Key` accepts exactly the policies `List`: how a refusal
- * tells P-256's key from secp256k1's without naming either curve.
- *
- * @tparam Key The public key's type.
- * @tparam List A `policy_list`.
+ * The row of design D9's table a scheme and a key fall in, which names the policies a refusal
+ * gives: `check_policy` and `refuse_missing_policy` both read it, so that a curve or a scheme that
+ * adds a row adds it here once.
  */
-template <class Key, class List>
-inline constexpr bool ecdsa_accepts_v =
-    std::is_same_v<typename accepted_policies<signing_schemes::ecdsa_sha256_t, Key>::type, List>;
+enum class policy_row {
+    /** `eddsa` on its key. */
+    eddsa,
+    /** `eddsa_prehashed` on its key. */
+    eddsa_prehashed,
+    /** `schnorr` on either of its keys. */
+    schnorr,
+    /** A recoverable scheme, in `curves::secp256k1::recover`. */
+    recover,
+    /** `ecdsa_sha256` on a key that accepts `low_s_only` and `any_s`, P-256's. */
+    ecdsa_p256,
+    /** `ecdsa_sha256` on a key that accepts `low_s_only` alone, secp256k1's. */
+    ecdsa_secp256k1,
+    /** No row: a key no curve declares policies for. */
+    none,
+};
+
+/**
+ * The row of `Scheme` on `Key`: by the scheme, and for `ecdsa_sha256` by the policies the key's
+ * curve declares, so that this header names no curve.
+ *
+ * @tparam Scheme A scheme tag.
+ * @tparam Key The public key's type, or `void` for `curves::secp256k1::recover`.
+ * @return Its row.
+ */
+template <class Scheme, class Key>
+[[nodiscard]] consteval policy_row policy_row_of() noexcept {
+    using accepted = typename accepted_policies<Scheme, Key>::type;
+    if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t>) {
+        return policy_row::eddsa;
+    } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
+        return policy_row::eddsa_prehashed;
+    } else if constexpr (std::is_same_v<Scheme, signing_schemes::schnorr_t>) {
+        return policy_row::schnorr;
+    } else if constexpr (is_recoverable_scheme_v<Scheme>) {
+        return policy_row::recover;
+    } else if constexpr (std::is_same_v<accepted, policy_list<verification_policies::low_s_only_t,
+                                                              verification_policies::any_s_t>>) {
+        return policy_row::ecdsa_p256;
+    } else if constexpr (std::is_same_v<accepted,
+                                        policy_list<verification_policies::low_s_only_t>>) {
+        return policy_row::ecdsa_secp256k1;
+    } else {
+        return policy_row::none;
+    }
+}
 
 /**
  * Whether `Policy` is a policy `Scheme` accepts on `Key`, and, when it is not, stops the build with
- * the message that names the policies the scheme accepts, one fixed text per row of design D9:
- * every `verify`, `async_verify` and `recover`, member and free, asks it after its scheme and
- * before the signature, and goes on only when it is true. The failed requirement of the static
- * assertion, `policy_accepted_v<Policy, Scheme, Key>`, names the three types.
+ * the message that names the policies the scheme accepts, one fixed text per row of design D9
+ * (`policy_row_of`): every `verify`, `async_verify` and `recover`, member and free, asks it after
+ * its scheme and before the signature, and goes on only when it is true. The failed requirement of
+ * the static assertion, `policy_accepted_v<Policy, Scheme, Key>`, names the three types.
  *
  * @tparam Policy The policy's type, without its reference and qualifiers, or any type.
  * @tparam Scheme The scheme tag the call verifies or recovers under.
@@ -910,26 +951,25 @@ inline constexpr bool ecdsa_accepts_v =
  */
 template <class Policy, class Scheme, class Key>
 [[nodiscard]] constexpr bool check_policy() noexcept {
-    if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
-                  std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
+    constexpr policy_row row = policy_row_of<Scheme, Key>();
+    if constexpr (row == policy_row::eddsa || row == policy_row::eddsa_prehashed) {
         static_assert(policy_accepted_v<Policy, Scheme, Key>,
                       "webcpp::crypto: verify: crypto::signing_schemes::eddsa and eddsa_prehashed "
                       "take crypto::verification_policies::canonical.");
-    } else if constexpr (std::is_same_v<Scheme, signing_schemes::schnorr_t>) {
+    } else if constexpr (row == policy_row::schnorr) {
         static_assert(policy_accepted_v<Policy, Scheme, Key>,
                       "webcpp::crypto: verify: crypto::signing_schemes::schnorr takes "
                       "crypto::verification_policies::canonical.");
-    } else if constexpr (is_recoverable_scheme_v<Scheme>) {
+    } else if constexpr (row == policy_row::recover) {
         static_assert(policy_accepted_v<Policy, Scheme, Key>,
                       "webcpp::crypto: curves::secp256k1::recover takes "
                       "crypto::verification_policies::low_s_only.");
-    } else if constexpr (ecdsa_accepts_v<Key, policy_list<verification_policies::low_s_only_t,
-                                                          verification_policies::any_s_t>>) {
+    } else if constexpr (row == policy_row::ecdsa_p256) {
         static_assert(
             policy_accepted_v<Policy, Scheme, Key>,
             "webcpp::crypto: verify: crypto::signing_schemes::ecdsa_sha256 on a P-256 key "
             "takes crypto::verification_policies::low_s_only or any_s.");
-    } else if constexpr (ecdsa_accepts_v<Key, policy_list<verification_policies::low_s_only_t>>) {
+    } else if constexpr (row == policy_row::ecdsa_secp256k1) {
         static_assert(
             policy_accepted_v<Policy, Scheme, Key>,
             "webcpp::crypto: verify: crypto::signing_schemes::ecdsa_sha256 on a secp256k1 "
@@ -944,42 +984,42 @@ template <class Policy, class Scheme, class Key>
 
 /**
  * Stops the build: a `verify`, an `async_verify` or a `recover` of the arity before the policies,
- * with no policy after the scheme. The message names the policies of the scheme, and of the key's
- * curve for `ecdsa_sha256` (design D9; one fixed text per case), or all three for a key no curve
- * declares a verifier for.
+ * with no policy after the scheme. The message names the policies of the scheme's row
+ * (`policy_row_of`; design D9, one fixed text per case), or all three for a key no curve declares
+ * a verifier for.
  *
  * @tparam Scheme The scheme tag given.
  * @tparam Key The public key's type, or `void` for `curves::secp256k1::recover`.
  */
 template <class Scheme, class Key>
 constexpr void refuse_missing_policy() noexcept {
-    if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t>) {
+    constexpr policy_row row = policy_row_of<Scheme, Key>();
+    if constexpr (row == policy_row::eddsa) {
         static_assert(refused_v<Scheme>,
                       "webcpp::crypto: verify takes a verification policy after the scheme: "
                       "crypto::signing_schemes::eddsa takes "
                       "crypto::verification_policies::canonical.");
-    } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
+    } else if constexpr (row == policy_row::eddsa_prehashed) {
         static_assert(refused_v<Scheme>,
                       "webcpp::crypto: verify takes a verification policy after the scheme: "
                       "crypto::signing_schemes::eddsa_prehashed takes "
                       "crypto::verification_policies::canonical.");
-    } else if constexpr (std::is_same_v<Scheme, signing_schemes::schnorr_t>) {
+    } else if constexpr (row == policy_row::schnorr) {
         static_assert(refused_v<Scheme>,
                       "webcpp::crypto: verify takes a verification policy after the scheme: "
                       "crypto::signing_schemes::schnorr takes "
                       "crypto::verification_policies::canonical.");
-    } else if constexpr (is_recoverable_scheme_v<Scheme>) {
+    } else if constexpr (row == policy_row::recover) {
         static_assert(refused_v<Scheme>,
                       "webcpp::crypto: recover takes a verification policy after the scheme: "
                       "curves::secp256k1::recover takes "
                       "crypto::verification_policies::low_s_only.");
-    } else if constexpr (ecdsa_accepts_v<Key, policy_list<verification_policies::low_s_only_t,
-                                                          verification_policies::any_s_t>>) {
+    } else if constexpr (row == policy_row::ecdsa_p256) {
         static_assert(refused_v<Scheme>,
                       "webcpp::crypto: verify takes a verification policy after the scheme: "
                       "crypto::signing_schemes::ecdsa_sha256 on a P-256 key takes "
                       "crypto::verification_policies::low_s_only or any_s.");
-    } else if constexpr (ecdsa_accepts_v<Key, policy_list<verification_policies::low_s_only_t>>) {
+    } else if constexpr (row == policy_row::ecdsa_secp256k1) {
         static_assert(refused_v<Scheme>,
                       "webcpp::crypto: verify takes a verification policy after the scheme: "
                       "crypto::signing_schemes::ecdsa_sha256 on a secp256k1 key takes "

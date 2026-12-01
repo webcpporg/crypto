@@ -24,8 +24,8 @@
 //   Ed25519ph's signature verifies.
 // - schnorr_canonical: BIP340's test-vectors.csv row 0 accepted under canonical, against the
 //   32-byte x-only key and the typed key.
-// - asynchronous: async_verify on Ed25519 under canonical and on P-256 under any_s and low_s_only,
-//   member and free, with the answers of the synchronous calls.
+// - asynchronous: async_verify on Ed25519 under canonical, member and free, and on P-256, member
+//   and free each under any_s and under low_s_only, with the answers of the synchronous calls.
 // The policies the schemes do not accept are refused at compile time: the message tests
 // verify_secp256k1_any_s, verify_p256_canonical, verify_eddsa_low_s_only, verify_schnorr_any_s,
 // recover_any_s, verify_without_policy and async_verify_without_policy.
@@ -559,15 +559,23 @@ void asynchronous() {
     }
     auto const sample = text_bytes("sample");
     auto const high = p256::ecdsa_signature::from_bytes(test::p256::rfc6979_sample).value();
-    BOOST_TEST(!completed(context, [&](auto const& executor, auto&& token) {
-        return crypto::async_verify(executor, schemes::ecdsa_sha256, policies::any_s, high, sample,
-                                    *p256_key, std::forward<decltype(token)>(token));
-    }));
-    BOOST_TEST(completed(context, [&](auto const& executor, auto&& token) {
-                   return p256_key->async_verify(executor, schemes::ecdsa_sha256,
-                                                 policies::low_s_only, high, sample,
-                                                 std::forward<decltype(token)>(token));
-               }) == crypto::error::invalid_signature);
+    // The free form and the member, each under both policies.
+    auto const free_form = [&](auto policy) {
+        return completed(context, [&](auto const& executor, auto&& token) {
+            return crypto::async_verify(executor, schemes::ecdsa_sha256, policy, high, sample,
+                                        *p256_key, std::forward<decltype(token)>(token));
+        });
+    };
+    auto const member_form = [&](auto policy) {
+        return completed(context, [&](auto const& executor, auto&& token) {
+            return p256_key->async_verify(executor, schemes::ecdsa_sha256, policy, high, sample,
+                                          std::forward<decltype(token)>(token));
+        });
+    };
+    BOOST_TEST(!free_form(policies::any_s));
+    BOOST_TEST(!member_form(policies::any_s));
+    BOOST_TEST(free_form(policies::low_s_only) == crypto::error::invalid_signature);
+    BOOST_TEST(member_form(policies::low_s_only) == crypto::error::invalid_signature);
 }
 
 }  // namespace

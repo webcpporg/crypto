@@ -215,6 +215,12 @@ The fix: As `+async_verify_wrong_key+`: naming the backend does not add a scheme
 
 The fix: As `+verify_p256_secp256k1_signature+`: make the 64 bytes received into a `+curves::p256::ecdsa_signature+` with `+from_bytes+`, then give it to `+async_verify+`.
 
+|`+async_verify_secp256k1_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
+
+The fix: As `+async_verify_wrong_key+`: call `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key)+` for a secp256k1 key, which the asynchronous family lacks.
+
 |`+async_verify_without_policy+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: verify takes a verification policy after the scheme: crypto::signing_schemes::ecdsa_sha256 on a P-256 key takes crypto::verification_policies::low_s_only or any_s.+`
@@ -513,6 +519,12 @@ The fix: Name Ed25519ph's streaming signer `+curves::ed25519::prehashed_signer<w
 
 The fix: Give `+crypto::signing_schemes::prehashed+` a digest of a fixed size: a `+std::array<std::uint8_t, 32>+`, a `+std::span<std::uint8_t const, 32>+` or a `+boost::hash2::digest<32>+`.
 
+|`+prehashed_signer_verify_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: curves::ed25519::prehashed_signer::verify takes a verification policy first: crypto::verification_policies::canonical.+`
+
+The fix: Name the policy first: `+signer.verify(crypto::verification_policies::canonical, signature, public_key)+`, Ed25519ph's only policy.
+
 |`+prevouts_summary_removed+`
 |native, wasip2
 |`+no member named 'prevouts_summary' in namespace 'webcpp::crypto::curves::secp256k1::silent_payments'+`
@@ -538,6 +550,18 @@ The fix: Recover under `+crypto::verification_policies::low_s_only+`, its only p
 |`+webcpp::crypto: recover takes a curves::secp256k1::recoverable_signature: make one from 65 bytes with curves::secp256k1::recoverable_signature::from_bytes.+`
 
 The fix: Give `+recover+` a `+curves::secp256k1::recoverable_signature+`, which `+sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)+` gives, or made from 65 bytes with `+from_bytes+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
+
+|`+recover_ecdsa_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: curves::secp256k1::recover takes crypto::signing_schemes::ecdsa_sha256_recoverable or crypto::signing_schemes::ecdsa_keccak256_recoverable, then crypto::verification_policies::low_s_only; another scheme's signature verifies with crypto::verify.+`
+
+The fix: Give `+recover+` a recoverable scheme and its policy, `+recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+` of a `+curves::secp256k1::recoverable_signature+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
+
+|`+recover_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: recover takes a verification policy after the scheme: curves::secp256k1::recover takes crypto::verification_policies::low_s_only.+`
+
+The fix: Name the policy after the scheme: `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, its only policy.
 
 |`+scheme_in_crypto_namespace+`
 |native, wasip2, wasip3
@@ -1630,6 +1654,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Call the key pair's own signing function: secp256k1 is not in WebCrypto, so only Ed25519's and P-256's key pairs have `+async_sign+`.
 
+|`+async_verify_secp256k1_without_policy+`
+|the compile
+|As `+async_verify_wrong_key+`: call `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key)+` for a secp256k1 key, which the asynchronous family lacks.
+
 |`+async_verify_without_policy+`
 |the compile
 |As `+verify_without_policy+`: `+async_verify(executor, crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key, token)+` for a signature crypto made, `+any_s+` for one a browser's WebCrypto or a passkey made, whose S may be high.
@@ -1794,9 +1822,21 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium+` on every target.
 
+|`+prehashed_signer_verify_without_policy+`
+|the compile
+|Name the policy first: `+signer.verify(crypto::verification_policies::canonical, signature, public_key)+`, Ed25519ph's only policy.
+
 |`+recover_any_s+`
 |the compile
 |Recover under `+crypto::verification_policies::low_s_only+`, its only policy: a signature whose S is high is refused before recovery; made low first, n - s with bit 0 of the recovery id flipped, it keeps its signer.
+
+|`+recover_ecdsa_without_policy+`
+|the compile
+|Give `+recover+` a recoverable scheme and its policy, `+recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+` of a `+curves::secp256k1::recoverable_signature+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
+
+|`+recover_without_policy+`
+|the compile
+|Name the policy after the scheme: `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, its only policy.
 
 |`+secp256k1_not_linked+`
 |the compile

@@ -947,22 +947,30 @@ public:
     }
 
     /**
-     * Verifies a signature of the message given, which it ends, under libsodium's rules, as
-     * `crypto::verification_policies::canonical` verifies (design D9).
+     * Verifies a signature of the message given, which it ends, under a verification policy,
+     * `crypto::verification_policies::canonical`, libsodium's rules, the only one Ed25519ph takes
+     * (design D9).
      *
+     * @tparam Policy `crypto::verification_policies::canonical_t`; anything else stops the build.
      * @tparam Signature `curves::ed25519::signature`; another type, bytes included, stops the
      * build.
+     * @param verification_policy `crypto::verification_policies::canonical`.
      * @param signature_value The signature; bytes from a peer are made into one by
      * `curves::ed25519::signature::from_bytes`.
      * @param verifying_key The signer's public key.
      * @return Nothing; `invalid_state` once the message is ended, or moved from;
      * `invalid_signature` for a signature that does not verify.
      */
-    template <class Signature>
+    template <class Policy, class Signature>
     [[nodiscard]] boost::system::result<void> verify(
-        Signature const& signature_value,
+        [[maybe_unused]] Policy verification_policy, Signature const& signature_value,
         ::webcpp::crypto::curves::ed25519::public_key const& verifying_key) noexcept {
         secure::timing_guard const timing_scope;
+        if constexpr (!detail::check_policy<Policy, signing_schemes::eddsa_prehashed_t,
+                                            ::webcpp::crypto::curves::ed25519::public_key>()) {
+            // Never compiled into a program: check_policy stopped the build.
+            return error::invalid_signature;
+        }
         auto const& signature_bytes =
             detail::checked_signature_bytes<::webcpp::crypto::curves::ed25519::signature,
                                             detail::ed25519ph_verifier_t>(signature_value);
@@ -973,6 +981,28 @@ public:
         auto const verify_result = engine::verify(state_, key_bytes, signature_bytes);
         end();
         return verify_result;
+    }
+
+    /**
+     * Stops the build: a `verify` of the arity before the verification policies,
+     * `signer.verify(signature, public_key)`, with no policy first; the message names
+     * `crypto::verification_policies::canonical`.
+     *
+     * @tparam Signature The signature's type, which is no policy.
+     * @param signature_value The signature.
+     * @param verifying_key The signer's public key.
+     * @return Never: the call does not compile.
+     */
+    template <class Signature>
+        requires(!detail::is_policy_v<Signature>)
+    [[nodiscard]] boost::system::result<void> verify(
+        [[maybe_unused]] Signature const& signature_value,
+        [[maybe_unused]] ::webcpp::crypto::curves::ed25519::public_key const&
+            verifying_key) noexcept {
+        static_assert(detail::refused_v<Signature>,
+                      "webcpp::crypto: curves::ed25519::prehashed_signer::verify takes a "
+                      "verification policy first: crypto::verification_policies::canonical.");
+        return error::invalid_signature;
     }
 
 private:

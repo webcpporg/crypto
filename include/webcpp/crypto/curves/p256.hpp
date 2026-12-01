@@ -315,8 +315,9 @@ public:
      * arguments and this key, which calls it.
      *
      * The key and the bytes the input views are the caller's until the completion; the signature
-     * is copied. On a backend that completes by itself, the engine gets the policy, and refuses a
-     * high S under `low_s_only` before the browser is called.
+     * is copied. On a backend that completes by itself, crypto applies the policy before the engine
+     * is called, as `verify` does: a high S under `low_s_only` completes with `invalid_signature`
+     * and the engine is never called.
      *
      * Declared here and defined in `<webcpp/crypto/async.hpp>`, which a program includes to call
      * it, with `<library>/webcpp/asio//asio` in its Jamfile; without it, the call is the compiler's

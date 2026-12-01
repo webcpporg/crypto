@@ -92,8 +92,9 @@ A program that signs a large file it reads in pieces gives each to the
 streaming signer, `prehashed_signer<webcpp::hash::sha2_512>`, which hashes them,
 and signs once at the end. Its type names the hash, which the header brings
 with it, since RFC 8032 fixes it; another hash does not compile. It signs with a
-key pair, `sign(key_pair)`, and verifies with `verify(signature, public_key)`,
-the signature first, as in every `verify`; over the same message it gives the
+key pair, `sign(key_pair)`, and verifies with
+`verify(crypto::verification_policies::canonical, signature, public_key)`, the
+policy first and then the signature, as in every `verify`; over the same message it gives the
 signature the scheme gives of the message's SHA-512, and each verifies the
 other's.
 
@@ -130,7 +131,7 @@ its sources, and RFC 8032's Ed25519ph vectors check the result on every target.
 
 | A message in pieces
 | `prehashed_signer<webcpp::hash::sha2_512>::begin()`, `update(piece)`, then
-`sign(key_pair)` or `verify(signature, public_key)`
+`sign(key_pair)` or `verify(crypto::verification_policies::canonical, signature, public_key)`
 | none
 |===
 

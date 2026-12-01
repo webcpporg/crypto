@@ -81,3 +81,7 @@ build-project verify_schnorr_any_s ;
 build-project verify_eddsa_low_s_only ;
 build-project verify_p256_canonical ;
 build-project recover_any_s ;
+build-project prehashed_signer_verify_without_policy ;
+build-project recover_without_policy ;
+build-project recover_ecdsa_without_policy ;
+build-project async_verify_secp256k1_without_policy ;

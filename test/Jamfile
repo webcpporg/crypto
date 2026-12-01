@@ -191,6 +191,13 @@ crypto-run async_p256 : async_p256_test.cpp
 # pair and peer, and complete through the executor.
 crypto-run async_agree_engine : async_agree_engine_test.cpp
   : <library>/webcpp/asio//asio : native ;
+# P-256's async_verify on a stand-in backend that completes by itself,
+# natively: the verification policy is applied before the stand-in's engine is
+# named, so the RFC's high S under low_s_only completes with invalid_signature
+# and no engine call, and under any_s reaches the engine once; the free form
+# and the member alike.
+crypto-run async_verify_engine : async_verify_engine_test.cpp
+  : <library>/webcpp/asio//asio : native ;
 # Without threads (WEBCPP_CRYPTO_NO_THREADS natively; WASI has none), a heavy
 # operation's async_ variant that forgets its refusal stops at
 # detail::run_on_work's stand-in, which names the refusal, and with that

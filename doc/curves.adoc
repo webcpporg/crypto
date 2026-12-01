@@ -579,14 +579,15 @@ function without a backend call does, so the free form adds none either: a
 guard there would only set DIT around a copy (<<crypto-backends-dit>>), at the
 guard's own cost (<<crypto-performance-timing>>).
 
-An unqualified call finds the free forms by argument-dependent lookup, a scheme
-tag being of the namespace `webcpp::crypto`: `verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature,
-message, public_key)` is `crypto::verify`. The catch-alls that stop the build
-with a message, those of `crypto::sign`, `crypto::verify` and
-`crypto::async_verify`, take only a scheme tag in the place of the scheme, and
-the one of `crypto::agree` only a key pair of the contract, so that a function
-`sign` or `verify` of the program, of the same arity, called unqualified on the
-program's own types, is never captured by one of them.
+The free forms are called qualified, `crypto::verify(...)`, or after
+`using webcpp::crypto::verify;`: argument-dependent lookup does not find them, the
+scheme and policy tags being of the nested namespaces `crypto::signing_schemes`
+and `crypto::verification_policies`, not of `webcpp::crypto` itself. The
+catch-alls that stop the build with a message, those of `crypto::sign`,
+`crypto::verify` and `crypto::async_verify`, take only a scheme tag in the place
+of the scheme, and the one of `crypto::agree` only a key pair of the contract,
+so that a function `sign` or `verify` of the program, of the same arity, called
+on the program's own types, is never captured by one of them.
 
 The asynchronous members are declared in their classes and defined in
 `<webcpp/crypto/async.hpp>`, so that a curve's or a cipher's header never

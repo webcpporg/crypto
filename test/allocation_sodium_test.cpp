@@ -134,7 +134,10 @@ void expect_no_allocation_ed25519() {
         auto verifier = prehashed_signer::begin();
         BOOST_TEST(verifier.has_value());
         BOOST_TEST(verifier->update(message).has_value());
-        BOOST_TEST(verifier->verify(*streamed_signature, *public_key).has_value());
+        BOOST_TEST(
+            verifier
+                ->verify(crypto::verification_policies::canonical, *streamed_signature, *public_key)
+                .has_value());
         // The same signature under the scheme eddsa_prehashed, from the message's SHA-512.
         webcpp::hash::sha2_512 hasher;
         hasher.update(message.data(), message.size());

@@ -9,9 +9,9 @@
 // `crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
 // signature, message, public_key)`; then signs the message "abc" given in two pieces with
 // Ed25519ph's streaming signer, `curves::ed25519::prehashed_signer`, as RFC 8032's Ed25519ph test
-// does, and verifies it with `verify(signature, public_key)`; then signs the message's SHA-512, a
-// digest the program has, under the scheme `crypto::signing_schemes::eddsa_prehashed`, which gives
-// the same signature, and verifies it with
+// does, and verifies it with `verify(crypto::verification_policies::canonical, signature,
+// public_key)`; then signs the message's SHA-512, a digest the program has, under the scheme
+// `crypto::signing_schemes::eddsa_prehashed`, which gives the same signature, and verifies it with
 // `crypto::verify(crypto::signing_schemes::eddsa_prehashed,
 // crypto::verification_policies::canonical, signature, crypto::signing_schemes::prehashed{digest},
 // public_key)`. Prints each key and signature in hex, and whether the two Ed25519ph signatures are
@@ -100,7 +100,7 @@ bool sign_in_pieces() {
     print("signature ", signature->bytes());
     auto verifying = signer::begin();
     if (!verifying || !verifying->update(first) || !verifying->update(second) ||
-        !verifying->verify(*signature, *public_key)) {
+        !verifying->verify(crypto::verification_policies::canonical, *signature, *public_key)) {
         return false;
     }
 

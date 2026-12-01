@@ -168,13 +168,6 @@ secp::recoverable_signature typed(std::span<std::uint8_t const> signature_bytes)
     return made ? *made : secp::recoverable_signature{};
 }
 
-// The ECDSA signature of a recoverable one's first 64 bytes, r and s.
-secp::ecdsa_signature ecdsa_of(secp::recoverable_signature const& signature) {
-    auto made = secp::ecdsa_signature::from_bytes(std::span(signature.bytes()).first<64>());
-    BOOST_TEST(made.has_value());
-    return made ? *made : secp::ecdsa_signature{};
-}
-
 // go-ethereum's digest and signature recover its uncompressed key.
 void geth_recover() {
     auto const recovered =
@@ -293,7 +286,7 @@ void always_low_s() {
         if (!BOOST_TEST(signature.has_value())) {
             return;
         }
-        BOOST_TEST(ecdsa_of(*signature).is_low_s());
+        BOOST_TEST(signature->is_low_s());
         BOOST_TEST(signature->recovery_id() <= 3);
         auto const recovered = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
                                              crypto::verification_policies::low_s_only, *signature,
@@ -315,7 +308,7 @@ void high_s_refused() {
     std::ranges::copy(s_value, high_bytes.begin() + 32);
     high_bytes[64] ^= 1U;
     auto const high = typed(high_bytes);
-    BOOST_TEST(!ecdsa_of(high).is_low_s());
+    BOOST_TEST(!high.is_low_s());
     auto const refused = secp::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable,
                                        crypto::verification_policies::low_s_only, high,
                                        crypto::signing_schemes::prehashed{geth_message});

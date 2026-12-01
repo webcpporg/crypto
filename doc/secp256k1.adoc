@@ -456,8 +456,9 @@ EIP-191's digest is hashed without its prefix and recovers another key.
 * `recover` takes `low_s_only` alone and refuses a high S before recovery, as
 EIP-2 does for a transaction, although libsecp256k1's recovery and Ethereum's
 `ecrecover` precompile accept one; `sign` gives a low S always. A program that
-must recover a high-S signature makes it low first with the recoverable signature's `low_s()`, which
-replaces s and flips the recovery id's bit 0, which keeps the signer.
+must recover a high-S signature makes it low first with the recoverable
+signature's `low_s()`, which replaces s and flips the recovery id's bit 0,
+which keeps the signer.
 
 [#crypto-secp256k1-tweaks]
 ==== Tweaks, negation and combination

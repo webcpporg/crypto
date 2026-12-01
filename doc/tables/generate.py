@@ -1784,7 +1784,8 @@ def declared_brief(library: Path, operation: Data, function: str) -> str:
     """The first sentence of the Doc Comment of a function an operation names, read from the
     operation's headers: the description llms.txt gives it. A function written `class::name` is
     read in that class's body alone, for a name that another class of the header declares first.
-    A function the operation's `overloads` name is read in the first declaration that holds the
+    A function the operation's `function_headers` map to a header is read in that header instead
+    of the operation's. A function the operation's `overloads` name is read in the first declaration that holds the
     text they give it, for a name another family's overload declares first. A function no header
     declares is a fault."""
     scope, _, name = function.rpartition('::')
@@ -1793,7 +1794,10 @@ def declared_brief(library: Path, operation: Data, function: str) -> str:
         pattern = re.compile(r'\boperator\(\)\(')
     else:
         pattern = re.compile(rf'(?:\b{re.escape(name)}|\({re.escape(name)}\))\s*\(')
-    for header in HEADER.findall(operation['header']):
+    # A function whose declaration is in another header than the operation's, such as a member of
+    # the signature template, names it in `function_headers`.
+    headers = operation.get('function_headers', {}).get(function, operation['header'])
+    for header in HEADER.findall(headers):
         text = (library / 'include' / header).read_text(encoding='utf-8')
         if scope:
             text = class_body(text, scope)

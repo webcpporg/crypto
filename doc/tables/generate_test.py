@@ -1212,6 +1212,26 @@ def test_a_use_case_listing_an_unknown_operation_is_a_fault(scratch: Path) -> No
         raise AssertionError('a use case naming an unknown operation was accepted')
 
 
+def test_a_function_is_read_in_the_header_the_operation_maps_it_to(scratch: Path) -> None:
+    written(scratch, 'include/webcpp/crypto/own.hpp', (
+        'namespace webcpp::crypto {\n/** Its own. */\nint low_s();\n}\n'))
+    written(scratch, 'include/webcpp/crypto/detail/sig.hpp', (
+        'namespace webcpp::crypto::detail {\n'
+        'class basic_signature {\npublic:\n/** Whether it is low. */\nbool is_low_s() const;\n};\n}\n'))
+    operation = {'id': 'e', 'header': '<webcpp/crypto/own.hpp>', 'free': True,
+                 'function_headers': {
+                     'basic_signature::is_low_s': '<webcpp/crypto/detail/sig.hpp>'}}
+    brief = generate.declared_brief(scratch, operation, 'basic_signature::is_low_s')
+    assert brief == 'Whether it is low.', brief
+    try:
+        generate.declared_brief(scratch, dict(operation, function_headers={}),
+                                'basic_signature::is_low_s')
+    except generate.Fault as fault:
+        assert 'basic_signature::is_low_s' in str(fault), fault
+    else:
+        raise AssertionError('a member no header of the operation declares was given a brief')
+
+
 def test_an_overload_is_read_in_the_declaration_that_holds_its_text(scratch: Path) -> None:
     written(scratch, 'include/webcpp/crypto/over.hpp', (
         'namespace webcpp::crypto {\n'

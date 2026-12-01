@@ -118,8 +118,6 @@ public:
      * @return The low-S signature; `invalid_signature` when r or s is 0 or not below n, or a
      * recovery id is above 3.
      */
-    // The result's accessor throws only on an error value, which the branch below has returned.
-    // NOLINTNEXTLINE(bugprone-exception-escape): see above
     [[nodiscard]] boost::system::result<basic_signature> low_s() const noexcept
         requires Tag::ecdsa
     {
@@ -128,7 +126,7 @@ public:
             return low_form.error();
         }
         basic_signature made_signature;
-        std::copy(low_form->begin(), low_form->end(), made_signature.signature_bytes_.begin());
+        std::ranges::copy(low_form.unsafe_value(), made_signature.signature_bytes_.begin());
         return made_signature;
     }
 

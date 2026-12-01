@@ -357,7 +357,7 @@ allocating nothing; `from_der(der)` reads strict DER back into the curve's
 secp256k1's `recoverable_signature`), not a function of the namespace:
 `signature.low_s()` returns the low-S form, and `invalid_signature` for an r or
 an s that is 0 or not below n (and, for a recoverable signature, a recovery id
-above 3), flipping the bit 0 of a recoverable signature's recovery id when it
+above 3), flipping bit 0 of a recoverable signature's recovery id when it
 replaces s, which keeps the signer; `signature.is_low_s()` is true exactly when
 r is between 1 and n - 1 and s between 1 and (n - 1) / 2, and does not verify.
 An Ed25519 or Schnorr signature has neither. A P-256 signature given to

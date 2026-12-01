@@ -109,9 +109,8 @@ struct secp256k1_recoverable_signature_tag {
 
     /**
      * Whether the signature is in its low-S form: 0 < r < n and 0 < s <= (n - 1) / 2, and the
-     * recovery id 0 to 3
-     * (`secp256k1_ecdsa_signature_normalize`), under libsecp256k1's guard, canary and self-test. It
-     * does not verify the signature.
+     * recovery id 0 to 3 (`secp256k1_ecdsa_signature_normalize`), under libsecp256k1's guard,
+     * canary and self-test. It does not verify the signature.
      *
      * @param signature_bytes The signature's 65 bytes.
      * @return Whether it is low S.
@@ -609,15 +608,18 @@ struct secp256k1_refusal<families::secp256k1, Backend, false> {
 template <class Family, class Backend>
 inline constexpr bool secp256k1_refuses_others = sizeof(secp256k1_refusal<Family, Backend>) != 0;
 
-inline bool secp256k1_ecdsa_signature_tag::is_low_s(
-    std::span<std::uint8_t const, 64> signature_bytes) noexcept {
-    secure::timing_guard const timing_scope;
-    static_assert(
-        secp256k1_refuses_others<families::secp256k1, default_backend_t<families::secp256k1>>);
-    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
+/**
+ * Whether a compact ECDSA signature is low S: 0 < r < n and 0 < s <= (n - 1) / 2, the one verdict
+ * of both tags' `is_low_s` and of `recover` under `low_s_only`. The caller has read the canary
+ * and run the self-test, and holds the guard.
+ *
+ * @param compact_signature The 64 bytes, r then s.
+ * @return Whether it is low S.
+ */
+[[nodiscard]] inline bool secp256k1_low_s_verdict(
+    std::span<std::uint8_t const, 64> compact_signature) noexcept {
     secp256k1_ecdsa_signature parsed_value{};
-    if (!secp256k1_parse_compact(signature_bytes, parsed_value)) {
+    if (!secp256k1_parse_compact(compact_signature, parsed_value)) {
         return false;
     }
     // libsecp256k1 returns 1 when s was high, and writes nothing when the output is null.
@@ -625,11 +627,17 @@ inline bool secp256k1_ecdsa_signature_tag::is_low_s(
            0;
 }
 
+inline bool secp256k1_ecdsa_signature_tag::is_low_s(
+    std::span<std::uint8_t const, 64> signature_bytes) noexcept {
+    secure::timing_guard const timing_scope;
+    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
+    secp256k1_selftest();
+    return secp256k1_low_s_verdict(signature_bytes);
+}
+
 inline boost::system::result<std::array<std::uint8_t, 64>> secp256k1_ecdsa_signature_tag::low_s(
     std::span<std::uint8_t const, 64> signature_bytes) noexcept {
     secure::timing_guard const timing_scope;
-    static_assert(
-        secp256k1_refuses_others<families::secp256k1, default_backend_t<families::secp256k1>>);
     std::array<std::uint8_t, 64> low_bytes{};
     bool was_high = false;
     if (!secp256k1_low_s_of(signature_bytes, low_bytes, was_high)) {
@@ -641,27 +649,18 @@ inline boost::system::result<std::array<std::uint8_t, 64>> secp256k1_ecdsa_signa
 inline bool secp256k1_recoverable_signature_tag::is_low_s(
     std::span<std::uint8_t const, 65> signature_bytes) noexcept {
     secure::timing_guard const timing_scope;
-    static_assert(
-        secp256k1_refuses_others<families::secp256k1, default_backend_t<families::secp256k1>>);
     if (signature_bytes[64] > 3) {
         return false;
     }
     read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     secp256k1_selftest();
-    secp256k1_ecdsa_signature parsed_value{};
-    if (!secp256k1_parse_compact(signature_bytes.first<64>(), parsed_value)) {
-        return false;
-    }
-    return secp256k1_ecdsa_signature_normalize(secp256k1_context_static, nullptr, &parsed_value) ==
-           0;
+    return secp256k1_low_s_verdict(signature_bytes.first<64>());
 }
 
 inline boost::system::result<std::array<std::uint8_t, 65>>
 secp256k1_recoverable_signature_tag::low_s(
     std::span<std::uint8_t const, 65> signature_bytes) noexcept {
     secure::timing_guard const timing_scope;
-    static_assert(
-        secp256k1_refuses_others<families::secp256k1, default_backend_t<families::secp256k1>>);
     if (signature_bytes[64] > 3) {
         return error::invalid_signature;
     }
@@ -1704,11 +1703,7 @@ inline curves::secp256k1::public_key secp256k1_access::make_public_key() noexcep
         return error::invalid_signature;
     }
     secp256k1_selftest();
-    secp256k1_ecdsa_signature compact_value{};
-    if (secp256k1_ecdsa_signature_parse_compact(secp256k1_context_static, &compact_value,
-                                                signature_bytes.data()) == 0 ||
-        secp256k1_ecdsa_signature_normalize(secp256k1_context_static, nullptr, &compact_value) !=
-            0) {
+    if (!secp256k1_low_s_verdict(std::span(signature_bytes).first<64>())) {
         return error::invalid_signature;
     }
     secp256k1_ecdsa_recoverable_signature parsed_value{};

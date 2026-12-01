@@ -262,6 +262,8 @@ int main() {
         none("from_der", [&] { return secp::from_der(encoded); });
         none("low_s", [&] { return ecdsa->low_s(); });
         none("is_low_s", [&] { return ecdsa->is_low_s(); });
+        none("recoverable low_s", [&] { return recoverable->low_s(); });
+        none("recoverable is_low_s", [&] { return recoverable->is_low_s(); });
         none("tweak_xonly", [&] { return secp::tweak_xonly(xonly, message); });
         auto const parsed = secp::public_key::from_bytes(uncompressed);
         none("public_key::from_bytes", [&] { return secp::public_key::from_bytes(compressed); });

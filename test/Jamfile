@@ -636,8 +636,9 @@ crypto-run p256_formats_bearssl : p256_formats_bearssl_test.cpp
 # of a digest equals ours and each side verifies the other's; its ECDH equals
 # agree's; its compressed point, its SPKI in both point forms, its
 # PrivateKeyInfo and their PEM decode and encode again to its bytes, and ours
-# load in it to the same key. It prints `oracle ok 600`; then Wycheproof's compressed points and
-# Review Focus 2's four decode, or are refused, as OpenSSL decodes them.
+# load in it to the same key. It prints `oracle ok 600`; then Wycheproof's
+# compressed points and Review Focus 2's four decode, or are refused, as
+# OpenSSL decodes them.
 crypto-run p256_openssl_oracle : p256_openssl_oracle_test.cpp
   : <library>/webcpp/crypto//openssl <library>/third_party//bearssl
     <library>/third_party//wycheproof <library>/webcpp//boost_json

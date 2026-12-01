@@ -1109,7 +1109,7 @@ boost::system::result<tweaked_xonly_key> xonly_public_key::tweak_add(
     // libsecp256k1 returns 1 always: every valid point has an x-only form.
     static_cast<void>(secp256k1_xonly_pubkey_from_pubkey(secp256k1_context_static, &tweaked_native,
                                                          &tweaked_parity, &tweaked_point));
-    return tweaked_xonly_key{xonly_public_key(tweaked_native), tweaked_parity};
+    return tweaked_xonly_key{.key = xonly_public_key(tweaked_native), .parity = tweaked_parity};
 }
 
 template <class Backend>

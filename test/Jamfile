@@ -501,8 +501,8 @@ crypto-run secp256k1_der : secp256k1_der_test.cpp
 crypto-run secp256k1_xonly_tweak : secp256k1_xonly_tweak_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//bips <library>/webcpp//boost_json ;
 # secp256k1's typed x-only public key: BIP340's rows through from_bytes and both
-# verify forms, the keys' order, BIP341's seven output keys through tweak_add and
-# verify_tweak, a key pair's x-only key and parity, MuSig2's aggregate.
+# verify forms, the keys' order, BIP341's seven output keys through tweak_add
+# and verify_tweak, a key pair's x-only key and parity, MuSig2's aggregate.
 crypto-run secp256k1_xonly_key : secp256k1_xonly_key_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//bips <library>/webcpp//boost_json ;
 

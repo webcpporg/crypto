@@ -81,7 +81,7 @@ json::value document(std::string const& path) {
     boost::system::error_code ec;
     auto doc = json::parse(text, ec);
     if (!BOOST_TEST(!ec)) {
-        return json::value();
+        return {};
     }
     return doc;
 }
@@ -162,15 +162,23 @@ void check_row(std::vector<std::string> const& f, tally& t) {
     }
 }
 
+// The order of two keys' bytes, by std::ranges::lexicographical_compare.
+std::strong_ordering order_of(std::array<std::uint8_t, 32> const& left,
+                              std::array<std::uint8_t, 32> const& right) {
+    if (std::ranges::lexicographical_compare(left, right)) {
+        return std::strong_ordering::less;
+    }
+    if (std::ranges::lexicographical_compare(right, left)) {
+        return std::strong_ordering::greater;
+    }
+    return std::strong_ordering::equal;
+}
+
 // Every pair of the rows' keys is ordered as their bytes are, and equal when they are.
 void check_order(tally const& t) {
     for (auto const& [left, left_bytes] : t.keys) {
         for (auto const& [right, right_bytes] : t.keys) {
-            auto const by_bytes = std::ranges::lexicographical_compare(left_bytes, right_bytes)
-                                      ? std::strong_ordering::less
-                                  : left_bytes == right_bytes ? std::strong_ordering::equal
-                                                              : std::strong_ordering::greater;
-            BOOST_TEST((left <=> right) == by_bytes);
+            BOOST_TEST((left <=> right) == order_of(left_bytes, right_bytes));
             BOOST_TEST((left == right) == (left_bytes == right_bytes));
         }
     }
@@ -260,11 +268,11 @@ int bip341() {
         }
         BOOST_TEST(tweaked->parity == 0 || tweaked->parity == 1);
         BOOST_TEST(internal->verify_tweak(tweak, *tweaked).has_value());
-        secp::tweaked_xonly_key const flipped{tweaked->key, 1 - tweaked->parity};
+        secp::tweaked_xonly_key const flipped{.key = tweaked->key, .parity = 1 - tweaked->parity};
         BOOST_TEST(internal->verify_tweak(tweak, flipped).error() ==
                    crypto::error::invalid_public_key);
         // Another key under the same tweak is not this one tweaked.
-        secp::tweaked_xonly_key const other{*internal, tweaked->parity};
+        secp::tweaked_xonly_key const other{.key = *internal, .parity = tweaked->parity};
         BOOST_TEST(internal->verify_tweak(tweak, other).error() ==
                    crypto::error::invalid_public_key);
     }
@@ -361,7 +369,8 @@ int key_aggregation() {
         valid += static_cast<int>(BOOST_TEST(typed.bytes() == fixed<32>(str(c.at("expected")))));
     }
     std::cout << "key_agg: valid=" << valid << '\n';
-    BOOST_TEST_EQ(valid, static_cast<int>(doc.at("valid_test_cases").as_array().size()));
+    auto const& valid_cases = doc.at("valid_test_cases").as_array();
+    BOOST_TEST_EQ(valid, static_cast<int>(valid_cases.size()));
     return valid;
 }
 

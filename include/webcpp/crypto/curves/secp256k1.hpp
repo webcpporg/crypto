@@ -31,6 +31,7 @@
 
 #include <webcpp/crypto/backends/secp256k1.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
+#include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -2115,6 +2116,32 @@ template <class Backend = default_backend_t<families::secp256k1>, class Policy, 
 }  // namespace webcpp::crypto
 
 namespace webcpp::crypto::detail {
+
+/** A secp256k1 public key's formats are secp256k1's (`curves/secp256k1/formats.hpp`). */
+template <>
+inline constexpr curve_id curve_of_v<curves::secp256k1::public_key> = curve_id::secp256k1;
+
+/**
+ * A secp256k1 key pair's formats are secp256k1's.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr curve_id curve_of_v<curves::secp256k1::basic_keypair<Backend>> =
+    curve_id::secp256k1;
+
+/** A secp256k1 ECDSA signature's formats are secp256k1's. */
+template <>
+inline constexpr curve_id curve_of_v<curves::secp256k1::ecdsa_signature> = curve_id::secp256k1;
+
+/** A secp256k1 recoverable signature's formats are secp256k1's. */
+template <>
+inline constexpr curve_id curve_of_v<curves::secp256k1::recoverable_signature> =
+    curve_id::secp256k1;
+
+/** A BIP340 signature's formats are secp256k1's. */
+template <>
+inline constexpr curve_id curve_of_v<curves::secp256k1::schnorr_signature> = curve_id::secp256k1;
 
 /**
  * A secp256k1 key pair signs with ECDSA over SHA-256.

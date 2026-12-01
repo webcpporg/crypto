@@ -6,9 +6,12 @@
 
 // OpenSSL as an outside oracle of RFC 8410's SPKI and PKCS#8 and of PEM on libsodium (design
 // D30): for 200 seeded key pairs per curve, OpenSSL's i2d_PUBKEY and i2d_PrivateKey give the bytes
-// that encode_spki and encode_pkcs8 give, its PEM writers give the text that pem::armour gives,
-// and its d2i_PUBKEY, d2i_AutoPrivateKey and PEM readers decode ours to the same raw keys. OpenSSL,
-// the source-built provider, is linked in this test alone: the formats run on libsodium.
+// that crypto::encode gives in formats::spki and formats::pkcs8 (Ed25519) or encode_spki and
+// encode_pkcs8 (X25519), its PEM writers PEM_write_bio_PUBKEY and PEM_write_bio_PrivateKey give
+// the text of formats::pem (Ed25519) or pem::armour (X25519), and its d2i_PUBKEY,
+// d2i_AutoPrivateKey and PEM readers decode ours to the same raw keys; for Ed25519, crypto::decode
+// reads OpenSSL's DER and PEM to the same keys. OpenSSL, the source-built provider, is linked in
+// this test alone: the formats run on libsodium.
 
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
@@ -16,6 +19,7 @@
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/curves/x25519/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/pem.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -29,6 +33,7 @@
 #include <openssl/pem.h>
 #include <openssl/x509.h>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +46,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace formats = webcpp::crypto::formats;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
 namespace x25519 = webcpp::crypto::curves::x25519;
 namespace pem = webcpp::crypto::pem;
@@ -146,25 +152,39 @@ std::vector<std::uint8_t> bytes_of(std::span<std::uint8_t const> key) {
     return {key.begin(), key.end()};
 }
 
+/** OpenSSL's PEM writer of a private key, unencrypted. */
+int write_private(BIO* bio, EVP_PKEY* key) {
+    return PEM_write_bio_PrivateKey(bio, key, nullptr, nullptr, 0, nullptr, nullptr);
+}
+
+/** Our encodings of one key, DER and PEM, which OpenSSL's are compared with. */
+struct our_encodings {
+    /** The public key's SPKI. */
+    std::span<std::uint8_t const> spki;
+    /** The key pair's PKCS#8. */
+    std::span<std::uint8_t const> pkcs8;
+    /** The SPKI's PEM. */
+    std::string_view public_text;
+    /** The PKCS#8's PEM. */
+    std::string_view private_text;
+};
+
 /**
  * One key of a curve: OpenSSL's encodings of its raw keys against ours, both ways. `type` is
- * EVP_PKEY_ED25519 or EVP_PKEY_X25519; spki and pkcs8 are ours.
+ * EVP_PKEY_ED25519 or EVP_PKEY_X25519.
  */
-bool agree(int type, std::span<std::uint8_t const, 32> secret, std::span<std::uint8_t const> spki,
-           std::span<std::uint8_t const> pkcs8) {
+bool agree(int type, std::span<std::uint8_t const, 32> secret, our_encodings const& ours) {
     pkey_ptr const key{EVP_PKEY_new_raw_private_key(type, nullptr, secret.data(), secret.size())};
     if (!BOOST_TEST(key)) {
         return false;
     }
+    std::span<std::uint8_t const> const spki = ours.spki;
+    std::span<std::uint8_t const> const pkcs8 = ours.pkcs8;
     bool const same_spki = BOOST_TEST(der_by(key.get(), i2d_PUBKEY) == bytes_of(spki));
     bool const same_pkcs8 = BOOST_TEST(der_by(key.get(), i2d_PrivateKey) == bytes_of(pkcs8));
-    bool const same_public_pem = BOOST_TEST(pem_by(key.get(), PEM_write_bio_PUBKEY) ==
-                                            armoured(pem::public_key_label, spki));
-    auto const write_private = [](BIO* bio, EVP_PKEY* k) {
-        return PEM_write_bio_PrivateKey(bio, k, nullptr, nullptr, 0, nullptr, nullptr);
-    };
-    bool const same_private_pem =
-        BOOST_TEST(pem_by(key.get(), write_private) == armoured(pem::private_key_label, pkcs8));
+    bool const same_public_pem =
+        BOOST_TEST(pem_by(key.get(), PEM_write_bio_PUBKEY) == ours.public_text);
+    bool const same_private_pem = BOOST_TEST(pem_by(key.get(), write_private) == ours.private_text);
 
     // OpenSSL reads ours, as DER and as PEM, to the same raw keys.
     std::vector<std::uint8_t> raw_public(32);
@@ -172,12 +192,10 @@ bool agree(int type, std::span<std::uint8_t const, 32> secret, std::span<std::ui
     BOOST_TEST(EVP_PKEY_get_raw_public_key(key.get(), raw_public.data(), &size) == 1);
     bool const read_spki = BOOST_TEST(raw_public_of_spki(spki) == raw_public);
     bool const read_pkcs8 = BOOST_TEST(raw_private_of_pkcs8(pkcs8) == bytes_of(secret));
-    auto const public_text = armoured(pem::public_key_label, spki);
-    auto const public_bio = reading(public_text);
+    auto const public_bio = reading(ours.public_text);
     pkey_ptr const from_public_pem{
         PEM_read_bio_PUBKEY(public_bio.get(), nullptr, nullptr, nullptr)};
-    auto const private_text = armoured(pem::private_key_label, pkcs8);
-    auto const private_bio = reading(private_text);
+    auto const private_bio = reading(ours.private_text);
     pkey_ptr const from_private_pem{
         PEM_read_bio_PrivateKey(private_bio.get(), nullptr, nullptr, nullptr)};
     bool const read_pem = BOOST_TEST(from_public_pem && from_private_pem &&
@@ -185,6 +203,43 @@ bool agree(int type, std::span<std::uint8_t const, 32> secret, std::span<std::ui
                                      EVP_PKEY_eq(from_private_pem.get(), key.get()) == 1);
     return same_spki && same_pkcs8 && same_public_pem && same_private_pem && read_spki &&
            read_pkcs8 && read_pem;
+}
+
+/**
+ * crypto::decode reads what OpenSSL writes of the Ed25519 key pair of `seed`: its i2d_PUBKEY and
+ * i2d_PrivateKey, and its PEM writers' texts, each to the key pair's public key and seed.
+ */
+bool ed25519_reads_openssl(std::span<std::uint8_t const, 32> seed,
+                           ed25519::public_key const& public_key) {
+    pkey_ptr const key{
+        EVP_PKEY_new_raw_private_key(EVP_PKEY_ED25519, nullptr, seed.data(), seed.size())};
+    if (!BOOST_TEST(key)) {
+        return false;
+    }
+    auto const same_pair = [&](boost::system::result<ed25519::keypair> const& decoded) {
+        if (!decoded) {
+            return false;
+        }
+        auto const decoded_public = decoded->public_key();
+        auto const decoded_seed = decoded->secret();
+        return decoded_public.has_value() && *decoded_public == public_key &&
+               decoded_seed.has_value() && std::ranges::equal(decoded_seed->bytes(), seed);
+    };
+    auto const spki = der_by(key.get(), i2d_PUBKEY);
+    auto const pkcs8 = der_by(key.get(), i2d_PrivateKey);
+    auto const public_text = pem_by(key.get(), PEM_write_bio_PUBKEY);
+    auto const private_text = pem_by(key.get(), write_private);
+    auto const from_spki = crypto::decode<ed25519::public_key>(formats::spki, spki);
+    auto const from_public_text =
+        crypto::decode<ed25519::public_key>(formats::pem(formats::spki), public_text);
+    bool const read_public =
+        BOOST_TEST(from_spki.has_value() && *from_spki == public_key &&
+                   from_public_text.has_value() && *from_public_text == public_key);
+    bool const read_private =
+        BOOST_TEST(same_pair(crypto::decode<ed25519::keypair>(formats::pkcs8, pkcs8))) &&
+        BOOST_TEST(same_pair(
+            crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), private_text)));
+    return read_public && read_private;
 }
 
 void ed25519_against_openssl(std::mt19937_64& generator) {
@@ -198,11 +253,19 @@ void ed25519_against_openssl(std::mt19937_64& generator) {
                                            test::to_hex(seed_bytes).c_str()));
             continue;
         }
-        std::array<std::uint8_t, ed25519::max_spki_size> spki{};
-        std::array<std::uint8_t, ed25519::max_pkcs8_size> pkcs8{};
-        BOOST_TEST(ed25519::encode_spki(*public_key, spki).has_value());
-        BOOST_TEST(ed25519::encode_pkcs8(*pair, pkcs8).has_value());
-        if (!agree(EVP_PKEY_ED25519, seed_bytes, spki, pkcs8)) {
+        auto const spki = crypto::encode(formats::spki, *public_key);
+        auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
+        auto const public_text = crypto::encode(formats::pem(formats::spki), *public_key);
+        auto const private_text = crypto::encode(formats::pem(formats::pkcs8), *pair);
+        if (!BOOST_TEST(spki && pkcs8 && public_text && private_text)) {
+            continue;
+        }
+        our_encodings const ours{.spki = spki->view(),
+                                 .pkcs8 = pkcs8->view(),
+                                 .public_text = public_text->view(),
+                                 .private_text = private_text->view()};
+        if (!agree(EVP_PKEY_ED25519, seed_bytes, ours) ||
+            !ed25519_reads_openssl(seed_bytes, *public_key)) {
             static_cast<void>(std::fprintf(stderr, "Ed25519 disagrees with OpenSSL: seed %s\n",
                                            test::to_hex(seed_bytes).c_str()));
         }
@@ -222,7 +285,11 @@ void x25519_against_openssl(std::mt19937_64& generator) {
         std::array<std::uint8_t, x25519::max_pkcs8_size> pkcs8{};
         BOOST_TEST(x25519::encode_spki(public_key, spki).has_value());
         BOOST_TEST(x25519::encode_pkcs8(secret_key, pkcs8).has_value());
-        if (!agree(EVP_PKEY_X25519, secret_key, spki, pkcs8)) {
+        std::string const public_text = armoured(pem::public_key_label, spki);
+        std::string const private_text = armoured(pem::private_key_label, pkcs8);
+        our_encodings const ours{
+            .spki = spki, .pkcs8 = pkcs8, .public_text = public_text, .private_text = private_text};
+        if (!agree(EVP_PKEY_X25519, secret_key, ours)) {
             static_cast<void>(std::fprintf(stderr, "X25519 disagrees with OpenSSL: secret key %s\n",
                                            test::to_hex(secret_key).c_str()));
         }

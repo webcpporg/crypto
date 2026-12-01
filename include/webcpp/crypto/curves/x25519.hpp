@@ -28,6 +28,7 @@
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/bytes.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
+#include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -433,6 +434,18 @@ using keypair = basic_keypair<>;
 }  // namespace webcpp::crypto::curves::x25519
 
 namespace webcpp::crypto::detail {
+
+/** An X25519 public key's formats are X25519's (`curves/x25519/formats.hpp`). */
+template <>
+inline constexpr curve_id curve_of_v<curves::x25519::public_key> = curve_id::x25519;
+
+/**
+ * An X25519 key pair's formats are X25519's.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr curve_id curve_of_v<curves::x25519::basic_keypair<Backend>> = curve_id::x25519;
 
 struct x25519_access {
     /**

@@ -29,6 +29,7 @@
 
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
+#include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
@@ -936,6 +937,26 @@ template <class Backend, class Policy, class Signature, class Input>
 }  // namespace webcpp::crypto
 
 namespace webcpp::crypto::detail {
+
+/**
+ * A P-256 public key's formats are P-256's (`curves/p256/formats.hpp`).
+ *
+ * @tparam Backend The key's backend.
+ */
+template <class Backend>
+inline constexpr curve_id curve_of_v<curves::p256::basic_public_key<Backend>> = curve_id::p256;
+
+/**
+ * A P-256 key pair's formats are P-256's.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr curve_id curve_of_v<curves::p256::basic_keypair<Backend>> = curve_id::p256;
+
+/** A P-256 ECDSA signature's formats are P-256's. */
+template <>
+inline constexpr curve_id curve_of_v<curves::p256::ecdsa_signature> = curve_id::p256;
 
 /**
  * A P-256 key pair signs with ECDSA over SHA-256.

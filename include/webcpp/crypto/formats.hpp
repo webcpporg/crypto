@@ -14,7 +14,8 @@
  (`detail::formats_of`, `detail::forms_of`, `detail::curve_of_v`, the refusal reasons); the two
  bounds of a value codec, `formats::max_encoded_size` and `formats::max_decode_input_size`; and the
  verbs `crypto::encode` and `crypto::decode`, which check a pair of crypto's against the type's
- list and then call codecs' verbs, decoding a PEM in place.
+ list and then call codecs' verbs, decoding a PEM in place; and the members `encode` and `decode`
+ of every signature type (`detail::basic_signature`), which call the verbs.
 
  Each pair of a format and a type is a `codecs::value_codec` specialization in the type's curve's
  `curves/<curve>/formats.hpp`; this header includes no curve and no backend, and is the only one,
@@ -31,6 +32,8 @@
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/codecs/armor.hpp>
+#include <webcpp/crypto/detail/curve_of.hpp>
+#include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 #include <webcpp/secure/timing_guard.hpp>
@@ -579,29 +582,6 @@ inline constexpr bool format_refused<Format, T, format_list<Formats...>> =
     !in_list_v<typename point_form_of<Format>::type,
                forms_of_t<typename form_owner<Format>::type, T>>;
 
-/** The curves whose types have formats: the one a type's formats header belongs to. */
-enum class curve_id : unsigned char {
-    /** Not a type of crypto's: the verbs leave the check to codecs. */
-    none,
-    /** Ed25519's, `curves/ed25519/formats.hpp`. */
-    ed25519,
-    /** X25519's, `curves/x25519/formats.hpp`. */
-    x25519,
-    /** P-256's, `curves/p256/formats.hpp`. */
-    p256,
-    /** secp256k1's, `curves/secp256k1/formats.hpp`. */
-    secp256k1,
-};
-
-/**
- * The curve of a value type of crypto's, which its curve's main header specializes, so that a call
- * whose curve's formats header is not included says which header to include.
- *
- * @tparam T The value's type.
- */
-template <class T>
-inline constexpr curve_id curve_of_v = curve_id::none;
-
 /**
  * Whether `T`'s formats are declared: its curve's formats header is included.
  *
@@ -1074,5 +1054,42 @@ template <class Value, class Format, class Input>
 }
 
 }  // namespace webcpp::crypto
+
+namespace webcpp::crypto::detail {
+
+/**
+ * Encodes the signature in `format`: the member form of `crypto::encode`, which every signature
+ * type of crypto's declares (`detail/signature.hpp`).
+ *
+ * @tparam Tag The signature's tag.
+ * @tparam Size The signature's size.
+ * @tparam Format The format's type.
+ * @param format The format.
+ * @return What `crypto::encode(format, *this)` returns.
+ */
+template <class Tag, std::size_t Size>
+template <class Format>
+auto basic_signature<Tag, Size>::encode(Format const& format) const noexcept {
+    return crypto::encode(format, *this);
+}
+
+/**
+ * Decodes a signature from `input` in `format`: the member form of `crypto::decode`.
+ *
+ * @tparam Tag The signature's tag.
+ * @tparam Size The signature's size.
+ * @tparam Format The format's type.
+ * @tparam Input The input's type.
+ * @param format The format.
+ * @param input The encoding.
+ * @return What `crypto::decode<basic_signature>(format, input)` returns.
+ */
+template <class Tag, std::size_t Size>
+template <class Format, class Input>
+auto basic_signature<Tag, Size>::decode(Format const& format, Input const& input) noexcept {
+    return crypto::decode<basic_signature>(format, input);
+}
+
+}  // namespace webcpp::crypto::detail
 
 #endif  // WEBCPP_CRYPTO_FORMATS_HPP

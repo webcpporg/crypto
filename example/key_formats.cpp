@@ -5,27 +5,27 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Reads RFC 8410's Ed25519 private key in PEM (section 10.3), as OpenSSL or WebCrypto export it,
-// writes its public key as PEM, which is the RFC's section 10.1 to the character, and signs with
-// it; writes an X25519 key pair's public key the same way; and refuses the RFC's version 2 of the
-// private key, which carries the public key too. Prints the PEM texts and each verdict.
+// with crypto::decode, writes its public key as PEM with crypto::encode, which is the RFC's
+// section 10.1 to the character, and signs with it; writes an X25519 key pair's public key the
+// same way; and refuses the RFC's version 2 of the private key, which carries the public key too.
+// Prints the PEM texts and each verdict.
 // tag::program[]
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/curves/x25519/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/pem.hpp>
 #include <webcpp/crypto/signing.hpp>
-#include <webcpp/secure/secret.hpp>
 
 #include <array>
 #include <cstdint>
 #include <cstdio>
-#include <span>
 #include <string_view>
 
 namespace crypto = webcpp::crypto;
-namespace secure = webcpp::secure;
+namespace formats = webcpp::crypto::formats;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
 namespace x25519 = webcpp::crypto::curves::x25519;
 namespace pem = webcpp::crypto::pem;
@@ -59,21 +59,20 @@ bool print_public_pem(std::array<std::uint8_t, 44> const& spki) {
 
 // An Ed25519 key pair from PEM, its public key back to PEM, and a signature.
 bool ed25519_from_pem() {
-    // The PKCS#8 holds the seed: a secret<N>, which wipes itself.
-    secure::secret<ed25519::max_pkcs8_size> pkcs8;
-    auto const read = pem::unarmour(pem::private_key_label, private_pem, pkcs8.writable());
-    if (!read) {
-        return false;
-    }
-    auto const pair = ed25519::decode_pkcs8(pkcs8.bytes().first(*read));
+    // Decoded in place: the PKCS#8 that holds the seed is wiped once the key pair is made.
+    auto const pair = crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), private_pem);
     if (!pair) {
         return false;
     }
     auto const public_key = pair->public_key();
-    std::array<std::uint8_t, ed25519::max_spki_size> spki{};
-    if (!public_key || !ed25519::encode_spki(*public_key, spki) || !print_public_pem(spki)) {
+    if (!public_key) {
         return false;
     }
+    auto const text = crypto::encode(formats::pem(formats::spki), *public_key);
+    if (!text) {
+        return false;
+    }
+    std::printf("%.*s", static_cast<int>(text->view().size()), text->view().data());
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     auto const signature = pair->sign(crypto::signing_schemes::eddsa, message);
     return signature &&
@@ -97,14 +96,9 @@ bool x25519_to_pem() {
     return public_key && x25519::encode_spki(public_key->bytes(), spki) && print_public_pem(spki);
 }
 
-// Version 2 decodes from PEM, then the PKCS#8 is refused: strict decoding takes one form.
+// Version 2 is refused: strict decoding takes one form, and its PKCS#8 is longer than version 1's.
 bool version2_refused() {
-    secure::secret<128> der;
-    auto const read = pem::unarmour(pem::private_key_label, version2_pem, der.writable());
-    if (!read) {
-        return false;
-    }
-    auto const pair = ed25519::decode_pkcs8(der.bytes().first(*read));
+    auto const pair = crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), version2_pem);
     if (!pair && pair.error() == crypto::error::invalid_encoding) {
         std::printf("version 2 refused: invalid_encoding\n");
         return true;

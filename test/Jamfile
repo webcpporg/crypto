@@ -41,7 +41,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/secret_key_encryption/secretbox.hpp
   crypto/detail/p_curves.hpp crypto/signing.hpp crypto/keypair.hpp
   crypto/factories.hpp crypto/detail/asynchronous.hpp
-  crypto/detail/signature.hpp crypto/formats.hpp ;
+  crypto/detail/signature.hpp crypto/detail/curve_of.hpp crypto/formats.hpp ;
 # detail/heavy.hpp compiles alone only with webcpp::asio, which it includes
 # where the build has threads; async.hpp, which includes it, only with
 # webcpp::asio on every target.
@@ -416,7 +416,8 @@ webcpp.compile crypto_secp256k1 : crypto_secp256k1_test.cpp : <library>/third_pa
 webcpp.compile secp256k1_keccak_alone : secp256k1_keccak_alone_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//xkcp ;
 # crypto.hpp with OpenSSL alone linked, where on WASI BearSSL stays the
-# default: the program names OpenSSL in the type.
+# default: the program names OpenSSL in the type; and Ed25519's formats
+# header, without libsodium.
 crypto-run crypto_openssl_alone : crypto_openssl_alone_test.cpp
   : <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
 crypto-run secp256k1 : secp256k1_test.cpp : <library>/third_party//secp256k1 ;
@@ -743,8 +744,9 @@ crypto-run oracle_25519_corrupted : oracle_25519_test.cpp
 # own checks refuse what armour does not write, whatever the backend takes, and
 # a backend failing on the second pass leaves no byte of the DER in the output.
 crypto-run pem_mock : pem_mock_test.cpp ;
-crypto-run formats_25519_sodium : formats_25519_sodium_test.cpp
-  : <library>/third_party//sodium ;
+crypto-run formats_ed25519_sodium : formats_ed25519_sodium_test.cpp
+  : <library>/third_party//sodium <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
 crypto-run formats_25519_openssl_oracle : formats_25519_openssl_oracle_test.cpp
   : <library>/third_party//sodium <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
 crypto-run formats_25519_webcrypto_oracle : formats_25519_webcrypto_oracle_test.cpp

@@ -7,9 +7,11 @@
 // <webcpp/crypto.hpp> in a program that links OpenSSL alone: the header compiles on every
 // target that builds OpenSSL, aes256_gcm.hpp included, whose default on WASI, BearSSL, is not
 // linked and refuses only where it is called, and the program seals with the type that names
-// OpenSSL.
+// OpenSSL. Ed25519's formats header compiles without libsodium, Ed25519's default, as well:
+// its value codecs reach the backend only where they are called (design R14).
 
 #include <webcpp/crypto.hpp>
+#include <webcpp/crypto/curves/ed25519/formats.hpp>
 #include <webcpp/test/exit_status.hpp>
 
 #include <boost/core/lightweight_test.hpp>

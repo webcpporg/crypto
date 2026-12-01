@@ -51,36 +51,69 @@ that carries the curve inside its ECPrivateKey, the form the W3C text gives
 WebCrypto's `exportKey("pkcs8")`, are refused; `pem` armours both
 (<<crypto-p256-formats>>).
 
-`<webcpp/crypto/curves/ed25519/formats.hpp>` gives, in
-`webcpp::crypto::curves::ed25519`, `encode_spki(public_key, out)`,
-`decode_spki(spki)`, `encode_pkcs8(keypair, out)` and `decode_pkcs8(pkcs8)`,
-which makes the key pair at once; `<webcpp/crypto/curves/x25519/formats.hpp>`
-gives the same four in `webcpp::crypto::curves::x25519`, where a PKCS#8
-holds a 32-byte secret key and `decode_pkcs8` gives it as a `secure::secret<32>`, which
-wipes itself. `max_spki_size` and `max_pkcs8_size`, 44 and 48, size the
-caller's buffers. `<webcpp/crypto/pem.hpp>` gives, in `webcpp::crypto::pem`,
-`armour(label, der, out)` and `unarmour(label, text, out)`, with the labels
-`public_key_label` and `private_key_label`, and `armoured_size`, the text's
-size. Each writes into the caller's buffer and returns how many bytes or
-characters it wrote; on a refusal it writes nothing. All run on libsodium
-(`/third_party//sodium`, or the families' aliases `/webcpp/crypto//ed25519-default`,
-`/webcpp/crypto//x25519-default` and `/webcpp/crypto//pem-default`), whose base64 runs
-in a time that does not depend on the bytes, those of a private key included
-(link:https://doc.libsodium.org/helpers#base64-encoding-decoding[libsodium's documentation]).
+`<webcpp/crypto/curves/ed25519/formats.hpp>` registers Ed25519's formats into
+webcpp::codecs. `crypto::encode(format, value)` and
+`crypto::decode<T>(format, input)`, in `webcpp::crypto`, take the formats of
+`webcpp::crypto::formats`: a public key's `formats::raw`, its 32 bytes, as
+WebCrypto's `exportKey("raw")` writes them, `formats::spki`, 44 bytes, and
+`formats::pem(formats::spki)`, 113 characters; a key pair's `formats::raw`,
+its seed (`secret()` and `from_secret` under the format's name),
+`formats::pkcs8`, 48 bytes, and `formats::pem(formats::pkcs8)`, 119
+characters; and a signature's `formats::raw`, its 64 bytes. `encode` returns
+a result held on the stack, `codecs::bytes<N>` or `codecs::text<N>`, read
+with `view()`; a key pair's formats hold the seed, and give
+`codecs::secret_bytes<N>` and `codecs::secret_text<N>`, which are move-only and
+wiped when destroyed or moved from. `crypto::encode(format, value, output)`
+writes into the caller's span instead and returns the size written, or
+`output_too_small` with nothing written; a token of codecs', such as
+`codecs::tokens::append_to(container)`, takes the encoding where the program
+wants it. Each type has the same calls as members:
+`public_key.encode(formats::spki)`,
+`ed25519::keypair::decode(formats::pem(formats::pkcs8), text)`. The calls are
+codecs' own (`codecs::encode` and `codecs::decode<T>` give the same bytes);
+crypto's check them first, so that a pair the type does not have stops the
+build with a sentence that says why: `crypto::encode(formats::der, signature)`
+says an Ed25519 signature's 64 bytes are the signature, and a call without the
+formats header names the header to include. Nothing allocates: a PEM is
+decoded in place, its DER held in a buffer of the format's decode bound, wiped
+after a PKCS#8. A public key, which names no backend, is encoded and decoded
+on the family's default, libsodium on every target
+(`/webcpp/crypto//ed25519-default` links it).
+
+`<webcpp/crypto/curves/x25519/formats.hpp>` gives, in
+`webcpp::crypto::curves::x25519`, `encode_spki(public_key, out)`,
+`decode_spki(spki)`, `encode_pkcs8(secret_key, out)` and `decode_pkcs8(pkcs8)`,
+where a PKCS#8 holds a 32-byte secret key and `decode_pkcs8` gives it as a
+`secure::secret<32>`, which wipes itself. `max_spki_size` and `max_pkcs8_size`,
+44 and 48, size the caller's buffers. `<webcpp/crypto/pem.hpp>` gives, in
+`webcpp::crypto::pem`, `armour(label, der, out)` and `unarmour(label, text, out)`,
+with the labels `public_key_label` and `private_key_label`, and
+`armoured_size`, the text's size. Each writes into the caller's buffer and
+returns how many bytes or characters it wrote; on a refusal it writes nothing.
+They run on libsodium (`/third_party//sodium`, or the families' aliases
+`/webcpp/crypto//x25519-default` and `/webcpp/crypto//pem-default`), whose
+base64 runs in a time that does not depend on the bytes, those of a private key
+included
+(link:https://doc.libsodium.org/helpers#base64-encoding-decoding[libsodium's documentation]);
+`formats::pem`'s base64 is codecs', constant time on every call.
 
 *Strict decoding.* A decoder accepts an input only if encoding what it
 decoded gives the same bytes (design D30): the one form that OpenSSL and
 WebCrypto write, and nothing else. It refuses with `invalid_encoding` another
 curve's identifier (an Ed25519 key given to X25519's decoder), a byte left
-over, a length in BER's long form where DER requires the short one,
-PKCS#8 version 2, which carries the public key beside the seed, attributes,
-and PEM with another label than the expected, lines of another length than 64,
-carriage returns, text before or after the key, or base64 that is not the one
-encoding of its bytes. A key that one library accepts and another refuses
-lets two programs that should agree on a key disagree on it; one form, and
-one verdict on every backend, closes that door. A program that receives
-version 2, or PEM with Windows line ends, converts it with OpenSSL's
-`openssl pkey` first.
+over, a length in BER's long form where DER requires the short one, PKCS#8
+version 2, which carries the public key beside the seed, and attributes. A
+key that one library accepts and another refuses lets two programs that
+should agree on a key disagree on it; one form, and one verdict on every
+backend, closes that door. A program that receives version 2 converts it with
+OpenSSL's `openssl pkey` first. `formats::pem` reads PEM as Windows and
+OpenSSL's tools write it: lines ended by a line feed or by a carriage return
+and a line feed, the last line's end optional; it refuses another label than
+the format's, text before BEGIN or after END (what `openssl pkey -text` prints
+before the key) with `codecs::error::invalid_prefix`, lines of another length
+than 64 and base64 that is not the one encoding of its bytes with codecs'
+errors. `pem::unarmour` is stricter still: it refuses carriage returns and a
+text without its final line feed too, with `invalid_encoding`.
 
 include::generated/backends-ed25519_formats.adoc[]
 
@@ -88,9 +121,10 @@ include::generated/backends-x25519_formats.adoc[]
 
 include::generated/backends-pem.adoc[]
 
-*Example.* RFC 8410's own Ed25519 key pair read from PEM, its public key written
-back as PEM, which is the RFC's to the character, and a signature; an X25519
-public key's SPKI; and the RFC's version 2 of the same private key refused:
+*Example.* RFC 8410's own Ed25519 key pair read from PEM with `crypto::decode`,
+its public key written back as PEM with `crypto::encode`, which is the RFC's to
+the character, and a signature; an X25519 public key's SPKI; and the RFC's
+version 2 of the same private key refused:
 
 [source,cpp]
 ----
@@ -104,10 +138,11 @@ include::{examples}/key_formats.expected[]
 
 *Pitfalls.*
 
-* A PKCS#8, as DER or as PEM, is the secret key: kept in a `secure::secret<N>`, as the
-example does, it is wiped when it goes; written to a file or a database, it is
-sealed first, as any secret at rest (<<crypto-wallets>>).
-* `decode_spki` checks the form, not the key: `crypto::verify` with
+* A PKCS#8, as DER or as PEM, is the secret key: kept in the secret result
+`crypto::encode` gives, or decoded in place as the example does, it is wiped
+when it goes; written to a file or a database, it is sealed first, as any
+secret at rest (<<crypto-wallets>>).
+* Decoding an SPKI checks the form, not the key: `crypto::verify` with
 `crypto::signing_schemes::eddsa` refuses a public key that is not a point of the curve, and
 X25519's `agree` one of low order (`weak_public_key`). A key read from outside
 is used through those, which check it.

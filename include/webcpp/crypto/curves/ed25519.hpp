@@ -12,7 +12,8 @@
  signature, message, public_key)`, libsodium's rules; Ed25519ph, the signature of a message's
  SHA-512, under the scheme `crypto::signing_schemes::eddsa_prehashed` from the digest and by
  `curves::ed25519::prehashed_signer` from the message given in pieces; and the conversion of a key
- pair and of a public key to X25519's typed keys, `to_x25519()`, member and free.
+ pair and of a public key to X25519's typed keys, `to_x25519()`, member and free. The types'
+ formats, and their members `encode` and `decode`, are `curves/ed25519/formats.hpp`'s.
 
  The family's default backend, libsodium on every target, is included when the program links
  it; a program that uses the family without linking it stops where it calls it, with the
@@ -32,6 +33,7 @@
 #include <webcpp/crypto/curves/x25519.hpp>  // to_x25519()'s keys
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
+#include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
@@ -76,7 +78,7 @@ template <class Name, class Backend>
 struct ed25519ph_engine;
 
 /**
- * What reads a key pair's state for its PKCS#8, `curves::ed25519::encode_pkcs8`
+ * What reads a key pair's state for its PKCS#8, the value codec of `formats::pkcs8`
  * (`curves/ed25519/formats.hpp` defines it).
  */
 template <class Backend>
@@ -440,6 +442,32 @@ public:
     }
 
     /**
+     * Encodes the key in `format`, as `crypto::encode(format, key)`: `formats::raw`, its 32 bytes,
+     * `formats::spki`, RFC 8410's 44 bytes, or `formats::pem(formats::spki)`, their PEM. Defined by
+     * `<webcpp/crypto/curves/ed25519/formats.hpp>`: without it, the call is the compiler's
+     * "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const noexcept;
+
+    /**
+     * Decodes a public key from `input` in `format`, as `crypto::decode<public_key>(format,
+     * input)`. Defined by `<webcpp/crypto/curves/ed25519/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<public_key>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept;
+
+    /**
      * Whether two keys are the same bytes.
      *
      * @param other_key The other key.
@@ -779,6 +807,33 @@ public:
             return converted_type::from_secret(converted_secret.bytes());
         }
     }
+
+    /**
+     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)`: `formats::raw`, its
+     * seed (`secret()` under the format's name), `formats::pkcs8`, RFC 8410's 48 bytes, or
+     * `formats::pem(formats::pkcs8)`, their PEM; each result is secret. Defined by
+     * `<webcpp/crypto/curves/ed25519/formats.hpp>`: without it, the call is the compiler's
+     * "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key_pair)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const noexcept;
+
+    /**
+     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>(format,
+     * input)`. Defined by `<webcpp/crypto/curves/ed25519/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept;
 
 private:
     basic_keypair() noexcept = default;
@@ -1168,6 +1223,22 @@ template <class Backend>
 inline constexpr bool
     signs_with_v<curves::ed25519::basic_keypair<Backend>, signing_schemes::eddsa_prehashed_t> =
         true;
+
+/** An Ed25519 public key's formats are Ed25519's (`curves/ed25519/formats.hpp`). */
+template <>
+inline constexpr curve_id curve_of_v<curves::ed25519::public_key> = curve_id::ed25519;
+
+/**
+ * An Ed25519 key pair's formats are Ed25519's.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr curve_id curve_of_v<curves::ed25519::basic_keypair<Backend>> = curve_id::ed25519;
+
+/** An Ed25519 signature's formats are Ed25519's. */
+template <>
+inline constexpr curve_id curve_of_v<curves::ed25519::signature> = curve_id::ed25519;
 
 /**
  * An Ed25519 key pair's backend.

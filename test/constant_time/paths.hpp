@@ -35,6 +35,7 @@
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
+#include <webcpp/crypto/curves/ed25519/formats.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/p256/formats.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
@@ -46,6 +47,7 @@
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/detail/bytes.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/key_exchange/kx.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
@@ -269,6 +271,59 @@ int sodium_ed25519() {
                  "Ed25519ph on libsodium") +
            check(kept.has_value() && carries_mark<Checker>(kept->bytes()),
                  "Ed25519's secret on libsodium");
+}
+
+/**
+ * Ed25519's private formats on libsodium, its value codecs (design R35): the key pair of a secret
+ * seed encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
+ * encoding traced; then each read back, the PKCS#8 and the raw seed with their secret bytes still
+ * secret, the decoded key pair's own PKCS#8 traced. The PEM's text is traced where the checker's
+ * shadow follows a subtraction's carry (codecs' base64 reduces a secret through one), and its
+ * decode is checked to give the key pair back.
+ */
+template <class Checker>
+int sodium_ed25519_formats() {
+    namespace formats = crypto::formats;
+    using keypair = crypto::curves::ed25519::basic_keypair<sodium>;
+    std::array<std::uint8_t, 32> seed{};
+    seed.fill(0x5a);
+    Checker::mark_secret(seed);
+    auto const pair = keypair::from_secret(seed);
+    if (!pair) {
+        return check(false, "Ed25519's key pair for its formats on libsodium");
+    }
+    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
+    auto const raw = crypto::encode(formats::raw, *pair);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), *pair);
+    int failures =
+        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
+              "Ed25519's pkcs8 encode on libsodium") +
+        check(raw.has_value() && carries_mark<Checker>(raw->view()),
+              "Ed25519's raw encode on libsodium") +
+        check(text.has_value() && (!Checker::exact_subtraction ||
+                                   carries_mark<Checker>(std::span<std::uint8_t const>(
+                                       reinterpret_cast<std::uint8_t const*>(text->view().data()),
+                                       text->view().size()))),
+              "Ed25519's pem(pkcs8) encode on libsodium");
+    if (!pkcs8 || !raw || !text) {
+        return failures;
+    }
+    auto const traced_again = [](boost::system::result<keypair> const& decoded) {
+        if (!decoded) {
+            return false;
+        }
+        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
+        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
+    };
+    failures += check(traced_again(crypto::decode<keypair>(formats::pkcs8, pkcs8->view())),
+                      "Ed25519's pkcs8 decode on libsodium");
+    failures += check(traced_again(crypto::decode<keypair>(formats::raw, raw->view())),
+                      "Ed25519's raw decode on libsodium");
+    auto const from_text = crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view());
+    failures +=
+        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
+              "Ed25519's pem(pkcs8) decode on libsodium");
+    return failures;
 }
 
 /**
@@ -1009,8 +1064,8 @@ int common_paths() {
            erase_secret_path<Checker>() + ctaes_block<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<crypto::backends::bearssl>>(
                "BearSSL ChaCha") +
-           sodium_ed25519<Checker>() + sodium_x25519<Checker>() +
-           sodium_x25519_keypair_wipe<Checker>() +
+           sodium_ed25519<Checker>() + sodium_ed25519_formats<Checker>() +
+           sodium_x25519<Checker>() + sodium_x25519_keypair_wipe<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<sodium>>(
                "ChaCha20-Poly1305 on libsodium") +
            seal_and_open<Checker, ciphers::chacha20_poly1305_original<sodium>>(

@@ -329,11 +329,23 @@ The fix: Remove the define, and name `+gcm<aes256<backends::openssl>>+` where th
 
 The fix: Remove the define, and name `+gcm<aes256<backends::bearssl>>+` where the program wants BearSSL.
 
+|`+der_on_ed25519+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: Ed25519 and BIP340 signatures have no DER form; their 64 bytes are the signature+`
+
+The fix: Encode an Ed25519 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
+
 |`+ed25519_default_not_linked+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 The fix: Add `+/webcpp/crypto//ed25519-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+ed25519_formats_header_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: include <webcpp/crypto/curves/ed25519/formats.hpp> to encode or decode this type+`
+
+The fix: Include `+<webcpp/crypto/curves/ed25519/formats.hpp>+`, which registers Ed25519's formats, beside `+<webcpp/crypto/curves/ed25519.hpp>+`.
 
 |`+ed25519_on_bearssl+`
 |native, wasip2, wasip3
@@ -1822,9 +1834,17 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Remove the define, and name `+gcm<aes256<backends::bearssl>>+` where the program wants BearSSL.
 
+|`+der_on_ed25519+`
+|the compile
+|Encode an Ed25519 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
+
 |`+ed25519_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//ed25519-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+ed25519_formats_header_missing+`
+|the compile
+|Include `+<webcpp/crypto/curves/ed25519/formats.hpp>+`, which registers Ed25519's formats, beside `+<webcpp/crypto/curves/ed25519.hpp>+`.
 
 |`+ed25519_on_bearssl+`
 |the compile

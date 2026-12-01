@@ -51,15 +51,21 @@ template <class Format, class Value>
 using appended_container_of =
     std::conditional_t<writes_bytes<Format, Value>, std::vector<std::uint8_t>, std::string>;
 
-/** Whether `Value` has the member forms, `value.encode(format)` and `Value::decode`. */
+/** The input the pair's decode takes: bytes, or a text. */
+template <class Format, class Value>
+using input_of = std::conditional_t<writes_bytes<Format, Value>, std::span<std::uint8_t const>,
+                                    std::string_view>;
+
+/**
+ * Whether `Value` has the member forms, `value.encode(format)` and `Value::decode` of the pair's
+ * input kind alone: a curve's members have deduced return types, whose bodies the check
+ * instantiates, so that a PEM's decode is never asked of bytes.
+ */
 template <class Format, class Value>
 concept has_members =
-    requires(Format const& format, Value const& value, std::span<std::uint8_t const> input_bytes) {
+    requires(Format const& format, Value const& value, input_of<Format, Value> const& input) {
         value.encode(format);
-        Value::decode(format, input_bytes);
-    } || requires(Format const& format, Value const& value, std::string_view input_text) {
-        value.encode(format);
-        Value::decode(format, input_text);
+        Value::decode(format, input);
     };
 
 /** Whether the elements of `actual` are, one by one, the bytes `expected`. */

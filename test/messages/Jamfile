@@ -172,3 +172,5 @@ build-project decode_refusal_reason_toy ;
 build-project refusal_reason_toy ;
 build-project pem_decode_from_bytes ;
 build-project forms_without_default ;
+build-project der_on_ed25519 ;
+build-project ed25519_formats_header_missing ;

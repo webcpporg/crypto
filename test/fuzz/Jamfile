@@ -9,9 +9,9 @@
 # each <name>_fuzz.cpp a libFuzzer target whose checks are target.hpp's: no
 # crash, no heap, what decodes encodes back to the input (a PEM to its lines
 # ended by line feeds), and, for a secret format, every buffer of crypto's
-# wiped. The first targets are the tests' toy PEM and hash's Base58Check
-# (hash's design D4: hash has no fuzz lane of its own); each curve's task adds
-# one target per decoder, its corpus, its line below and its name to the lane.
+# wiped. The tests' toy PEM and hash's Base58Check (hash's design D4: hash has
+# no fuzz lane of its own) come first; each curve adds one target per decoder,
+# its corpus, its line below and its name to the lane.
 project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp regex ;
@@ -83,4 +83,19 @@ crypto-fuzz toy_pem_spki ;
 # order (key_io_valid_00 to key_io_valid_37).
 crypto-fuzz base58_with_checksum : <library>/webcpp/hash//base58_with_checksum ;
 
-webcpp.lane fuzz : toy_pem_spki_fuzz base58_with_checksum_fuzz : native ;
+# Ed25519's decoders (curves/ed25519/formats.hpp), on libsodium, each seeded
+# with RFC 8410's key pair (sections 10.1 and 10.3), Wycheproof's EdDSA public
+# keys and the formats test's refusals, one a file: raw, a public key's 32
+# bytes, a key pair's seed and a signature's 64 bytes, one target for the
+# three; spki; pkcs8, its version 2 (30 51, 83 bytes, and RFC 8410's with an
+# attribute) among them; pem(spki) and pem(pkcs8), with CRLF lines, without the
+# final line feed and with explanatory text before BEGIN.
+crypto-fuzz ed25519_raw : <library>/third_party//sodium ;
+crypto-fuzz ed25519_spki : <library>/third_party//sodium ;
+crypto-fuzz ed25519_pkcs8 : <library>/third_party//sodium ;
+crypto-fuzz ed25519_pem_spki : <library>/third_party//sodium ;
+crypto-fuzz ed25519_pem_pkcs8 : <library>/third_party//sodium ;
+
+webcpp.lane fuzz : toy_pem_spki_fuzz base58_with_checksum_fuzz ed25519_raw_fuzz
+    ed25519_spki_fuzz ed25519_pkcs8_fuzz ed25519_pem_spki_fuzz ed25519_pem_pkcs8_fuzz
+  : native ;

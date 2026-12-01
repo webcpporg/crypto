@@ -748,6 +748,9 @@ crypto-run pem_mock : pem_mock_test.cpp ;
 crypto-run formats_ed25519_sodium : formats_ed25519_sodium_test.cpp
   : <library>/third_party//sodium <library>/third_party//wycheproof
     <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+crypto-run formats_x25519_sodium : formats_x25519_sodium_test.cpp
+  : <library>/third_party//sodium <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
 crypto-run formats_25519_openssl_oracle : formats_25519_openssl_oracle_test.cpp
   : <library>/third_party//sodium <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
 crypto-run formats_25519_webcrypto_oracle : formats_25519_webcrypto_oracle_test.cpp

@@ -43,7 +43,9 @@
 //   it applies; public_key and secret, which copy, and public_key's from_bytes and bytes, which
 //   enter none; the free crypto::from_secret, crypto::generate and crypto::agree, and crypto::
 //   from_bytes, which enters none; the asynchronous async_from_secret, async_generate and
-//   async_agree, member and free. Its formats: decode_spki, decode_pkcs8.
+//   async_agree, member and free. Its formats, the value codecs: spki's decode, the key pair's
+//   raw and pkcs8, encode and decode, crypto::encode and crypto::decode of them (spki's encode and
+//   the raw of a public key enter none, ruling R4).
 // - crypto_kx, kx_keypair: from_keypair, derive_from_seed, generate, client_session_keys,
 //   server_session_keys, each of a moved-from key pair too where it applies; keypair and
 //   public_key, which call no backend and enter none.
@@ -828,6 +830,19 @@ void cover_ed25519ph_refusals() {
     });
 }
 
+/**
+ * Runs `call` and reports an error when it entered no guard of crypto's: the verbs reach a secret
+ * value codec through codecs, whose own guard of a secret operation is entered first.
+ */
+template <class Call>
+void enters_crypto(char const* name, Call&& call) {
+    std::size_t const before = webcpp::test::timing_entries;
+    std::forward<Call>(call)();
+    if (!BOOST_TEST(webcpp::test::timing_entries > before)) {
+        static_cast<void>(std::fprintf(stderr, "%s entered no guard of crypto's\n", name));
+    }
+}
+
 namespace ed25519_formats {
 
 namespace ed25519 = crypto::curves::ed25519;
@@ -889,19 +904,6 @@ void cover_value_codecs(coverage_values const& values) {
         BOOST_TEST(raw_codec::decode(formats::raw, values.seed.first(31)).error() ==
                    crypto::error::invalid_key_size);
     });
-}
-
-/**
- * Runs `call` and reports an error when it entered no guard of crypto's: the verbs reach a secret
- * value codec through codecs, whose own guard of a secret operation is entered first.
- */
-template <class Call>
-void enters_crypto(char const* name, Call&& call) {
-    std::size_t const before = webcpp::test::timing_entries;
-    std::forward<Call>(call)();
-    if (!BOOST_TEST(webcpp::test::timing_entries > before)) {
-        static_cast<void>(std::fprintf(stderr, "%s entered no guard of crypto's\n", name));
-    }
 }
 
 /** `crypto::encode` and `crypto::decode` of the guarded pairs, each entering a guard of crypto's.
@@ -1080,28 +1082,132 @@ void cover_x25519_free_forms() {
             [&] { BOOST_TEST(crypto::agree(*made, *peer).has_value()); });
 }
 
-/** X25519's `decode_spki` and `decode_pkcs8`, an encoding of the wrong size of each included. */
+namespace x25519_formats {
+
+namespace x25519 = crypto::curves::x25519;
+namespace formats = crypto::formats;
+namespace codecs = webcpp::codecs;
+using keypair = x25519::basic_keypair<sodium>;
+
+/** The key pair the checks encode and decode, its public key and their encodings. */
+struct coverage_values {
+    /** The key pair. */
+    keypair const& key;
+    /** Its public key. */
+    x25519::public_key const& public_key;
+    /** The public key's SPKI. */
+    std::span<std::uint8_t const> spki;
+    /** The key pair's PKCS#8. */
+    std::span<std::uint8_t const> pkcs8;
+    /** The key pair's secret key, its raw. */
+    std::span<std::uint8_t const> secret_key;
+};
+
+/**
+ * The value codecs, called as codecs calls them: `spki`'s decode and every function of the key
+ * pair's `raw` and `pkcs8`, an input of the wrong size included, each entering its own guard first.
+ */
+void cover_value_codecs(coverage_values const& values) {
+    using raw_codec = codecs::value_codec<formats::raw_t<>, keypair>;
+    using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, keypair>;
+    using spki_codec = codecs::value_codec<formats::spki_t<>, x25519::public_key>;
+    std::array<std::uint8_t, 48> out{};
+    covered("x25519 value_codec::decode of spki on sodium", "value_codec::decode",
+            [&] { BOOST_TEST(spki_codec::decode(formats::spki, values.spki).has_value()); });
+    covered("x25519 value_codec::decode of a short spki on sodium", "value_codec::decode", [&] {
+        BOOST_TEST(spki_codec::decode(formats::spki, values.spki.first(43)).error() ==
+                   crypto::error::invalid_encoding);
+    });
+    covered("x25519 value_codec::encode of pkcs8 on sodium", "value_codec::encode",
+            [&] { BOOST_TEST(pkcs8_codec::encode(formats::pkcs8, values.key, out).has_value()); });
+    covered(
+        "x25519 value_codec::encode of pkcs8 into a short output on sodium", "value_codec::encode",
+        [&] {
+            BOOST_TEST(
+                pkcs8_codec::encode(formats::pkcs8, values.key, std::span(out).first(47)).error() ==
+                codecs::error::output_too_small);
+        });
+    covered("x25519 value_codec::decode of pkcs8 on sodium", "value_codec::decode",
+            [&] { BOOST_TEST(pkcs8_codec::decode(formats::pkcs8, values.pkcs8).has_value()); });
+    covered("x25519 value_codec::decode of a short pkcs8 on sodium", "value_codec::decode", [&] {
+        BOOST_TEST(pkcs8_codec::decode(formats::pkcs8, values.pkcs8.first(47)).error() ==
+                   crypto::error::invalid_encoding);
+    });
+    covered("x25519 value_codec::encode of raw on sodium", "value_codec::encode",
+            [&] { BOOST_TEST(raw_codec::encode(formats::raw, values.key, out).has_value()); });
+    covered("x25519 value_codec::decode of raw on sodium", "value_codec::decode",
+            [&] { BOOST_TEST(raw_codec::decode(formats::raw, values.secret_key).has_value()); });
+    covered("x25519 value_codec::decode of a short raw on sodium", "value_codec::decode", [&] {
+        BOOST_TEST(raw_codec::decode(formats::raw, values.secret_key.first(31)).error() ==
+                   crypto::error::invalid_key_size);
+    });
+}
+
+/** `crypto::encode` and `crypto::decode` of the guarded pairs, each entering a guard of crypto's.
+ */
+void cover_verbs(coverage_values const& values) {
+    enters_crypto("x25519 crypto::encode of pkcs8 on sodium",
+                  [&] { BOOST_TEST(crypto::encode(formats::pkcs8, values.key).has_value()); });
+    enters_crypto("x25519 crypto::decode of pkcs8 on sodium", [&] {
+        BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, values.pkcs8).has_value());
+    });
+    enters_crypto("x25519 crypto::encode of pem(pkcs8) on sodium", [&] {
+        BOOST_TEST(crypto::encode(formats::pem(formats::pkcs8), values.key).has_value());
+    });
+    enters_crypto("x25519 crypto::decode of spki on sodium", [&] {
+        BOOST_TEST(crypto::decode<x25519::public_key>(formats::spki, values.spki).has_value());
+    });
+}
+
+/** `spki`'s encode and the public key's `raw`, which enter no guard (ruling R4). */
+void cover_unguarded(coverage_values const& values) {
+    using spki_codec = codecs::value_codec<formats::spki_t<>, x25519::public_key>;
+    std::array<std::uint8_t, 44> out{};
+    webcpp::test::uncovered("x25519 value_codec::encode of spki on sodium", [&] {
+        BOOST_TEST(spki_codec::encode(formats::spki, values.public_key, out).has_value());
+    });
+    webcpp::test::uncovered("x25519 crypto::encode of raw of a public key on sodium", [&] {
+        auto const raw = crypto::encode(formats::raw, values.public_key);
+        BOOST_TEST(raw.has_value() &&
+                   crypto::decode<x25519::public_key>(formats::raw, raw->view()).has_value());
+    });
+}
+
+}  // namespace x25519_formats
+
+/**
+ * X25519's value codecs (design R35): `spki`'s decode, and every function of the key pair's `raw`
+ * and `pkcs8`, the private formats, each entering its own guard first; `crypto::encode` and
+ * `crypto::decode` of them, which enter a guard of crypto's; and the pairs that enter none.
+ */
 void cover_x25519_formats() {
-    namespace x25519 = crypto::curves::x25519;
-    auto const alice = make_keypair(0x41);
-    std::array<std::uint8_t, x25519::max_spki_size> spki{};
-    std::array<std::uint8_t, x25519::max_pkcs8_size> pkcs8{};
-    if (!BOOST_TEST(x25519::encode_spki<sodium>(alice.public_key, spki).has_value()) ||
-        !BOOST_TEST(x25519::encode_pkcs8<sodium>(alice.secret_key, pkcs8).has_value())) {
+    namespace formats = crypto::formats;
+    using x25519_formats::keypair;
+    auto const key = keypair::from_secret(webcpp::test::coverage_key<32>());
+    if (!BOOST_TEST(key.has_value())) {
         return;
     }
-    covered("x25519::decode_spki on sodium",
-            [&] { BOOST_TEST(x25519::decode_spki<sodium>(spki).has_value()); });
-    covered("x25519::decode_pkcs8 on sodium",
-            [&] { BOOST_TEST(x25519::decode_pkcs8<sodium>(pkcs8).has_value()); });
-    covered("x25519::decode_spki of a short encoding on sodium", [&] {
-        BOOST_TEST(x25519::decode_spki<sodium>(std::span(spki).first(43)).error() ==
-                   crypto::error::invalid_encoding);
-    });
-    covered("x25519::decode_pkcs8 of a short encoding on sodium", [&] {
-        BOOST_TEST(x25519::decode_pkcs8<sodium>(std::span(pkcs8).first(47)).error() ==
-                   crypto::error::invalid_encoding);
-    });
+    auto const public_key = key->public_key();
+    if (!BOOST_TEST(public_key.has_value())) {
+        return;
+    }
+    auto const spki = crypto::encode(formats::spki, *public_key);
+    auto const pkcs8 = crypto::encode(formats::pkcs8, *key);
+    auto const secret_key = crypto::encode(formats::raw, *key);
+    if (!BOOST_TEST(spki.has_value()) || !BOOST_TEST(pkcs8.has_value()) ||
+        !BOOST_TEST(secret_key.has_value())) {
+        return;
+    }
+    x25519_formats::coverage_values const values{
+        .key = *key,
+        .public_key = *public_key,
+        .spki = spki->view(),
+        .pkcs8 = pkcs8->view(),
+        .secret_key = secret_key->view(),
+    };
+    x25519_formats::cover_value_codecs(values);
+    x25519_formats::cover_verbs(values);
+    x25519_formats::cover_unguarded(values);
 }
 
 /**

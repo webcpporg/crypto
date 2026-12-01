@@ -215,7 +215,7 @@
 |<<crypto-kx,[.keep]`+kx_session.cpp+`>>
 
 |Export or import an Ed25519 or X25519 key in the standard forms OpenSSL and WebCrypto use: SPKI and PKCS#8 (RFC 8410), as DER or PEM text
-|In `+curves+`: Ed25519's `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::spki+`, `+pkcs8+` and `+pem+`; X25519's `+x25519::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`; `+webcpp::crypto::pem::armour+`, `+unarmour+`
+|In `+curves+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, on Ed25519's and X25519's keys; `+webcpp::crypto::pem::armour+`, `+unarmour+`
 |libsodium
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//ed25519-default+` +

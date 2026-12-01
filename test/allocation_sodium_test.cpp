@@ -9,7 +9,8 @@
 // verification under canonical, Ed25519ph and the conversion to X25519; X25519's public key and
 // agreement, a refused one included; crypto_kx's key pairs, from a seed and from an X25519 key
 // pair, and session keys, a refused peer included; RFC 8410's SPKI and PKCS#8 of both curves and
-// their PEM, both ways, Ed25519's key pair's raw too, through crypto::encode and crypto::decode;
+// their PEM, both ways, both key pairs' raw too, through crypto::encode and crypto::decode, and
+// crypto::pem's armour and unarmour;
 // the two boxes' from_keys, seal and open, a refused peer key and a failed open included; and the
 // sealed boxes' seal and open, a failed open included, make no call of operator new, nor of the C
 // library's allocator where the target lets a program count it; a control proves the counter moves.
@@ -279,10 +280,9 @@ void expect_no_allocation_sealed_box() {
 }
 
 /**
- * Encodes and decodes, through crypto::encode and crypto::decode, an Ed25519 key pair's raw, PKCS#8
- * and PEM and its public key's SPKI and PEM; encodes and decodes an X25519 key's SPKI and PKCS#8,
- * armours one as PEM and reads it back; and refuses a PKCS#8 of the other curve: none of it
- * allocates.
+ * Encodes and decodes, through crypto::encode and crypto::decode, an Ed25519 and an X25519 key
+ * pair's raw, PKCS#8 and PEM and their public keys' SPKI and PEM; refuses a PKCS#8 of the other
+ * curve; and armours X25519's PKCS#8 with crypto::pem and reads it back: none of it allocates.
  */
 void expect_no_allocation_formats() {
     namespace ed25519 = crypto::curves::ed25519;
@@ -316,19 +316,36 @@ void expect_no_allocation_formats() {
             ed_public_text.has_value() &&
             crypto::decode<ed25519::public_key>(formats::pem(formats::spki), ed_public_text->view())
                 .has_value());
-        std::array<std::uint8_t, x25519::max_pkcs8_size> pkcs8{};
-        std::array<std::uint8_t, x25519::max_spki_size> spki{};
-        BOOST_TEST(x25519::encode_pkcs8<crypto::backends::sodium>(key, pkcs8).has_value());
-        BOOST_TEST(x25519::decode_pkcs8<crypto::backends::sodium>(pkcs8).has_value());
-        BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, pkcs8).error() ==
+        using x_keypair = x25519::basic_keypair<crypto::backends::sodium>;
+        auto const x_pair = x_keypair::from_secret(key);
+        BOOST_TEST(x_pair.has_value());
+        auto const pkcs8 = crypto::encode(formats::pkcs8, *x_pair);
+        BOOST_TEST(pkcs8.has_value() &&
+                   crypto::decode<x_keypair>(formats::pkcs8, pkcs8->view()).has_value());
+        BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, pkcs8->view()).error() ==
                    crypto::error::invalid_encoding);
-        BOOST_TEST(x25519::encode_spki<crypto::backends::sodium>(key, spki).has_value());
-        BOOST_TEST(x25519::decode_spki<crypto::backends::sodium>(spki).has_value());
-        std::array<char, pem::armoured_size(11, x25519::max_pkcs8_size)> text{};
+        auto const x_raw = crypto::encode(formats::raw, *x_pair);
+        BOOST_TEST(x_raw.has_value() &&
+                   crypto::decode<x_keypair>(formats::raw, x_raw->view()).has_value());
+        auto const x_text = crypto::encode(formats::pem(formats::pkcs8), *x_pair);
+        BOOST_TEST(
+            x_text.has_value() &&
+            crypto::decode<x_keypair>(formats::pem(formats::pkcs8), x_text->view()).has_value());
+        auto const x_public = x_pair->public_key();
+        BOOST_TEST(x_public.has_value());
+        auto const spki = crypto::encode(formats::spki, *x_public);
+        BOOST_TEST(spki.has_value() &&
+                   crypto::decode<x25519::public_key>(formats::spki, spki->view()).has_value());
+        auto const x_public_text = crypto::encode(formats::pem(formats::spki), *x_public);
+        BOOST_TEST(
+            x_public_text.has_value() &&
+            crypto::decode<x25519::public_key>(formats::pem(formats::spki), x_public_text->view())
+                .has_value());
+        std::array<char, pem::armoured_size(11, 48)> text{};
         auto const written =
-            pem::armour<crypto::backends::sodium>(pem::private_key_label, pkcs8, text);
+            pem::armour<crypto::backends::sodium>(pem::private_key_label, pkcs8->view(), text);
         BOOST_TEST(written.has_value());
-        std::array<std::uint8_t, x25519::max_pkcs8_size> again{};
+        std::array<std::uint8_t, 48> again{};
         BOOST_TEST(pem::unarmour<crypto::backends::sodium>(
                        pem::private_key_label, std::string_view(text.data(), text.size()), again)
                        .has_value());

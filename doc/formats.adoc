@@ -80,20 +80,28 @@ after a PKCS#8. A public key, which names no backend, is encoded and decoded
 on the family's default, libsodium on every target
 (`/webcpp/crypto//ed25519-default` links it).
 
-`<webcpp/crypto/curves/x25519/formats.hpp>` gives, in
-`webcpp::crypto::curves::x25519`, `encode_spki(public_key, out)`,
-`decode_spki(spki)`, `encode_pkcs8(secret_key, out)` and `decode_pkcs8(pkcs8)`,
-where a PKCS#8 holds a 32-byte secret key and `decode_pkcs8` gives it as a
-`secure::secret<32>`, which wipes itself. `max_spki_size` and `max_pkcs8_size`,
-44 and 48, size the caller's buffers. `<webcpp/crypto/pem.hpp>` gives, in
-`webcpp::crypto::pem`, `armour(label, der, out)` and `unarmour(label, text, out)`,
-with the labels `public_key_label` and `private_key_label`, and
-`armoured_size`, the text's size. Each writes into the caller's buffer and
-returns how many bytes or characters it wrote; on a refusal it writes nothing.
-They run on libsodium (`/third_party//sodium`, or the families' aliases
-`/webcpp/crypto//x25519-default` and `/webcpp/crypto//pem-default`), whose
-base64 runs in a time that does not depend on the bytes, those of a private key
-included
+`<webcpp/crypto/curves/x25519/formats.hpp>` registers X25519's formats the
+same way, with the same sizes: a public key's `formats::raw`, its 32 bytes,
+`formats::spki`, 44 bytes, and `formats::pem(formats::spki)`, 113 characters;
+a key pair's `formats::raw`, its secret key (`secret()` and `from_secret` under
+the format's name), `formats::pkcs8`, 48 bytes, where the PKCS#8 holds the
+32-byte secret key, and `formats::pem(formats::pkcs8)`, 119 characters, whose
+results are secret. `crypto::decode<x25519::public_key>(formats::spki, bytes)`
+gives the typed key a key pair's `agree` takes, and
+`x25519::keypair::decode(formats::pkcs8, bytes)` the key pair, made from the
+secret key at once; the members are the same calls
+(`public_key.encode(formats::spki)`). A public key is encoded and decoded on
+the family's default, libsodium on every target
+(`/webcpp/crypto//x25519-default` links it).
+
+`<webcpp/crypto/pem.hpp>` gives, in `webcpp::crypto::pem`,
+`armour(label, der, out)` and `unarmour(label, text, out)`, with the labels
+`public_key_label` and `private_key_label`, and `armoured_size`, the text's
+size. Each writes into the caller's buffer and returns how many bytes or
+characters it wrote; on a refusal it writes nothing. They run on libsodium
+(`/third_party//sodium`, or the family's alias `/webcpp/crypto//pem-default`),
+whose base64 runs in a time that does not depend on the bytes, those of a
+private key included
 (link:https://doc.libsodium.org/helpers#base64-encoding-decoding[libsodium's documentation]);
 the base64 of `formats::pem` is codecs', constant time on every call.
 
@@ -123,8 +131,8 @@ include::generated/backends-pem.adoc[]
 
 *Example.* RFC 8410's own Ed25519 key pair read from PEM with `crypto::decode`,
 its public key written back as PEM with `crypto::encode`, which is the RFC's to
-the character, and a signature; an X25519 public key's SPKI; and the RFC's
-version 2 of the same private key refused:
+the character, and a signature; an X25519 public key's PEM, with its member
+`encode`; and the RFC's version 2 of the same private key refused:
 
 [source,cpp]
 ----

@@ -53,6 +53,19 @@ alone, as every public key is. The key pair is a `crypto::agreement_keypair`
 and not a `crypto::signing_keypair`: X25519 agrees and does not sign
 (<<crypto-curves-keypair>>).
 
+`<webcpp/crypto/curves/x25519/formats.hpp>` gives both types their formats
+(<<crypto-key-formats>>), synchronous on every backend:
+`crypto::encode(crypto::formats::spki, public_key)` and
+`crypto::decode<public_key>(crypto::formats::spki, bytes)`, which gives the
+typed key, or the members `public_key.encode(format)` and
+`public_key::decode(format, input)`, with `formats::raw`, `formats::spki` and
+`formats::pem(formats::spki)` for a public key; and `formats::raw` (the secret
+key, secret), `formats::pkcs8` and `formats::pem(formats::pkcs8)` for a key
+pair, whose results are secret and wiped. A key pair whose secret lives in
+WebCrypto has none of the three. Without that header, a member's call is the
+compiler's "deduced return type used before it is defined", and
+`crypto::encode` names the header to include.
+
 include::generated/backends-x25519_keypair.adoc[]
 
 include::generated/backends-x25519_public_key.adoc[]

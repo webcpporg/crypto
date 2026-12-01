@@ -6,13 +6,13 @@
 
 // WebCrypto, node's `globalThis.crypto.subtle`, as an outside oracle of RFC 8410's SPKI and
 // PKCS#8 on libsodium (design D30), on Emscripten: for 200 seeded keys per curve, importKey of
-// ours with "spki" and "pkcs8" (Ed25519's through crypto::encode) and exportKey again give our
-// bytes, an Ed25519 key signs as ours does and an X25519 key agrees as ours does; and for 200 key
-// pairs per curve that WebCrypto generates, its "spki", "pkcs8" and "raw" decode (Ed25519's
-// through crypto::decode) to a key pair whose public key is the SPKI's and the raw key's and that
-// signs as WebCrypto's does (Ed25519) or gives the same public key (X25519), and encode again to
-// the same bytes. Each WebCrypto call is an EM_ASYNC_JS function, which suspends the program
-// (the JSPI link) and returns its bytes through a heap buffer.
+// ours with "spki" and "pkcs8", through crypto::encode, and exportKey again give our bytes, an
+// Ed25519 key signs as ours does and an X25519 key agrees as ours does; and for 200 key pairs per
+// curve that WebCrypto generates, its "spki", "pkcs8" and "raw" decode through crypto::decode to
+// a key pair whose public key is the SPKI's and the raw key's and that signs as WebCrypto's does
+// (Ed25519) or agrees with a peer as WebCrypto's deriveBits does, both ways (X25519), and encode
+// again to the same bytes. Each WebCrypto call is an EM_ASYNC_JS function, which suspends the
+// program (the JSPI link) and returns its bytes through a heap buffer.
 
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
@@ -94,12 +94,15 @@ EM_ASYNC_JS(int, subtle_round_trip, (int curve, const std::uint8_t* pkcs8, const
 
 // WebCrypto's own key pair of curve 0 (Ed25519) or 1 (X25519): exportKey with "pkcs8" into
 // out[0, 48), "spki" into out[48, 92) and "raw" of the public key into out[92, 124), and, for
-// Ed25519, the signature of the message into out[124, 188). Returns 0, or -1 when WebCrypto
-// refused or exported another size.
+// Ed25519, the signature of the message into out[124, 188), for X25519, the shared secret with the
+// peer's raw public key (32 bytes) by deriveBits into out[124, 156). Returns 0, or -1 when
+// WebCrypto refused or exported another size.
 EM_ASYNC_JS(int, subtle_generated, (int curve, const std::uint8_t* message,
-                                    std::size_t message_size, std::uint8_t* out), {
+                                    std::size_t message_size, const std::uint8_t* peer_raw,
+                                    std::uint8_t* out), {
     const name = curve === 0 ? "Ed25519" : "X25519";
     const data = HEAPU8.slice(message, message + message_size);
+    const peer_bytes = HEAPU8.slice(peer_raw, peer_raw + 32);
     try {
         const subtle = globalThis.crypto.subtle;
         const pair = await subtle.generateKey(
@@ -113,14 +116,18 @@ EM_ASYNC_JS(int, subtle_generated, (int curve, const std::uint8_t* message,
                           exported_public.length + ", " + exported_raw.length);
             return -1;
         }
-        let signature = new Uint8Array(0);
+        let last;
         if (curve === 0) {
-            signature = new Uint8Array(await subtle.sign({name}, pair.privateKey, data));
+            last = new Uint8Array(await subtle.sign({name}, pair.privateKey, data));
+        } else {
+            const peer = await subtle.importKey("raw", peer_bytes, {name}, true, []);
+            last = new Uint8Array(
+                await subtle.deriveBits({name, public: peer}, pair.privateKey, 256));
         }
         HEAPU8.set(exported_private, out);
         HEAPU8.set(exported_public, out + 48);
         HEAPU8.set(exported_raw, out + 92);
-        HEAPU8.set(signature, out + 124);
+        HEAPU8.set(last, out + 124);
         return 0;
     } catch (e) {
         console.error(name + " generated: " + e);
@@ -223,7 +230,11 @@ void ed25519_case_from_webcrypto(std::span<std::uint8_t const, 188> out) {
 void ed25519_from_webcrypto() {
     for (std::size_t round = 0; round < cases; ++round) {
         std::array<std::uint8_t, 188> out{};
-        if (BOOST_TEST_EQ(subtle_generated(0, message.data(), message.size(), out.data()), 0)) {
+        // No peer: an Ed25519 key pair signs.
+        std::array<std::uint8_t, 32> const no_peer{};
+        if (BOOST_TEST_EQ(
+                subtle_generated(0, message.data(), message.size(), no_peer.data(), out.data()),
+                0)) {
             ed25519_case_from_webcrypto(out);
         }
     }
@@ -245,20 +256,21 @@ void x25519_case_through_webcrypto(std::array<std::uint8_t, 32> const& secret_ke
     if (!BOOST_TEST(public_key.has_value() && peer_public.has_value())) {
         return;
     }
-    std::array<std::uint8_t, 48> pkcs8{};
-    std::array<std::uint8_t, 44> spki{};
-    std::array<std::uint8_t, 44> peer_spki{};
-    BOOST_TEST(x25519::encode_pkcs8(secret_key, pkcs8).has_value());
-    BOOST_TEST(x25519::encode_spki(public_key->bytes(), spki).has_value());
-    BOOST_TEST(x25519::encode_spki(peer_public->bytes(), peer_spki).has_value());
+    auto const pkcs8 = crypto::encode(formats::pkcs8, *key_pair);
+    auto const spki = crypto::encode(formats::spki, *public_key);
+    auto const peer_spki = crypto::encode(formats::spki, *peer_public);
+    if (!BOOST_TEST(pkcs8.has_value() && spki.has_value() && peer_spki.has_value())) {
+        return;
+    }
     std::array<std::uint8_t, 124> out{};
-    BOOST_TEST_EQ(subtle_round_trip(1, pkcs8.data(), spki.data(), peer_spki.data(), message.data(),
-                                    message.size(), out.data()),
-                  0);
+    BOOST_TEST_EQ(
+        subtle_round_trip(1, pkcs8->view().data(), spki->view().data(), peer_spki->view().data(),
+                          message.data(), message.size(), out.data()),
+        0);
     auto const shared = key_pair->agree(*peer_public);
     bool const same =
-        BOOST_TEST(std::ranges::equal(std::span(out).first(48), pkcs8)) &&
-        BOOST_TEST(std::ranges::equal(std::span(out).subspan(48, 44), spki)) &&
+        BOOST_TEST(std::ranges::equal(std::span(out).first(48), pkcs8->view())) &&
+        BOOST_TEST(std::ranges::equal(std::span(out).subspan(48, 44), spki->view())) &&
         BOOST_TEST(shared.has_value() &&
                    std::ranges::equal(std::span(out).subspan(92, 32), shared->bytes()));
     if (!same) {
@@ -275,27 +287,54 @@ void x25519_through_webcrypto(std::mt19937_64& generator) {
     }
 }
 
-void x25519_from_webcrypto() {
+/**
+ * One X25519 key pair WebCrypto generated: its "pkcs8", "spki" and "raw" in `out`, then its shared
+ * secret with `peer`'s public key by deriveBits, decoded to a key pair that agrees with the peer
+ * on that secret and to the public key the peer agrees with on the same, each encoded again to
+ * WebCrypto's bytes.
+ */
+void x25519_case_from_webcrypto(std::span<std::uint8_t const, 156> out,
+                                x25519::keypair const& peer) {
+    auto const pkcs8 = out.first(48);
+    auto const spki = out.subspan(48, 44);
+    auto const raw = out.subspan(92, 32);
+    auto const derived = out.subspan(124, 32);
+    auto const pair = crypto::decode<x25519::keypair>(formats::pkcs8, pkcs8);
+    auto const public_key = crypto::decode<x25519::public_key>(formats::spki, spki);
+    auto const raw_key = crypto::decode<x25519::public_key>(formats::raw, raw);
+    auto const peer_public = peer.public_key();
+    if (!BOOST_TEST(pair.has_value() && public_key.has_value() && raw_key.has_value() &&
+                    peer_public.has_value())) {
+        return;
+    }
+    auto const its_public = pair->public_key();
+    BOOST_TEST(its_public.has_value() && *its_public == *public_key);
+    BOOST_TEST(*raw_key == *public_key);
+    auto const agreed = pair->agree(*peer_public);
+    auto const peer_agreed = peer.agree(*public_key);
+    BOOST_TEST(agreed.has_value() && std::ranges::equal(agreed->bytes(), derived));
+    BOOST_TEST(peer_agreed.has_value() && std::ranges::equal(peer_agreed->bytes(), derived));
+    auto const pkcs8_again = crypto::encode(formats::pkcs8, *pair);
+    auto const spki_again = crypto::encode(formats::spki, *public_key);
+    auto const raw_again = crypto::encode(formats::raw, *raw_key);
+    BOOST_TEST(pkcs8_again.has_value() && std::ranges::equal(pkcs8_again->view(), pkcs8));
+    BOOST_TEST(spki_again.has_value() && std::ranges::equal(spki_again->view(), spki));
+    BOOST_TEST(raw_again.has_value() && std::ranges::equal(raw_again->view(), raw));
+}
+
+void x25519_from_webcrypto(std::mt19937_64& generator) {
     for (std::size_t round = 0; round < cases; ++round) {
-        std::array<std::uint8_t, 124> out{};
-        if (!BOOST_TEST_EQ(subtle_generated(1, message.data(), message.size(), out.data()), 0)) {
+        auto const peer = x25519::keypair::from_secret(drawn(generator));
+        if (!BOOST_TEST(peer.has_value() && peer->public_key().has_value())) {
             continue;
         }
-        auto const pkcs8 = std::span(out).first(48);
-        auto const spki = std::span(out).subspan(48, 44);
-        auto const secret_key = x25519::decode_pkcs8(pkcs8);
-        auto const public_key = x25519::decode_spki(spki);
-        if (!BOOST_TEST(secret_key.has_value() && public_key.has_value())) {
-            continue;
+        auto const peer_raw = peer->public_key()->bytes();
+        std::array<std::uint8_t, 156> out{};
+        if (BOOST_TEST_EQ(
+                subtle_generated(1, message.data(), message.size(), peer_raw.data(), out.data()),
+                0)) {
+            x25519_case_from_webcrypto(out, *peer);
         }
-        auto const derived = x25519::keypair::from_secret(secret_key->bytes());
-        BOOST_TEST(derived.has_value() && derived->public_key()->bytes() == *public_key);
-        std::array<std::uint8_t, 48> pkcs8_again{};
-        std::array<std::uint8_t, 44> spki_again{};
-        BOOST_TEST(x25519::encode_pkcs8(secret_key->bytes(), pkcs8_again).has_value());
-        BOOST_TEST(x25519::encode_spki(*public_key, spki_again).has_value());
-        BOOST_TEST(std::ranges::equal(pkcs8_again, pkcs8));
-        BOOST_TEST(std::ranges::equal(spki_again, spki));
     }
 }
 
@@ -308,7 +347,7 @@ int main() {
     ed25519_through_webcrypto(generator);
     ed25519_from_webcrypto();
     x25519_through_webcrypto(generator);
-    x25519_from_webcrypto();
+    x25519_from_webcrypto(generator);
     std::printf("formats against WebCrypto: %zu cases per curve and direction\n", cases);
     return test::exit_status(boost::report_errors());
 }

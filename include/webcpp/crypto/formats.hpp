@@ -39,6 +39,7 @@
 #include <webcpp/secure/erase_secret.hpp>
 #include <webcpp/secure/timing_guard.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -662,6 +663,23 @@ consteval bool check_bounds() noexcept {
             "rules otherwise");
     }
     return true;
+}
+
+/**
+ * Writes `bytes` at the start of `output_bytes`, or nothing when it is too short: the encode of a
+ * value codec whose encoding is bytes the value already holds (a key's, a signature's).
+ *
+ * @param bytes What is written.
+ * @param output_bytes The caller's output.
+ * @return The size written; `codecs::error::output_too_small`, with nothing written.
+ */
+[[nodiscard]] inline codecs::result<std::size_t> write_encoding(
+    std::span<std::uint8_t const> bytes, std::span<std::uint8_t> output_bytes) noexcept {
+    if (output_bytes.size() < bytes.size()) {
+        return codecs::error::output_too_small;
+    }
+    std::ranges::copy(bytes, output_bytes.begin());
+    return bytes.size();
 }
 
 /**

@@ -31,6 +31,7 @@
 #include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/random_device.hpp>  // lint-world: random_device draws generate()'s secret
@@ -159,6 +160,37 @@ public:
     [[nodiscard]] std::array<std::uint8_t, public_key_size> const& bytes() const noexcept {
         return bytes_;
     }
+
+    /**
+     * Encodes the key in `format`, as `crypto::encode(format, key)` does.
+     *
+     * The formats are `formats::raw`, its 32 bytes, `formats::spki`, RFC 8410's 44 bytes, and
+     * `formats::pem(formats::spki)`, their PEM. Defined by
+     * `<webcpp/crypto/curves/x25519/formats.hpp>`: without it, the call is the compiler's
+     * "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, public_key>());
+
+    /**
+     * Decodes a public key from `input` in `format`, as `crypto::decode<public_key>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/x25519/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<public_key>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<public_key, Format, Input>());
 
     /**
      * Compares two keys.
@@ -419,6 +451,37 @@ public:
     template <class Executor, class CompletionToken>
     auto async_agree(Executor const& completion_executor, public_key_type const& peer_key,
                      CompletionToken&& completion_token) const;
+
+    /**
+     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)` does.
+     *
+     * The formats are `formats::raw`, its secret key (`secret()` under the format's name),
+     * `formats::pkcs8`, RFC 8410's 48 bytes, and `formats::pem(formats::pkcs8)`, their PEM; each
+     * result is secret. Defined by `<webcpp/crypto/curves/x25519/formats.hpp>`: without it, the
+     * call is the compiler's "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key_pair)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_keypair>());
+
+    /**
+     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/x25519/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_keypair, Format, Input>());
 
 private:
     basic_keypair() noexcept = default;

@@ -15,8 +15,8 @@
 // refused by every private format with nothing written (Review Focus 3); and every malformed DER
 // refused with invalid_encoding: the other curve's OID, a trailing byte, a length in long form,
 // PKCS#8 version 2 with the public key (30 51, 83 bytes, and RFC 8410's with an attribute), each
-// byte of a prefix changed. X25519's SPKI and PKCS#8 and crypto::pem's armour and unarmour keep
-// their own checks here, on their own names.
+// byte of a prefix changed. crypto::pem's armour and unarmour keep their own checks here, on their
+// own names; X25519's formats are formats_x25519_sodium_test's.
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -27,7 +27,6 @@
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/pem.hpp>
-#include <webcpp/crypto/random_device.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -146,27 +145,11 @@ void ed25519_spki_refused(std::vector<std::uint8_t> const& spki, char const* wha
     }
 }
 
-/** An X25519 SPKI refused by decode_spki with invalid_encoding. */
-void x25519_spki_refused(std::vector<std::uint8_t> const& spki, char const* what) {
-    auto const decoded = x25519::decode_spki(spki);
-    if (!BOOST_TEST(!decoded.has_value() && decoded.error() == crypto::error::invalid_encoding)) {
-        static_cast<void>(std::fprintf(stderr, "X25519 SPKI accepted: %s\n", what));
-    }
-}
-
 /** An Ed25519 PKCS#8 refused by crypto::decode with invalid_encoding. */
 void ed25519_pkcs8_refused(std::vector<std::uint8_t> const& pkcs8, char const* what) {
     auto const decoded = crypto::decode<ed25519::keypair>(formats::pkcs8, pkcs8);
     if (!BOOST_TEST(!decoded.has_value() && decoded.error() == crypto::error::invalid_encoding)) {
         static_cast<void>(std::fprintf(stderr, "Ed25519 PKCS#8 accepted: %s\n", what));
-    }
-}
-
-/** An X25519 PKCS#8 refused by decode_pkcs8 with invalid_encoding. */
-void x25519_pkcs8_refused(std::vector<std::uint8_t> const& pkcs8, char const* what) {
-    auto const decoded = x25519::decode_pkcs8(pkcs8);
-    if (!BOOST_TEST(!decoded.has_value() && decoded.error() == crypto::error::invalid_encoding)) {
-        static_cast<void>(std::fprintf(stderr, "X25519 PKCS#8 accepted: %s\n", what));
     }
 }
 
@@ -467,7 +450,7 @@ void wycheproof_public_keys() {
     BOOST_TEST(groups > 0U);
 }
 
-/** The constants of design D30: the 12 and 16 bytes before the key, for each curve. */
+/** The constants of design D30: the 12 and 16 bytes before the key; PEM's sizes. */
 void layouts() {
     std::array<std::uint8_t, 32> key{};
     for (std::size_t i = 0; i < key.size(); ++i) {
@@ -477,13 +460,6 @@ void layouts() {
     auto const ed_spki = crypto::encode(formats::spki, *ed25519::public_key::from_bytes(key));
     BOOST_TEST(ed_spki.has_value() &&
                test::to_hex(ed_spki->view()) == "302a300506032b6570032100" + key_hex);
-    std::array<std::uint8_t, 48> out{};
-    auto written = x25519::encode_spki(key, out);
-    BOOST_TEST(written.has_value() && *written == 44);
-    BOOST_TEST_EQ(test::to_hex(std::span(out).first(44)), "302a300506032b656e032100" + key_hex);
-    written = x25519::encode_pkcs8(key, out);
-    BOOST_TEST(written.has_value() && *written == 48);
-    BOOST_TEST_EQ(test::to_hex(out), "302e020100300506032b656e04220420" + key_hex);
     auto const pair = ed25519::keypair::from_secret(key);
     BOOST_TEST(pair.has_value());
     if (pair) {
@@ -491,7 +467,6 @@ void layouts() {
         BOOST_TEST(ed_pkcs8.has_value() &&
                    test::to_hex(ed_pkcs8->view()) == "302e020100300506032b657004220420" + key_hex);
     }
-    static_assert(x25519::max_spki_size == 44 && x25519::max_pkcs8_size == 48);
     static_assert(pem::armoured_size(10, 44) == 27 + 61 + 25);
     static_assert(pem::armoured_size(11, 48) == 28 + 65 + 26);
     static_assert(pem::armoured_size(11, 0) == 28 + 26);
@@ -547,29 +522,9 @@ void ed25519_round_trip() {
     }
 }
 
-/** A drawn X25519 secret key through its SPKI and its PKCS#8, and back. */
-void x25519_round_trip() {
-    std::array<std::uint8_t, 32> secret_key{};
-    BOOST_TEST(crypto::random_device().fill(secret_key).has_value());
-    auto const x_key = x25519::keypair::from_secret(secret_key);
-    if (!BOOST_TEST(x_key.has_value())) {
-        return;
-    }
-    auto const x_public = x_key->public_key().value().bytes();
-    std::array<std::uint8_t, x25519::max_spki_size> x_spki{};
-    BOOST_TEST(x25519::encode_spki(x_public, x_spki).has_value());
-    auto const x_decoded_public = x25519::decode_spki(x_spki);
-    BOOST_TEST(x_decoded_public.has_value() && *x_decoded_public == x_public);
-    std::array<std::uint8_t, x25519::max_pkcs8_size> x_pkcs8{};
-    BOOST_TEST(x25519::encode_pkcs8(secret_key, x_pkcs8).has_value());
-    auto const x_decoded = x25519::decode_pkcs8(x_pkcs8);
-    BOOST_TEST(x_decoded.has_value() && std::ranges::equal(x_decoded->bytes(), secret_key));
-}
-
 void round_trips() {
     for (int round = 0; round < 64; ++round) {
         ed25519_round_trip();
-        x25519_round_trip();
     }
 }
 
@@ -584,50 +539,33 @@ std::vector<std::uint8_t> encoded_bytes(Format const& format, Value const& value
 void malformed_der() {
     std::array<std::uint8_t, 32> key{};
     key.fill(0x42);
-    std::array<std::uint8_t, 44> x_spki{};
-    std::array<std::uint8_t, 48> x_pkcs8{};
-    BOOST_TEST(x25519::encode_spki(key, x_spki).has_value());
-    BOOST_TEST(x25519::encode_pkcs8(key, x_pkcs8).has_value());
     auto const pair = ed25519::keypair::from_secret(key);
-    if (!BOOST_TEST(pair.has_value())) {
+    auto const x_pair = x25519::keypair::from_secret(key);
+    if (!BOOST_TEST(pair.has_value()) || !BOOST_TEST(x_pair.has_value())) {
         return;
     }
     std::vector<std::uint8_t> const ed_spki_bytes =
         encoded_bytes(formats::spki, *ed25519::public_key::from_bytes(key));
-    std::vector<std::uint8_t> const x_spki_bytes = bytes_of(x_spki);
+    std::vector<std::uint8_t> const x_spki_bytes =
+        encoded_bytes(formats::spki, *x25519::public_key::from_bytes(key));
     std::vector<std::uint8_t> const ed_pkcs8_bytes = encoded_bytes(formats::pkcs8, *pair);
-    std::vector<std::uint8_t> const x_pkcs8_bytes = bytes_of(x_pkcs8);
+    std::vector<std::uint8_t> const x_pkcs8_bytes = encoded_bytes(formats::pkcs8, *x_pair);
     BOOST_TEST(crypto::decode<ed25519::public_key>(formats::spki, ed_spki_bytes).has_value());
-    BOOST_TEST(x25519::decode_spki(x_spki_bytes).has_value());
     BOOST_TEST(crypto::decode<ed25519::keypair>(formats::pkcs8, ed_pkcs8_bytes).has_value());
-    BOOST_TEST(x25519::decode_pkcs8(x_pkcs8_bytes).has_value());
 
-    // Each curve's OID under the other.
-    x25519_spki_refused(ed_spki_bytes, "Ed25519's OID");
+    // X25519's OID, its SPKI and PKCS#8 of the same bytes.
     ed25519_spki_refused(x_spki_bytes, "X25519's OID");
-    x25519_pkcs8_refused(ed_pkcs8_bytes, "Ed25519's OID");
     ed25519_pkcs8_refused(x_pkcs8_bytes, "X25519's OID");
 
     // A trailing byte, and one byte short.
-    for (auto const* der : {&ed_spki_bytes, &x_spki_bytes, &ed_pkcs8_bytes, &x_pkcs8_bytes}) {
-        auto longer = *der;
-        longer.push_back(0);
-        auto shorter = *der;
-        shorter.pop_back();
-        if (der == &ed_spki_bytes) {
-            ed25519_spki_refused(longer, "a trailing byte");
-            ed25519_spki_refused(shorter, "a byte short");
-        } else if (der == &x_spki_bytes) {
-            x25519_spki_refused(longer, "a trailing byte");
-            x25519_spki_refused(shorter, "a byte short");
-        } else if (der == &ed_pkcs8_bytes) {
-            ed25519_pkcs8_refused(longer, "a trailing byte");
-            ed25519_pkcs8_refused(shorter, "a byte short");
-        } else {
-            x25519_pkcs8_refused(longer, "a trailing byte");
-            x25519_pkcs8_refused(shorter, "a byte short");
-        }
-    }
+    auto longer = ed_spki_bytes;
+    longer.push_back(0);
+    ed25519_spki_refused(longer, "a trailing byte");
+    ed25519_spki_refused({ed_spki_bytes.begin(), ed_spki_bytes.end() - 1}, "a byte short");
+    longer = ed_pkcs8_bytes;
+    longer.push_back(0);
+    ed25519_pkcs8_refused(longer, "a trailing byte");
+    ed25519_pkcs8_refused({ed_pkcs8_bytes.begin(), ed_pkcs8_bytes.end() - 1}, "a byte short");
     ed25519_spki_refused({}, "nothing");
     ed25519_pkcs8_refused({}, "nothing");
 
@@ -658,30 +596,24 @@ void malformed_der() {
     version1_marked_2[4] = 0x01;
     ed25519_pkcs8_refused(version1_marked_2, "PKCS#8 marked version 2 without the public key");
 
-    // Ed448's OID (1.3.101.113) and X448's (1.3.101.111).
+    // Ed448's OID (1.3.101.113), in each.
     auto ed448 = ed_spki_bytes;
     ed448[8] = 0x71;
     ed25519_spki_refused(ed448, "Ed448's OID");
-    auto x448 = x_pkcs8_bytes;
-    x448[10] = 0x6f;
-    x25519_pkcs8_refused(x448, "X448's OID");
+    auto ed448_pkcs8 = ed_pkcs8_bytes;
+    ed448_pkcs8[11] = 0x71;
+    ed25519_pkcs8_refused(ed448_pkcs8, "Ed448's OID");
 
     // Each byte of each prefix changed.
     for (std::size_t at = 0; at < 12; ++at) {
         auto changed = ed_spki_bytes;
         changed[at] ^= 0x01U;
         ed25519_spki_refused(changed, "an SPKI prefix byte changed");
-        changed = x_spki_bytes;
-        changed[at] ^= 0x01U;
-        x25519_spki_refused(changed, "an SPKI prefix byte changed");
     }
     for (std::size_t at = 0; at < 16; ++at) {
         auto changed = ed_pkcs8_bytes;
         changed[at] ^= 0x01U;
         ed25519_pkcs8_refused(changed, "a PKCS#8 prefix byte changed");
-        changed = x_pkcs8_bytes;
-        changed[at] ^= 0x01U;
-        x25519_pkcs8_refused(changed, "a PKCS#8 prefix byte changed");
     }
 }
 
@@ -860,34 +792,6 @@ void malformed_pem() {
     pem_refused("X", spliced, "padding at the end of a line that is not the last");
 }
 
-void outputs_too_small() {
-    std::array<std::uint8_t, 32> key{};
-    key.fill(7);
-    std::array<std::uint8_t, 43> short_out{};
-    short_out.fill(untouched_byte);
-    auto written = x25519::encode_spki(key, short_out);
-    BOOST_TEST(!written && written.error() == crypto::error::invalid_input_size);
-    std::array<std::uint8_t, 47> short_pkcs8{};
-    short_pkcs8.fill(untouched_byte);
-    written = x25519::encode_pkcs8(key, short_pkcs8);
-    BOOST_TEST(!written && written.error() == crypto::error::invalid_input_size);
-    BOOST_TEST(all_untouched(short_out));
-    BOOST_TEST(all_untouched(short_pkcs8));
-}
-
-/** X25519 keys of another size write nothing. */
-void keys_refused() {
-    std::array<std::uint8_t, 32> key{};
-    key.fill(7);
-    std::array<std::uint8_t, 48> out{};
-    out.fill(untouched_byte);
-    auto written = x25519::encode_spki(std::span(key).first(31), out);
-    BOOST_TEST(!written && written.error() == crypto::error::invalid_public_key);
-    written = x25519::encode_pkcs8(std::span(key).first(31), out);
-    BOOST_TEST(!written && written.error() == crypto::error::invalid_key_size);
-    BOOST_TEST(all_untouched(out));
-}
-
 /** PEM one character short to armour, one byte short to unarmour, or under a label PEM cannot
  * carry: nothing written. */
 void pem_outputs_refused() {
@@ -951,8 +855,6 @@ int main() {
     pem_variants();
     moved_from_key_pair();
     malformed_pem();
-    outputs_too_small();
-    keys_refused();
     pem_outputs_refused();
     pem_lengths();
     return test::exit_status(boost::report_errors());

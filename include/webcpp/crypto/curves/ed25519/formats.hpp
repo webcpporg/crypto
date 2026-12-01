@@ -40,7 +40,6 @@
 
 #include <boost/system/result.hpp>
 
-#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -128,22 +127,6 @@ inline constexpr std::size_t ed25519_seed_size = 32;
  */
 template <class Backend>
 inline constexpr bool ed25519_private_formats_v = !asynchronous_backend_v<Backend>;
-
-/**
- * Writes `bytes` at the start of `output_bytes`, or nothing when it is too short.
- *
- * @param bytes What is written.
- * @param output_bytes The caller's output.
- * @return The size written; `codecs::error::output_too_small`, with nothing written.
- */
-[[nodiscard]] inline codecs::result<std::size_t> ed25519_write(
-    std::span<std::uint8_t const> bytes, std::span<std::uint8_t> output_bytes) noexcept {
-    if (output_bytes.size() < bytes.size()) {
-        return codecs::error::output_too_small;
-    }
-    std::ranges::copy(bytes, output_bytes.begin());
-    return bytes.size();
-}
 
 /** An Ed25519 public key has `raw`, `spki` and `pem(spki)`. */
 template <>
@@ -249,7 +232,7 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::public_key
                                                     crypto::curves::ed25519::public_key const& key,
                                                     std::span<std::uint8_t> output_bytes) noexcept {
         auto const key_bytes = key.bytes();
-        return crypto::detail::ed25519_write(key_bytes, output_bytes);
+        return crypto::detail::write_encoding(key_bytes, output_bytes);
     }
 
     /**
@@ -392,7 +375,7 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::basic_keyp
             return error::output_too_small;
         }
         // Read unchecked: the error was returned above.
-        return crypto::detail::ed25519_write(seed_secret.unsafe_value().bytes(), output_bytes);
+        return crypto::detail::write_encoding(seed_secret.unsafe_value().bytes(), output_bytes);
     }
 
     /**
@@ -530,7 +513,7 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::signature>
         crypto::formats::raw_t<> const& /*format*/,
         crypto::curves::ed25519::signature const& signature,
         std::span<std::uint8_t> output_bytes) noexcept {
-        return crypto::detail::ed25519_write(signature.bytes(), output_bytes);
+        return crypto::detail::write_encoding(signature.bytes(), output_bytes);
     }
 
     /**

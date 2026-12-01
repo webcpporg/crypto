@@ -95,7 +95,7 @@ They run on libsodium (`/third_party//sodium`, or the families' aliases
 base64 runs in a time that does not depend on the bytes, those of a private key
 included
 (link:https://doc.libsodium.org/helpers#base64-encoding-decoding[libsodium's documentation]);
-`formats::pem`'s base64 is codecs', constant time on every call.
+the base64 of `formats::pem` is codecs', constant time on every call.
 
 *Strict decoding.* A decoder accepts an input only if encoding what it
 decoded gives the same bytes (design D30): the one form that OpenSSL and

@@ -583,7 +583,6 @@ auto public_key::decode(Format const& format, Input const& input) noexcept {
 /**
  * Encodes the key pair in `format`: the member form of `crypto::encode`.
  *
- * @tparam Backend The key pair's backend.
  * @tparam Format The format's type.
  * @param format The format.
  * @return What `crypto::encode(format, *this)` returns.
@@ -597,7 +596,6 @@ auto basic_keypair<Backend>::encode(Format const& format) const noexcept {
 /**
  * Decodes a key pair from `input` in `format`: the member form of `crypto::decode`.
  *
- * @tparam Backend The key pair's backend.
  * @tparam Format The format's type.
  * @tparam Input The input's type.
  * @param format The format.

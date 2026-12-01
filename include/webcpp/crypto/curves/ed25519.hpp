@@ -442,8 +442,10 @@ public:
     }
 
     /**
-     * Encodes the key in `format`, as `crypto::encode(format, key)`: `formats::raw`, its 32 bytes,
-     * `formats::spki`, RFC 8410's 44 bytes, or `formats::pem(formats::spki)`, their PEM. Defined by
+     * Encodes the key in `format`, as `crypto::encode(format, key)` does.
+     *
+     * The formats are `formats::raw`, its 32 bytes, `formats::spki`, RFC 8410's 44 bytes, and
+     * `formats::pem(formats::spki)`, their PEM. Defined by
      * `<webcpp/crypto/curves/ed25519/formats.hpp>`: without it, the call is the compiler's
      * "deduced return type used before it is defined".
      *
@@ -455,8 +457,9 @@ public:
     [[nodiscard]] auto encode(Format const& format) const noexcept;
 
     /**
-     * Decodes a public key from `input` in `format`, as `crypto::decode<public_key>(format,
-     * input)`. Defined by `<webcpp/crypto/curves/ed25519/formats.hpp>`, as `encode` is.
+     * Decodes a public key from `input` in `format`, as `crypto::decode<public_key>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/ed25519/formats.hpp>`, as `encode` is.
      *
      * @tparam Format The format's type.
      * @tparam Input The input's type: bytes, or a text for a PEM.
@@ -809,9 +812,11 @@ public:
     }
 
     /**
-     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)`: `formats::raw`, its
-     * seed (`secret()` under the format's name), `formats::pkcs8`, RFC 8410's 48 bytes, or
-     * `formats::pem(formats::pkcs8)`, their PEM; each result is secret. Defined by
+     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)` does.
+     *
+     * The formats are `formats::raw`, its seed (`secret()` under the format's name),
+     * `formats::pkcs8`, RFC 8410's 48 bytes, and `formats::pem(formats::pkcs8)`, their PEM; each
+     * result is secret. Defined by
      * `<webcpp/crypto/curves/ed25519/formats.hpp>`: without it, the call is the compiler's
      * "deduced return type used before it is defined".
      *
@@ -823,8 +828,9 @@ public:
     [[nodiscard]] auto encode(Format const& format) const noexcept;
 
     /**
-     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>(format,
-     * input)`. Defined by `<webcpp/crypto/curves/ed25519/formats.hpp>`, as `encode` is.
+     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/ed25519/formats.hpp>`, as `encode` is.
      *
      * @tparam Format The format's type.
      * @tparam Input The input's type: bytes, or a text for a PEM.

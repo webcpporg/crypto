@@ -131,8 +131,10 @@ public:
     }
 
     /**
-     * Encodes the signature in `format`, as `crypto::encode(format, signature)`: `formats::raw`,
-     * its bytes, and, for an ECDSA signature, `formats::der`. Defined by
+     * Encodes the signature in `format`, as `crypto::encode(format, signature)` does.
+     *
+     * The formats are `formats::raw`, its bytes, and, for an ECDSA signature, `formats::der`.
+     * Defined by
      * `<webcpp/crypto/formats.hpp>`, which the curve's formats header includes: without it, the
      * call is the compiler's "deduced return type used before it is defined".
      *
@@ -144,8 +146,9 @@ public:
     [[nodiscard]] auto encode(Format const& format) const noexcept;
 
     /**
-     * Decodes a signature from `input` in `format`, as `crypto::decode<T>(format, input)`. Defined
-     * by `<webcpp/crypto/formats.hpp>`, as `encode` is.
+     * Decodes a signature from `input` in `format`, as `crypto::decode<T>` does.
+     *
+     * Defined by `<webcpp/crypto/formats.hpp>`, as `encode` is.
      *
      * @tparam Format The format's type.
      * @tparam Input The input's type: bytes.

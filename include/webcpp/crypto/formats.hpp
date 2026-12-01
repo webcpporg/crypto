@@ -1061,8 +1061,6 @@ namespace webcpp::crypto::detail {
  * Encodes the signature in `format`: the member form of `crypto::encode`, which every signature
  * type of crypto's declares (`detail/signature.hpp`).
  *
- * @tparam Tag The signature's tag.
- * @tparam Size The signature's size.
  * @tparam Format The format's type.
  * @param format The format.
  * @return What `crypto::encode(format, *this)` returns.
@@ -1076,8 +1074,6 @@ auto basic_signature<Tag, Size>::encode(Format const& format) const noexcept {
 /**
  * Decodes a signature from `input` in `format`: the member form of `crypto::decode`.
  *
- * @tparam Tag The signature's tag.
- * @tparam Size The signature's size.
  * @tparam Format The format's type.
  * @tparam Input The input's type.
  * @param format The format.

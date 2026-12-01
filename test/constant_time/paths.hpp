@@ -965,6 +965,13 @@ int bearssl_p256_ecdh() {
 }
 
 /**
+ * Where the scalar's characters begin in a P-256 key pair's PEM: past the label's line, 28
+ * characters, and the base64 of the PKCS#8's 36 public bytes before the scalar, 48; a checker
+ * that reads the first 64 bytes of a span reads the scalar's from there.
+ */
+inline constexpr std::size_t p256_pem_scalar_at = 28 + 48;
+
+/**
  * P-256's private formats on BearSSL, its value codecs (design R35): the key pair of a secret
  * scalar encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
  * encoding traced; then each read back, the PKCS#8 and the raw scalar with their secret bytes still
@@ -984,16 +991,18 @@ int bearssl_p256_formats() {
     auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
     auto const raw = crypto::encode(formats::raw, *pair);
     auto const text = crypto::encode(formats::pem(formats::pkcs8), *pair);
-    int failures =
-        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
-              "P-256's pkcs8 encode on BearSSL") +
-        check(raw.has_value() && carries_mark<Checker>(raw->view()),
-              "P-256's raw encode on BearSSL") +
-        check(text.has_value() && (!Checker::exact_subtraction ||
-                                   carries_mark<Checker>(std::span<std::uint8_t const>(
-                                       reinterpret_cast<std::uint8_t const*>(text->view().data()),
-                                       text->view().size()))),
-              "P-256's pem(pkcs8) encode on BearSSL");
+    int failures = check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
+                         "P-256's pkcs8 encode on BearSSL") +
+                   check(raw.has_value() && carries_mark<Checker>(raw->view()),
+                         "P-256's raw encode on BearSSL") +
+                   check(text.has_value() &&
+                             (!Checker::exact_subtraction ||
+                              carries_mark<Checker>(
+                                  std::span<std::uint8_t const>(
+                                      reinterpret_cast<std::uint8_t const*>(text->view().data()),
+                                      text->view().size())
+                                      .subspan(p256_pem_scalar_at))),
+                         "P-256's pem(pkcs8) encode on BearSSL");
     if (!pkcs8 || !raw || !text) {
         return failures;
     }

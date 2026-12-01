@@ -335,6 +335,45 @@ void guard_for_a_private_format() {
     });
 }
 
+/** Whether two results hold equal values, or the same error. */
+template <class Value, class Equal>
+void same_results(codecs::result<Value> const& expected, codecs::result<Value> const& actual,
+                  Equal equal) {
+    BOOST_TEST_EQ(actual.has_value(), expected.has_value());
+    if (expected && actual) {
+        BOOST_TEST(equal(*expected, *actual));
+    } else if (!expected && !actual) {
+        BOOST_TEST(actual.error() == expected.error());
+    }
+}
+
+/**
+ * crypto::decode of `text`, as a std::string, a span of characters and a vector of them, and
+ * codecs::decode of it give the same value, or the same error, for both PEM pairs.
+ */
+void same_as_codecs_on(std::string const& text) {
+    auto const same_key = [](toy_key const& first, toy_key const& second) {
+        return first == second;
+    };
+    auto const same_key_pair = [](toy_keypair const& first, toy_keypair const& second) {
+        return std::ranges::equal(first.secret(), second.secret());
+    };
+    std::span<char const> const span_text(text.data(), text.size());
+    std::vector<char> const characters(text.begin(), text.end());
+    auto const in_place = crypto::decode<toy_key>(formats::pem(formats::spki), text);
+    same_results(in_place, codecs::decode<toy_key>(formats::pem(formats::spki), text), same_key);
+    same_results(in_place, crypto::decode<toy_key>(formats::pem(formats::spki), span_text),
+                 same_key);
+    same_results(in_place, crypto::decode<toy_key>(formats::pem(formats::spki), characters),
+                 same_key);
+    auto const private_in_place = crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), text);
+    same_results(private_in_place, codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), text),
+                 same_key_pair);
+    same_results(private_in_place,
+                 crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), characters),
+                 same_key_pair);
+}
+
 /** crypto::decode and codecs::decode give the same value, or the same error, on every text. */
 void same_as_codecs() {
     std::string const crlf = with_crlf(key_pem);
@@ -366,38 +405,7 @@ void same_as_codecs() {
         "-----BEGIN PUBLIC KEY-----\n",
     };
     for (std::string const& text : texts) {
-        auto const in_place = crypto::decode<toy_key>(formats::pem(formats::spki), text);
-        auto const through_codecs = codecs::decode<toy_key>(formats::pem(formats::spki), text);
-        BOOST_TEST_EQ(in_place.has_value(), through_codecs.has_value());
-        if (in_place && through_codecs) {
-            BOOST_TEST(*in_place == *through_codecs);
-        } else if (!in_place && !through_codecs) {
-            BOOST_TEST(in_place.error() == through_codecs.error());
-        }
-        std::span<char const> const span_text(text.data(), text.size());
-        std::vector<char> const characters(text.begin(), text.end());
-        auto const from_span = crypto::decode<toy_key>(formats::pem(formats::spki), span_text);
-        auto const from_vector = crypto::decode<toy_key>(formats::pem(formats::spki), characters);
-        BOOST_TEST_EQ(from_span.has_value(), in_place.has_value());
-        BOOST_TEST_EQ(from_vector.has_value(), in_place.has_value());
-        if (in_place && from_span && from_vector) {
-            BOOST_TEST(*from_span == *in_place);
-            BOOST_TEST(*from_vector == *in_place);
-        } else if (!in_place && !from_span && !from_vector) {
-            BOOST_TEST(from_span.error() == in_place.error());
-            BOOST_TEST(from_vector.error() == in_place.error());
-        }
-        auto const private_in_place =
-            crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), text);
-        auto const private_through_codecs =
-            codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), text);
-        BOOST_TEST_EQ(private_in_place.has_value(), private_through_codecs.has_value());
-        if (private_in_place && private_through_codecs) {
-            BOOST_TEST(
-                std::ranges::equal(private_in_place->secret(), private_through_codecs->secret()));
-        } else if (!private_in_place && !private_through_codecs) {
-            BOOST_TEST(private_in_place.error() == private_through_codecs.error());
-        }
+        same_as_codecs_on(text);
     }
 }
 

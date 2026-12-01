@@ -81,7 +81,7 @@ inline bool wiped(void const* first, std::size_t byte_count) {
     BOOST_TEST_EQ(wipes.not_zero, 0U);
     auto const begin = reinterpret_cast<std::uintptr_t>(first);
     std::vector<wipe_entry> const kept = kept_wipes();
-    return std::any_of(kept.begin(), kept.end(), [&](wipe_entry const& entry) {
+    return std::ranges::any_of(kept, [&](wipe_entry const& entry) {
         return entry.first <= begin && begin + byte_count <= entry.first + entry.size;
     });
 }
@@ -107,7 +107,8 @@ void webcpp::secure::test::wipe_record(void const* wiped_data, std::size_t byte_
     // Checked here, so that the store cannot throw: the seam is noexcept. A wipe past the storage
     // is only counted, and the readers fail the test on it.
     if (log.count < log.entries.size()) {
-        log.entries[log.count] = {reinterpret_cast<std::uintptr_t>(wiped_data), byte_count};
+        log.entries[log.count] = {.first = reinterpret_cast<std::uintptr_t>(wiped_data),
+                                  .size = byte_count};
     }
     ++log.count;
     if (!std::all_of(bytes, bytes + byte_count, [](unsigned char b) { return b == 0; })) {

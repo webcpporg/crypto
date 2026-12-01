@@ -23,7 +23,6 @@
 #include <string_view>
 #include <type_traits>
 
-namespace crypto = webcpp::crypto;
 namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace detail = webcpp::crypto::detail;

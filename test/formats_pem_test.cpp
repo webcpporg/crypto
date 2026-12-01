@@ -43,6 +43,7 @@
 namespace crypto = webcpp::crypto;
 namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
+using webcpp::crypto::test::joined;
 using webcpp::crypto::test::toy_key;
 using webcpp::crypto::test::toy_keypair;
 
@@ -50,10 +51,13 @@ namespace {
 
 constexpr std::array<std::uint8_t, 8> key_bytes{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
 constexpr std::array<std::uint8_t, 8> secret_bytes{0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18};
-constexpr std::array<std::uint8_t, 12> key_spki{0x30, 0x0a, 0x30, 0x00, 0x01, 0x02,
-                                                0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
-constexpr std::array<std::uint8_t, 16> key_pair_pkcs8_v2{
-    0x30, 0x0e, 0x02, 0x01, 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18, 0xa1, 0x02, 0xa1, 0xb2};
+// The SPKI: the toy's prefix 30 0a 30 00, then the key's bytes.
+constexpr auto key_spki = joined(std::array<std::uint8_t, 4>{0x30, 0x0a, 0x30, 0x00}, key_bytes);
+// The "version 2" of the PKCS#8: the prefix 30 0e 02 01, the secret, a1 02 and the secret's
+// first 2 bytes.
+constexpr auto key_pair_pkcs8_v2 =
+    joined(joined(std::array<std::uint8_t, 4>{0x30, 0x0e, 0x02, 0x01}, secret_bytes),
+           std::array<std::uint8_t, 4>{0xa1, 0x02, 0xa1, 0xb2});
 
 // The PEM of key_spki, as OpenSSL's PEM_write_bio writes an armor: the base64 of the 12 bytes.
 constexpr std::string_view key_pem =
@@ -122,8 +126,7 @@ void encode_private() {
     using result_type = decltype(encoded)::value_type;
     static_assert(std::is_same_v<result_type, codecs::secret_text<formats::max_encoded_size<
                                                   formats::pem_t<formats::pkcs8_t>, toy_keypair>>>);
-    std::array<std::uint8_t, 12> const pkcs8{0x30, 0x0a, 0x02, 0x00, 0xa1, 0xb2,
-                                             0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18};
+    auto const pkcs8 = joined(std::array<std::uint8_t, 4>{0x30, 0x0a, 0x02, 0x00}, secret_bytes);
     std::string const expected = armored("PRIVATE KEY", pkcs8);
     if (BOOST_TEST(encoded.has_value())) {
         BOOST_TEST(encoded->view() == expected);
@@ -314,18 +317,20 @@ void same_as_codecs() {
         return;
     }
     std::string const private_text{private_pem->view()};
-    std::vector<std::string> const texts{std::string{key_pem},
-                                         crlf,
-                                         std::string{key_pem.substr(0, key_pem.size() - 1)},
-                                         certificate,
-                                         explained,
-                                         std::string{rsa_pem},
-                                         empty,
-                                         version_2,
-                                         too_long,
-                                         private_text,
-                                         "",
-                                         "-----BEGIN PUBLIC KEY-----\n"};
+    std::vector<std::string> const texts{
+        std::string{key_pem},
+        crlf,
+        std::string{key_pem.substr(0, key_pem.size() - 1)},
+        certificate,
+        explained,
+        std::string{rsa_pem},
+        empty,
+        version_2,
+        too_long,
+        private_text,
+        "",
+        "-----BEGIN PUBLIC KEY-----\n",
+    };
     for (std::string const& text : texts) {
         auto const in_place = crypto::decode<toy_key>(formats::pem(formats::spki), text);
         auto const through_codecs = codecs::decode<toy_key>(formats::pem(formats::spki), text);

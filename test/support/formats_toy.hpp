@@ -237,6 +237,16 @@ struct appended<detail::format_list<Formats...>, Format> {
 /** A copy of the library's one list with the stand-in text format added. */
 using all_formats_with_stand_in = appended<detail::all_formats, stand_in_text_t>::type;
 
+/** The bytes of `first` followed by those of `second`. */
+template <std::size_t FirstSize, std::size_t SecondSize>
+constexpr std::array<std::uint8_t, FirstSize + SecondSize> joined(
+    std::array<std::uint8_t, FirstSize> const& first,
+    std::array<std::uint8_t, SecondSize> const& second) noexcept {
+    std::array<std::uint8_t, FirstSize + SecondSize> both{};
+    std::ranges::copy(second, std::ranges::copy(first, both.begin()).out);
+    return both;
+}
+
 /** Writes `prefix` then `body` at the start of `output`, or nothing when it is too short. */
 inline codecs::result<std::size_t> write_toy(std::span<std::uint8_t const> prefix,
                                              std::span<std::uint8_t const> body,
@@ -491,8 +501,9 @@ struct value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key> {
             return error::output_too_small;
         }
         for (std::size_t index = 0; index < crypto::test::toy_key::size; ++index) {
-            output_text[2 * index] = digits[key.bytes()[index] >> 4U];
-            output_text[(2 * index) + 1] = digits[key.bytes()[index] & 0x0fU];
+            unsigned const byte = key.bytes()[index];
+            output_text[2 * index] = digits[byte >> 4U];
+            output_text[(2 * index) + 1] = digits[byte & 0x0fU];
         }
         return std::size_t{16};
     }
@@ -509,7 +520,8 @@ struct value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key> {
             if (digit == std::string_view::npos) {
                 return crypto::error::invalid_encoding;
             }
-            key_bytes[index / 2] = static_cast<std::uint8_t>((key_bytes[index / 2] << 4U) | digit);
+            std::size_t const high = key_bytes[index / 2];
+            key_bytes[index / 2] = static_cast<std::uint8_t>((high << 4U) | digit);
         }
         return crypto::test::toy_key{key_bytes};
     }

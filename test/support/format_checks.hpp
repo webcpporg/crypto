@@ -82,16 +82,12 @@ auto as_input(std::span<std::uint8_t const> encoding) {
 }
 
 /**
- * Checks that `crypto::encode` of `value` in `format`, `codecs::encode`, the member when the type
- * has it, the span form and `codecs::tokens::append_to` give `expected`; that `crypto::decode`
- * (and the member) of `expected` gives a value that encodes to it again; and that a span one
- * element short is `codecs::error::output_too_small`, written nowhere.
+ * Checks that `crypto::encode`, `codecs::encode` and the member, when the type has it, give
+ * `expected`.
  */
 template <class Format, class Value>
-void check_every_form(Format format, Value const& value, std::span<std::uint8_t const> expected) {
-    using element = element_of<Format, Value>;
-    constexpr std::size_t capacity = formats::max_encoded_size<Format, Value>;
-
+void check_default_results(Format format, Value const& value,
+                           std::span<std::uint8_t const> expected) {
     auto const free_form = crypto::encode(format, value);
     if (BOOST_TEST(free_form.has_value())) {
         BOOST_TEST(same_bytes(free_form->view(), expected));
@@ -106,6 +102,17 @@ void check_every_form(Format format, Value const& value, std::span<std::uint8_t 
             BOOST_TEST(same_bytes(member_form->view(), expected));
         }
     }
+}
+
+/**
+ * Checks that the span form and `codecs::tokens::append_to` give `expected`, and that a span one
+ * element short is `codecs::error::output_too_small`, written nowhere.
+ */
+template <class Format, class Value>
+void check_caller_outputs(Format format, Value const& value,
+                          std::span<std::uint8_t const> expected) {
+    using element = element_of<Format, Value>;
+    constexpr std::size_t capacity = formats::max_encoded_size<Format, Value>;
 
     std::array<element, capacity> buffer{};
     auto const written = crypto::encode(format, value, std::span<element>(buffer));
@@ -122,34 +129,48 @@ void check_every_form(Format format, Value const& value, std::span<std::uint8_t 
         BOOST_TEST(same_bytes(std::span(appended).subspan(1), expected));
     }
 
-    auto const decoded = crypto::decode<Value>(format, as_input<Format, Value>(expected));
-    if (BOOST_TEST(decoded.has_value())) {
-        auto const again = crypto::encode(format, *decoded);
-        if (BOOST_TEST(again.has_value())) {
-            BOOST_TEST(same_bytes(again->view(), expected));
-        }
+    if (expected.empty()) {
+        return;
     }
-    if constexpr (has_members<Format, Value>) {
-        auto const member_decoded = Value::decode(format, as_input<Format, Value>(expected));
-        if (BOOST_TEST(member_decoded.has_value())) {
-            auto const again = crypto::encode(format, *member_decoded);
-            if (BOOST_TEST(again.has_value())) {
-                BOOST_TEST(same_bytes(again->view(), expected));
-            }
-        }
+    constexpr auto untouched = static_cast<element>(0xa5);
+    std::array<element, capacity> short_buffer{};
+    short_buffer.fill(untouched);
+    auto const short_written =
+        crypto::encode(format, value, std::span<element>(short_buffer).first(expected.size() - 1));
+    if (BOOST_TEST(!short_written.has_value())) {
+        BOOST_TEST(short_written.error() == codecs::error::output_too_small);
     }
+    BOOST_TEST(std::ranges::all_of(short_buffer, [&](element held) { return held == untouched; }));
+}
 
-    if (!expected.empty()) {
-        constexpr auto untouched = static_cast<element>(0xa5);
-        std::array<element, capacity> short_buffer{};
-        short_buffer.fill(untouched);
-        auto const short_written = crypto::encode(
-            format, value, std::span<element>(short_buffer).first(expected.size() - 1));
-        if (BOOST_TEST(!short_written.has_value())) {
-            BOOST_TEST(short_written.error() == codecs::error::output_too_small);
-        }
-        BOOST_TEST(
-            std::ranges::all_of(short_buffer, [&](element held) { return held == untouched; }));
+/** Checks that `decoded` holds a value that encodes to `expected` again. */
+template <class Format, class Value>
+void check_encodes_back(Format format, codecs::result<Value> const& decoded,
+                        std::span<std::uint8_t const> expected) {
+    if (!BOOST_TEST(decoded.has_value())) {
+        return;
+    }
+    auto const again = crypto::encode(format, *decoded);
+    if (BOOST_TEST(again.has_value())) {
+        BOOST_TEST(same_bytes(again->view(), expected));
+    }
+}
+
+/**
+ * Checks that `crypto::encode` of `value` in `format`, `codecs::encode`, the member when the type
+ * has it, the span form and `codecs::tokens::append_to` give `expected`; that `crypto::decode`
+ * (and the member) of `expected` gives a value that encodes to it again; and that a span one
+ * element short is `codecs::error::output_too_small`, written nowhere.
+ */
+template <class Format, class Value>
+void check_every_form(Format format, Value const& value, std::span<std::uint8_t const> expected) {
+    check_default_results(format, value, expected);
+    check_caller_outputs(format, value, expected);
+    check_encodes_back(format, crypto::decode<Value>(format, as_input<Format, Value>(expected)),
+                       expected);
+    if constexpr (has_members<Format, Value>) {
+        check_encodes_back(format, Value::decode(format, as_input<Format, Value>(expected)),
+                           expected);
     }
 }
 
@@ -236,7 +257,7 @@ inline constexpr bool is_secret_result<codecs::secret_text<N>> = true;
 template <class Format, class Value>
 void check_secret_result(Format format, Value const& value) {
     auto encoded = crypto::encode(format, value);
-    using result_type = typename decltype(encoded)::value_type;
+    using result_type = decltype(encoded)::value_type;
     static_assert(is_secret_result<result_type>);
     static_assert(!std::is_copy_constructible_v<result_type>);
     if (!BOOST_TEST(encoded.has_value())) {

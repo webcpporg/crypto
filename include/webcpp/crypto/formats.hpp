@@ -433,7 +433,7 @@ struct base_format<formats::pem_t<Inner>> {
  * @tparam Format The format's type.
  */
 template <class Format>
-using base_format_t = typename base_format<Format>::type;
+using base_format_t = base_format<Format>::type;
 
 /**
  * The point form `Format` names: `Form` for `raw_t<Form>` and `spki_t<Form>`, the inner format's
@@ -465,7 +465,7 @@ struct point_form_of<formats::spki_t<Form>> {
 template <class Inner>
 struct point_form_of<formats::pem_t<Inner>> {
     /** The inner format's form. */
-    using type = typename point_form_of<Inner>::type;
+    using type = point_form_of<Inner>::type;
 };
 
 /**
@@ -529,7 +529,7 @@ struct formats_of {
  * @tparam T The value's type.
  */
 template <class T>
-using formats_of_t = typename formats_of<T>::type;
+using formats_of_t = formats_of<T>::type;
 
 /**
  * The point forms `T` accepts for `Format`, a base form of its list: the default form alone unless
@@ -551,7 +551,7 @@ struct forms_of {
  * @tparam T The value's type.
  */
 template <class Format, class T>
-using forms_of_t = typename forms_of<Format, T>::type;
+using forms_of_t = forms_of<Format, T>::type;
 
 /**
  * Whether the value type `T`, whose formats are `List`, refuses `Format`: the base form of
@@ -710,22 +710,20 @@ inline constexpr bool checked_by_crypto_v =
  * @return Whether the call may proceed to codecs.
  */
 template <bool Decoding, class Format, class Value>
-constexpr bool pair_accepted() noexcept {
+consteval bool pair_accepted() noexcept {
     if constexpr (!checked_by_crypto_v<Format, Value>) {
         return true;
-    } else if constexpr (!formats_declared_v<Value>) {
-        return false;
-    } else if constexpr (Decoding &&
-                         decode_refusal_reason_v<Format, Value> != refusal_reason::none) {
-        return false;
-    } else if constexpr (refusal_reason_v<Format, Value> != refusal_reason::none) {
-        return false;
-    } else if constexpr (format_refused<Format, Value, formats_of_t<Value>>) {
-        return false;
     } else if constexpr (Decoding) {
-        return codecs::decodable<Value, Format>;
+        return formats_declared_v<Value> &&
+               decode_refusal_reason_v<Format, Value> == refusal_reason::none &&
+               refusal_reason_v<Format, Value> == refusal_reason::none &&
+               !format_refused<Format, Value, formats_of_t<Value>> &&
+               codecs::decodable<Value, Format>;
     } else {
-        return codecs::encodable<Value, Format>;
+        return formats_declared_v<Value> &&
+               refusal_reason_v<Format, Value> == refusal_reason::none &&
+               !format_refused<Format, Value, formats_of_t<Value>> &&
+               codecs::encodable<Value, Format>;
     }
 }
 
@@ -805,7 +803,7 @@ constexpr void refuse_pair() noexcept {
  * @return Whether the call is `noexcept`.
  */
 template <class Format, class Value, class... Rest>
-constexpr bool encode_is_noexcept() noexcept {
+consteval bool encode_is_noexcept() {
     if constexpr (pair_accepted<false, Format, Value>()) {
         return noexcept(codecs::encode(std::declval<Format const&>(), std::declval<Value const&>(),
                                        std::declval<Rest>()...));
@@ -860,7 +858,7 @@ inline constexpr bool decodes_in_place_v<Value, formats::pem_t<Inner>, Input> = 
  * @return Whether the call is `noexcept`.
  */
 template <class Value, class Format, class Input>
-constexpr bool decode_is_noexcept() noexcept {
+consteval bool decode_is_noexcept() {
     if constexpr (!pair_accepted<true, Format, Value>() ||
                   decodes_in_place_v<Value, Format, Input>) {
         return true;
@@ -916,7 +914,7 @@ template <class Value, class Format, class Text>
  */
 template <class Value, class Format, class Text>
 [[nodiscard]] codecs::result<Value> decode_pem(Format const& format, Text const& text) noexcept {
-    using inner_type = typename pem_inner<Format>::type;
+    using inner_type = pem_inner<Format>::type;
     constexpr bool secret = value_codec_secret_v<inner_type, Value> || codecs::is_secret_v<Value>;
     secure::timing_guard const timing_scope{secret};
     std::array<std::uint8_t, formats::max_decode_input_size<inner_type, Value>> der{};

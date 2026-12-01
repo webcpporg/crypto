@@ -39,6 +39,7 @@ namespace crypto = webcpp::crypto;
 namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace detail = webcpp::crypto::detail;
+using webcpp::crypto::test::joined;
 using webcpp::crypto::test::toy_key;
 using webcpp::crypto::test::toy_keypair;
 using webcpp::crypto::test::toy_signature;
@@ -48,13 +49,15 @@ namespace {
 constexpr std::array<std::uint8_t, 8> key_bytes{0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
 constexpr std::array<std::uint8_t, 8> secret_bytes{0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18};
 constexpr std::array<std::uint8_t, 4> signature_bytes{0x5a, 0x00, 0xff, 0x11};
-constexpr std::array<std::uint8_t, 12> key_spki{0x30, 0x0a, 0x30, 0x00, 0x01, 0x02,
-                                                0x03, 0x04, 0x05, 0x06, 0x07, 0x08};
-constexpr std::array<std::uint8_t, 12> key_pair_pkcs8{0x30, 0x0a, 0x02, 0x00, 0xa1, 0xb2,
-                                                      0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18};
+// The SPKI: the toy's prefix 30 0a 30 00, then the key's bytes.
+constexpr auto key_spki = joined(std::array<std::uint8_t, 4>{0x30, 0x0a, 0x30, 0x00}, key_bytes);
+// The PKCS#8: the toy's prefix 30 0a 02 00, then the secret.
+constexpr auto key_pair_pkcs8 =
+    joined(std::array<std::uint8_t, 4>{0x30, 0x0a, 0x02, 0x00}, secret_bytes);
 // The "version 2": the prefix 30 0e 02 01, the secret, a1 02 and the secret's first 2 bytes.
-constexpr std::array<std::uint8_t, 16> key_pair_pkcs8_v2{
-    0x30, 0x0e, 0x02, 0x01, 0xa1, 0xb2, 0xc3, 0xd4, 0xe5, 0xf6, 0x07, 0x18, 0xa1, 0x02, 0xa1, 0xb2};
+constexpr auto key_pair_pkcs8_v2 =
+    joined(joined(std::array<std::uint8_t, 4>{0x30, 0x0e, 0x02, 0x01}, secret_bytes),
+           std::array<std::uint8_t, 4>{0xa1, 0x02, 0xa1, 0xb2});
 
 // The two bounds (owner decision 23): stated by every pair that decodes, equal but on the toy key
 // pair's pkcs8, which a change of its own (the toy's) rules longer.

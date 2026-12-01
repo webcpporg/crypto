@@ -477,10 +477,10 @@ def cell_targets(data: Data, family: Data, backend: str) -> List[str]:
 
 def check_backend_sources(data: Data, sources: List[str]) -> None:
     """Checks that each text telling a build without b2 what to compile into a backend's library
-    names every C file of crypto's for it: `src/<name>_<backend>.c` of `sources` (libs/crypto/src),
-    the canary and, for BearSSL, P-256's decompression. A backend's `without_b2` names them all, and
-    so does every other text of crypto.json that names one, a canary's fixture or fix; else a
-    library built as the text says fails at link with a symbol whose name is no instruction."""
+    names every C file of crypto's for it: each `src/<name>_<backend>.c` of `sources`
+    (libs/crypto/src), whatever it holds. A backend's `without_b2` names them all, and so does every
+    other text of crypto.json that names one, a canary's fixture or fix; else a library built as the
+    text says fails at link with a symbol whose name is no instruction."""
     for tag, facts in data['backends'].items():
         files = sorted(f'src/{name}' for name in sources if name.endswith(f'_{tag}.c'))
         if not files:

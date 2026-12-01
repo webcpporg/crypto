@@ -1171,6 +1171,10 @@ struct sodium_rfc8410 {
     /**
      * Copies the key out of an encoding whose prefix is the format's.
      *
+     * Whether the prefix is the format's is public, since it is reported: marked so for the
+     * constant-time checks, for an encoding read from a secret text (a PKCS#8's PEM), whose
+     * prefix carries the text's secrecy through its base64.
+     *
      * @param prefix_bytes The format's prefix.
      * @param der_bytes The prefix's size and 32 bytes.
      * @param key_bytes 32 bytes, written only when the prefix is the format's.
@@ -1182,7 +1186,12 @@ struct sodium_rfc8410 {
         std::span<std::uint8_t const, PrefixSize + 32> der_bytes,
         std::span<std::uint8_t, 32> key_bytes) noexcept {
         read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
-        if (!secure::constant_time_equal(der_bytes.template first<PrefixSize>(), prefix_bytes)) {
+        // Not const: the branch reads it again after the mark (secure::declassify's tip).
+        // NOLINTNEXTLINE(misc-const-correctness): see above
+        bool prefix_matches =
+            secure::constant_time_equal(der_bytes.template first<PrefixSize>(), prefix_bytes);
+        secure::declassify(prefix_matches);
+        if (!prefix_matches) {
             return error::invalid_encoding;
         }
         std::ranges::copy(der_bytes.template last<32>(), key_bytes.begin());

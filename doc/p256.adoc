@@ -169,10 +169,11 @@ keeps the bytes instead may skip the check on some path. The check matters: a
 point off the curve, combined with a secret key, is how invalid-curve attacks
 begin, which is why SEC 1 has a peer's public key validated before it is used
 (link:https://www.secg.org/sec1-v2.pdf[SEC 1, section 3.2.2]).
-* BearSSL decodes uncompressed points alone: crypto decompresses a compressed
-point itself, on every backend, by the square root SEC 1 gives for a prime p
-that is 3 modulo 4, y = (x^3 - 3x + b)^((p + 1) / 4) mod p, on fixed 32-byte
-limbs (`detail::p_curve_decompress`). The root is squared and compared with
+* BearSSL decodes uncompressed points alone: a compressed point's y is
+computed on BearSSL's own internal big integers, its i31 arithmetic, compiled
+into `/third_party//bearssl` by `src/p256_decompress_bearssl.c`, by the square
+root SEC 1 gives for a prime p that is 3 modulo 4, y = (x^3 - 3x + b)^((p +
+1) / 4) mod p. The root is squared and compared with
 x^3 - 3x + b, so an x that is no point's is refused, never given a wrong y; y
 is negated when its parity is not the prefix's; and the point found is then
 checked by BearSSL as every point is. Its inputs are public, a peer's key: the

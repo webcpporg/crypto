@@ -39,7 +39,7 @@ bool public_key_to_pem(p256::public_key const& key) {
 }
 
 // The compressed point, 02 or 03 by y's parity then x, as a peer may send it: raw reads it back,
-// crypto computing y on every backend.
+// its y computed on BearSSL.
 bool compressed_point(p256::public_key const& key) {
     auto const compressed = key.encode(formats::raw(formats::compressed));
     if (!compressed) {

@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of P-256's raw decoders (curves/p256/formats.hpp): every input is decoded as a
-// public key's point, compressed (33 bytes, the square root of crypto's) and uncompressed (65
+// public key's point, compressed (33 bytes, BearSSL's square root) and uncompressed (65
 // bytes), and as a key pair's scalar, a secret format, through crypto::decode, with no heap; what
 // decodes encodes back to the same bytes, and the key pair's buffers are wiped (target.hpp's
 // fuzz_decode); the default form decodes as the named form of the input's size.

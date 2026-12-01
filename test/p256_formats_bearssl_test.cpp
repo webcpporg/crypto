@@ -10,10 +10,10 @@
 // signature's raw r || s and its strict DER. The header's constants equal the DER a small builder
 // writes here from the ASN.1; RFC 6979's key through every form, its compressed() the prefix of
 // y's parity and x; both bounds of every pair; every form of every pair
-// (support/format_checks.hpp), no heap, strictness, the secret results; the square root of the
-// compressed point on its own (x not below p, x^3 - 3x + b no square, both parities, 64 generated
-// keys of each parity) and through raw and spki (Review Focus 2); BearSSL's own PKCS#8 encoder an
-// oracle of the layout; every malformed input refused; Wycheproof's
+// (support/format_checks.hpp), no heap, strictness, the secret results; BearSSL's square root of
+// the compressed point on its own (x not below p, x^3 - 3x + b no square, both parities, 64
+// generated keys of each parity) and through raw and spki (Review Focus 2); BearSSL's own PKCS#8
+// encoder an oracle of the layout; every malformed input refused; Wycheproof's
 // ecdh_secp256r1_ecpoint_test.json (its compressed points: tcId 2 decodes to tcId 1's point and
 // agrees on its shared x, the 7 others are invalid_public_key, ruling F23),
 // ecdh_secp256r1_test.json (its SPKIs, decoded then derived, each refusal of an acceptable case
@@ -532,14 +532,17 @@ void default_forms_take_both() {
     BOOST_TEST(!spki_uncompressed && spki_uncompressed.error() == error::invalid_encoding);
 }
 
-// p_curve_decompress on its own: the y of its two prefixes, x not below p, an x with no point.
+// BearSSL's decompression on its own, the engine's: the y of its two prefixes, x not below p, an x
+// with no point.
 bool decompress(std::uint8_t prefix, std::span<std::uint8_t const> x, bytes& y) {
     std::array<std::uint8_t, 32> x_bytes{};
     std::ranges::copy(x, x_bytes.begin());
     std::array<std::uint8_t, 32> y_bytes{};
     y_bytes.fill(untouched_byte);
-    bool const found = crypto::detail::p_curve_decompress<crypto::families::p256>(
-        prefix, std::span<std::uint8_t const, 32>(x_bytes), y_bytes);
+    using engine =
+        crypto::detail::p_curve_engine<crypto::families::p256, crypto::backends::bearssl>;
+    bool const found =
+        engine::decompress(prefix, std::span<std::uint8_t const, 32>(x_bytes), y_bytes);
     if (!found) {
         BOOST_TEST(
             std::ranges::all_of(y_bytes, [](std::uint8_t b) { return b == untouched_byte; }));

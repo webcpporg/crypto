@@ -74,6 +74,20 @@
 // dynamic; constinit, on this declaration, states it.
 extern "C" constinit const char WEBCPP_CRYPTO_DETAIL_BEARSSL_CANARY;
 
+/**
+ * The y of a compressed P-256 point, on BearSSL's internal i31 integers: defined by
+ * src/p256_decompress_bearssl.c, compiled into /third_party//bearssl with BearSSL's internal
+ * header, which no header of crypto's includes.
+ *
+ * @param prefix The compressed point's first byte, 02 (y even) or 03 (y odd).
+ * @param x_bytes x, 32 bytes, big-endian.
+ * @param y_bytes y, 32 bytes, big-endian, written on success.
+ * @return 1; 0, with nothing written, for another prefix, an x not below p, or an x for which
+ * x^3 - 3x + b has no square root modulo p.
+ */
+extern "C" int webcpp_bearssl_p256_decompress(unsigned char prefix, unsigned char const* x_bytes,
+                                              unsigned char* y_bytes);
+
 namespace webcpp::crypto::backends {
 
 /** The backend BearSSL. @see "The backends", in the guide. */
@@ -480,6 +494,26 @@ struct p_curve_engine<families::p256, backends::bearssl> {
         return bearssl_p256()->mul(decoded_point.data(), decoded_point.size(), one_scalar.data(),
                                    one_scalar.size(), BR_EC_secp256r1) == 1 &&
                std::ranges::equal(decoded_point, point_bytes);
+    }
+
+    /**
+     * The y of a compressed point: BearSSL decodes uncompressed points alone, so its internal i31
+     * integers compute the square root SEC 1 gives for p = 3 mod 4, y = (x^3 - 3x + b)^((p + 1) /
+     * 4) mod p, checked by squaring it, and y negated when its parity is not the prefix's (owner
+     * decision of 2026-12-01). The point is not yet a key: `valid_point` checks it after.
+     *
+     * @param prefix 02 (y even) or 03 (y odd).
+     * @param x_bytes x, big-endian.
+     * @param y_bytes y, big-endian, written on success.
+     * @return False, with nothing written, for another prefix, an x not below p, or an x that is
+     * no point's.
+     */
+    [[nodiscard]] static bool decompress(std::uint8_t prefix,
+                                         std::span<std::uint8_t const, 32> x_bytes,
+                                         std::span<std::uint8_t, 32> y_bytes) noexcept {
+        WEBCPP_CRYPTO_DETAIL_P_CURVE_ENGINE_ENTERED();
+        read_canary(WEBCPP_CRYPTO_DETAIL_BEARSSL_CANARY);
+        return webcpp_bearssl_p256_decompress(prefix, x_bytes.data(), y_bytes.data()) == 1;
     }
 
     /**

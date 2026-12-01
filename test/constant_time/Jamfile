@@ -107,11 +107,13 @@ MSAN_FLAGS = -fsanitize=memory -fno-sanitize-memory-param-retval ;
 
 # BearSSL's and ctaes's sources once more, instrumented, for MemorySanitizer
 # alone (it reports falsely through code it did not compile), with
-# third_party/Jamfile's defines for Linux and webcpp's canaries.
+# third_party/Jamfile's defines for Linux, webcpp's canaries and P-256's
+# decompression.
 path-constant BEARSSL : ../../../../third_party/libs/bearssl ;
 path-constant CTAES : ../../../../third_party/libs/bitcoin/src/crypto/ctaes ;
 lib bearssl_msan
   : [ glob $(BEARSSL)/src/*.c $(BEARSSL)/src/*/*.c ] ../../src/canary_bearssl.c
+    ../../src/p256_decompress_bearssl.c
   : <link>static <warnings>off <warnings-as-errors>off <include>$(BEARSSL)/inc
     <include>$(BEARSSL)/src <include>../../include <define>BR_RDRAND=0
     <define>BR_USE_URANDOM=0 <define>BR_USE_GETENTROPY=1 <define>_DEFAULT_SOURCE

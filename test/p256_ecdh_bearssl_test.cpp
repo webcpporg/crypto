@@ -9,7 +9,7 @@
 // fixed points of the algebra, with no table: d * (d * G) is the public point of d * d mod n,
 // and d * (2 * G) the public point of 2 * d mod n, those scalars computed in the test by byte
 // arithmetic; Wycheproof's ECDH vectors on points (every case: valid ones agree, the acceptable
-// compressed point, decompressed by crypto, agrees too, and invalid ones are refused, the
+// compressed point, decompressed on BearSSL, agrees too, and invalid ones are refused, the
 // compressed ones that are no point's among them); a moved-from key pair; the output's type.
 
 #include <webcpp/crypto/backends/bearssl.hpp>

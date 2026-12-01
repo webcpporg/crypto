@@ -764,7 +764,7 @@
             "namespace": "curves",
             "api": "curves::p256::public_key",
             "header": "<webcpp/crypto/curves/p256.hpp>",
-            "what": "A validated P-256 public key, made from SEC 1's 65-byte uncompressed point, its 33-byte compressed point (y computed by crypto, a square root modulo p, on every backend) or its two coordinates; a point off the curve, a coordinate not below p, an x that is no point's or another form is `invalid_public_key`; `uncompressed()` and `compressed()` give its point back.",
+            "what": "A validated P-256 public key, made from SEC 1's 65-byte uncompressed point, its 33-byte compressed point (y computed by BearSSL's internal big integers, a square root modulo p) or its two coordinates; a point off the curve, a coordinate not below p, an x that is no point's or another form is `invalid_public_key`; `uncompressed()` and `compressed()` give its point back.",
             "section": "crypto-p256-keys",
             "backends": {
                 "bearssl": {"tests": ["p256_keys_bearssl", "p256_openssl_oracle", "p256_webcrypto_oracle", "allocation_bearssl"]},

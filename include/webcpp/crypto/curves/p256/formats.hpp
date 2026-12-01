@@ -17,9 +17,10 @@
  defined here, call.
 
  Each decoder accepts exactly what its encoder writes (design D30); a format named without a point
- form decodes both forms, the uncompressed and the compressed. A compressed point is decoded on
- every backend: crypto computes y, a square root modulo p on public data, and checks the point as
- `basic_public_key::from_bytes` checks every point (design R16).
+ form decodes both forms, the uncompressed and the compressed. A compressed point is decoded
+ by `basic_public_key::from_bytes`: on BearSSL, which decodes uncompressed points alone, its own
+ internal big integers compute y, a square root modulo p on public data, and the point is then
+ checked as every point is (design R16, as the owner amended it on 2026-12-01).
 
  The key pair's private formats exist on a backend whose secret is in the program; on a backend
  whose key pairs live in WebCrypto (`detail::asynchronous_backend_v`), `crypto::encode` refuses

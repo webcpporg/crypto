@@ -7,13 +7,14 @@
 // P-256 key pairs and public keys on BearSSL: RFC 6979's key made from its scalar, its public
 // point the RFC's and its scalar read back; the scalar's range, 0 < d < n, checked before
 // BearSSL (the engine's seam counts its calls); generate; a public key from its point and from
-// its coordinates, and from its compressed point, 33 bytes, whose y crypto computes on every
-// backend (both parities; an x not below p and an x that is no point's refused before BearSSL, as
-// the engine's seam counts), and every refusal of a point (sizes, prefixes, the hybrid forms, off
-// the curve, a coordinate not below p, the identity's encodings); a moved-from key pair; the key
-// pair's storage zero once moved from and once destroyed, read at -O2 with every call inlined
-// (the Jamfile's requirements), as ed25519_wipe_sodium_test.cpp reads Ed25519's; the types'
-// traits, the key pair contract included; and secret()'s scalar, which makes the same key pair.
+// its coordinates, and from its compressed point, 33 bytes, whose y BearSSL's internal integers
+// compute (both parities; an x not below p and an x that is no point's refused by that
+// decompression, the point's check never reached, as the engine's seam counts), and every refusal
+// of a point (sizes, prefixes, the hybrid forms, off the curve, a coordinate not below p, the
+// identity's encodings); a moved-from key pair; the key pair's storage zero once moved from and
+// once destroyed, read at -O2 with every call inlined (the Jamfile's requirements), as
+// ed25519_wipe_sodium_test.cpp reads Ed25519's; the types' traits, the key pair contract included;
+// and secret()'s scalar, which makes the same key pair.
 
 #include <cstddef>
 
@@ -217,15 +218,16 @@ void public_key_refusals() {
 
 // The compressed point (design D5, R16): 03 and the RFC's x, its y being odd, is the RFC's key; 02
 // is the other point of that x, (x, p - y); the key's compressed() is the 33 bytes. An x not
-// below p, an x whose x^3 - 3x + b has no square root and another prefix are refused before
-// BearSSL is called; a point found by the square root is checked by BearSSL, once.
+// below p and an x whose x^3 - 3x + b has no square root are refused by BearSSL's decompression,
+// one engine call, the point's check never reached; another prefix before BearSSL; a point found
+// by the square root is checked by BearSSL after, two engine calls in all.
 void public_key_from_compressed_point() {
     std::array<std::uint8_t, 33> compressed{};
     std::ranges::copy(std::span(data::rfc6979_public).first(33), compressed.begin());
     compressed[0] = 0x03;
     std::size_t const calls_before = engine_calls;
     auto const from_compressed = public_key::from_bytes(compressed);
-    BOOST_TEST_EQ(engine_calls, calls_before + 1);
+    BOOST_TEST_EQ(engine_calls, calls_before + 2);
     if (BOOST_TEST(from_compressed.has_value())) {
         BOOST_TEST(from_compressed->uncompressed() == data::rfc6979_public);
         BOOST_TEST(from_compressed->compressed() == compressed);
@@ -247,10 +249,12 @@ void public_key_from_compressed_point() {
     std::array<std::uint8_t, 33> x_is_one{0x03};
     x_is_one.back() = 1;
     BOOST_TEST(public_key::from_bytes(x_is_one).error() == error::invalid_public_key);
+    BOOST_TEST_EQ(engine_calls, calls_refused + 2);
+    std::size_t const calls_prefix = engine_calls;
     std::array<std::uint8_t, 33> hybrid_size{0x06};
     std::ranges::copy(std::span(data::rfc6979_public).subspan(1, 32), hybrid_size.begin() + 1);
     BOOST_TEST(public_key::from_bytes(hybrid_size).error() == error::invalid_public_key);
-    BOOST_TEST_EQ(engine_calls, calls_refused);
+    BOOST_TEST_EQ(engine_calls, calls_prefix);
 }
 
 void backend_choice() {

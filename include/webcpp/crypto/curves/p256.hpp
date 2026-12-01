@@ -231,8 +231,9 @@ public:
      * Makes a public key from SEC 1's uncompressed point, as WebCrypto's `exportKey("raw")`
      * writes it, or from its compressed point, on every backend.
      *
-     * A compressed point's y is computed by crypto, a square root modulo p on public data
-     * (`detail::p_curve_decompress`), and the point is then checked as an uncompressed one is.
+     * A compressed point's y is computed by the backend, a square root modulo p on public data
+     * (BearSSL's internal big integers, since BearSSL decodes uncompressed points alone), and the
+     * point is then checked as an uncompressed one is.
      *
      * @param encoded_point 65 bytes, 04, x, y; or 33 bytes, 02 or 03 by y's parity, then x.
      * @return The public key; `invalid_public_key` for another size, a first byte that is not its
@@ -243,12 +244,14 @@ public:
         std::span<std::uint8_t const> encoded_point) noexcept {
         secure::timing_guard const timing_scope;
         if (encoded_point.size() == compressed_public_key_size) {
+            if (encoded_point[0] != 0x02 && encoded_point[0] != 0x03) {
+                return error::invalid_public_key;
+            }
             std::array<std::uint8_t, public_key_size> point_bytes{0x04};
             auto const x_coordinate = encoded_point.subspan(1).template first<coordinate_size>();
             std::ranges::copy(x_coordinate, point_bytes.begin() + 1);
-            if (!detail::p_curve_decompress<families::p256>(
-                    encoded_point[0], x_coordinate,
-                    std::span(point_bytes).template last<coordinate_size>())) {
+            if (!engine::decompress(encoded_point[0], x_coordinate,
+                                    std::span(point_bytes).template last<coordinate_size>())) {
                 return error::invalid_public_key;
             }
             return checked(point_bytes);
@@ -1105,6 +1108,12 @@ struct p_curve_engine<families::p256, Backend> {
     /** Never called; fails closed. */
     template <class... Arguments>
     [[nodiscard]] static bool valid_point(Arguments&&... /*arguments*/) noexcept {
+        return false;
+    }
+
+    /** Never called; fails closed: nothing written. */
+    template <class... Arguments>
+    [[nodiscard]] static bool decompress(Arguments&&... /*arguments*/) noexcept {
         return false;
     }
 

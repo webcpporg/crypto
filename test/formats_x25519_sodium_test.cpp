@@ -458,8 +458,9 @@ void wycheproof_asn() {
             auto const public_der = test::from_hex(text_of_json(test_case.at("public")));
             auto const private_der = test::from_hex(text_of_json(test_case.at("private")));
             if (!BOOST_TEST(check_case(test_case, public_der, private_der, counts))) {
-                static_cast<void>(std::fprintf(stderr, "x25519_asn_test.json case %lld\n",
-                                               test_case.at("tcId").as_int64()));
+                static_cast<void>(
+                    std::fprintf(stderr, "x25519_asn_test.json case %lld\n",
+                                 static_cast<long long>(test_case.at("tcId").as_int64())));
             }
         }
     }
@@ -481,8 +482,9 @@ void wycheproof_pem() {
             auto const public_text = text_of_json(test_case.at("public"));
             auto const private_text = text_of_json(test_case.at("private"));
             if (!BOOST_TEST(check_case(test_case, public_text, private_text, counts))) {
-                static_cast<void>(std::fprintf(stderr, "x25519_pem_test.json case %lld\n",
-                                               test_case.at("tcId").as_int64()));
+                static_cast<void>(
+                    std::fprintf(stderr, "x25519_pem_test.json case %lld\n",
+                                 static_cast<long long>(test_case.at("tcId").as_int64())));
             }
         }
     }

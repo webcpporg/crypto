@@ -240,8 +240,8 @@ def test_an_index_entry_names_a_qualified_function_bare(scratch: Path) -> None:
     entry = generate.llms_entry(scratch, operation, 'sign')
     assert entry == '  - sign: Signs a message.', entry
     # Two functions of one bare name in the operation: each line names its class.
-    operation['functions'] = ['signer::sign', 'sign']
-    entry = generate.llms_entry(scratch, operation, 'signer::sign')
+    listed: generate.Data = {**operation, 'functions': ['signer::sign', 'sign']}
+    entry = generate.llms_entry(scratch, listed, 'signer::sign')
     assert entry == '  - signer::sign: Signs the message given in pieces.', entry
 
 

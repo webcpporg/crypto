@@ -34,7 +34,7 @@ by header:
 `agree`, `agree_hashed`, `agree_point` and `tweak_xonly`; the `public_key`
 type's `from_bytes`, `compressed`, `uncompressed` and `xonly`; `crypto::verify`
 with `crypto::signing_schemes::schnorr` and `crypto::signing_schemes::ecdsa_sha256`, `recover`, `to_der`,
-`from_der`, `normalize_low_s`, `is_low_s` and the x-only key's `tweak_xonly`;
+`from_der`, the low-S members of its ECDSA signatures and the x-only key's `tweak_xonly`;
 * `secp256k1/tweak.hpp`, tweaks of whole keys, the arithmetic of BIP 32's
 derivation and of watch-only wallets: `secret_key_tweak_add`,
 `secret_key_tweak_mul`, `secret_key_negate`, `public_key_tweak_add`,
@@ -353,10 +353,14 @@ they need the curve's order: each ECDSA curve's namespace has the same four
 functions, typed by its `ecdsa_signature`. `to_der(signature, output)` writes
 strict DER into at least `max_der_size` bytes and returns its length,
 allocating nothing; `from_der(der)` reads strict DER back into the curve's
-`ecdsa_signature`; `normalize_low_s(signature)` returns the low-S form, and
-`invalid_signature` for an r or an s that is 0 or not below n;
-`is_low_s(signature)` is true exactly when r is between 1 and n - 1 and s
-between 1 and (n - 1) / 2, and does not verify. A P-256 signature given to
+`ecdsa_signature`. Low S is a member of each ECDSA signature type (and of
+secp256k1's `recoverable_signature`), not a function of the namespace:
+`signature.low_s()` returns the low-S form, and `invalid_signature` for an r or
+an s that is 0 or not below n (and, for a recoverable signature, a recovery id
+above 3), flipping the bit 0 of a recoverable signature's recovery id when it
+replaces s, which keeps the signer; `signature.is_low_s()` is true exactly when
+r is between 1 and n - 1 and s between 1 and (n - 1) / 2, and does not verify.
+An Ed25519 or Schnorr signature has neither. A P-256 signature given to
 secp256k1's functions, or the reverse, stops the build.
 
 [#crypto-curves-factories]

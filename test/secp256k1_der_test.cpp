@@ -157,19 +157,18 @@ void normalization() {
     BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                               crypto::verification_policies::low_s_only, high, digest, public_key)
                    .error() == crypto::error::invalid_signature);
-    auto const normalized = secp::normalize_low_s(high);
+    auto const normalized = high.low_s();
     BOOST_TEST(normalized.has_value() && *normalized == signature);
     BOOST_TEST(normalized.has_value() && crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                                                         crypto::verification_policies::low_s_only,
                                                         *normalized, digest, public_key));
     // Already low-S: unchanged.
-    auto const again = secp::normalize_low_s(signature);
+    auto const again = signature.low_s();
     BOOST_TEST(again.has_value() && *again == signature);
     // Not a signature.
     std::array<std::uint8_t, 64> overflowing{};
     overflowing.fill(0xff);
-    BOOST_TEST(secp::normalize_low_s(typed(overflowing)).error() ==
-               crypto::error::invalid_signature);
+    BOOST_TEST(typed(overflowing).low_s().error() == crypto::error::invalid_signature);
 }
 
 // A compact signature of r and s, each a 32-byte big-endian number given in hex.
@@ -190,8 +189,8 @@ void low_s_answers() {
     hash.fill(0x51);
     auto const signature =
         *key.sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{hash});
-    BOOST_TEST(secp::is_low_s(signature));
-    BOOST_TEST(!secp::is_low_s(typed(test::negate_s(signature.bytes()))));
+    BOOST_TEST(signature.is_low_s());
+    BOOST_TEST(!typed(test::negate_s(signature.bytes())).is_low_s());
     constexpr std::string_view one =
         "0000000000000000000000000000000000000000000000000000000000000001";
     constexpr std::string_view zero =
@@ -204,18 +203,18 @@ void low_s_answers() {
         "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141";
     constexpr std::string_view below_order =
         "fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364140";
-    BOOST_TEST(secp::is_low_s(compact_of(one, one)));
-    BOOST_TEST(secp::is_low_s(compact_of(one, half)));
-    BOOST_TEST(!secp::is_low_s(compact_of(one, above_half)));
-    BOOST_TEST(!secp::is_low_s(compact_of(one, below_order)));
-    BOOST_TEST(secp::is_low_s(compact_of(below_order, one)));
-    BOOST_TEST(!secp::is_low_s(compact_of(zero, one)));
-    BOOST_TEST(!secp::is_low_s(compact_of(one, zero)));
-    BOOST_TEST(!secp::is_low_s(compact_of(order, one)));
-    BOOST_TEST(!secp::is_low_s(compact_of(one, order)));
+    BOOST_TEST(compact_of(one, one).is_low_s());
+    BOOST_TEST(compact_of(one, half).is_low_s());
+    BOOST_TEST(!compact_of(one, above_half).is_low_s());
+    BOOST_TEST(!compact_of(one, below_order).is_low_s());
+    BOOST_TEST(compact_of(below_order, one).is_low_s());
+    BOOST_TEST(!compact_of(zero, one).is_low_s());
+    BOOST_TEST(!compact_of(one, zero).is_low_s());
+    BOOST_TEST(!compact_of(order, one).is_low_s());
+    BOOST_TEST(!compact_of(one, order).is_low_s());
     std::array<std::uint8_t, 64> all_ones{};
     all_ones.fill(0xff);
-    BOOST_TEST(!secp::is_low_s(typed(all_ones)));
+    BOOST_TEST(!typed(all_ones).is_low_s());
 }
 
 // How many of a flag's cases the strict decoder accepts.

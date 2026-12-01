@@ -246,11 +246,11 @@ verifies under `crypto::verification_policies::low_s_only`, which refuses a high
 S with `invalid_signature` before BearSSL is called. So the policy says whose
 signature it is: `low_s_only` for a signature crypto made, or a peer of a
 protocol that requires low S; `any_s` for one a browser's WebCrypto or a passkey
-made, whose S may be high. `is_low_s(signature)`, true exactly when r is between
+made, whose S may be high. `signature.is_low_s()`, true exactly when r is between
 1 and n - 1 and s between 1 and (n - 1) / 2, tells a program which form it holds.
-`normalize_low_s(signature)` returns the low-S form of a signature made
+`signature.low_s()` returns the low-S form of a signature made
 elsewhere, such as WebCrypto's, whose S may be high, and the same signature when
-S is already low. Neither calls BearSSL: both are arithmetic on public bytes.
+S is already low. Neither calls BearSSL: both members are arithmetic on public bytes.
 
 *Example.* RFC 6979's key signs "sample", whose signature in the RFC has a
 high S: `sign` gives its low-S form. Its DER, the signature verified under
@@ -276,7 +276,7 @@ first peer whose S is high, which a WebCrypto peer's is about one signature in
 two. Such a protocol verifies under `low_s_only`.
 * The opposite: a program that verifies a browser's or a passkey's signatures
 under `low_s_only` refuses about one in two of them. Their policy is `any_s`.
-* `is_low_s` does not verify: a forged signature can have a low S. Verifying
+* `is_low_s()` does not verify: a forged signature can have a low S. Verifying
 under `low_s_only` checks both.
 * A 32-byte message is a message: `sign(crypto::signing_schemes::ecdsa_sha256, message)`
 hashes it, and only `+crypto::signing_schemes::prehashed{digest}+` is signed as given. A digest

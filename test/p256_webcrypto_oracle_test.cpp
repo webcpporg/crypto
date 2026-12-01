@@ -264,7 +264,7 @@ void judge(our_case const& ours, oracle_answer const& answer, p256::public_key c
                        *theirs, crypto::signing_schemes::prehashed{ours.digest}, public_key)
             .has_value();
     found.check(we_verify, "we verify WebCrypto's", index);
-    if (ran && theirs.has_value() && p256::is_low_s(*theirs)) {
+    if (ran && theirs.has_value() && theirs->is_low_s()) {
         ++found.low_s;
     }
     found.check(ran && bytes_of(answer.shared) == ours.shared_x, "ECDH", index);
@@ -305,7 +305,7 @@ void one_case(std::mt19937_64& rng, std::size_t index, tally& found) {
     if (!BOOST_TEST(signature.has_value()) || !BOOST_TEST(shared.has_value())) {
         return;
     }
-    BOOST_TEST(p256::is_low_s(*signature));
+    BOOST_TEST(signature->is_low_s());
     BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                               crypto::verification_policies::any_s, *signature, ours.message,
                               *public_key)

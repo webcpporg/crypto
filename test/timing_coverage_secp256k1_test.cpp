@@ -28,12 +28,12 @@
 // with Schnorr's auxiliary randomness given, agree, agree_hashed, agree_point, tweak_xonly;
 // public_key::verify of ecdsa_sha256 and of schnorr; the free recover of each recoverable scheme,
 // of a message and of a digest, crypto::verify of ecdsa_sha256 and of schnorr (against the typed
-// key and against x-only bytes), to_der, from_der, normalize_low_s, is_low_s, tweak_xonly; the free
-// synchronous forms of the members, crypto::from_secret, crypto::generate, crypto::sign (with each
-// scheme, Keccak-256's of a message and of a digest, Schnorr's randomness drawn and given, and
-// hedged) and crypto::agree, which enter their own guard before the member's, and
-// crypto::from_bytes of a public key, which holds none (the member's is its first). Not guarded (no
-// libsecp256k1 call): ecdsa_signature's, recoverable_signature's and schnorr_signature's
+// key and against x-only bytes), to_der, from_der, the ECDSA signatures' low_s and is_low_s,
+// tweak_xonly; the free synchronous forms of the members, crypto::from_secret, crypto::generate,
+// crypto::sign (with each scheme, Keccak-256's of a message and of a digest, Schnorr's randomness
+// drawn and given, and hedged) and crypto::agree, which enter their own guard before the member's,
+// and crypto::from_bytes of a public key, which holds none (the member's is its first). Not guarded
+// (no libsecp256k1 call): ecdsa_signature's, recoverable_signature's and schnorr_signature's
 // from_bytes, member and free, and bytes, and recoverable_signature's recovery_id. Its formats:
 // encode_spki, decode_spki, encode_pkcs8, decode_pkcs8. Its tweaks: secret_key_tweak_add,
 // secret_key_tweak_mul, secret_key_negate, public_key_tweak_add, public_key_tweak_mul,
@@ -578,24 +578,43 @@ void cover_signature_forms() {
     });
 }
 
-/** ECDSA's low-S functions, a refusal of each. */
+/** The ECDSA signatures' low-S members, a refusal of each. */
 void cover_low_s() {
     auto const signer = keypair_of(0x62);
     auto const ecdsa = signer.sign(crypto::signing_schemes::ecdsa_sha256,
                                    crypto::signing_schemes::prehashed{secret_bytes(0x5e)});
-    if (!BOOST_TEST(ecdsa.has_value())) {
+    auto const recoverable = signer.sign(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                         crypto::signing_schemes::prehashed{secret_bytes(0x5e)});
+    if (!BOOST_TEST(ecdsa.has_value()) || !BOOST_TEST(recoverable.has_value())) {
         return;
     }
     secp::ecdsa_signature const zero_signature{};
-    covered("secp256k1::normalize_low_s on secp256k1",
-            [&] { BOOST_TEST(secp::normalize_low_s(*ecdsa).has_value()); });
-    covered("secp256k1::is_low_s on secp256k1", [&] { BOOST_TEST(secp::is_low_s(*ecdsa)); });
-    covered("secp256k1::normalize_low_s of a zero signature on secp256k1", [&] {
-        BOOST_TEST(secp::normalize_low_s(zero_signature).error() ==
-                   crypto::error::invalid_signature);
-    });
-    covered("secp256k1::is_low_s of a zero signature on secp256k1",
-            [&] { BOOST_TEST(!secp::is_low_s(zero_signature)); });
+    secp::recoverable_signature const zero_recoverable{};
+    constexpr char const* ecdsa_tag = "secp256k1_ecdsa_signature_tag::";
+    constexpr char const* recoverable_tag = "secp256k1_recoverable_signature_tag::";
+    covered("secp256k1::ecdsa_signature::low_s on secp256k1", std::string(ecdsa_tag) + "low_s",
+            [&] { BOOST_TEST(ecdsa->low_s().has_value()); });
+    covered("secp256k1::ecdsa_signature::is_low_s on secp256k1",
+            std::string(ecdsa_tag) + "is_low_s", [&] { BOOST_TEST(ecdsa->is_low_s()); });
+    covered("secp256k1::ecdsa_signature::low_s of a zero signature on secp256k1",
+            std::string(ecdsa_tag) + "low_s", [&] {
+                BOOST_TEST(zero_signature.low_s().error() == crypto::error::invalid_signature);
+            });
+    covered("secp256k1::ecdsa_signature::is_low_s of a zero signature on secp256k1",
+            std::string(ecdsa_tag) + "is_low_s", [&] { BOOST_TEST(!zero_signature.is_low_s()); });
+    covered("secp256k1::recoverable_signature::low_s on secp256k1",
+            std::string(recoverable_tag) + "low_s",
+            [&] { BOOST_TEST(recoverable->low_s().has_value()); });
+    covered("secp256k1::recoverable_signature::is_low_s on secp256k1",
+            std::string(recoverable_tag) + "is_low_s",
+            [&] { BOOST_TEST(recoverable->is_low_s()); });
+    covered("secp256k1::recoverable_signature::low_s of a zero signature on secp256k1",
+            std::string(recoverable_tag) + "low_s", [&] {
+                BOOST_TEST(zero_recoverable.low_s().error() == crypto::error::invalid_signature);
+            });
+    covered("secp256k1::recoverable_signature::is_low_s of a zero signature on secp256k1",
+            std::string(recoverable_tag) + "is_low_s",
+            [&] { BOOST_TEST(!zero_recoverable.is_low_s()); });
 }
 
 // ---------------------------------------------------------------------------------------------

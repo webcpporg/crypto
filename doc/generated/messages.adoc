@@ -417,6 +417,12 @@ The fix: Add `+/webcpp/crypto//kx-default+`, which links `+/third_party//sodium+
 
 The fix: Return `+std::optional<std::span<std::uint8_t const, 32>>+`, a span over a tweak the lookup keeps, such as a map's entry; never the tweak by value.
 
+|`+low_s_on_ed25519+`
+|native, wasip2, wasip3
+|`+invalid reference to function 'low_s': constraints not satisfied+`
+
+The fix: Only an ECDSA signature has low S: Ed25519 and Schnorr signatures have no `+is_low_s()+` or `+low_s()+`, and need none, for no other S verifies as theirs.
+
 |`+make_removed+`
 |native, wasip2, wasip3
 |`+no member named 'make' in+`
@@ -937,7 +943,7 @@ The fix: Verify a BIP340 signature with `+crypto::signing_schemes::schnorr+`, it
 |native, wasip2, wasip3
 |`+webcpp::crypto: verify: crypto::signing_schemes::ecdsa_sha256 on a secp256k1 key takes crypto::verification_policies::low_s_only.+`
 
-The fix: Verify secp256k1's ECDSA under `+crypto::verification_policies::low_s_only+`, its only policy, as libsecp256k1 and Bitcoin's rule; a signature whose S is high is made low with `+normalize_low_s+` first.
+The fix: Verify secp256k1's ECDSA under `+crypto::verification_policies::low_s_only+`, its only policy, as libsecp256k1 and Bitcoin's rule; a signature whose S is high is made low with `+signature.low_s()+` first.
 
 |`+verify_without_policy+`
 |native, wasip2, wasip3
@@ -1778,6 +1784,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Return `+std::optional<std::span<std::uint8_t const, 32>>+`, a span over a tweak the lookup keeps, such as a map's entry; never the tweak by value.
 
+|`+low_s_on_ed25519+`
+|the compile
+|Only an ECDSA signature has low S: Ed25519 and Schnorr signatures have no `+is_low_s()+` or `+low_s()+`, and need none, for no other S verifies as theirs.
+
 |`+memory_missing_definition_from_key+`
 |the link
 |Define `+std::pmr::memory_resource& webcpp::crypto::openssl_memory_resource() noexcept+` once in the program, returning a resource that is never destroyed.
@@ -1876,7 +1886,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+verify_secp256k1_any_s+`
 |the compile
-|Verify secp256k1's ECDSA under `+crypto::verification_policies::low_s_only+`, its only policy, as libsecp256k1 and Bitcoin's rule; a signature whose S is high is made low with `+normalize_low_s+` first.
+|Verify secp256k1's ECDSA under `+crypto::verification_policies::low_s_only+`, its only policy, as libsecp256k1 and Bitcoin's rule; a signature whose S is high is made low with `+signature.low_s()+` first.
 
 |`+verify_without_policy+`
 |the compile

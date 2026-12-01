@@ -154,7 +154,7 @@
 |<<crypto-wallets-key,[.keep]`+wallet_key.cpp+`>>
 
 |Sign a Bitcoin SegWit v0 input (a domain library's job)
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{sighash})+`, `+to_der+`, `+is_low_s+`, `+normalize_low_s+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{sighash})+`, `+to_der+`, `+signature.is_low_s()+`, `+signature.low_s()+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
@@ -268,7 +268,7 @@
 |<<crypto-p256-keys,[.keep]`+p256_keys.cpp+`>>
 
 |Sign what a browser's WebCrypto verifies and verify what it signs (ECDSA on P-256 with SHA-256), low S where a protocol requires it, as webcpp::trystero's handshakes
-|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+crypto::verify+`, `+is_low_s+`, `+normalize_low_s+`; `+to_der+`, `+from_der+` for X.509
+|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+crypto::verify+`, `+signature.is_low_s()+`, `+signature.low_s()+`; `+to_der+`, `+from_der+` for X.509
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`
@@ -290,7 +290,7 @@
 |<<crypto-p256-formats,[.keep]`+p256_key_formats.cpp+`>>
 
 |Sign a peer-to-peer handshake a browser's WebCrypto verifies, low S, check the peer's, and derive the session key from ECDH (Trystero's protocol is webcpp::trystero's)
-|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{digest})+`, `+is_low_s+`, `+crypto::verify+`, `+keypair::agree+`; `+webcpp::hash::hkdf+` for the key
+|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{digest})+`, `+signature.is_low_s()+`, `+crypto::verify+`, `+keypair::agree+`; `+webcpp::hash::hkdf+` for the key
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`

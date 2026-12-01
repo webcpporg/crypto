@@ -113,7 +113,7 @@ int main() {
         return 1;
     }
     std::printf("strict der round trip ok\n");
-    if (!secp256k1::is_low_s(*signature) ||
+    if (!signature->is_low_s() ||
         !crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                         crypto::verification_policies::low_s_only, *signature,
                         crypto::signing_schemes::prehashed{sighash}, *public_key)) {
@@ -139,8 +139,8 @@ int main() {
     }
     std::printf("high-S refused: invalid_signature\n");
     // A signature from elsewhere can be brought to the low-S form before it is checked.
-    auto const normalized = secp256k1::normalize_low_s(high);
-    if (secp256k1::is_low_s(high) || !normalized || *normalized != *signature ||
+    auto const normalized = high.low_s();
+    if (high.is_low_s() || !normalized || *normalized != *signature ||
         !crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                         crypto::verification_policies::low_s_only, *normalized,
                         crypto::signing_schemes::prehashed{sighash}, *public_key)) {

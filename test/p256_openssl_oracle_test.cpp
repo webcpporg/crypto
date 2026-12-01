@@ -12,7 +12,7 @@
 //   EVP_PKEY_fromdata), OpenSSL's point equal to ours; a random 32-byte digest; OpenSSL signs it
 //   with RFC 6979's nonce over SHA-256 (the parameters `nonce-type` 1 and `digest` "SHA256",
 //   OpenSSL 3.2 and later), and its DER signature through from_der, made low S by
-//   normalize_low_s, equals the bytes of sign(ecdsa_sha256, prehashed{digest}), which signs low
+//   low_s, equals the bytes of sign(ecdsa_sha256, prehashed{digest}), which signs low
 //   S; OpenSSL verifies to_der of ours, and crypto::verify accepts OpenSSL's as it signed it,
 //   high S or low.
 // - ECDH: two random key pairs; EVP_PKEY_derive of the first with the second's public key equals
@@ -326,7 +326,7 @@ bool signature_case(std::mt19937_64& generator, std::size_t index) {
         BOOST_TEST(openssl_point(key.get()) == bytes_of(public_key->uncompressed()));
     bytes const theirs_der = openssl_sign(key.get(), digest);
     auto const theirs = p256::from_der(theirs_der);
-    auto const theirs_low = theirs ? p256::normalize_low_s(*theirs) : theirs;
+    auto const theirs_low = theirs ? theirs->low_s() : theirs;
     bool const same_signature =
         BOOST_TEST(theirs_low.has_value()) && BOOST_TEST(*theirs_low == *ours);
     std::array<std::uint8_t, p256::max_der_size> der{};

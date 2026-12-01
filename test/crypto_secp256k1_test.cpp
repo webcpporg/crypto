@@ -34,8 +34,6 @@ static_assert(webcpp::crypto::can_verify<webcpp::crypto::signing_schemes::ecdsa_
                                          webcpp::crypto::verification_policies::low_s_only_t,
                                          secp::ecdsa_signature, std::span<std::uint8_t const>,
                                          secp::public_key>);
-static_assert(std::is_function_v<decltype(secp::normalize_low_s<>)>);
-static_assert(std::is_function_v<decltype(secp::is_low_s<>)>);
 static_assert(std::is_function_v<decltype(secp::secret_key_tweak_add<>)>);
 static_assert(std::is_function_v<decltype(secp::public_key_combine<>)>);
 static_assert(std::is_function_v<decltype(secp::decode_spki<>)>);

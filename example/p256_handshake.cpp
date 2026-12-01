@@ -178,7 +178,7 @@ struct peer {
         if (!signature) {
             return verdict::bad_signature;
         }
-        if (!p256::is_low_s(*signature)) {
+        if (!signature->is_low_s()) {
             return verdict::high_s;
         }
         if (!crypto::verify(crypto::signing_schemes::ecdsa_sha256,

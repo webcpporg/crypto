@@ -8,7 +8,7 @@
 // equal and random_device's fill, ChaCha20-Poly1305's from_key, seal, open (good and failed)
 // and move, and P-256's key pair from_secret and generate, public key from_bytes and
 // from_coordinates, sign(ecdsa_sha256, ...) and crypto::verify of a message and of a digest,
-// to_der, from_der, normalize_low_s, is_low_s, agree, encode_spki, decode_spki, encode_pkcs8 and
+// to_der, from_der, low_s, is_low_s, agree, encode_spki, decode_spki, encode_pkcs8 and
 // decode_pkcs8 make no call of operator new, nor of the C library's allocator where the target lets
 // a program count it; a control proves the counter moves.
 
@@ -77,8 +77,8 @@ void p256_calls() {
     if (BOOST_TEST(written.has_value())) {
         BOOST_TEST(p256::from_der(std::span(der).first(*written)).has_value());
     }
-    BOOST_TEST(p256::normalize_low_s(*signature).has_value());
-    BOOST_TEST(p256::is_low_s(*signature));
+    BOOST_TEST(signature->low_s().has_value());
+    BOOST_TEST(signature->is_low_s());
     BOOST_TEST(pair->agree(*key).has_value());
     std::array<std::uint8_t, p256::max_spki_size> spki{};
     std::array<std::uint8_t, p256::max_pkcs8_size> pkcs8{};

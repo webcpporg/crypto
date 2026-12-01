@@ -72,7 +72,7 @@ int main() {
     }
     print("signature ", signature->bytes());
     // Always low S: the RFC's own S is high, and sign gives n - s.
-    std::printf("low S      %s\n", p256::is_low_s(*signature) ? "yes" : "no");
+    std::printf("low S      %s\n", signature->is_low_s() ? "yes" : "no");
 
     // DER, for X.509 and OpenSSL: at most max_der_size bytes, its length returned.
     std::array<std::uint8_t, p256::max_der_size> der{};

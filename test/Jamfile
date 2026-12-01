@@ -396,6 +396,9 @@ webcpp.compile secp256k1_keccak_alone : secp256k1_keccak_alone_test.cpp
 crypto-run crypto_openssl_alone : crypto_openssl_alone_test.cpp
   : <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
 crypto-run secp256k1 : secp256k1_test.cpp : <library>/third_party//secp256k1 ;
+# Low S as members of the ECDSA signatures: P-256's call no backend, secp256k1's enter
+# libsecp256k1's, and a recoverable one's flips its recovery id with its s.
+crypto-run signature_low_s : signature_low_s_test.cpp : <library>/third_party//secp256k1 ;
 crypto-run secp256k1_allocation : secp256k1_allocation_test.cpp
   : <library>/third_party//secp256k1 ;
 crypto-run secp256k1_bip340 : secp256k1_bip340_test.cpp

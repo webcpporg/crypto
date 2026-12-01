@@ -123,7 +123,7 @@ counts run(std::string const& name, Decode decode) {
                 ++seen.valid;
                 if (!verified) {
                     report(name, t, "valid signature refused");
-                } else if (!p256::is_low_s(*decoded)) {
+                } else if (!decoded->is_low_s()) {
                     ++seen.valid_high_s;
                 }
             } else if (verdict == "invalid") {

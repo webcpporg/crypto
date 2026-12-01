@@ -89,7 +89,7 @@ int main() {
     }
     print("der    ", std::span<std::uint8_t const>(der).first(*der_size));
     // end::sighash[]
-    std::printf("verified, low S: %s\n", secp256k1::is_low_s(*signature) ? "yes" : "no");
+    std::printf("verified, low S: %s\n", signature->is_low_s() ? "yes" : "no");
     return 0;
 }
 

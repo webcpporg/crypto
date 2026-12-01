@@ -232,10 +232,10 @@ void ecdsa() {
                    .has_value());
     // Low-S: s is at most half the group order, so its first byte is below 0x80.
     BOOST_TEST(signature->bytes()[32] < 0x80);
-    BOOST_TEST(secp::is_low_s(*signature));
+    BOOST_TEST(signature->is_low_s());
     // The high-S form of the same signature is refused, as libsecp256k1's verify refuses it.
     auto const high = typed<secp::ecdsa_signature>(webcpp::test::negate_s(signature->bytes()));
-    BOOST_TEST(!secp::is_low_s(high));
+    BOOST_TEST(!high.is_low_s());
     BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                               crypto::verification_policies::low_s_only, high,
                               crypto::signing_schemes::prehashed{hash}, *public_key)
@@ -550,7 +550,7 @@ static_assert(std::is_same_v<decltype(std::declval<secp::keypair const&>().sign(
                                  std::declval<std::span<std::uint8_t const, 32>>())),
                              boost::system::result<secp::schnorr_signature>>);
 static_assert(
-    std::is_same_v<decltype(secp::is_low_s(std::declval<secp::ecdsa_signature>())), bool>);
+    std::is_same_v<decltype(std::declval<secp::ecdsa_signature const&>().is_low_s()), bool>);
 
 // The three agreements of two key pairs agree; agree is agree_point's x, and agree_hashed is
 // libsecp256k1's own secp256k1_ecdh with its default hash; the peer's uncompressed form makes the

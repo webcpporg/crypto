@@ -267,7 +267,7 @@ signature has two forms, s and n - s, and both verify under
 `crypto::verification_policies::any_s`; a protocol that requires one form, low
 S, gets it from `sign`, which signs no other, and its receiver verifies under
 `low_s_only`, which refuses the other form before BearSSL is called; the
-example checks `is_low_s` first too, so that its verdict names the reason. The session key comes
+example checks `is_low_s()` first too, so that its verdict names the reason. The session key comes
 from ECDH's x of the two session key pairs, which is not a key by itself,
 through HKDF (<<crypto-p256-ecdh>>;
 link:https://www.rfc-editor.org/rfc/rfc5869[RFC 5869]). The example builds this

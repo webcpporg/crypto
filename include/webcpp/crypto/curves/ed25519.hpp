@@ -86,6 +86,8 @@ struct ed25519_keypair_access;
 struct ed25519_signature_tag {
     /** No recovery id. */
     static constexpr bool recoverable = false;
+    /** Not ECDSA: no low S. */
+    static constexpr bool ecdsa = false;
 };
 
 }  // namespace webcpp::crypto::detail

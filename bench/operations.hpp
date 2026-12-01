@@ -489,7 +489,7 @@ public:
         return crypto::verify(signing_schemes::ecdsa_sha256, verification_policies::low_s_only,
                               signature, signing_schemes::prehashed{digest_}, public_key)
                    .has_value() &&
-               curves::p256::is_low_s(signature);
+               signature.is_low_s();
     }
 
 private:

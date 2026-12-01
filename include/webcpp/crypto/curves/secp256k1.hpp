@@ -19,7 +19,7 @@
  32-byte x-only form, under `crypto::verification_policies::canonical`; `recover`, the signer's
  key, under either recoverable scheme and `low_s_only`; ECDH
  in three forms, `agree` (the shared x, as P-256's), `agree_hashed` and `agree_point`, each a
- secret; ECDSA's DER form, `normalize_low_s` and `is_low_s`, the tweak of an x-only key, and the
+ secret; ECDSA's DER form, the tweak of an x-only key, and the
  workspace a function over many keys borrows.
 
  @see "secp256k1", in the guide.
@@ -77,18 +77,65 @@ namespace webcpp::crypto::detail {
 struct secp256k1_ecdsa_signature_tag {
     /** No recovery id. */
     static constexpr bool recoverable = false;
+    /** ECDSA: `is_low_s()` and `low_s()`. */
+    static constexpr bool ecdsa = true;
+
+    /**
+     * Whether the signature is in its low-S form: 0 < r < n and 0 < s <= (n - 1) / 2
+     * (`secp256k1_ecdsa_signature_normalize`), under libsecp256k1's guard, canary and self-test. It
+     * does not verify the signature.
+     *
+     * @param signature_bytes The signature's 64 bytes.
+     * @return Whether it is low S.
+     */
+    [[nodiscard]] static bool is_low_s(std::span<std::uint8_t const, 64> signature_bytes) noexcept;
+
+    /**
+     * The low-S form of the signature: s replaced by n - s when it is above (n - 1) / 2.
+     *
+     * @param signature_bytes The signature's 64 bytes.
+     * @return The low-S bytes; `invalid_signature` when r or s is 0 or not below n.
+     */
+    [[nodiscard]] static boost::system::result<std::array<std::uint8_t, 64>> low_s(
+        std::span<std::uint8_t const, 64> signature_bytes) noexcept;
 };
 
 /** The tag of `curves::secp256k1::recoverable_signature`. */
 struct secp256k1_recoverable_signature_tag {
     /** The last byte is the recovery id. */
     static constexpr bool recoverable = true;
+    /** ECDSA: `is_low_s()` and `low_s()`. */
+    static constexpr bool ecdsa = true;
+
+    /**
+     * Whether the signature is in its low-S form: 0 < r < n and 0 < s <= (n - 1) / 2, and the
+     * recovery id 0 to 3
+     * (`secp256k1_ecdsa_signature_normalize`), under libsecp256k1's guard, canary and self-test. It
+     * does not verify the signature.
+     *
+     * @param signature_bytes The signature's 65 bytes.
+     * @return Whether it is low S.
+     */
+    [[nodiscard]] static bool is_low_s(std::span<std::uint8_t const, 65> signature_bytes) noexcept;
+
+    /**
+     * The low-S form of the signature: s replaced by n - s when it is above (n - 1) / 2, with bit 0
+     * of the recovery id flipped, which keeps the signer.
+     *
+     * @param signature_bytes The signature's 65 bytes.
+     * @return The low-S bytes; `invalid_signature` when r or s is 0 or not below n, or the recovery
+     * id is above 3.
+     */
+    [[nodiscard]] static boost::system::result<std::array<std::uint8_t, 65>> low_s(
+        std::span<std::uint8_t const, 65> signature_bytes) noexcept;
 };
 
 /** The tag of `curves::secp256k1::schnorr_signature`. */
 struct secp256k1_schnorr_signature_tag {
     /** No recovery id. */
     static constexpr bool recoverable = false;
+    /** Not ECDSA: no low S. */
+    static constexpr bool ecdsa = false;
 };
 
 /**
@@ -402,6 +449,32 @@ private:
 }
 
 /**
+ * The low-S form of a compact ECDSA signature, under libsecp256k1's canary and self-test; the work
+ * of both tags' `is_low_s` and `low_s`, whose public functions hold the guard.
+ *
+ * @param compact_signature The 64 bytes, r then s.
+ * @param low_bytes Where the low-S 64 bytes go.
+ * @param was_high Whether s was above half the group order, so that it was replaced.
+ * @return Whether r and s are in range: false is `invalid_signature` to the caller.
+ */
+[[nodiscard]] inline bool secp256k1_low_s_of(std::span<std::uint8_t const, 64> compact_signature,
+                                             std::array<std::uint8_t, 64>& low_bytes,
+                                             bool& was_high) noexcept {
+    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
+    secp256k1_selftest();
+    secp256k1_ecdsa_signature parsed_value{};
+    if (!secp256k1_parse_compact(compact_signature, parsed_value)) {
+        return false;
+    }
+    // libsecp256k1 returns 1 when s was high, and normalizes in place.
+    was_high = secp256k1_ecdsa_signature_normalize(secp256k1_context_static, &parsed_value,
+                                                   &parsed_value) != 0;
+    secp256k1_ecdsa_signature_serialize_compact(secp256k1_context_static, low_bytes.data(),
+                                                &parsed_value);
+    return true;
+}
+
+/**
  * The 32-byte digest ECDSA over SHA-256 signs and verifies: a marker's digest, copied, or the
  * SHA-256 of a message.
  *
@@ -536,6 +609,75 @@ struct secp256k1_refusal<families::secp256k1, Backend, false> {
 template <class Family, class Backend>
 inline constexpr bool secp256k1_refuses_others = sizeof(secp256k1_refusal<Family, Backend>) != 0;
 
+inline bool secp256k1_ecdsa_signature_tag::is_low_s(
+    std::span<std::uint8_t const, 64> signature_bytes) noexcept {
+    secure::timing_guard const timing_scope;
+    static_assert(
+        secp256k1_refuses_others<families::secp256k1, default_backend_t<families::secp256k1>>);
+    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
+    secp256k1_selftest();
+    secp256k1_ecdsa_signature parsed_value{};
+    if (!secp256k1_parse_compact(signature_bytes, parsed_value)) {
+        return false;
+    }
+    // libsecp256k1 returns 1 when s was high, and writes nothing when the output is null.
+    return secp256k1_ecdsa_signature_normalize(secp256k1_context_static, nullptr, &parsed_value) ==
+           0;
+}
+
+inline boost::system::result<std::array<std::uint8_t, 64>> secp256k1_ecdsa_signature_tag::low_s(
+    std::span<std::uint8_t const, 64> signature_bytes) noexcept {
+    secure::timing_guard const timing_scope;
+    static_assert(
+        secp256k1_refuses_others<families::secp256k1, default_backend_t<families::secp256k1>>);
+    std::array<std::uint8_t, 64> low_bytes{};
+    bool was_high = false;
+    if (!secp256k1_low_s_of(signature_bytes, low_bytes, was_high)) {
+        return error::invalid_signature;
+    }
+    return low_bytes;
+}
+
+inline bool secp256k1_recoverable_signature_tag::is_low_s(
+    std::span<std::uint8_t const, 65> signature_bytes) noexcept {
+    secure::timing_guard const timing_scope;
+    static_assert(
+        secp256k1_refuses_others<families::secp256k1, default_backend_t<families::secp256k1>>);
+    if (signature_bytes[64] > 3) {
+        return false;
+    }
+    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
+    secp256k1_selftest();
+    secp256k1_ecdsa_signature parsed_value{};
+    if (!secp256k1_parse_compact(signature_bytes.first<64>(), parsed_value)) {
+        return false;
+    }
+    return secp256k1_ecdsa_signature_normalize(secp256k1_context_static, nullptr, &parsed_value) ==
+           0;
+}
+
+inline boost::system::result<std::array<std::uint8_t, 65>>
+secp256k1_recoverable_signature_tag::low_s(
+    std::span<std::uint8_t const, 65> signature_bytes) noexcept {
+    secure::timing_guard const timing_scope;
+    static_assert(
+        secp256k1_refuses_others<families::secp256k1, default_backend_t<families::secp256k1>>);
+    if (signature_bytes[64] > 3) {
+        return error::invalid_signature;
+    }
+    std::array<std::uint8_t, 64> compact_bytes{};
+    bool was_high = false;
+    if (!secp256k1_low_s_of(signature_bytes.first<64>(), compact_bytes, was_high)) {
+        return error::invalid_signature;
+    }
+    std::array<std::uint8_t, 65> low_bytes{};
+    std::ranges::copy(compact_bytes, low_bytes.begin());
+    // n - s is the other s of the same signature: R's y flips with it, and so does the id's parity.
+    low_bytes[64] =
+        was_high ? static_cast<std::uint8_t>(signature_bytes[64] ^ 1U) : signature_bytes[64];
+    return low_bytes;
+}
+
 /**
  * Verifies a BIP340 signature against an x-only key already parsed, with libsecp256k1's static
  * context: the end of every verification of `schnorr`, whose public functions hold the guard.
@@ -631,7 +773,7 @@ namespace webcpp::crypto::curves::secp256k1 {
  * `crypto::verify(crypto::signing_schemes::ecdsa_sha256, ...)` takes.
  *
  * Each of r and s is 32 bytes big-endian (libsecp256k1's compact form). `from_bytes` checks the
- * size alone; whether r and s are in range, and s low, is verification's and `normalize_low_s`'s
+ * size alone; whether r and s are in range, and s low, is verification's and `low_s()`'s
  * judgment.
  */
 using ecdsa_signature = detail::basic_signature<detail::secp256k1_ecdsa_signature_tag, 64>;
@@ -1794,62 +1936,6 @@ template <class Backend = default_backend_t<families::secp256k1>>
 }
 
 /**
- * The low-S form of a compact ECDSA signature (`secp256k1_ecdsa_signature_normalize`), the
- * only form `crypto::verify` accepts on secp256k1; a low-S signature is returned unchanged.
- *
- * Tip: `sign` gives the low form already; normalizing makes a signature malleable on purpose,
- * only for signatures from a signer that does not enforce low S.
- *
- * @tparam Backend The backend, `backends::secp256k1`.
- * @param signature_value The signature.
- * @return The signature, r then n - s when s was above half the group order;
- * `invalid_signature` when r or s is zero or not below the group order.
- */
-template <class Backend = default_backend_t<families::secp256k1>>
-[[nodiscard]] boost::system::result<ecdsa_signature> normalize_low_s(
-    ecdsa_signature const& signature_value) noexcept {
-    secure::timing_guard const timing_scope;
-    static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    secp256k1_ecdsa_signature parsed_value{};
-    if (!webcpp::crypto::detail::secp256k1_parse_compact(signature_value.bytes(), parsed_value)) {
-        return error::invalid_signature;
-    }
-    secp256k1_ecdsa_signature_normalize(secp256k1_context_static, &parsed_value, &parsed_value);
-    std::array<std::uint8_t, 64> output_bytes{};
-    secp256k1_ecdsa_signature_serialize_compact(secp256k1_context_static, output_bytes.data(),
-                                                &parsed_value);
-    return webcpp::crypto::detail::signature_access::of<ecdsa_signature>(output_bytes);
-}
-
-/**
- * Whether a compact ECDSA signature is in its low-S form, the only form `crypto::verify` accepts
- * on secp256k1, as a protocol checks what it relays (Bitcoin's standardness); `sign` gives the
- * low form.
- *
- * It does not verify the signature.
- *
- * @tparam Backend The backend, `backends::secp256k1`.
- * @param signature_value The signature.
- * @return True exactly when 0 < r < n and 0 < s <= (n - 1) / 2, n the group order.
- */
-template <class Backend = default_backend_t<families::secp256k1>>
-[[nodiscard]] bool is_low_s(ecdsa_signature const& signature_value) noexcept {
-    secure::timing_guard const timing_scope;
-    static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    secp256k1_ecdsa_signature parsed_value{};
-    if (!webcpp::crypto::detail::secp256k1_parse_compact(signature_value.bytes(), parsed_value)) {
-        return false;
-    }
-    // libsecp256k1 returns 1 when s was high, and writes nothing when the output is null.
-    return secp256k1_ecdsa_signature_normalize(secp256k1_context_static, nullptr, &parsed_value) ==
-           0;
-}
-
-/**
  * Tweaks an x-only public key by a 32-byte tweak t: P + t*G, with libsecp256k1's static
  * context, which allocates nothing (`secp256k1_xonly_pubkey_tweak_add`).
  *
@@ -1899,7 +1985,7 @@ namespace webcpp::crypto {
  *
  * It takes `crypto::verification_policies::low_s_only` alone (design D9): a high S is refused, as
  * libsecp256k1 refuses it (Bitcoin's policy); `sign` gives low S, and
- * `curves::secp256k1::normalize_low_s` makes a high one low.
+ * `ecdsa_signature::low_s()` makes a high one low.
  *
  * @tparam Backend The backend, `backends::secp256k1`, the only one; another stops the build.
  * @tparam Policy `crypto::verification_policies::low_s_only_t`; anything else stops the build.

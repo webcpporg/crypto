@@ -27,7 +27,7 @@
 //   crypto::from_secret, crypto::generate, crypto::sign and crypto::agree, which enter their own
 //   guard before the member's, and crypto::from_bytes, which holds none (the member's is its
 //   first); not guarded (no BearSSL call): public_key, secret, uncompressed, encode_spki,
-//   encode_pkcs8, basic_keypair's move constructor and move assignment, and normalize_low_s and
+//   encode_pkcs8, basic_keypair's move constructor and move assignment, and low_s and
 //   is_low_s, which test/timing_test.cpp calls without a backend, and ecdsa_signature's
 //   from_bytes, member and free, and bytes; and the asynchronous
 //   async_from_secret, async_generate, async_sign and async_verify (ecdsa_sha256, of a message and

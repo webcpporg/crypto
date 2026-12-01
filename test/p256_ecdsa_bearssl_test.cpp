@@ -12,7 +12,7 @@
 // high one refused under low_s_only, and every refusal (a bit of the digest, of r or of s, another
 // key, r or s 0 or n), and the digests 0 modulo n
 // that BearSSL refuses; a 32-byte message hashed, never read as a digest; the empty message;
-// is_low_s and normalize_low_s at their boundary; low S over 1,000 signatures of random digests
+// is_low_s and low_s at their boundary; low S over 1,000 signatures of random digests
 // under a key and 256 of random messages under keys of their own, all drawn from a printed seed
 // that a define replays; DER both ways against encodings written by hand, the short buffer, the
 // strict decoder's refusals and integers shorter than 32 bytes, typed both ways.
@@ -193,7 +193,7 @@ void sign_normalizes_raw_s() {
 // RFC 6979, section A.2.5, the message "sample" itself, hashed inside sign: the section's r, and
 // n - s for the section's s, which is high; crypto::verify accepts the section's own high-S
 // signature, made with from_bytes as one received is, as well as sign's; is_low_s tells the two
-// apart, and normalize_low_s of the section's signature is sign's.
+// apart, and low_s of the section's signature is sign's.
 void rfc6979_sample_message() {
     auto const key = keypair::from_secret(data::rfc6979_scalar);
     auto const verifier = public_key::from_bytes(data::rfc6979_public);
@@ -227,9 +227,9 @@ void rfc6979_sample_message() {
                               crypto::verification_policies::low_s_only, *signed_message,
                               text_bytes("sample"), *verifier)
                    .has_value());
-    BOOST_TEST(!p256::is_low_s(section));
-    BOOST_TEST(p256::is_low_s(*signed_message));
-    auto const normalized = p256::normalize_low_s(section);
+    BOOST_TEST(!section.is_low_s());
+    BOOST_TEST(signed_message->is_low_s());
+    auto const normalized = section.low_s();
     if (BOOST_TEST(normalized.has_value())) {
         BOOST_TEST(*normalized == *signed_message);
     }
@@ -373,14 +373,14 @@ void zero_digest() {
 }
 
 void low_s() {
-    BOOST_TEST(!p256::is_low_s(typed(data::rfc6979_sample)));
-    BOOST_TEST(p256::is_low_s(typed(data::rfc6979_sample_low_s)));
-    BOOST_TEST(p256::is_low_s(typed(data::rfc6979_test)));
-    auto const normalized = p256::normalize_low_s(typed(data::rfc6979_sample));
+    BOOST_TEST(!typed(data::rfc6979_sample).is_low_s());
+    BOOST_TEST(typed(data::rfc6979_sample_low_s).is_low_s());
+    BOOST_TEST(typed(data::rfc6979_test).is_low_s());
+    auto const normalized = typed(data::rfc6979_sample).low_s();
     if (BOOST_TEST(normalized.has_value())) {
         BOOST_TEST(normalized->bytes() == data::rfc6979_sample_low_s);
     }
-    auto const unchanged = p256::normalize_low_s(typed(data::rfc6979_test));
+    auto const unchanged = typed(data::rfc6979_test).low_s();
     if (BOOST_TEST(unchanged.has_value())) {
         BOOST_TEST(unchanged->bytes() == data::rfc6979_test);
     }
@@ -390,9 +390,9 @@ void low_s() {
     auto const half = typed(joined(r, data::half_order));
     auto above_half = data::half_order;
     ++above_half.back();  // ends with a8: no carry
-    BOOST_TEST(p256::is_low_s(half));
-    BOOST_TEST(!p256::is_low_s(typed(joined(r, above_half))));
-    auto const lowered = p256::normalize_low_s(typed(joined(r, above_half)));
+    BOOST_TEST(half.is_low_s());
+    BOOST_TEST(!typed(joined(r, above_half)).is_low_s());
+    auto const lowered = typed(joined(r, above_half)).low_s();
     if (BOOST_TEST(lowered.has_value())) {
         BOOST_TEST(*lowered == half);
     }
@@ -401,8 +401,8 @@ void low_s() {
     auto const s = s_of(data::rfc6979_test);
     for (auto const& out_of_range :
          {joined(zero, s), joined(r, zero), joined(data::order, s), joined(r, data::order)}) {
-        BOOST_TEST(p256::normalize_low_s(typed(out_of_range)).error() == error::invalid_signature);
-        BOOST_TEST(!p256::is_low_s(typed(out_of_range)));
+        BOOST_TEST(typed(out_of_range).low_s().error() == error::invalid_signature);
+        BOOST_TEST(!typed(out_of_range).is_low_s());
     }
 }
 
@@ -435,7 +435,7 @@ keypair drawn_keypair(std::mt19937_64& generator) {
 }
 
 // 1,000 signatures of random digests under a key: each low S, verified, and its high-S form,
-// n - s, verified too, is_low_s false on it, and normalize_low_s of it gives the signature back.
+// n - s, verified too, is_low_s false on it, and low_s of it gives the signature back.
 void low_s_random(std::uint64_t seed) {
     std::mt19937_64 generator(seed);
     auto const key = drawn_keypair(generator);
@@ -451,13 +451,13 @@ void low_s_random(std::uint64_t seed) {
         if (!BOOST_TEST(signed_hash.has_value())) {
             return;
         }
-        BOOST_TEST(p256::is_low_s(*signed_hash));
+        BOOST_TEST(signed_hash->is_low_s());
         BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                                   crypto::verification_policies::low_s_only, *signed_hash,
                                   crypto::signing_schemes::prehashed{hash}, *verifier)
                        .has_value());
         auto const high = typed(joined(r_of(*signed_hash), negated(s_of(*signed_hash))));
-        BOOST_TEST(!p256::is_low_s(high));
+        BOOST_TEST(!high.is_low_s());
         BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                                   crypto::verification_policies::any_s, high,
                                   crypto::signing_schemes::prehashed{hash}, *verifier)
@@ -466,7 +466,7 @@ void low_s_random(std::uint64_t seed) {
                                   crypto::verification_policies::low_s_only, high,
                                   crypto::signing_schemes::prehashed{hash}, *verifier)
                        .error() == error::invalid_signature);
-        auto const normalized = p256::normalize_low_s(high);
+        auto const normalized = high.low_s();
         if (!BOOST_TEST(normalized.has_value())) {
             return;
         }
@@ -487,7 +487,7 @@ void always_low_s(std::uint64_t seed) {
         if (!BOOST_TEST(signed_message.has_value()) || !BOOST_TEST(verifier.has_value())) {
             return;
         }
-        BOOST_TEST(p256::is_low_s(*signed_message));
+        BOOST_TEST(signed_message->is_low_s());
         BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                                   crypto::verification_policies::low_s_only, *signed_message,
                                   message, *verifier)

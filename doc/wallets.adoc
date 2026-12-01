@@ -84,7 +84,7 @@ include::{examples}/bitcoin_sighash.expected[]
 `from_der` decodes strict DER and refuses anything else. A signature from a
 signer that does not enforce low S is refused by `crypto::verify` under
 `crypto::verification_policies::low_s_only`, secp256k1's ECDSA's only policy;
-`normalize_low_s` gives its low-S form. The same steps in a program of its own,
+the signature's `low_s()` gives its low-S form. The same steps in a program of its own,
 then the high-S form of its signature, refused, and normalized:
 
 [source,cpp]

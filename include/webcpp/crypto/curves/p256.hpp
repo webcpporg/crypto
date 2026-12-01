@@ -13,8 +13,8 @@
  the input a message, hashed inside, or `crypto::signing_schemes::prehashed{digest}`, the
  signature a `curves::p256::ecdsa_signature`: signing gives low S, verification under
  `crypto::verification_policies::low_s_only` accepts low S alone and under `any_s` both; the
- signature's DER form, and low S as two functions, `normalize_low_s` and `is_low_s`; ECDH's `agree`,
- the shared point's raw x coordinate, as WebCrypto's `deriveBits` gives it.
+ signature's DER form, and low S as the members `is_low_s()` and `low_s()` of the signature; ECDH's
+ `agree`, the shared point's raw x coordinate, as WebCrypto's `deriveBits` gives it.
 
  The family's default backend, BearSSL on every target, is included when the program links it;
  a program that uses the family without linking it stops where it calls it, with the Jamfile
@@ -68,12 +68,6 @@ inline constexpr std::size_t max_der_size = 72;
 
 namespace webcpp::crypto::detail {
 
-/** The tag of `curves::p256::ecdsa_signature`. */
-struct p256_ecdsa_signature_tag {
-    /** No recovery id. */
-    static constexpr bool recoverable = false;
-};
-
 /**
  * Whether a P-256 ECDSA signature passes the verification policy's check, made on the public
  * signature before any backend call: r and s in range, 0 < r, s < n, under both policies, and
@@ -99,6 +93,50 @@ template <class Policy>
         return true;
     }
 }
+
+/** The tag of `curves::p256::ecdsa_signature`. */
+struct p256_ecdsa_signature_tag {
+    /** No recovery id. */
+    static constexpr bool recoverable = false;
+    /** ECDSA: `is_low_s()` and `low_s()`. */
+    static constexpr bool ecdsa = true;
+
+    /**
+     * Whether a signature is in its low-S form: 0 < r < n and 0 < s <= (n - 1) / 2. Arithmetic on
+     * public bytes, with no backend; the one predicate `low_s_only` applies as well.
+     *
+     * @param signature_bytes The signature's 64 bytes, r then s.
+     * @return Whether it is low S.
+     */
+    [[nodiscard]] static bool is_low_s(
+        std::span<std::uint8_t const, curves::p256::signature_size> signature_bytes) noexcept {
+        return p256_policy_admits<verification_policies::low_s_only_t>(signature_bytes);
+    }
+
+    /**
+     * The low-S form of a signature: s replaced by n - s when it is above (n - 1) / 2. Arithmetic
+     * on public bytes, with no backend.
+     *
+     * @param signature_bytes The signature's 64 bytes, r then s.
+     * @return The bytes with s at most (n - 1) / 2; `invalid_signature` when r or s is 0 or not
+     * below n.
+     */
+    [[nodiscard]] static boost::system::result<
+        std::array<std::uint8_t, curves::p256::signature_size>>
+    low_s(std::span<std::uint8_t const, curves::p256::signature_size> signature_bytes) noexcept {
+        if (!p_curve_signature_in_range<families::p256>(signature_bytes)) {
+            return error::invalid_signature;
+        }
+        std::array<std::uint8_t, curves::p256::signature_size> low_bytes{};
+        std::ranges::copy(signature_bytes, low_bytes.begin());
+        auto const s_value = signature_bytes.last<curves::p256::coordinate_size>();
+        if (!p_curve_low_s<families::p256>(s_value)) {
+            p_curve_negate_scalar<families::p256>(
+                s_value, std::span(low_bytes).last<curves::p256::coordinate_size>());
+        }
+        return low_bytes;
+    }
+};
 
 /**
  * Verifies an ECDSA signature over SHA-256 with a P-256 point on `Backend` under `Policy`: the
@@ -151,7 +189,7 @@ namespace webcpp::crypto::curves::p256 {
  * `crypto::signing_schemes::ecdsa_sha256` and `crypto::verify` of that scheme takes.
  *
  * Each of r and s is 32 bytes big-endian (IEEE P1363, WebCrypto's form). `from_bytes` checks the
- * size alone; whether r and s are in range, and s low, is verification's and `normalize_low_s`'s
+ * size alone; whether r and s are in range, and s low, is verification's and `low_s()`'s
  * judgment.
  */
 using ecdsa_signature = detail::basic_signature<detail::p256_ecdsa_signature_tag, signature_size>;
@@ -832,48 +870,6 @@ template <class Backend = default_backend_t<families::p256>>
         return error::invalid_signature;
     }
     return detail::signature_access::of<ecdsa_signature>(signature_bytes);
-}
-
-/**
- * The low-S form of a signature: s replaced by n - s when s is above (n - 1) / 2, returned
- * unchanged otherwise.
- *
- * Both forms verify with `crypto::verify`; `sign` gives the low form already, so this is for a
- * signature made elsewhere, such as WebCrypto's, whose S may be high. Arithmetic on public bytes,
- * with no backend.
- *
- * @param signature_value The signature.
- * @return The signature with s at most (n - 1) / 2; `invalid_signature` when r or s is 0 or not
- * below n.
- */
-[[nodiscard]] inline boost::system::result<ecdsa_signature> normalize_low_s(
-    ecdsa_signature const& signature_value) noexcept {
-    std::span<std::uint8_t const, signature_size> const signature_bytes(signature_value.bytes());
-    if (!detail::p_curve_signature_in_range<families::p256>(signature_bytes)) {
-        return error::invalid_signature;
-    }
-    std::array<std::uint8_t, signature_size> normalized_signature = signature_value.bytes();
-    auto const s_value = signature_bytes.last<coordinate_size>();
-    if (!detail::p_curve_low_s<families::p256>(s_value)) {
-        detail::p_curve_negate_scalar<families::p256>(
-            s_value, std::span(normalized_signature).last<coordinate_size>());
-    }
-    return detail::signature_access::of<ecdsa_signature>(normalized_signature);
-}
-
-/**
- * Whether a signature is in its low-S form, as a protocol that requires low S checks what it
- * receives before `crypto::verify`, which accepts both forms; `sign` gives the low form.
- *
- * Arithmetic on public bytes, with no backend; it does not verify the signature.
- *
- * @param signature_value The signature.
- * @return True exactly when 0 < r < n and 0 < s <= (n - 1) / 2.
- */
-[[nodiscard]] inline bool is_low_s(ecdsa_signature const& signature_value) noexcept {
-    std::span<std::uint8_t const, signature_size> const signature_bytes(signature_value.bytes());
-    return detail::p_curve_signature_in_range<families::p256>(signature_bytes) &&
-           detail::p_curve_low_s<families::p256>(signature_bytes.last<coordinate_size>());
 }
 
 }  // namespace webcpp::crypto::curves::p256

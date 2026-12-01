@@ -802,7 +802,7 @@ int bearssl_p256_make() {
  * and made low S by `sign` without a branch (`detail::p_curve_high_s_mask`); then made low S and
  * checked low S again as a protocol that requires it does with a signature it has just made.
  * BearSSL's own branches on its verdicts, the scalar's decoding and the nonce's retry, are its
- * function's (bearssl_verdicts.supp); `normalize_low_s` and `is_low_s` branch only on verdicts the
+ * function's (bearssl_verdicts.supp); `low_s` and `is_low_s` branch only on verdicts the
  * library declassifies, a signature being public once it is made (`detail::p_curve_low_s`).
  */
 template <class Checker>
@@ -821,12 +821,12 @@ int bearssl_p256_sign() {
     }
     int const failures =
         check(carries_mark<Checker>(signature->bytes()), "P-256's sign on BearSSL, traced");
-    auto const low = p256::normalize_low_s(*signature);
+    auto const low = signature->low_s();
     // Not const: the mark changes the object in the checker's shadow, so it is read again.
     // NOLINTNEXTLINE(misc-const-correctness): see above
-    bool low_verdict = low.has_value() && p256::is_low_s(*low);
+    bool low_verdict = low.has_value() && low->is_low_s();
     Checker::verdict(low_verdict);
-    return failures + check(low_verdict, "P-256's normalize_low_s and is_low_s");
+    return failures + check(low_verdict, "P-256's low_s and is_low_s");
 }
 
 /**

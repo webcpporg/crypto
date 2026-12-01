@@ -97,7 +97,7 @@ constexpr std::string_view rfc8410_public_key =
     "19bf44096984cdfe8541bac167dc3b96c85086aa30b6b6cb0c5c38ad703166e1";
 
 // The byte an output is filled with before a call, which a refusal must leave in every place.
-constexpr std::uint8_t untouched = 0xa5;
+constexpr std::uint8_t untouched_byte = 0xa5;
 constexpr char untouched_char = '#';
 
 /** The bytes of a key, as a vector a test compares. */
@@ -112,7 +112,7 @@ std::vector<std::uint8_t> bytes_of_text(std::string_view text) {
 
 /** Whether every byte of a buffer is still the sentinel. */
 bool all_untouched(std::span<std::uint8_t const> out) {
-    return std::ranges::all_of(out, [](std::uint8_t b) { return b == untouched; });
+    return std::ranges::all_of(out, [](std::uint8_t b) { return b == untouched_byte; });
 }
 
 /** Whether every character of a buffer is still the sentinel. */
@@ -172,7 +172,7 @@ void x25519_pkcs8_refused(std::vector<std::uint8_t> const& pkcs8, char const* wh
 
 /** A PEM text refused by unarmour with invalid_encoding, nothing written. */
 void pem_refused(std::string_view label, std::string_view text, char const* what) {
-    std::vector<std::uint8_t> out(text.size() + 64, untouched);
+    std::vector<std::uint8_t> out(text.size() + 64, untouched_byte);
     auto const written = pem::unarmour(label, text, out);
     if (!BOOST_TEST(!written.has_value() && written.error() == crypto::error::invalid_encoding)) {
         static_cast<void>(std::fprintf(stderr, "PEM accepted: %s\n", what));
@@ -326,7 +326,8 @@ void refused_pairs() {
 /**
  * Every form of every pair on RFC 8410's key pair and a signature of it: the same encoding from
  * crypto::encode, codecs::encode, the members, the span form and codecs' token; the decodes; a
- * short span refused untouched; no heap; strict decoding of the DER; the private results secret.
+ * short span refused untouched_byte; no heap; strict decoding of the DER; the private results
+ * secret.
  */
 void every_form() {
     auto const key_pair = ed25519::keypair::from_secret(test::from_hex(rfc8410_seed));
@@ -730,12 +731,12 @@ void moved_from_key_pair() {
     BOOST_TEST(!member.has_value() && member.error() == crypto::error::invalid_state);
 
     std::array<std::uint8_t, 48> pkcs8_out{};
-    pkcs8_out.fill(untouched);
+    pkcs8_out.fill(untouched_byte);
     auto const pkcs8_written = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out));
     BOOST_TEST(!pkcs8_written.has_value() && pkcs8_written.error() == crypto::error::invalid_state);
     BOOST_TEST(all_untouched(pkcs8_out));
     std::array<std::uint8_t, 32> raw_out{};
-    raw_out.fill(untouched);
+    raw_out.fill(untouched_byte);
     auto const raw_written = crypto::encode(formats::raw, source, std::span(raw_out));
     BOOST_TEST(!raw_written.has_value() && raw_written.error() == crypto::error::invalid_state);
     BOOST_TEST(all_untouched(raw_out));
@@ -810,11 +811,11 @@ void outputs_too_small() {
     std::array<std::uint8_t, 32> key{};
     key.fill(7);
     std::array<std::uint8_t, 43> short_out{};
-    short_out.fill(untouched);
+    short_out.fill(untouched_byte);
     auto written = x25519::encode_spki(key, short_out);
     BOOST_TEST(!written && written.error() == crypto::error::invalid_input_size);
     std::array<std::uint8_t, 47> short_pkcs8{};
-    short_pkcs8.fill(untouched);
+    short_pkcs8.fill(untouched_byte);
     written = x25519::encode_pkcs8(key, short_pkcs8);
     BOOST_TEST(!written && written.error() == crypto::error::invalid_input_size);
     BOOST_TEST(all_untouched(short_out));
@@ -826,7 +827,7 @@ void keys_refused() {
     std::array<std::uint8_t, 32> key{};
     key.fill(7);
     std::array<std::uint8_t, 48> out{};
-    out.fill(untouched);
+    out.fill(untouched_byte);
     auto written = x25519::encode_spki(std::span(key).first(31), out);
     BOOST_TEST(!written && written.error() == crypto::error::invalid_public_key);
     written = x25519::encode_pkcs8(std::span(key).first(31), out);
@@ -844,7 +845,7 @@ void pem_outputs_refused() {
     BOOST_TEST(!armoured && armoured.error() == crypto::error::invalid_input_size);
     BOOST_TEST(all_untouched(text));
     std::array<std::uint8_t, 43> der{};
-    der.fill(untouched);
+    der.fill(untouched_byte);
     auto const unarmoured = pem::unarmour(pem::public_key_label, rfc8410_public, der);
     BOOST_TEST(!unarmoured && unarmoured.error() == crypto::error::invalid_input_size);
     BOOST_TEST(all_untouched(der));

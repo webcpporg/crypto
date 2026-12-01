@@ -428,7 +428,7 @@ point is compressed. Decoding, `formats::spki` reads either, each named form its
 own alone, the point checked as `public_key::from_bytes` checks it.
 * `formats::raw` is the point itself, 65 bytes, or 33 with
 `formats::compressed`: `uncompressed()`, `compressed()` and `from_bytes` under
-the format's name, `from_bytes`' errors included.
+the format's name, with the errors of `from_bytes`.
 * `formats::pkcs8` writes 138 bytes: version 0, the same algorithm, and an
 ECPrivateKey of version 1 with the scalar and the uncompressed public key,
 without the curve inside it. That is the form OpenSSL writes for a key in its

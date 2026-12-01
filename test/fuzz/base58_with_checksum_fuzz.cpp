@@ -77,7 +77,7 @@ public:
 
      @return The size.
     */
-    result_type result() const noexcept { return size_; }
+    [[nodiscard]] result_type result() const noexcept { return size_; }
 
 private:
     std::span<char, capacity> text_;

@@ -21,10 +21,12 @@ webcpp::crypto::test::fuzz_wipe_summary webcpp::crypto::test::fuzz_wipes(
     std::size_t size) noexcept {
     ::webcpp::test::wipe_log& log = ::webcpp::test::wipes;
     std::size_t const kept = std::min(log.count, log.entries.size());
-    fuzz_wipe_summary summary{.count = log.count,
-                              .not_zero = log.not_zero,
-                              .of_size = 0,
-                              .all_kept = log.count <= log.entries.size()};
+    fuzz_wipe_summary summary{
+        .count = log.count,
+        .not_zero = log.not_zero,
+        .of_size = 0,
+        .all_kept = log.count <= log.entries.size(),
+    };
     for (std::size_t index = 0; index < kept; ++index) {
         if (log.entries[index].size == size) {
             ++summary.of_size;

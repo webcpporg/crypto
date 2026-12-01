@@ -1106,6 +1106,29 @@ def test_the_decision_table_s_row_links_its_example(scratch: Path) -> None:
     assert '\n|<<crypto-chacha>>\n' in page, page
 
 
+def test_an_example_s_description_holding_a_tag_directive_is_a_fault(scratch: Path) -> None:
+    licence = '// Copyright\n' * 6
+    source = written(scratch, 'example/app.cpp',
+                     licence + '// Does a thing. tag::program[]\n#include <a>\n')
+    try:
+        generate.first_comment(source)
+    except generate.Fault as fault:
+        assert 'app.cpp' in str(fault), fault
+        assert 'tag::' in str(fault), fault
+    else:
+        raise AssertionError('a description with a tag directive was read')
+    ended = written(scratch, 'example/ended.cpp', licence + '// Does a thing. end::program[]\n')
+    try:
+        generate.first_comment(ended)
+    except generate.Fault as fault:
+        assert 'ended.cpp' in str(fault), fault
+    else:
+        raise AssertionError('a description with an end directive was read')
+    kept_apart = written(scratch, 'example/ok.cpp',
+                         licence + '// Does a thing.\n//\n// tag::program[]\n#include <a>\n')
+    assert generate.first_comment(kept_apart) == 'Does a thing.', generate.first_comment(kept_apart)
+
+
 def test_llms_lists_a_function_with_its_use_case_and_backends(scratch: Path) -> None:
     written(scratch, 'include/webcpp/crypto/ciphers/x.hpp',
             '/** Seals data in place. */\nint seal(int);\n')
@@ -1584,6 +1607,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_world_fact_without_a_source_is_refused_naming_the_row,
     test_the_check_fails_after_a_measurement_changes,
     test_the_decision_table_s_row_links_its_example,
+    test_an_example_s_description_holding_a_tag_directive_is_a_fault,
     test_llms_lists_a_function_with_its_use_case_and_backends,
     test_every_backend_s_facts_and_design_are_written_with_its_own_suite,
     test_the_namespaces_and_backends_come_from_the_data,

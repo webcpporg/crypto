@@ -1843,7 +1843,12 @@ def first_comment(source: Path) -> str:
         if not line.startswith('//') or line.startswith('// tag::'):
             break
         words.append(line[2:].strip())
-    return ' '.join(words).strip()
+    text = ' '.join(words).strip()
+    if 'tag::' in text or 'end::' in text:
+        raise Fault(f'{source.name}: the comment that opens the example holds an AsciiDoc tag '
+                    f'directive (tag:: or end::), which reflowing joined into the description: '
+                    f'keep "// tag::program[]" on its own line after a blank "//" line')
+    return text
 
 
 def llms_default(data: Data, operation: Data) -> str:

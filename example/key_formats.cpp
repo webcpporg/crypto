@@ -8,7 +8,9 @@
 // with crypto::decode, writes its public key as PEM with crypto::encode, which is the RFC's
 // section 10.1 to the character, and signs with it; writes an X25519 key pair's public key the
 // same way, with its member encode; and refuses the RFC's version 2 of the private key, which
-// carries the public key too. Prints the PEM texts and each verdict. tag::program[]
+// carries the public key too. Prints the PEM texts and each verdict.
+//
+// tag::program[]
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>

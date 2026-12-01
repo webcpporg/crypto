@@ -353,13 +353,13 @@
         {
             "id": "keypair",
             "family": "secp256k1",
-            "functions": ["basic_keypair::from_secret", "generate", "basic_keypair::public_key", "basic_keypair::secret", "sign", "agree", "agree_hashed", "agree_point", "basic_keypair::tweak_xonly"],
+            "functions": ["basic_keypair::from_secret", "generate", "basic_keypair::public_key", "basic_keypair::xonly_public_key", "basic_keypair::xonly_parity", "basic_keypair::secret", "sign", "agree", "agree_hashed", "agree_point", "basic_keypair::tweak_xonly"],
             "namespace": "curves",
             "api": "curves::secp256k1::keypair",
             "header": "<webcpp/crypto/curves/secp256k1.hpp>",
-            "what": "A secp256k1 key pair: made from its 32-byte secret key, which `secret()` gives back, or drawn from `random_device`; its public key, a `curves::secp256k1::public_key`; `sign(crypto::signing_schemes::schnorr, message)` (BIP 340, its auxiliary randomness drawn or given), `sign(crypto::signing_schemes::ecdsa_sha256, input)` (hedged too), `sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` and Ethereum's `sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, input)`, the input a message hashed inside (with Keccak-256 for Ethereum's, which needs `/third_party//xkcp`) or `crypto::signing_schemes::prehashed{digest}`; ECDH in three forms, `agree` (the shared x), `agree_hashed` and `agree_point`, each with a peer's `public_key`; and the x-only tweak.",
+            "what": "A secp256k1 key pair: made from its 32-byte secret key, which `secret()` gives back, or drawn from `random_device`; its public key, a `curves::secp256k1::public_key`, and its x-only key, a `curves::secp256k1::xonly_public_key`, with the parity of its y; `sign(crypto::signing_schemes::schnorr, message)` (BIP 340, its auxiliary randomness drawn or given), `sign(crypto::signing_schemes::ecdsa_sha256, input)` (hedged too), `sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` and Ethereum's `sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, input)`, the input a message hashed inside (with Keccak-256 for Ethereum's, which needs `/third_party//xkcp`) or `crypto::signing_schemes::prehashed{digest}`; ECDH in three forms, `agree` (the shared x), `agree_hashed` and `agree_point`, each with a peer's `public_key`; and the x-only tweak.",
             "section": "crypto-secp256k1",
-            "backends": {"secp256k1": {"tests": ["secp256k1", "secp256k1_generate", "secp256k1_bip340", "secp256k1_xonly_tweak", "secp256k1_ecdh", "secp256k1_recovery"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1", "secp256k1_generate", "secp256k1_bip340", "secp256k1_xonly_tweak", "secp256k1_xonly_key", "secp256k1_ecdh", "secp256k1_recovery"]}}
         },
         {
             "id": "verify",
@@ -369,9 +369,9 @@
             "namespace": "curves",
             "api": "crypto::verify, curves::secp256k1::recover",
             "header": "<webcpp/crypto/curves/secp256k1.hpp>",
-            "what": "Verifies a BIP 340 signature against a `curves::secp256k1::public_key` or its 32-byte x-only form, `crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, signature, message, key)`, or an ECDSA one against a `curves::secp256k1::public_key`, `crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key)`, refusing a high S; `recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)` and `recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, crypto::verification_policies::low_s_only, signature, input)` give the signer's key, refusing a high S before recovery.",
+            "what": "Verifies a BIP 340 signature against a `curves::secp256k1::public_key` or a `curves::secp256k1::xonly_public_key`, `crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, signature, message, key)`, or an ECDSA one against a `curves::secp256k1::public_key`, `crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key)`, refusing a high S; `recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)` and `recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, crypto::verification_policies::low_s_only, signature, input)` give the signer's key, refusing a high S before recovery.",
             "section": "crypto-secp256k1",
-            "backends": {"secp256k1": {"tests": ["secp256k1_bip340", "secp256k1_wycheproof", "secp256k1_recovery", "signing_curves"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1_bip340", "secp256k1_xonly_key", "secp256k1_wycheproof", "secp256k1_recovery", "signing_curves"]}}
         },
         {
             "id": "encodings",
@@ -386,16 +386,15 @@
             "backends": {"secp256k1": {"tests": ["secp256k1_der"]}}
         },
         {
-            "id": "tweak",
+            "id": "xonly_public_key",
             "family": "secp256k1",
-            "free": true,
-            "functions": ["tweak_xonly"],
+            "functions": ["xonly_public_key::from_bytes", "xonly_public_key::bytes", "xonly_public_key::verify", "xonly_public_key::tweak_add", "xonly_public_key::verify_tweak"],
             "namespace": "curves",
-            "api": "curves::secp256k1::tweak_xonly",
+            "api": "curves::secp256k1::xonly_public_key, tweaked_xonly_key",
             "header": "<webcpp/crypto/curves/secp256k1.hpp>",
-            "what": "Tweaks an x-only public key by a 32-byte tweak a protocol computes.",
-            "section": "crypto-secp256k1",
-            "backends": {"secp256k1": {"tests": ["secp256k1_xonly_tweak"]}}
+            "what": "BIP 340's x-only public key, typed and never unset: made from its 32 bytes (the point of even y) by `from_bytes`, a public key's `xonly()`, a key pair's `xonly_public_key()` or MuSig2's aggregate key; `bytes()`, `==` and `<=>` as its bytes; `verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, signature, message)`; `tweak_add(tweak)`, BIP 341's output key and its parity, a `tweaked_xonly_key`, and `verify_tweak(tweak, tweaked)`, which checks one.",
+            "section": "crypto-secp256k1-xonly",
+            "backends": {"secp256k1": {"tests": ["secp256k1_xonly_key", "secp256k1_xonly_tweak"]}}
         },
         {
             "id": "memory_option",
@@ -677,7 +676,7 @@
             "namespace": "curves",
             "api": "curves::secp256k1::public_key",
             "header": "<webcpp/crypto/curves/secp256k1.hpp>",
-            "what": "A secp256k1 public key, a point checked on the curve, which `crypto::verify` and a key pair's `agree` take: made from its compressed or uncompressed SEC 1 form, and giving its compressed, uncompressed and x-only forms.",
+            "what": "A secp256k1 public key, a point checked on the curve, which `crypto::verify` and a key pair's `agree` take: made from its compressed or uncompressed SEC 1 form, and giving its compressed and uncompressed forms and its x-only key, a `curves::secp256k1::xonly_public_key`.",
             "section": "crypto-secp256k1-keys",
             "backends": {"secp256k1": {"tests": ["secp256k1_keys"]}}
         },
@@ -1170,7 +1169,7 @@
         {"title": "A failed open zeroes data", "section": "crypto-gcm-rules", "text": "when the tag does not match, `open` returns `authentication_failed` and zeroes the whole of `data`; keep a copy of the ciphertext if it is needed after a failure. the incremental open authenticates every piece and verifies the tag before it decrypts any; a stream read only once is sealed in records."},
         {"title": "Records: each stream its own key", "section": "crypto-gcm-incremental", "text": "records numbered from 0 with the number as nonce are safe only under a key used for that one stream: derive a key per stream (HKDF of the storage key with a random salt) or draw one; never number two streams' records under one key."},
         {"title": "ECDH's form", "section": "crypto-secp256k1-ecdh", "text": "`keypair::agree` returns the raw x coordinate of the shared point, which protocols such as Nostr's NIP-44 ({nip44}) take; `keypair::agree_hashed` returns libsecp256k1's hashed form, the SHA-256 of the compressed shared point. Both sides must use the same form, or they derive different keys. Derive keys with a KDF, never use a shared secret directly."},
-        {"title": "The x-only tweak is not BIP 32", "section": "crypto-wallets-taproot", "text": "`tweak_xonly` is BIP 341's even-y arithmetic ({bip341}); BIP 32's child derivation tweaks the full key, with `secret_key_tweak_add` and `public_key_tweak_add`, and computes the tweak with HMAC-SHA-512, a domain library's ({bip32})."},
+        {"title": "The x-only tweak is not BIP 32", "section": "crypto-wallets-taproot", "text": "`xonly_public_key::tweak_add` and `keypair::tweak_xonly` are BIP 341's even-y arithmetic ({bip341}); BIP 32's child derivation tweaks the full key, with `secret_key_tweak_add` and `public_key_tweak_add`, and computes the tweak with HMAC-SHA-512, a domain library's ({bip32})."},
         {"title": "Ethereum", "section": "crypto-curves", "text": "this version signs Ethereum's recoverable ECDSA over Keccak-256 (`keypair::sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, input)`, a message hashed inside or the 32-byte digest a program builds), recovers a signer's public key from a signature and the same input (`recover`), and writes the uncompressed key ({ethereum}); the recovery id's `v` encoding, the digests Ethereum signs (EIP-191, EIP-712, a transaction's), transactions and addresses are a domain library's, which the guide shows over webcpp::hash."},
         {"title": "Compare secrets in constant time", "section": "crypto-constant-time-equal", "text": "compare a tag, a MAC or a token with `secure::constant_time_equal`, never `==` or `memcmp` ({cwe208})."},
         {"title": "Secrets come from random_device", "section": "crypto-entropy", "text": "keys, nonces and tokens are drawn from `random_device`, never `std::mt19937` or `rand` ({cwe338})."},
@@ -1291,7 +1290,7 @@
         {"need": "Require two devices to sign for a wallet, with one ordinary signature on the chain", "namespace": "webcpp::crypto::curves::secp256k1::musig", "api": "`key_aggregate`, `generate_nonce`, `partial_sign`, `partial_signature_aggregate`", "backend": "libsecp256k1", "jamfile": "/webcpp/crypto//crypto /third_party//secp256k1", "example": "musig_wallet", "section": "crypto-wallets-musig", "answers": "crypto-secp256k1-musig"},
         {"need": "Make and keep a wallet's key", "namespace": "webcpp::crypto::curves::secp256k1", "api": "`keypair::from_secret`, `keypair::public_key`, `public_key::xonly`, `public_key::compressed`; `aes256_gcm` at rest", "backend": "libsecp256k1, and AES-GCM's default", "jamfile": "/webcpp/crypto//crypto /third_party//secp256k1 /webcpp/crypto//gcm-default", "example": "wallet_key", "section": "crypto-wallets-key"},
         {"need": "Sign a Bitcoin SegWit v0 input (a domain library's job)", "namespace": "webcpp::crypto::curves::secp256k1", "api": "`keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{sighash})`, `to_der`, `signature.is_low_s()`, `signature.low_s()`", "backend": "libsecp256k1", "jamfile": "/webcpp/crypto//crypto /third_party//secp256k1", "example": "bitcoin_sighash", "section": "crypto-wallets-der"},
-        {"need": "Derive a Bitcoin Taproot output key and spend by key path (a domain library's job)", "namespace": "webcpp::crypto::curves::secp256k1", "api": "`tweak_xonly`, `keypair::tweak_xonly`", "backend": "libsecp256k1", "jamfile": "/webcpp/crypto//crypto /third_party//secp256k1", "example": "taproot_tweak", "section": "crypto-wallets-taproot"},
+        {"need": "Derive a Bitcoin Taproot output key and spend by key path (a domain library's job)", "namespace": "webcpp::crypto::curves::secp256k1", "api": "`keypair::xonly_public_key`, `xonly_public_key::tweak_add`, `xonly_public_key::verify_tweak`, `keypair::tweak_xonly`", "backend": "libsecp256k1", "jamfile": "/webcpp/crypto//crypto /third_party//secp256k1", "example": "taproot_tweak", "section": "crypto-wallets-taproot"},
         {"need": "Sign where allocation is restricted to the program's arena", "namespace": "webcpp::crypto::curves::secp256k1", "api": "`keypair::from_secret(secret, resource)`", "backend": "libsecp256k1", "jamfile": "/webcpp/crypto//crypto /third_party//secp256k1", "example": "arena_signer", "section": "crypto-memory"},
         {"need": "Keep every allocation of OpenSSL's in the program's arena", "namespace": "webcpp::crypto", "api": "`openssl_memory_resource`, `backends::openssl::install_memory_functions`", "backend": "OpenSSL, natively", "jamfile": "`/webcpp/crypto//crypto` in the program; in the project requirements, `<define>WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE` and `<library>/webcpp/crypto//openssl`", "example": "openssl_memory", "section": "crypto-memory-openssl"},
         {"need": "Seed BearSSL's own generator for code that calls BearSSL directly", "namespace": "webcpp::crypto", "api": "`random_device::fill`", "backend": "BearSSL's C API", "jamfile": "/webcpp/crypto//crypto /third_party//bearssl", "example": "bearssl_prng", "section": "crypto-entropy-bearssl"},
@@ -1461,6 +1460,8 @@
         "sign_schnorr_prehashed": "Sign the message itself with `crypto::signing_schemes::schnorr`, BIP340's, which has no prehash mode; a taproot sighash, BIP341's tagged hash, is that message.",
         "sign_secp256k1_eddsa": "Sign with `crypto::signing_schemes::ecdsa_sha256`, `crypto::signing_schemes::ecdsa_sha256_recoverable`, `crypto::signing_schemes::ecdsa_keccak256_recoverable` or `crypto::signing_schemes::schnorr`, secp256k1's schemes; `crypto::signing_schemes::eddsa` is Ed25519's.",
         "sign_secp256k1_not_a_scheme": "Name the scheme with its tag: `crypto::signing_schemes::ecdsa_sha256`, `crypto::signing_schemes::ecdsa_sha256_recoverable`, `crypto::signing_schemes::ecdsa_keccak256_recoverable` or `crypto::signing_schemes::schnorr`.",
+        "verify_schnorr_span_removed": "Make the 32 bytes into a typed key first, `curves::secp256k1::xonly_public_key::from_bytes(bytes)`, and give it to `crypto::verify`: the overload over a 32-byte span is removed, verification is typed.",
+        "xonly_default_constructed": "Make the x-only key with a value: `curves::secp256k1::xonly_public_key::from_bytes(bytes)`, a public key's `xonly()`, a key pair's `xonly_public_key()` or MuSig2's `aggregate_key::xonly_public_key()`; it is never unset, since libsecp256k1 aborts on an unset key.",
         "verify_ecdsa_bytes_key": "Give `crypto::signing_schemes::ecdsa_sha256` the public key as a typed object, `curves::secp256k1::public_key::from_bytes(bytes)` or `curves::p256::public_key::from_bytes(bytes)`: bytes never choose the curve.",
         "verify_eddsa_bytes_key": "Give `crypto::signing_schemes::eddsa` (or `crypto::signing_schemes::eddsa_prehashed`) the public key as a `curves::ed25519::public_key`: `key_pair.public_key()`, or `curves::ed25519::public_key::from_bytes(bytes)` for a key received as bytes.",
         "async_verify_eddsa_bytes_key": "Give `async_verify` with `crypto::signing_schemes::eddsa` the public key as a `curves::ed25519::public_key`, as `crypto::verify` takes it: `key_pair.public_key()`, or `curves::ed25519::public_key::from_bytes(bytes)`.",

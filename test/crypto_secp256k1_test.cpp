@@ -29,7 +29,7 @@ static_assert(webcpp::crypto::can_sign<secp::keypair, webcpp::crypto::signing_sc
 static_assert(webcpp::crypto::can_verify<webcpp::crypto::signing_schemes::schnorr_t,
                                          webcpp::crypto::verification_policies::canonical_t,
                                          secp::schnorr_signature, std::span<std::uint8_t const>,
-                                         std::array<std::uint8_t, 32>>);
+                                         secp::xonly_public_key>);
 static_assert(webcpp::crypto::can_verify<webcpp::crypto::signing_schemes::ecdsa_sha256_t,
                                          webcpp::crypto::verification_policies::low_s_only_t,
                                          secp::ecdsa_signature, std::span<std::uint8_t const>,

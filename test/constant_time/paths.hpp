@@ -628,9 +628,11 @@ int secp256k1_ecdh() {
 /**
  * The key pair's signatures, BIP340 with its auxiliary randomness given and drawn, the
  * recoverable ECDSA and the hedged one of a digest, Ethereum's recoverable ECDSA of a message
- * (hashed with Keccak-256, XKCP's, which the programs link), then its x-only tweak: the key
- * pair's secret, the given auxiliary randomness and the extra entropy secret, the message, the
- * digest and the tweak public (libsecp256k1's `ctime_tests.c` holds the tweak public too). The
+ * (hashed with Keccak-256, XKCP's, which the programs link), its x-only key and the parity of its
+ * y (`xonly_public_key()`, `xonly_parity()`, marked public as libsecp256k1's `ctime_tests.c`
+ * marks a key pair's public key), then its x-only tweak: the key pair's secret, the given
+ * auxiliary randomness and the extra entropy secret, the message, the digest and the tweak public
+ * (libsecp256k1's `ctime_tests.c` holds the tweak public too). The
  * drawn auxiliary randomness comes from the system's generator, unmarked: its signature is traced
  * through the key pair's secret alone. Each signature is traced.
  */
@@ -654,6 +656,8 @@ int secp256k1_signing() {
     auto const hedged = pair->sign(crypto::signing_schemes::ecdsa_sha256, digest, extra_entropy);
     std::array<std::uint8_t, 32> tweak_bytes{};
     tweak_bytes.fill(0x24);
+    auto const xonly_key = pair->xonly_public_key();
+    auto const xonly_parity = pair->xonly_parity();
     auto const tweaked = pair->tweak_xonly(tweak_bytes);
     return check(schnorr.has_value() && carries_mark<Checker>(schnorr->bytes()),
                  "secp256k1's sign with schnorr") +
@@ -665,6 +669,8 @@ int secp256k1_signing() {
                  "secp256k1's sign with ecdsa_keccak256_recoverable") +
            check(hedged.has_value() && carries_mark<Checker>(hedged->bytes()),
                  "secp256k1's hedged sign with ecdsa_sha256") +
+           check(xonly_key.has_value() && xonly_parity.has_value(),
+                 "secp256k1's xonly_public_key and xonly_parity") +
            check(tweaked.has_value(), "secp256k1's tweak_xonly");
 }
 

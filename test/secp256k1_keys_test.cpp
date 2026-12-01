@@ -50,7 +50,7 @@ static_assert(std::is_same_v<decltype(std::declval<secp::public_key const&>().co
 static_assert(std::is_same_v<decltype(std::declval<secp::public_key const&>().uncompressed()),
                              std::array<std::uint8_t, 65>>);
 static_assert(std::is_same_v<decltype(std::declval<secp::public_key const&>().xonly()),
-                             std::array<std::uint8_t, 32>>);
+                             secp::xonly_public_key>);
 static_assert(std::is_same_v<
               decltype(secp::public_key::from_bytes(std::declval<std::span<std::uint8_t const>>())),
               boost::system::result<secp::public_key>>);
@@ -100,7 +100,7 @@ void generator_multiple(std::size_t i) {
     BOOST_TEST_EQ(uncompressed[0], 0x04);
     BOOST_TEST(std::ranges::equal(std::span(uncompressed).subspan(1, 32),
                                   std::span(expected).subspan(1, 32)));
-    BOOST_TEST(std::ranges::equal(parsed->xonly(), std::span(expected).subspan(1, 32)));
+    BOOST_TEST(std::ranges::equal(parsed->xonly().bytes(), std::span(expected).subspan(1, 32)));
     auto const again = secp::public_key::from_bytes(uncompressed);
     if (BOOST_TEST(again.has_value())) {
         BOOST_TEST(*again == *parsed);

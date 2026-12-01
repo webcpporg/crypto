@@ -4,9 +4,10 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// Every curve's crypto::verify in one program: a 32-byte array is BIP340's x-only key under
-// crypto::signing_schemes::schnorr and no key under crypto::signing_schemes::eddsa, which takes
-// curves::ed25519::public_key (design R17), each call resolved to its curve's overload with no
+// Every curve's crypto::verify in one program: a 32-byte array is no key, under
+// crypto::signing_schemes::schnorr, which takes curves::secp256k1::xonly_public_key (design D12),
+// nor under crypto::signing_schemes::eddsa, which takes curves::ed25519::public_key (design R17),
+// each call resolved to its curve's overload with no
 // ambiguity and no catch-all, and each signature verifying under its own scheme alone: its type is
 // its curve's and scheme's (design R1), so a signature of another curve or scheme is refused by
 // can_verify and by the build, and its bytes made into the other type are refused at run time;
@@ -48,16 +49,19 @@ using secp256k1_ecdsa_signature = crypto::curves::secp256k1::ecdsa_signature;
 using p256_ecdsa_signature = crypto::curves::p256::ecdsa_signature;
 using p256_bearssl_key = crypto::curves::p256::basic_public_key<crypto::backends::bearssl>;
 
-// A 32-byte array is a key of schnorr alone; eddsa's key is Ed25519's object.
+// A 32-byte array is no key: schnorr's is the typed x-only key, eddsa's Ed25519's object.
 static_assert(!crypto::detail::has_verifier_v<crypto::signing_schemes::eddsa_t, key_bytes>);
-static_assert(crypto::detail::has_verifier_v<crypto::signing_schemes::schnorr_t, key_bytes>);
+static_assert(!crypto::detail::has_verifier_v<crypto::signing_schemes::schnorr_t, key_bytes>);
 static_assert(!crypto::detail::has_verifier_v<crypto::signing_schemes::ecdsa_sha256_t, key_bytes>);
 static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t,
                                   crypto::verification_policies::canonical_t, ed25519_signature,
                                   message_bytes, key_bytes>);
+static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t,
+                                  crypto::verification_policies::canonical_t, schnorr_signature,
+                                  message_bytes, key_bytes>);
 static_assert(crypto::can_verify<crypto::signing_schemes::schnorr_t,
                                  crypto::verification_policies::canonical_t, schnorr_signature,
-                                 message_bytes, key_bytes>);
+                                 message_bytes, crypto::curves::secp256k1::xonly_public_key>);
 static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
                                   crypto::verification_policies::low_s_only_t,
                                   secp256k1_ecdsa_signature, message_bytes, key_bytes>);
@@ -95,7 +99,7 @@ static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_t,
                                   message_bytes, crypto::curves::ed25519::public_key>);
 static_assert(!crypto::can_verify<crypto::signing_schemes::schnorr_t,
                                   crypto::verification_policies::canonical_t, ed25519_signature,
-                                  message_bytes, key_bytes>);
+                                  message_bytes, crypto::curves::secp256k1::xonly_public_key>);
 
 // Whether crypto::verify<Backend>(crypto::signing_schemes::ecdsa_sha256,
 // crypto::verification_policies::low_s_only, ...) is callable with `Key` and its signature type: a
@@ -113,8 +117,8 @@ static_assert(!verifies_ecdsa_on<crypto::backends::openssl, p256_bearssl_key>);
 static_assert(
     verifies_ecdsa_on<crypto::backends::secp256k1, crypto::curves::secp256k1::public_key>);
 
-// Ed25519 and BIP340 signatures, each against its key, Ed25519's typed and BIP340's x-only key
-// held in a 32-byte array: each verifies under its own scheme; its bytes, made into the other
+// Ed25519 and BIP340 signatures, each against its key, Ed25519's typed and BIP340's typed x-only
+// key: each verifies under its own scheme; its bytes, made into the other
 // scheme's type as bytes from the wire would be, are refused under the other.
 void byte_keys() {
     key_bytes seed{};
@@ -126,7 +130,7 @@ void byte_keys() {
         return;
     }
     auto const ed25519_key = *ed25519->public_key();
-    key_bytes const xonly_key = secp256k1->public_key()->xonly();
+    auto const xonly_key = secp256k1->public_key()->xonly();
     auto const eddsa_signature = ed25519->sign(crypto::signing_schemes::eddsa, message);
     auto const schnorr_signature = secp256k1->sign(crypto::signing_schemes::schnorr, message);
     if (!BOOST_TEST(eddsa_signature.has_value()) || !BOOST_TEST(schnorr_signature.has_value())) {

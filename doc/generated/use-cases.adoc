@@ -161,7 +161,7 @@
 |<<crypto-wallets-der,[.keep]`+bitcoin_sighash.cpp+`>>
 
 |Derive a Bitcoin Taproot output key and spend by key path (a domain library's job)
-|In `+curves::secp256k1+`: `+tweak_xonly+`, `+keypair::tweak_xonly+`
+|In `+curves::secp256k1+`: `+keypair::xonly_public_key+`, `+xonly_public_key::tweak_add+`, `+xonly_public_key::verify_tweak+`, `+keypair::tweak_xonly+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`

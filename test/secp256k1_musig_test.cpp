@@ -234,7 +234,7 @@ void key_agg() {
         auto const signers = keys_at(keys, c.at("key_indices").as_array());
         auto const key = aggregated(signers);
         valid += static_cast<int>(
-            BOOST_TEST(std::ranges::equal(key.xonly_public_key(), hex(c.at("expected")))));
+            BOOST_TEST(std::ranges::equal(key.xonly_public_key().bytes(), hex(c.at("expected")))));
     }
     int refused = 0;
     for (auto const& c : doc.at("error_test_cases").as_array()) {
@@ -843,7 +843,7 @@ void aggregate_key_forms() {
     };
     auto key = aggregated(keys);
     auto const full = key.full_public_key().compressed();
-    BOOST_TEST(std::ranges::equal(std::span(full).subspan(1), key.xonly_public_key()));
+    BOOST_TEST(std::ranges::equal(std::span(full).subspan(1), key.xonly_public_key().bytes()));
     scalar tweak_bytes{};
     tweak_bytes[31] = 7;
     auto const before = key.full_public_key();

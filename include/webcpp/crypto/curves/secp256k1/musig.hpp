@@ -81,25 +81,29 @@ inline constexpr std::size_t partial_signature_size = 32;
  */
 class aggregate_key {
 public:
+    /** The x-only key's type, BIP340's, which `xonly_public_key()` gives. */
+    using xonly_public_key_type = ::webcpp::crypto::curves::secp256k1::xonly_public_key;
+
     /**
-     * The BIP 340 x-only key the final signature verifies under.
+     * The BIP 340 x-only key the final signature verifies under (`secp256k1_musig_pubkey_get`,
+     * then `secp256k1_xonly_pubkey_from_pubkey`), which `crypto::verify` of
+     * `crypto::signing_schemes::schnorr` takes.
      *
-     * @return 32 bytes, the tweaks included.
+     * @return The x-only key, the tweaks included; its `bytes()` are BIP 327's aggregate key.
      */
-    [[nodiscard]] std::array<std::uint8_t, 32> xonly_public_key() const noexcept {
+    [[nodiscard]] xonly_public_key_type xonly_public_key() const noexcept {
         secure::timing_guard const timing_scope;
         webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
         secp256k1_selftest();
-        public_key full_key = full_public_key();
-        secp256k1_xonly_pubkey xonly_key{};
-        std::array<std::uint8_t, 32> output_bytes{};
-        // A valid point always has an x-only form: libsecp256k1 returns 1.
-        static_cast<void>(secp256k1_xonly_pubkey_from_pubkey(
-            secp256k1_context_static, &xonly_key, nullptr,
-            &webcpp::crypto::detail::secp256k1_access::point(full_key)));
-        static_cast<void>(secp256k1_xonly_pubkey_serialize(secp256k1_context_static,
-                                                           output_bytes.data(), &xonly_key));
-        return output_bytes;
+        using access = webcpp::crypto::detail::secp256k1_access;
+        secp256k1_pubkey full_point{};
+        // The cache is valid, made by key_aggregate: libsecp256k1 returns 1. The status is named
+        // and dropped, since GCC's warn_unused_result does not yield to a cast to void.
+        int const get_status =
+            secp256k1_musig_pubkey_get(secp256k1_context_static, &full_point, &native_value_);
+        static_cast<void>(get_status);
+        return access::make_xonly_public_key(
+            webcpp::crypto::detail::secp256k1_xonly_of(full_point));
     }
 
     /**

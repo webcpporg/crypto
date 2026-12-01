@@ -48,7 +48,7 @@ bool sign_and_verify(secp256k1::keypair const& key, std::span<std::uint8_t const
     if (!public_key || !signature) {
         return false;
     }
-    print("public key", public_key->xonly());
+    print("public key", public_key->xonly().bytes());
     print("signature ", signature->bytes());
     return crypto::verify(crypto::signing_schemes::schnorr,
                           crypto::verification_policies::canonical, *signature, message,

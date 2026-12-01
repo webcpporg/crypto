@@ -125,11 +125,12 @@ static_assert(
     std::is_same_v<signature_of_t<secp256k1::public_key, crypto::signing_schemes::schnorr_t>,
                    secp256k1::schnorr_signature>);
 static_assert(
-    std::is_same_v<signature_of_t<std::array<std::uint8_t, 32>, crypto::signing_schemes::schnorr_t>,
+    std::is_same_v<signature_of_t<secp256k1::xonly_public_key, crypto::signing_schemes::schnorr_t>,
                    secp256k1::schnorr_signature>);
-static_assert(std::is_same_v<
-              signature_of_t<std::span<std::uint8_t const, 32>, crypto::signing_schemes::schnorr_t>,
-              secp256k1::schnorr_signature>);
+// Bytes are no key: 32 of them have no signature type of their own (design D12).
+static_assert(
+    std::is_same_v<signature_of_t<std::array<std::uint8_t, 32>, crypto::signing_schemes::schnorr_t>,
+                   void>);
 
 // A pair that neither signs nor verifies has none.
 static_assert(

@@ -84,22 +84,22 @@
 |`+curves::secp256k1::keypair+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
-|`+secp256k1+`, `+secp256k1_generate+`, `+secp256k1_bip340+`, `+secp256k1_xonly_tweak+`, `+secp256k1_ecdh+`, `+secp256k1_recovery+`
+|`+secp256k1+`, `+secp256k1_generate+`, `+secp256k1_bip340+`, `+secp256k1_xonly_tweak+`, `+secp256k1_xonly_key+`, `+secp256k1_ecdh+`, `+secp256k1_recovery+`
 
 |`+crypto::verify+`, `+curves::secp256k1::recover+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
-|`+secp256k1_bip340+`, `+secp256k1_wycheproof+`, `+secp256k1_recovery+`, `+signing_curves+`
+|`+secp256k1_bip340+`, `+secp256k1_xonly_key+`, `+secp256k1_wycheproof+`, `+secp256k1_recovery+`, `+signing_curves+`
 
 |`+curves::secp256k1::to_der+`, `+from_der; ecdsa_signature::is_low_s+`, `+low_s; recoverable_signature::is_low_s+`, `+low_s+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
 |`+secp256k1_der+`
 
-|`+curves::secp256k1::tweak_xonly+`
+|`+curves::secp256k1::xonly_public_key+`, `+tweaked_xonly_key+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
-|`+secp256k1_xonly_tweak+`
+|`+secp256k1_xonly_key+`, `+secp256k1_xonly_tweak+`
 
 |`+openssl_memory_resource+`, `+backends::openssl::install_memory_functions+`
 |OpenSSL
@@ -384,7 +384,7 @@ The same, by target: the backends each operation runs on.
 |libsecp256k1
 |libsecp256k1
 
-|`+curves::secp256k1::tweak_xonly+`
+|`+curves::secp256k1::xonly_public_key+`, `+tweaked_xonly_key+`
 |libsecp256k1
 |libsecp256k1
 |libsecp256k1

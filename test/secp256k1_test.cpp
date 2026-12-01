@@ -12,7 +12,7 @@
 // verify and crypto::verify, and refused by from_bytes at one byte fewer or more; Schnorr's
 // auxiliary randomness given and drawn; ECDSA's message hashed inside, a sighash signed as
 // libsecp256k1 signs it, hedged signing, low S, the empty message; Schnorr verified against the
-// typed public key and its x-only bytes alike; the secret key given back by secret(), which makes
+// typed public key and its x-only key alike; the secret key given back by secret(), which makes
 // the same key pair again; agree, agree_hashed and agree_point agreeing between two parties,
 // agree_hashed as libsecp256k1's own secp256k1_ecdh; every error of from_secret, a moved-from key
 // pair, and public keys refused in every way they can be wrong.
@@ -91,7 +91,7 @@ void schnorr() {
     if (!BOOST_TEST(signature && public_key)) {
         return;
     }
-    // The typed key and its 32 x-only bytes verify alike.
+    // The public key and its x-only key verify alike.
     auto const xonly = public_key->xonly();
     BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
                               crypto::verification_policies::canonical, *signature, message,
@@ -119,10 +119,8 @@ void schnorr() {
                               crypto::verification_policies::canonical, *signature, message, xonly)
                    .error() == crypto::error::invalid_signature);
     std::array<std::uint8_t, 32> const not_a_point{};  // x = 0 has no point
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
-                              crypto::verification_policies::canonical, *signature, message,
-                              not_a_point)
-                   .error() == crypto::error::invalid_public_key);
+    BOOST_TEST(secp::xonly_public_key::from_bytes(not_a_point).error() ==
+               crypto::error::invalid_public_key);
 }
 
 // sign(schnorr, message) draws its auxiliary randomness: two signatures of one message differ,
@@ -478,17 +476,21 @@ static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
 static_assert(crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
                                  crypto::verification_policies::low_s_only_t, secp::ecdsa_signature,
                                  crypto::signing_schemes::prehashed<32>, secp::public_key>);
-static_assert(crypto::can_verify<
-              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
-              secp::schnorr_signature, message_span, std::array<std::uint8_t, 32>>);
-static_assert(crypto::can_verify<
-              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
-              secp::schnorr_signature, message_span, std::span<std::uint8_t const, 32>>);
+static_assert(crypto::can_verify<crypto::signing_schemes::schnorr_t,
+                                 crypto::verification_policies::canonical_t,
+                                 secp::schnorr_signature, message_span, secp::xonly_public_key>);
 static_assert(
     !crypto::can_verify<crypto::signing_schemes::schnorr_t,
                         crypto::verification_policies::canonical_t, secp::schnorr_signature,
-                        crypto::signing_schemes::prehashed<32>, std::array<std::uint8_t, 32>>);
-// Bytes of another size, or of a size known only at run time, are no x-only key.
+                        crypto::signing_schemes::prehashed<32>, secp::xonly_public_key>);
+// Bytes are no x-only key, of 32 bytes (design D12: verification is typed) or of another size,
+// or of a size known only at run time.
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
+              secp::schnorr_signature, message_span, std::array<std::uint8_t, 32>>);
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
+              secp::schnorr_signature, message_span, std::span<std::uint8_t const, 32>>);
 static_assert(!crypto::can_verify<
               crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
               secp::schnorr_signature, message_span, std::array<std::uint8_t, 33>>);
@@ -502,7 +504,7 @@ static_assert(!crypto::can_verify<
 static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
                                   crypto::verification_policies::low_s_only_t,
                                   secp::ecdsa_signature, message_span, secp::keypair>);
-// The typed key verifies Schnorr beside its 32 x-only bytes; a marker is no Schnorr input.
+// The public key verifies Schnorr beside its x-only key; a marker is no Schnorr input.
 static_assert(crypto::can_verify<crypto::signing_schemes::schnorr_t,
                                  crypto::verification_policies::canonical_t,
                                  secp::schnorr_signature, message_span, secp::public_key>);
@@ -525,7 +527,7 @@ static_assert(!crypto::can_verify<crypto::signing_schemes::ecdsa_sha256_t,
                                   std::array<std::uint8_t, 64>, message_span, secp::public_key>);
 static_assert(!crypto::can_verify<
               crypto::signing_schemes::schnorr_t, crypto::verification_policies::canonical_t,
-              std::array<std::uint8_t, 64>, message_span, std::array<std::uint8_t, 32>>);
+              std::array<std::uint8_t, 64>, message_span, secp::xonly_public_key>);
 static_assert(std::is_same_v<decltype(std::declval<secp::keypair const&>().sign(
                                  crypto::signing_schemes::ecdsa_sha256_recoverable,
                                  std::declval<std::span<std::uint8_t const>>())),
@@ -640,11 +642,12 @@ void byte_forms() {
     auto const xonly = public_key->xonly();
     BOOST_TEST(std::ranges::equal(full, uncompressed(key)));
     BOOST_TEST(compressed[0] == 0x02 || compressed[0] == 0x03);
-    BOOST_TEST(std::ranges::equal(std::span(compressed).subspan<1>(), xonly));
-    BOOST_TEST(std::ranges::equal(std::span(full).subspan<1, 32>(), xonly));
+    BOOST_TEST(std::ranges::equal(std::span(compressed).subspan<1>(), xonly.bytes()));
+    BOOST_TEST(std::ranges::equal(std::span(full).subspan<1, 32>(), xonly.bytes()));
     BOOST_TEST(*secp::public_key::from_bytes(compressed) == *public_key);
     BOOST_TEST(*secp::public_key::from_bytes(full) == *public_key);
-    BOOST_TEST(secp::public_key::from_bytes(xonly).error() == crypto::error::invalid_public_key);
+    BOOST_TEST(secp::public_key::from_bytes(xonly.bytes()).error() ==
+               crypto::error::invalid_public_key);
 }
 
 void make_errors() {

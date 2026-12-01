@@ -23,7 +23,8 @@
 //   R (8) give meta/ed25519_cases.json's verdicts (the twelve are ed25519_speccheck_test's), and
 //   Ed25519ph's signature verifies.
 // - schnorr_canonical: BIP340's test-vectors.csv row 0 accepted under canonical, against the
-//   32-byte x-only key and the typed key.
+//   x-only key (curves::secp256k1::xonly_public_key, its member and crypto::verify) and the
+//   public key.
 // - asynchronous: async_verify on Ed25519 under canonical, member and free, and on P-256, member
 //   and free each under any_s and under low_s_only, with the answers of the synchronous calls.
 // The policies the schemes do not accept are refused at compile time: the message tests
@@ -111,7 +112,9 @@ static_assert(!crypto::can_verify<schemes::ecdsa_sha256_t, policies::any_s_t, se
 static_assert(crypto::can_verify<schemes::schnorr_t, policies::canonical_t, secp::schnorr_signature,
                                  bytes, secp::public_key>);
 static_assert(crypto::can_verify<schemes::schnorr_t, policies::canonical_t, secp::schnorr_signature,
-                                 bytes, std::span<std::uint8_t const, 32>>);
+                                 bytes, secp::xonly_public_key>);
+static_assert(!crypto::can_verify<schemes::schnorr_t, policies::any_s_t, secp::schnorr_signature,
+                                  bytes, secp::xonly_public_key>);
 static_assert(!crypto::can_verify<schemes::schnorr_t, policies::low_s_only_t,
                                   secp::schnorr_signature, bytes, secp::public_key>);
 static_assert(crypto::can_verify<schemes::eddsa_t, policies::canonical_t, ed25519::signature, bytes,
@@ -493,16 +496,16 @@ void schnorr_canonical() {
         return;
     }
     BOOST_TEST_EQ(fields[6], "TRUE");
-    auto const xonly = test::from_hex(fields[2]);
+    auto const xonly = secp::xonly_public_key::from_bytes(test::from_hex(fields[2]));
     auto const message = test::from_hex(fields[4]);
     auto const signature = secp::schnorr_signature::from_bytes(test::from_hex(fields[5]));
     auto const secret_key = secp::keypair::from_secret(test::from_hex(fields[1]));
-    if (!BOOST_TEST_EQ(xonly.size(), 32U) || !BOOST_TEST(signature.has_value()) ||
+    if (!BOOST_TEST(xonly.has_value()) || !BOOST_TEST(signature.has_value()) ||
         !BOOST_TEST(secret_key.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify(schemes::schnorr, policies::canonical, *signature, message,
-                              std::span<std::uint8_t const, 32>(xonly.data(), 32)));
+    BOOST_TEST(crypto::verify(schemes::schnorr, policies::canonical, *signature, message, *xonly));
+    BOOST_TEST(xonly->verify(schemes::schnorr, policies::canonical, *signature, message));
     auto const public_key = secret_key->public_key();
     if (BOOST_TEST(public_key.has_value())) {
         BOOST_TEST(crypto::verify(schemes::schnorr, policies::canonical, *signature, message,

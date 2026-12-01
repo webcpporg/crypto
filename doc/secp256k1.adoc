@@ -13,7 +13,8 @@
 key agreement:
 
 * *BIP 340 Schnorr signatures*, `crypto::signing_schemes::schnorr`, 64 bytes over a message of
-any length, with a 32-byte x-only public key: Bitcoin's Taproot and Nostr's
+any length, with an x-only public key of 32 bytes,
+`curves::secp256k1::xonly_public_key`: Bitcoin's Taproot and Nostr's
 events
 (link:https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki[BIP 340];
 link:https://github.com/nostr-protocol/nips/blob/master/01.md[NIP-01];
@@ -46,7 +47,8 @@ secp256k1 is not in WebCrypto, whose algorithms the asynchronous family
 follows. `sign` and `crypto::sign` take the 32 bytes of hedged ECDSA's extra
 entropy or BIP 340's auxiliary randomness after the input; `public_key.verify`
 takes `crypto::signing_schemes::ecdsa_sha256` and `crypto::signing_schemes::schnorr`, and `crypto::verify` with
-`crypto::signing_schemes::schnorr` also takes the 32-byte x-only key. Every
+`crypto::signing_schemes::schnorr` also takes the typed x-only key,
+`xonly_public_key`, as its own `verify` does. Every
 verification takes a policy second, after the scheme: ECDSA
 `crypto::verification_policies::low_s_only` alone, Schnorr
 `crypto::verification_policies::canonical`, and `recover` `low_s_only`; another
@@ -91,16 +93,19 @@ nothing else (<<crypto-memory>>). The namespace's functions, by header:
 `crypto::signing_schemes::ecdsa_sha256`, hedged or not, with
 `crypto::signing_schemes::ecdsa_sha256_recoverable`, and with Ethereum's
 `crypto::signing_schemes::ecdsa_keccak256_recoverable`), its ECDH (`agree`, `agree_hashed`,
-`agree_point`) and its tweak in place (`tweak_xonly`); `crypto::verify` with
+`agree_point`), its x-only key and the parity of its y (`xonly_public_key()`,
+`xonly_parity()`) and its tweak in place (`tweak_xonly`); `crypto::verify` with
 `crypto::signing_schemes::schnorr` and `crypto::signing_schemes::ecdsa_sha256`, which checks a signature with a
 public key alone; `recover`, which finds the key of a recoverable signature
 (<<crypto-secp256k1-recovery>>, <<crypto-secp256k1-ethereum>>); the
 `public_key` type, made from its bytes by
 `public_key::from_bytes` and written by `compressed()`, `uncompressed()` and
-`xonly()` (<<crypto-secp256k1-keys>>); `to_der`, `from_der` (strict DER),
+`xonly()` (<<crypto-secp256k1-keys>>); the `xonly_public_key` type, BIP 340's
+x-only key, made by its `from_bytes`, written by `bytes()`, verifying with
+`verify`, tweaked by `tweak_add` and its tweak checked by `verify_tweak`
+(<<crypto-secp256k1-xonly>>); and `to_der`, `from_der` (strict DER),
 ECDSA's DER form, and the low-S members `is_low_s()` and `low_s()` of the ECDSA
-signatures; and
-`tweak_xonly`, the tweak of an x-only public key;
+signatures;
 * `<webcpp/crypto/curves/secp256k1/tweak.hpp>`: `secret_key_tweak_add`,
 `secret_key_tweak_mul` and `secret_key_negate`, `public_key_tweak_add`,
 `public_key_tweak_mul` and `public_key_negate`, and `public_key_combine` with
@@ -134,8 +139,6 @@ include::generated/backends-keypair.adoc[]
 include::generated/backends-verify.adoc[]
 
 include::generated/backends-encodings.adoc[]
-
-include::generated/backends-tweak.adoc[]
 
 *Example.* BIP 340's first test vector, signed and verified; then the key pair
 tweaked and used again, its signature verified under the tweaked key:
@@ -274,9 +277,10 @@ the uncompressed form without its prefix
 (link:https://ethereum.github.io/yellowpaper/paper.pdf[Ethereum's yellow paper]).
 
 `public_key::from_bytes` reads either, and a `public_key` writes itself in each:
-`compressed()`, `uncompressed()`, and BIP 340's x-only form, `xonly()`, its x
-coordinate alone, 32 bytes, which `+crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...)+` takes
-as it takes the `public_key` itself. Two `public_key` values compare
+`compressed()` and `uncompressed()`. Its BIP 340 x-only key, `xonly()`, is its x
+coordinate alone, a typed `xonly_public_key` whose `bytes()` are 32, which
+`+crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...)+` takes
+as it takes the `public_key` itself (<<crypto-secp256k1-xonly>>). Two `public_key` values compare
 with `==`, and order with `+<=>+` as their compressed encodings do, the order
 MuSig2's key sorting uses
 (link:https://github.com/bitcoin/bips/blob/master/bip-0327.mediawiki[BIP 327]).
@@ -298,6 +302,47 @@ compare the `public_key` values.
 * Ethereum's 64-byte key is the uncompressed form without its 04: add the
 prefix before `public_key::from_bytes`, and drop it from what `uncompressed()`
 gives.
+
+[#crypto-secp256k1-xonly]
+==== The x-only public key
+
+BIP 340 keys are the x coordinate alone, 32 bytes: the key of a Schnorr
+signature, Taproot's output key, a Nostr key and MuSig2's aggregate key.
+`curves::secp256k1::xonly_public_key` is that key, typed as the `public_key`
+is (design D12), libsecp256k1's `secp256k1_xonly_pubkey`:
+
+* `xonly_public_key::from_bytes(bytes)` is BIP 340's lift_x, the point of even
+y whose x the 32 bytes are; another size, or 32 bytes that are no point's x
+(not below p, or whose x^3^ + 7 has no square root), is `invalid_public_key`;
+* `bytes()` gives the 32 bytes back, and two keys compare with `==` and order
+with `+<=>+` as their bytes do (`secp256k1_xonly_pubkey_cmp`);
+* `key.verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, signature, message)`
+and `crypto::verify` with the key last verify a BIP 340 signature;
+* `tweak_add(tweak)` is BIP 341's output key of an internal key, P + t*G: a
+`tweaked_xonly_key`, the tweaked key and the parity of its y, 0 or 1;
+`invalid_secret_key` for a tweak not below the group order;
+* `verify_tweak(tweak, tweaked)` checks that `tweaked`, key and parity, is this
+key tweaked by `tweak` (`secp256k1_xonly_pubkey_tweak_add_check`), else
+`invalid_public_key`: a Taproot output key checked against its internal key.
+
+It has no default constructor: libsecp256k1 aborts on an unset key, so every
+value is a valid key, made by `from_bytes`, a public key's `xonly()`, a key
+pair's `xonly_public_key()` and MuSig2's `aggregate_key::xonly_public_key()`.
+A key pair's `xonly_parity()` gives the parity of its public key's y, which the
+x-only key drops. Every function holds the timing guard, reads the canary and
+allocates nothing. x-only bytes that are protocol data, silent payments' inputs
+and outputs or a tweak's input, stay bytes: `bytes()` gives them.
+
+include::generated/backends-xonly_public_key.adoc[]
+
+*Pitfalls.*
+
+* 32 bytes are no key: `crypto::verify` of `schnorr` takes the typed key alone.
+Make it with `from_bytes` where the bytes arrive, and handle
+`invalid_public_key` there.
+* A key pair's public key of odd y and its x-only key differ in that bit: the
+x-only key verifies the key pair's Schnorr signatures, BIP 340 negating the
+secret where y is odd; the parity is `xonly_parity()`.
 
 [#crypto-secp256k1-recovery]
 ==== Recoverable signatures
@@ -718,8 +763,8 @@ signature. `<webcpp/crypto/curves/secp256k1/musig.hpp>`, namespace
 
 * `key_aggregate` aggregates the signers' keys, in the order given, into an
 `aggregate_key`; sort them first with `std::ranges::sort`, since the order of
-`public_key` is BIP 327's KeySort. Its `xonly_public_key` is the key the
-signature verifies under; `tweak_add` and `tweak_xonly_add` tweak it as a
+`public_key` is BIP 327's KeySort. Its `xonly_public_key()`, a typed
+`curves::secp256k1::xonly_public_key`, is the key the signature verifies under; `tweak_add` and `tweak_xonly_add` tweak it as a
 protocol asks;
 * `generate_nonce` makes one signer's nonce for one signature from its key pair,
 its randomness drawn inside: a `secret_nonce` to keep and a `public_nonce` to

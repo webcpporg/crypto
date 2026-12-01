@@ -317,7 +317,8 @@ inline constexpr ecdsa_keccak256_recoverable_t ecdsa_keccak256_recoverable{};
 
 /**
  * BIP340's Schnorr signatures, secp256k1's: it signs the message itself, of any length, and has
- * no prehash mode; its signature is 64 bytes, against a 32-byte x-only key.
+ * no prehash mode; its signature is 64 bytes, against an x-only key,
+ * `curves::secp256k1::xonly_public_key`.
  */
 inline constexpr schnorr_t schnorr{};
 
@@ -1102,9 +1103,9 @@ template <class Scheme, class Policy, class Signature, class Input, class Public
         "crypto::signing_schemes::eddsa and crypto::signing_schemes::eddsa_prehashed take "
         "a curves::ed25519::public_key, crypto::signing_schemes::ecdsa_sha256 a "
         "curves::p256::basic_public_key or a curves::secp256k1::public_key, "
-        "crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a 32-byte "
-        "x-only key; a crypto::signing_schemes::ecdsa_sha256_recoverable or a "
-        "crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to "
+        "crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a "
+        "curves::secp256k1::xonly_public_key; a crypto::signing_schemes::ecdsa_sha256_recoverable "
+        "or a crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to "
         "curves::secp256k1::recover.");
     return {};
 }

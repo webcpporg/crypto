@@ -439,9 +439,9 @@ void secp256k1_verify_forms() {
                                                          crypto::verification_policies::canonical,
                                                          *schnorr, message)
                    .has_value());
-    // BIP340's x-only key takes the typed signature too, made from bytes received; 63 bytes are
-    // no signature, whatever the key; a signature with 32 bytes that are no point's x is refused
-    // for its key.
+    // BIP340's x-only key takes the typed signature too, made from bytes received, member and
+    // free; 63 bytes are no signature, whatever the key; 32 bytes that are no point's x are no
+    // x-only key.
     std::vector<std::uint8_t> const received(schnorr->bytes().begin(), schnorr->bytes().end());
     auto const received_signature = secp256k1::schnorr_signature::from_bytes(received);
     if (!BOOST_TEST(received_signature.has_value())) {
@@ -451,14 +451,17 @@ void secp256k1_verify_forms() {
                               crypto::verification_policies::canonical, *received_signature,
                               message, public_key->xonly())
                    .has_value());
+    BOOST_TEST(public_key->xonly()
+                   .verify<crypto::backends::secp256k1>(crypto::signing_schemes::schnorr,
+                                                        crypto::verification_policies::canonical,
+                                                        *received_signature, message)
+                   .has_value());
     auto const short_one = std::span<std::uint8_t const>(received).first(63);
     BOOST_TEST(secp256k1::schnorr_signature::from_bytes(short_one).error() ==
                crypto::error::invalid_signature);
     std::array<std::uint8_t, 32> const no_point{};
-    BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
-                              crypto::verification_policies::canonical, *received_signature,
-                              message, no_point)
-                   .error() == crypto::error::invalid_public_key);
+    BOOST_TEST(secp256k1::xonly_public_key::from_bytes(no_point).error() ==
+               crypto::error::invalid_public_key);
     // Each scheme refuses the other's signature: its type does not compile there (design R1),
     // and its bytes made into the other's type do not verify.
     auto const ecdsa_as_schnorr = secp256k1::schnorr_signature::from_bytes(ecdsa->bytes());

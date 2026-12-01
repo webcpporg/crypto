@@ -88,7 +88,7 @@ int main() {
 
     // BIP 341's tweak of a key-path-only output, the tagged hash of the internal key, applied
     // as an x-only tweak before any nonce is made: the output key is the key on the chain.
-    auto const tweak = tagged_hash("TapTweak", internal_key);
+    auto const tweak = tagged_hash("TapTweak", internal_key.bytes());
     if (!wallet_key->tweak_xonly_add(tweak)) {
         return 1;
     }

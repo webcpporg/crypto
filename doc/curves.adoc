@@ -28,13 +28,16 @@ the recovery of a signer's public key from a signature, and the uncompressed key
 by header:
 
 * `secp256k1.hpp`, the key pair and its signatures and ECDH:
-`keypair::from_secret`, `generate`, and the key pair's `public_key`, `secret`,
+`keypair::from_secret`, `generate`, and the key pair's `public_key`,
+`xonly_public_key`, `xonly_parity`, `secret`,
 `sign` with `crypto::signing_schemes::schnorr`, `crypto::signing_schemes::ecdsa_sha256`,
 `crypto::signing_schemes::ecdsa_sha256_recoverable` and `crypto::signing_schemes::ecdsa_keccak256_recoverable`,
 `agree`, `agree_hashed`, `agree_point` and `tweak_xonly`; the `public_key`
-type's `from_bytes`, `compressed`, `uncompressed` and `xonly`; `crypto::verify`
+type's `from_bytes`, `compressed`, `uncompressed` and `xonly`; the typed x-only
+key's (`xonly_public_key`) `from_bytes`, `bytes`, `verify`, `tweak_add` and
+`verify_tweak`; `crypto::verify`
 with `crypto::signing_schemes::schnorr` and `crypto::signing_schemes::ecdsa_sha256`, `recover`, `to_der`,
-`from_der`, the low-S members of its ECDSA signatures and the x-only key's `tweak_xonly`;
+`from_der` and the low-S members of its ECDSA signatures;
 * `secp256k1/tweak.hpp`, tweaks of whole keys, the arithmetic of BIP 32's
 derivation and of watch-only wallets: `secret_key_tweak_add`,
 `secret_key_tweak_mul`, `secret_key_negate`, `public_key_tweak_add`,
@@ -172,7 +175,7 @@ of `crypto::signing_schemes::eddsa`
 
 | `crypto::signing_schemes::schnorr`
 | secp256k1: `curves::secp256k1::keypair`; `curves::secp256k1::public_key`, or
-its 32-byte x-only form
+its x-only key, `curves::secp256k1::xonly_public_key`
 | signed as given (BIP 340)
 | does not compile
 | `curves::secp256k1::schnorr_signature`, 64 bytes
@@ -188,8 +191,11 @@ concepts `crypto::can_sign<Keypair, Scheme, Input>` and
 `crypto::can_verify<Scheme, Policy, Signature, Input, PublicKey>` give a program's own
 templates the same answer. A public key's type says its curve: ECDSA's key is a
 validated object on both curves, never bytes, so that `crypto::signing_schemes::ecdsa_sha256`
-never infers its curve from a number of bytes. BIP 340's keys are bytes on the
-wire, so `crypto::signing_schemes::schnorr` also takes the 32-byte x-only key.
+never infers its curve from a number of bytes. BIP 340's keys, 32 bytes on the
+wire, are typed too: `crypto::signing_schemes::schnorr` also takes the x-only
+key, `curves::secp256k1::xonly_public_key`, made by its `from_bytes`, which lifts
+the 32 bytes to the point of even y and refuses those that are no point's x, so
+that a key is never unset (design D12).
 
 The signature is a type of its curve and scheme, the table's last column, and
 nothing else is taken where one is expected (<<crypto-curves-signature-types>>).
@@ -230,7 +236,7 @@ for a signature a browser or a passkey made
 | libsodium's rules: S below L, canonical R and A, A not of small order
 
 | `schnorr`
-| `curves::secp256k1::public_key`, its 32-byte x-only key
+| `curves::secp256k1::public_key`, `curves::secp256k1::xonly_public_key`
 | `canonical`
 | BIP 340's verification, which accepts only r below p and s below n
 |===
@@ -482,7 +488,8 @@ the curves of that column.
 Each public key type is made from bytes by its own `from_bytes`, and gives
 its byte forms as members named after the encoding: Ed25519's `bytes()` (32
 bytes), P-256's `uncompressed()` (65), and secp256k1's `compressed()` (33),
-`uncompressed()` (65) and `xonly()` (32). P-256's and secp256k1's
+`uncompressed()` (65) and `xonly()`, its typed x-only key, whose `bytes()`
+are 32. P-256's and secp256k1's
 `from_bytes` check the point, as P-256's `from_coordinates(x, y)` does;
 Ed25519's checks the size alone, whether the point is canonical and not of
 small order being its verification policy's judgment.

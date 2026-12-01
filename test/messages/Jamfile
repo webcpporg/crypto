@@ -90,6 +90,8 @@ build-project sign_schnorr_prehashed ;
 build-project sign_secp256k1_eddsa ;
 build-project sign_secp256k1_not_a_scheme ;
 build-project verify_ecdsa_bytes_key ;
+build-project verify_schnorr_span_removed ;
+build-project xonly_default_constructed ;
 build-project verify_eddsa_bytes_key ;
 build-project async_verify_eddsa_bytes_key ;
 build-project sign_free_ed25519_ecdsa ;

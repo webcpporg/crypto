@@ -243,7 +243,7 @@ int main() {
                        .has_value());
         BOOST_TEST_EQ(webcpp::test::allocations(), before);
 
-        // Each of the DER and low-S functions and the x-only tweak, alone: no allocation.
+        // Each of the DER and low-S functions and the x-only key's, alone: no allocation.
         auto const none = [](char const* name, auto&& call) {
             std::size_t const at = webcpp::test::allocations();
             bool const succeeded = static_cast<bool>(call());
@@ -264,7 +264,21 @@ int main() {
         none("is_low_s", [&] { return ecdsa->is_low_s(); });
         none("recoverable low_s", [&] { return recoverable->low_s(); });
         none("recoverable is_low_s", [&] { return recoverable->is_low_s(); });
-        none("tweak_xonly", [&] { return secp::tweak_xonly(xonly, message); });
+        none("xonly_public_key::from_bytes",
+             [&] { return secp::xonly_public_key::from_bytes(xonly.bytes()); });
+        none("xonly_public_key::bytes",
+             [&] { return xonly.bytes() != std::array<std::uint8_t, 32>{}; });
+        none("xonly_public_key <=>", [&] { return (xonly <=> xonly) == 0; });
+        none("xonly_public_key::verify", [&] {
+            return xonly.verify(crypto::signing_schemes::schnorr,
+                                crypto::verification_policies::canonical, *schnorr, message);
+        });
+        auto const tweaked_xonly = xonly.tweak_add(message);
+        none("xonly_public_key::tweak_add", [&] { return xonly.tweak_add(message); });
+        none("xonly_public_key::verify_tweak",
+             [&] { return tweaked_xonly && xonly.verify_tweak(message, *tweaked_xonly); });
+        none("keypair::xonly_public_key", [&] { return key.xonly_public_key(); });
+        none("keypair::xonly_parity", [&] { return key.xonly_parity(); });
         auto const parsed = secp::public_key::from_bytes(uncompressed);
         none("public_key::from_bytes", [&] { return secp::public_key::from_bytes(compressed); });
         none("public_key::compressed", [&] { return parsed->compressed() == compressed; });
@@ -336,8 +350,9 @@ int main() {
         if (!BOOST_TEST(signers_key.has_value())) {
             return webcpp::test::exit_status(boost::report_errors());
         }
-        none("aggregate_key::xonly_public_key",
-             [&] { return signers_key->xonly_public_key() != std::array<std::uint8_t, 32>{}; });
+        none("aggregate_key::xonly_public_key", [&] {
+            return signers_key->xonly_public_key().bytes() != std::array<std::uint8_t, 32>{};
+        });
         none("aggregate_key::full_public_key",
              [&] { return signers_key->full_public_key() == signers_key->full_public_key(); });
         none("aggregate_key::tweak_add", [&] { return signers_key->tweak_add(message); });

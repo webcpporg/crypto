@@ -126,6 +126,8 @@ inline void expect_empty_keypair(webcpp::crypto::curves::secp256k1::keypair& key
     std::array<std::uint8_t, 32> const tweak{};
     BOOST_TEST(key.public_key().error() == webcpp::crypto::error::invalid_state);
     BOOST_TEST(key.secret().error() == webcpp::crypto::error::invalid_state);
+    BOOST_TEST(key.xonly_public_key().error() == webcpp::crypto::error::invalid_state);
+    BOOST_TEST(key.xonly_parity().error() == webcpp::crypto::error::invalid_state);
     BOOST_TEST(key.sign(webcpp::crypto::signing_schemes::schnorr, message, aux).error() ==
                webcpp::crypto::error::invalid_state);
     BOOST_TEST(key.sign(webcpp::crypto::signing_schemes::schnorr, message).error() ==

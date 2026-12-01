@@ -22,14 +22,16 @@
 //
 // What it covers, by family; a family libsecp256k1 gains adds its line and its checks:
 // - secp256k1, curves/secp256k1.hpp: public_key's from_bytes, compressed, uncompressed, xonly,
-// operator== and operator<=>; basic_keypair: from_secret, public_key, secret, sign with each scheme
+// operator== and operator<=>; xonly_public_key's from_bytes, bytes, operator== and operator<=>,
+// verify, tweak_add and verify_tweak; basic_keypair: from_secret, public_key, xonly_public_key,
+// xonly_parity, secret, sign with each scheme
 // (ecdsa_sha256 of a message and of a digest, ecdsa_sha256_recoverable, ecdsa_keccak256_recoverable
 // of a message and of a digest, schnorr with its auxiliary randomness drawn), sign hedged, sign
 // with Schnorr's auxiliary randomness given, agree, agree_hashed, agree_point, tweak_xonly;
 // public_key::verify of ecdsa_sha256 and of schnorr; the free recover of each recoverable scheme,
-// of a message and of a digest, crypto::verify of ecdsa_sha256 and of schnorr (against the typed
-// key and against x-only bytes), to_der, from_der, the ECDSA signatures' low_s and is_low_s,
-// tweak_xonly; the free synchronous forms of the members, crypto::from_secret, crypto::generate,
+// of a message and of a digest, crypto::verify of ecdsa_sha256 and of schnorr (against the public
+// key and against the x-only key), to_der, from_der, the ECDSA signatures' low_s and is_low_s;
+// the free synchronous forms of the members, crypto::from_secret, crypto::generate,
 // crypto::sign (with each scheme, Keccak-256's of a message and of a digest, Schnorr's randomness
 // drawn and given, and hedged) and crypto::agree, which enter their own guard before the member's,
 // and crypto::from_bytes of a public key, which holds none (the member's is its first). Not guarded
@@ -302,8 +304,93 @@ void cover_public_keys() {
     covered("secp256k1::public_key::uncompressed on secp256k1",
             [&] { BOOST_TEST(parsed.uncompressed()[0] == 0x04); });
     covered("secp256k1::public_key::xonly on secp256k1", [&] {
-        BOOST_TEST(std::ranges::equal(parsed.xonly(), std::span(encoded).subspan<1>()));
+        BOOST_TEST(std::ranges::equal(parsed.xonly().bytes(), std::span(encoded).subspan<1>()));
     });
+}
+
+/**
+ * xonly_public_key's every function, each refusal before and after libsecp256k1's parse, and the
+ * key pair's xonly_public_key and xonly_parity, moved from too.
+ */
+void cover_xonly_keys() {
+    auto const made = keypair_of(0x45);
+    auto empty = moved_from();
+    auto const key_bytes = public_of(made).xonly().bytes();
+    auto const other_bytes = public_of(keypair_of(0x46)).xonly().bytes();
+    std::optional<secp::xonly_public_key> parsed;
+    covered("secp256k1::xonly_public_key::from_bytes on secp256k1", [&] {
+        auto const made_key = secp::xonly_public_key::from_bytes(key_bytes);
+        if (BOOST_TEST(made_key.has_value())) {
+            parsed.emplace(*made_key);
+        }
+    });
+    covered("secp256k1::xonly_public_key::from_bytes of a short key on secp256k1", [&] {
+        BOOST_TEST(secp::xonly_public_key::from_bytes(std::span(key_bytes).first(31)).error() ==
+                   crypto::error::invalid_public_key);
+    });
+    covered("secp256k1::xonly_public_key::from_bytes of no point's x on secp256k1", [&] {
+        BOOST_TEST(secp::xonly_public_key::from_bytes(secret_bytes(0xff)).error() ==
+                   crypto::error::invalid_public_key);
+    });
+    auto const other = secp::xonly_public_key::from_bytes(other_bytes);
+    if (!BOOST_TEST(parsed.has_value()) || !BOOST_TEST(other.has_value())) {
+        return;
+    }
+    covered("secp256k1::xonly_public_key::bytes on secp256k1",
+            [&] { BOOST_TEST(parsed->bytes() == key_bytes); });
+    covered("secp256k1::xonly_public_key::operator== on secp256k1",
+            "secp256k1::operator==", [&] { BOOST_TEST(!(*parsed == *other)); });
+    covered("secp256k1::xonly_public_key::operator<=> on secp256k1", "secp256k1::operator<=>",
+            [&] { BOOST_TEST((*parsed <=> *other) != std::strong_ordering::equal); });
+    bytes32 const hash = secret_bytes(0x5f);
+    auto const schnorr = made.sign(crypto::signing_schemes::schnorr, hash, secret_bytes(0x02));
+    if (!BOOST_TEST(schnorr.has_value())) {
+        return;
+    }
+    covered("secp256k1::xonly_public_key::verify on secp256k1", [&] {
+        BOOST_TEST(parsed
+                       ->verify(crypto::signing_schemes::schnorr,
+                                crypto::verification_policies::canonical, *schnorr, hash)
+                       .has_value());
+    });
+    covered("secp256k1::xonly_public_key::verify of another key's signature on secp256k1",
+            "secp256k1::xonly_public_key::verify", [&] {
+                BOOST_TEST(other
+                               ->verify(crypto::signing_schemes::schnorr,
+                                        crypto::verification_policies::canonical, *schnorr, hash)
+                               .error() == crypto::error::invalid_signature);
+            });
+    bytes32 const tweak = secret_bytes(0x09);
+    std::optional<secp::tweaked_xonly_key> tweaked;
+    covered("secp256k1::xonly_public_key::tweak_add on secp256k1", [&] {
+        auto const made_tweak = parsed->tweak_add(tweak);
+        if (BOOST_TEST(made_tweak.has_value())) {
+            tweaked.emplace(*made_tweak);
+        }
+    });
+    covered("secp256k1::xonly_public_key::tweak_add of a tweak not below the order on secp256k1",
+            "secp256k1::xonly_public_key::tweak_add", [&] {
+                BOOST_TEST(parsed->tweak_add(secret_bytes(0xff)).error() ==
+                           crypto::error::invalid_secret_key);
+            });
+    if (!BOOST_TEST(tweaked.has_value())) {
+        return;
+    }
+    covered("secp256k1::xonly_public_key::verify_tweak on secp256k1",
+            [&] { BOOST_TEST(parsed->verify_tweak(tweak, *tweaked).has_value()); });
+    covered("secp256k1::xonly_public_key::verify_tweak of another key on secp256k1",
+            "secp256k1::xonly_public_key::verify_tweak", [&] {
+                BOOST_TEST(other->verify_tweak(tweak, *tweaked).error() ==
+                           crypto::error::invalid_public_key);
+            });
+    covered("secp256k1::basic_keypair::xonly_public_key on secp256k1",
+            [&] { BOOST_TEST(made.xonly_public_key().value() == *parsed); });
+    covered("secp256k1::basic_keypair::xonly_parity on secp256k1",
+            [&] { BOOST_TEST(made.xonly_parity().has_value()); });
+    covered("secp256k1::basic_keypair::xonly_public_key moved from on secp256k1",
+            [&] { BOOST_TEST(empty.xonly_public_key().error() == crypto::error::invalid_state); });
+    covered("secp256k1::basic_keypair::xonly_parity moved from on secp256k1",
+            [&] { BOOST_TEST(empty.xonly_parity().error() == crypto::error::invalid_state); });
 }
 
 /** recover and both verifications, each with input refused before the backend's work too. */
@@ -321,7 +408,6 @@ void cover_verification() {
         return;
     }
     auto const xonly_key = public_key->xonly();
-    bytes32 const not_a_key = secret_bytes(0xff);
     covered("secp256k1::recover of a message on secp256k1", [&] {
         BOOST_TEST(secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
                                  crypto::verification_policies::low_s_only, *recoverable, hash)
@@ -359,12 +445,12 @@ void cover_verification() {
                                           *public_key)
                                .has_value());
             });
-    covered("secp256k1 crypto::verify of schnorr with a key off the curve on secp256k1",
+    covered("secp256k1 crypto::verify of schnorr with another message on secp256k1",
             "crypto::verify(schnorr_t", [&] {
                 BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
-                                          crypto::verification_policies::canonical, *schnorr, hash,
-                                          not_a_key)
-                               .error() == crypto::error::invalid_public_key);
+                                          crypto::verification_policies::canonical, *schnorr,
+                                          secret_bytes(0x5d), xonly_key)
+                               .error() == crypto::error::invalid_signature);
             });
     auto id_of_four = recoverable->bytes();
     id_of_four[64] = 4;
@@ -541,7 +627,7 @@ void cover_free_forms() {
     });
 }
 
-/** ECDSA's DER form and the free x-only tweak, a refusal of each. */
+/** ECDSA's DER form, a refusal of each. */
 void cover_signature_forms() {
     auto const signer = keypair_of(0x61);
     auto const ecdsa = signer.sign(crypto::signing_schemes::ecdsa_sha256,
@@ -550,10 +636,8 @@ void cover_signature_forms() {
     if (!BOOST_TEST(ecdsa.has_value()) || !BOOST_TEST(public_key.has_value())) {
         return;
     }
-    auto const xonly_key = public_key->xonly();
     std::array<std::uint8_t, secp::max_der_size> der{};
     std::size_t der_size = 0;
-    bytes32 const tweak = secret_bytes(0x08);
     covered("secp256k1::to_der on secp256k1", [&] {
         auto const written = secp::to_der(*ecdsa, der);
         if (BOOST_TEST(written.has_value())) {
@@ -562,8 +646,6 @@ void cover_signature_forms() {
     });
     covered("secp256k1::from_der on secp256k1",
             [&] { BOOST_TEST(secp::from_der(std::span(der).first(der_size)).has_value()); });
-    covered("secp256k1::tweak_xonly on secp256k1",
-            [&] { BOOST_TEST(secp::tweak_xonly(xonly_key, tweak).has_value()); });
     covered("secp256k1::to_der into a short output on secp256k1", [&] {
         BOOST_TEST(secp::to_der(*ecdsa, std::span(der).first(1)).error() ==
                    crypto::error::invalid_input_size);
@@ -571,10 +653,6 @@ void cover_signature_forms() {
     covered("secp256k1::from_der of no byte on secp256k1", [&] {
         BOOST_TEST(secp::from_der(std::span(der).first(0)).error() ==
                    crypto::error::invalid_signature);
-    });
-    covered("secp256k1::tweak_xonly of a key off the curve on secp256k1", [&] {
-        BOOST_TEST(secp::tweak_xonly(secret_bytes(0xff), tweak).error() ==
-                   crypto::error::invalid_public_key);
     });
 }
 
@@ -728,12 +806,10 @@ void cover_musig_key() {
     }
     bytes32 const tweak = secret_bytes(0x0a);
     bytes32 const too_large = secret_bytes(0xff);
-    // xonly_public_key calls full_public_key, guarded too, on its one path: the check requires
-    // that the first guard entered is xonly_public_key's own.
-    bytes32 xonly_key{};
+    std::optional<secp::xonly_public_key> xonly_key;
     covered("musig::aggregate_key::xonly_public_key on secp256k1",
-            [&] { xonly_key = aggregate->xonly_public_key(); });
-    BOOST_TEST(xonly_key != bytes32{});
+            [&] { xonly_key.emplace(aggregate->xonly_public_key()); });
+    BOOST_TEST((xonly_key && xonly_key->bytes() != bytes32{}));
     std::optional<secp::public_key> full_key;
     covered("musig::aggregate_key::full_public_key on secp256k1",
             [&] { full_key = aggregate->full_public_key(); });
@@ -1250,6 +1326,7 @@ int main() {
     cover_keypair_signing_moved_from();
     cover_keypair_agreement();
     cover_public_keys();
+    cover_xonly_keys();
     cover_verification();
     cover_ethereum_recovery();
     cover_public_key_verify();

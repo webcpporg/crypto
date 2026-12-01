@@ -112,9 +112,10 @@ spending by key path signs with the tweaked key pair.
 
 *The idea.* The tweak is the protocol's; the addition on the curve is crypto's.
 The domain library computes `t` with Boost.Hash2's SHA-256 (a tagged hash is
-`SHA-256(SHA-256(tag) || SHA-256(tag) || data)`) and passes it to
-`tweak_xonly`, once on the public key for the address, once on the key pair to
-sign:
+`SHA-256(SHA-256(tag) || SHA-256(tag) || data)`) and passes it twice: to the
+x-only key's `tweak_add` for the address, the output key and its parity, which
+`verify_tweak` checks against the internal key, and to the key pair's
+`tweak_xonly` to sign:
 
 [source,cpp]
 ----

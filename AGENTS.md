@@ -70,6 +70,7 @@ specific to crypto.
   of one source (spec section 4.3's pitfall).
 - Every C library is upstream code, unchanged except where CODING-GUIDELINES.md chapter 5 rule 1
   allows a security fix on the mirror's `webcpp` branch (BearSSL: 32381d6, ECDSA's nonce
-  decoding); a moved pin carries that commit. A moved pin is a change of its own (rule 12).
+  decoding, and its P-521 correction 205c5ff, merged at 27611cc); a moved pin carries both
+  commits. A moved pin is a change of its own (rule 12).
 - X25519's constant time on wasip2 is an open finding (the page's constant-time table): do not
   describe it as a pass.

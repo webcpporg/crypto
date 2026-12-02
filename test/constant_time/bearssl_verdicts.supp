@@ -5,14 +5,15 @@
 # https://www.boost.org/LICENSE_1_0.txt)
 #
 # Valgrind's suppressions for valgrind.mjs: BearSSL's own branches on a verdict, public by design,
-# in a function webcpp calls with a secret, where webcpp cannot mark the verdict public as it
-# does in its engines; BearSSL is upstream 7bea48e plus the fix 32381d6 and its P-521 correction
-# 205c5ff (webcpp's pin 27611cc), in code that these functions do not touch. The entry is a conditional jump whose innermost
-# frame is that function, and the function's body branches on nothing else that is secret
-# (BearSSL at webcpp's pin, the lines given). MemorySanitizer needs none: it approximates a
-# subtraction's shadow by its operands' without the carry (msan_test.cpp's head comment), and
-# each of these verdicts is the top bit of a word computed from BearSSL's 31-bit limbs, whose top
-# bit is a defined 0, so the verdict comes out initialised.
+# in a function webcpp calls with a secret, where webcpp cannot mark the verdict public as it does
+# in its engines. The entry is a conditional jump whose innermost frame is that function, and the
+# function's body branches on nothing else that is secret (BearSSL at webcpp's pin, upstream
+# 7bea48e, the lines given). It does not cover upstream's leak of the RFC 6979 nonce's bit length:
+# br_i31_rshift's branch and loop on the length br_ecdsa_i31_bits2int decodes are in br_i31_rshift's
+# own frame, which memcheck reports and nothing here suppresses. MemorySanitizer needs none: it
+# approximates a subtraction's shadow by its operands' without the carry (msan_test.cpp's head
+# comment), and each of these verdicts is the top bit of a word computed from BearSSL's 31-bit
+# limbs, whose top bit is a defined 0, so the verdict comes out initialised.
 #
 # An entry covers every conditional jump in its function's own body, not only the lines named:
 # a moved BearSSL pin re-reads br_ecdsa_i31_sign_raw for a new branch on a secret, and the lane

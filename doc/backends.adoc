@@ -61,13 +61,11 @@ below times the 64-bit code natively and the 32-bit code under wasmtime. ECDSA
 is BearSSL's `br_ecdsa_i31_sign_raw` and `br_ecdsa_i31_vrfy_raw` on every
 target, over the curve code chosen.
 
-[#crypto-backends-bearssl-fix]
-webcpp's BearSSL is upstream's commit `7bea48e` with one fix of webcpp's and
-its P-521 correction, on the branch `webcpp` of its mirror at `27611cc`
-(link:https://github.com/webcpporg/bearssl/commit/32381d6e787a32cbb7a687246349200d78b8ff7c[webcpporg/bearssl
-32381d6], the fix;
-link:https://github.com/webcpporg/bearssl/commit/205c5ffdc95dc03c8c28ffbc1bc5d4ffb5c887a4[webcpporg/bearssl
-205c5ff], its correction). Upstream's ECDSA signing reads RFC 6979's nonce through
+[#crypto-backends-bearssl-nonce-leak]
+webcpp's BearSSL is upstream's commit `7bea48e`, unmodified: webcpp never
+patches third-party code, and a defect found in BearSSL is reported to the
+owner, who reports it upstream (CODING-GUIDELINES.md chapter 5, rule 1).
+Upstream's ECDSA signing reads RFC 6979's nonce through
 `br_ecdsa_i31_bits2int`
 (link:https://www.bearssl.org/gitweb/?p=BearSSL;a=blob;f=src/ec/ecdsa_i31_bits.c;hb=7bea48e5e850ab4cafbe68d3765cdaba13a86d6f#l44[ecdsa_i31_bits.c,
 lines 44 and 45]): `br_i31_decode` writes the nonce's actual bit length into
@@ -76,25 +74,13 @@ store over the words that length needs, 8 rather than 9 for a P-256 nonce
 below 2^248^, one signature in about 256. A signature's time then tells whether
 its nonce is short, the leak a lattice turns into the key from enough timed
 signatures
-(link:https://minerva.crocs.fi.muni.cz/[Minerva, CVE-2019-15809]).
-The fix sets the header back to the order's length before the shift, which
-then runs over every word: the words above the nonce are zero, so the nonce is
-unchanged. The constant-time lane below found the leak on 2026-11-21 under
-memcheck and MemorySanitizer; dudect, which would see one measurement in about
-256 differ by a few instructions, did not. The 15-bit copy, which webcpp does
-not call, has the same fix.
-
-The fix alone broke P-521, which BearSSL's own `test_crypto` showed at its
-first P-521 vector: P-521's nonce is decoded from 66 bytes, 528 bits, which
-fill one more word than the order's 521 bits cover, and the shift, run over
-the order's length, stopped below that word, so every P-521 nonce lost its top
-bits (one with the 31-bit code, three with the 15-bit code). Such a fixed bias
-is what a lattice turns into the key, and the signatures were no longer RFC
-6979's. The correction runs the shift over the larger of the decoded bit
-length and the order's, both public, so the timing fix stays. P-256 and P-384,
-whose lengths are multiples of 8, are unchanged by it; webcpp::crypto signs
-with P-256 alone. Each move of BearSSL's pin carries both commits until
-upstream has them.
+(link:https://minerva.crocs.fi.muni.cz/[Minerva, CVE-2019-15809]). The 15-bit
+copy, `br_ecdsa_i15_bits2int`, which webcpp does not call, has the same leak.
+The constant-time lane found it on 2026-11-21 under memcheck and
+MemorySanitizer, and both report it in P-256's `sign` until upstream fixes it:
+the lane is red there, and nothing silences it. dudect, which would see one
+measurement in about 256 differ by a few instructions, does not. The leak is
+reported to the owner for upstream.
 
 A program has one copy of each library: libsecp256k1's tables and OpenSSL's
 state are global symbols, so webcpp's build is never linked with another copy.
@@ -190,10 +176,12 @@ measured again in the final quiet pass.
 memcheck and MemorySanitizer last ran the lane on 2026-11-22 with the command
 the CI runs it with, in an arm64 Linux container (Ubuntu 24.04, the image
 `linux-lint:arm64` of webcpp's Linux lint, Valgrind 3.22, clang 18), on an
-Apple M5 Max. Every path above passed under both, P-256's with webcpp's fix to
-BearSSL (<<crypto-backends-bearssl-fix>>) and its signing with its low-S step:
-neither found anything there. The run before the fix, without it, both
-reported the nonce's leak. Each planted program failed where it must, and the
+Apple M5 Max, while webcpp's BearSSL carried a fix of its own, withdrawn on
+2026-12-02. Every path above passed under both, P-256's signing with its low-S
+step included. The run of 2026-11-21 on upstream's BearSSL, as webcpp's is
+again, reported the nonce's leak under both
+(<<crypto-backends-bearssl-nonce-leak>>), and the lane reports it until
+upstream fixes it. Each planted program failed where it must, and the
 lane's dudect programs passed there too, with `dudect_planted` at 34.89 on the
 2026-11-21 run.
 

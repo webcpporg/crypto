@@ -671,14 +671,16 @@ def check_families(data: Data, declared: Dict[str, List[str]]) -> None:
                     raise Fault(f'crypto.json: the family {name} states constant time for '
                                 f'{backend} on {target}, where the lane does not run it')
                 cite(data, why)
-            for target, checker in entry.get('constant_time_checker', {}).items():
-                if checker not in entry.get('lane', {}).get(target, []):
-                    raise Fault(f'crypto.json: the family {name} names {checker} as the checker '
-                                f'of its finding for {backend} on {target}, which its lane does '
-                                'not run there')
-                if target not in entry.get('constant_time', {}):
-                    raise Fault(f'crypto.json: the family {name} names {checker} as the checker '
-                                f'of a finding for {backend} on {target}, where it states none')
+            for target in entry.get('constant_time_checker', {}):
+                for checker in finders(entry, target) or []:
+                    if checker not in entry.get('lane', {}).get(target, []):
+                        raise Fault(f'crypto.json: the family {name} names {checker} as the '
+                                    f'checker of its finding for {backend} on {target}, which its '
+                                    'lane does not run there')
+                    if target not in entry.get('constant_time', {}):
+                        raise Fault(f'crypto.json: the family {name} names {checker} as the '
+                                    f'checker of a finding for {backend} on {target}, where it '
+                                    'states none')
         # One default per target, chosen by the target alone (design D32): a row of some
         # compilers, named from crypto.json's compilers, restates it with a reason of its own, and
         # each compiler of a target has one row. Each is claimed only where a test that fixes it
@@ -1236,6 +1238,16 @@ def and_list(words: List[str]) -> str:
     return words[0] if len(words) == 1 else f'{", ".join(words[:-1])} and {words[-1]}'
 
 
+def finders(entry: Data, target: str) -> Optional[List[str]]:
+    """The checkers a family's backend gives its finding on a target to: the one name, or the list
+    of names, `constant_time_checker` has for that target; None where it has none, the finding
+    then being every checker's of the target."""
+    named = entry.get('constant_time_checker', {}).get(target)
+    if named is None:
+        return None
+    return [named] if isinstance(named, str) else list(named)
+
+
 def checker_note(entry: Data, checker: str) -> Optional[str]:
     """The note a family's backend gives one checker of its lane: its `lane_note` of that checker,
     where the note is per checker (an object); None otherwise."""
@@ -1256,7 +1268,7 @@ def with_note(title: str, note: Optional[str], names_with: Any) -> str:
 def lane_text(data: Data, family: Data, cite_with: Any, names_with: Any = None) -> str:
     """What the constant-time lane covers of a family, per backend and target, from crypto.json's
     `lane` of each backend: the checkers on each target, then nothing found, or the family's
-    measured `constant_time` there, given to the checker `constant_time_checker` names, the others
+    measured `constant_time` there, given to the checkers `constant_time_checker` names, the others
     nothing found; not measured yet on the targets the lane does not run; a
     backend's `lane_note` beside its name, or, a note of one checker, beside that checker's.
     Names between backticks are written by names_with, inline code by default; llms.txt keeps the
@@ -1277,12 +1289,12 @@ def lane_text(data: Data, family: Data, cite_with: Any, names_with: Any = None) 
                 for name in names])
         for target in data['targets']:
             if target in lane:
-                found_by = entry.get('constant_time_checker', {}).get(target)
-                others = [name for name in lane[target] if name != found_by]
+                found_by = finders(entry, target)
+                others = [name for name in lane[target] if name not in (found_by or [])]
                 if target in found and found_by is not None and others:
-                    # A finding of one checker is that checker's: the others found nothing.
+                    # A finding of some checkers is theirs: the others found nothing.
                     pieces.append(f'{target}, {titled(others)}, nothing found, and '
-                                  f'{titled([found_by])}: {cite_with(data, found[target])}')
+                                  f'{titled(found_by)}: {cite_with(data, found[target])}')
                     continue
                 result = (f': {cite_with(data, found[target])}' if target in found
                           else ', nothing found')
@@ -1497,12 +1509,12 @@ def lane_cell(data: Data, backend: str, target: str) -> str:
             note = entry.get('lane_note')
             notes = [marked(note)] if isinstance(note, str) else (
                 [marked(note[checker])] if isinstance(note, dict) and checker in note else [])
-            # A finding marks the checker that measured it, where crypto.json names one
+            # A finding marks the checkers that measured it, where crypto.json names them
             # (`constant_time_checker`), otherwise every checker of the target.
-            found_by = entry.get('constant_time_checker', {}).get(target, checker)
+            found_by = finders(entry, target) or [checker]
             by_checker.setdefault(checker, []).append(
                 (family['title'], notes,
-                 target in entry.get('constant_time', {}) and found_by == checker))
+                 target in entry.get('constant_time', {}) and checker in found_by))
     for path in data['backends'][backend].get('lane_paths', []):
         for checker in path['lane'].get(target, []):
             by_checker.setdefault(checker, []).append((marked(path['what']), [], False))

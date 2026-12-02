@@ -32,10 +32,11 @@ The constant-time lane runs its key pair's making, signing, ECDH and PKCS#8's
 decoding under memcheck and MemorySanitizer, and times its signing and its ECDH
 with dudect (<<crypto-backends-constant-time>>). On 2026-11-21, in an arm64
 Linux container (Valgrind 3.22, clang 18), both checkers found upstream
-BearSSL's signing branching on its nonce's bit length; webcpp's BearSSL carries
-a fix (<<crypto-backends-bearssl-fix>>), and under it they find nothing. Its programs' sizes and its
-three operations' times are in <<crypto-backends-sizes>> and
-<<crypto-performance>>.
+BearSSL's signing branching on its nonce's bit length, upstream's leak, which
+webcpp does not patch: both report it until upstream fixes it, and find
+nothing on the other paths (<<crypto-backends-bearssl-nonce-leak>>). Its
+programs' sizes and its three operations' times are in
+<<crypto-backends-sizes>> and <<crypto-performance>>.
 
 Two implementations outside webcpp check it, on 200 cases each from a seed the
 test prints. OpenSSL, natively and on WASI (`p256_openssl_oracle`): it signs

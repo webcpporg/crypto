@@ -1624,6 +1624,25 @@ def test_a_finding_of_one_checker_marks_that_checker_alone(_: Path) -> None:
                            'DIT set'), text
 
 
+def test_a_finding_of_some_checkers_marks_those_checkers_alone(_: Path) -> None:
+    data = two_ciphers()
+    data['checkers'] = {'memcheck': 'memcheck (Linux)', 'msan': 'MemorySanitizer',
+                        'dudect': 'dudect'}
+    for backend in data['backends'].values():
+        backend.update({'library': 'l', 'constant_time': 'by design', 'constant_time_sources': []})
+    entry = data['families'][0]['backends']['sodium']
+    entry['lane']['native'] = ['memcheck', 'msan', 'dudect']
+    entry['constant_time'] = {'native': 'a branch on the nonce\'s length'}
+    entry['constant_time_checker'] = {'native': ['memcheck', 'msan']}
+    page = generate.constant_time_page(data)
+    assert ('|memcheck (Linux): ChaCha20-Poly1305 (measured differently, below); '
+            'MemorySanitizer: ChaCha20-Poly1305 (measured differently, below); dudect: '
+            'ChaCha20-Poly1305\n') in page, page
+    text = generate.lane_text(data, data['families'][0], generate.cite)
+    assert text.startswith('libsodium: native, dudect, nothing found, and memcheck (Linux) and '
+                           'MemorySanitizer: a branch on the nonce\'s length; wasip2'), text
+
+
 def test_a_finding_s_checker_must_measure_it_there(_: Path) -> None:
     data = small_table()
     data['checkers'] = {'memcheck': 'memcheck (Linux)', 'dudect': 'dudect'}
@@ -1631,6 +1650,10 @@ def test_a_finding_s_checker_must_measure_it_there(_: Path) -> None:
     entry['lane'] = {'native': ['memcheck', 'dudect']}
     entry['constant_time'] = {'native': 'nothing found with DIT set'}
     entry['constant_time_checker'] = {'native': 'msan'}
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'names msan as the checker of its finding for sodium on native, which its lane '
+            'does not run there')
+    entry['constant_time_checker'] = {'native': ['memcheck', 'msan']}
     a_fault(data, {'ed25519': EVERY_TARGET},
             'names msan as the checker of its finding for sodium on native, which its lane '
             'does not run there')
@@ -1869,6 +1892,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_note_on_one_family_of_a_cell_names_that_family,
     test_a_lane_entry_the_family_does_not_claim_is_a_fault,
     test_a_finding_of_one_checker_marks_that_checker_alone,
+    test_a_finding_of_some_checkers_marks_those_checkers_alone,
     test_a_finding_s_checker_must_measure_it_there,
     test_a_lane_note_of_one_checker_is_written_beside_that_checker_alone,
     test_a_lane_note_of_a_checker_the_lane_does_not_run_is_a_fault,

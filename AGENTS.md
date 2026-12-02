@@ -68,9 +68,10 @@ specific to crypto.
   form `(q | -q) >> 31`), so the public point and `agree` are checked traced by memcheck alone.
 - A test of a backend is a `.cpp` of its own per backend, never a define that changes the backend
   of one source (spec section 4.3's pitfall).
-- Every C library is upstream code, unchanged except where CODING-GUIDELINES.md chapter 5 rule 1
-  allows a security fix on the mirror's `webcpp` branch (BearSSL: 32381d6, ECDSA's nonce
-  decoding, and its P-521 correction 205c5ff, merged at 27611cc); a moved pin carries both
-  commits. A moved pin is a change of its own (rule 12).
+- Every C library is upstream code, unmodified (CODING-GUIDELINES.md chapter 5 rule 1): never
+  patch third-party code; a defect found in a dependency is reported to the owner, who reports it
+  upstream. BearSSL is upstream 7bea48e; its ECDSA nonce leak (bits2int, a Minerva-class leak) is
+  upstream's and the constant-time lane reports it until upstream fixes it: never suppress it. A
+  moved pin is a change of its own (rule 12).
 - X25519's constant time on wasip2 is an open finding (the page's constant-time table): do not
   describe it as a pass.

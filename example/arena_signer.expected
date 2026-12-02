@@ -1,2 +1,3 @@
 allocations in the arena: 1
+allocations in the arena after the PKCS#8 decode: 2
 signed and verified

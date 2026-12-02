@@ -167,7 +167,7 @@
 |<<crypto-wallets-taproot,[.keep]`+taproot_tweak.cpp+`>>
 
 |Sign where allocation is restricted to the program's arena
-|In `+curves::secp256k1+`: `+keypair::from_secret(secret, resource)+`
+|In `+curves::secp256k1+`: `+keypair::from_secret(secret, resource)+`, or a stored key's `+keypair::decode(crypto::formats::pkcs8, bytes, resource)+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`

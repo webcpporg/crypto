@@ -15,6 +15,8 @@
 
 #include "target.hpp"
 
+#include "../support/default_resource.hpp"
+
 #include <array>
 #include <cstddef>
 #include <memory_resource>
@@ -64,12 +66,13 @@ private:
     std::array<bool, 2> taken_{};
 };
 
-/** Makes the program's default memory resource a fuzz_context_resource, at its first call. */
+/**
+ Makes the program's default memory resource a fuzz_context_resource, at its first call, until the
+ program ends.
+*/
 inline void lend_context_resource() noexcept {
     static fuzz_context_resource resource;
-    static std::pmr::memory_resource const* const previous =
-        std::pmr::set_default_resource(&resource);
-    static_cast<void>(previous);
+    static ::webcpp::test::lent_default_resource const lending{resource};
 }
 
 }  // namespace webcpp::crypto::test

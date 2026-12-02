@@ -460,7 +460,8 @@ crypto-run secp256k1_tweak : secp256k1_tweak_test.cpp : <library>/third_party//s
 # raw; the key pair's raw and pkcs8; the signatures' raw and the ECDSA one's
 # DER), the generator's key, 64 seeded key pairs, a Nostr key, the strict
 # decoders' refusals, Wycheproof's ECDH SPKIs and ECDSA keys, PEM through
-# codecs' armor.
+# codecs' armor; the key pair's decode with a memory resource into an arena;
+# a throwing resource's unwinding through pem(pkcs8), its buffers wiped.
 crypto-run secp256k1_formats : secp256k1_formats_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//wycheproof
     <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;

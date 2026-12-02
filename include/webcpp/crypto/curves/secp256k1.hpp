@@ -1709,6 +1709,31 @@ public:
         detail::decode_is_noexcept<basic_keypair, Format, Input>());
 
     /**
+     * Decodes a key pair from `input` in `format`, its signing context from `memory_resource`, as
+     * `from_secret` with a resource takes it: the decode without a resource, which takes the
+     * context from `std::pmr::get_default_resource()`, into the program's own arena.
+     *
+     * The formats are a key pair's, `formats::raw`, `formats::pkcs8` and
+     * `formats::pem(formats::pkcs8)`, with their errors; any other stops the build with crypto's
+     * sentence, as the decode without a resource does. The input is bytes, a
+     * `std::span<std::uint8_t const>` or what converts to one, or a text for the PEM, decoded in
+     * place. The resource's allocation may throw, and the exception reaches the caller, every
+     * secret buffer wiped. Defined by `<webcpp/crypto/curves/secp256k1/formats.hpp>`, as `encode`
+     * is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @param memory_resource The resource of the signing context, the one allocation; it must
+     * outlive the key pair.
+     * @return The key pair, or the error the decode without a resource gives for the same input.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input,
+                                     std::pmr::memory_resource* memory_resource);
+
+    /**
      * Signs with one of secp256k1's four schemes: ECDSA over SHA-256 with RFC 6979's nonce, low
      * S, as libsecp256k1 signs; the same with the recovery id; Ethereum's recoverable ECDSA, the
      * same over Keccak-256 (EIP-2's low S); or BIP340's Schnorr, with 32 bytes of auxiliary

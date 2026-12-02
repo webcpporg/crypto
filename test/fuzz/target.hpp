@@ -15,7 +15,8 @@
 // value), every wipe secure's record holds must have left only zero bytes, and a PEM's decode must
 // have wiped its buffer of the inner format's decode bound, on success and on error. A mismatch
 // prints what failed and ends the program by a trap, which libFuzzer reports with the input and
-// the replay with the test's failure.
+// the replay with the test's failure. same_as_named checks a public key's default point form
+// against the named form of the input's size, for the targets of curves with point forms.
 //
 // The heap is counted by fuzz_allocations, which this header declares and each program defines
 // once: the replay, on every lane, through support/counting.hpp's replaced allocation functions
@@ -229,6 +230,34 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
     if constexpr (secret) {
         fuzz_detail::expect_wiped(0, "the encode left a buffer not wiped");
     }
+}
+
+/**
+ Checks that a public key's default point form decodes as the named form of the input's size
+ does: the same key, or a refusal by both, with the same error (design R1).
+
+ @tparam Value The public key's type.
+ @tparam Default The default form's format.
+ @tparam Compressed The compressed form's format.
+ @tparam Uncompressed The uncompressed form's format.
+ @param any_form The default form.
+ @param compressed The compressed form.
+ @param uncompressed The uncompressed form.
+ @param input The fuzzer's input.
+ @param compressed_size The size of the compressed form's encoding.
+*/
+template <class Value, class Default, class Compressed, class Uncompressed>
+void same_as_named(Default const& any_form, Compressed const& compressed,
+                   Uncompressed const& uncompressed, std::span<std::uint8_t const> input,
+                   std::size_t compressed_size) {
+    auto const by_default = crypto::decode<Value>(any_form, input);
+    auto const by_name = input.size() == compressed_size
+                             ? crypto::decode<Value>(compressed, input)
+                             : crypto::decode<Value>(uncompressed, input);
+    fuzz_detail::expect(
+        by_default.has_value() == by_name.has_value() &&
+            (by_default ? *by_default == *by_name : by_default.error() == by_name.error()),
+        "the default form decodes otherwise than the named one");
 }
 
 }  // namespace webcpp::crypto::test

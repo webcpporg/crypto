@@ -32,6 +32,7 @@
 #include <webcpp/test/exit_status.hpp>
 
 #include "support/counting.hpp"
+#include "support/default_resource.hpp"
 
 #include <boost/core/lightweight_test.hpp>
 
@@ -439,16 +440,31 @@ int main() {
         // The decode of pkcs8 makes a key pair: its one block from the default resource, nothing
         // else, as from_secret without a resource takes it.
         counting_resource decoded_resource;
-        std::pmr::memory_resource* const previous =
-            std::pmr::set_default_resource(&decoded_resource);
-        none("decode of pkcs8", [&] {
-            return crypto::decode<secp::keypair>(crypto::formats::pkcs8, std::span(encoding));
-        });
-        none("decode of raw of a key pair",
-             [&] { return crypto::decode<secp::keypair>(crypto::formats::raw, secret); });
-        std::pmr::set_default_resource(previous);
+        {
+            webcpp::test::lent_default_resource const lending{decoded_resource};
+            none("decode of pkcs8", [&] {
+                return crypto::decode<secp::keypair>(crypto::formats::pkcs8, std::span(encoding));
+            });
+            none("decode of raw of a key pair",
+                 [&] { return crypto::decode<secp::keypair>(crypto::formats::raw, secret); });
+        }
         BOOST_TEST_EQ(decoded_resource.allocated, 2U);
         BOOST_TEST_EQ(decoded_resource.deallocated, 2U);
+        // The decode with a resource takes its block from the one given, none from the default.
+        counting_resource given_resource;
+        {
+            webcpp::test::lent_default_resource const lending{decoded_resource};
+            none("decode of pkcs8 with a resource", [&] {
+                return secp::keypair::decode(crypto::formats::pkcs8, std::span(encoding),
+                                             &given_resource);
+            });
+            none("decode of raw of a key pair with a resource", [&] {
+                return secp::keypair::decode(crypto::formats::raw, secret, &given_resource);
+            });
+        }
+        BOOST_TEST_EQ(decoded_resource.allocated, 2U);
+        BOOST_TEST_EQ(given_resource.allocated, 2U);
+        BOOST_TEST_EQ(given_resource.deallocated, 2U);
     }
     // The destructor gave the block back, once.
     BOOST_TEST_EQ(resource.deallocated, 1U);

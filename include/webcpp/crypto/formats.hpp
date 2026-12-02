@@ -958,20 +958,23 @@ template <pem_text Text>
 
 /**
  * The two steps of the in-place PEM decode into `der`: the armor through codecs' buffer form, then
- * the inner value codec over the bytes it wrote. A payload longer than `der` is crypto's
+ * `inner_decode` over the bytes it wrote. A payload longer than `der` is crypto's
  * `invalid_encoding`; every other error of either step is returned unchanged.
  *
  * @tparam Value The value's type.
  * @tparam Format The PEM format's type.
+ * @tparam InnerDecode The inner step's type.
  * @param format The PEM format.
  * @param text The PEM text.
  * @param der The buffer of the inner format's decode bound.
+ * @param inner_decode The inner step: the value of the DER's bytes, or the error.
  * @return The value, or the error.
  */
-template <class Value, class Format>
+template <class Value, class Format, class InnerDecode>
 [[nodiscard]] codecs::result<Value> decode_pem_into(
-    Format const& format, std::string_view text,
-    std::span<std::uint8_t> der) noexcept(pem_decode_is_noexcept<Value, Format>()) {
+    Format const& format, std::string_view text, std::span<std::uint8_t> der,
+    InnerDecode const&
+        inner_decode) noexcept(noexcept(inner_decode(std::span<std::uint8_t const>{}))) {
     codecs::result<std::size_t> const written = codecs::decode(format.outer, text, der);
     if (!written) {
         if (written.error() == codecs::error::output_too_small) {
@@ -980,8 +983,7 @@ template <class Value, class Format>
         return written.error();
     }
     // Read unchecked: the error was returned above.
-    return codecs::decode<Value>(format.inner,
-                                 std::span<std::uint8_t const>(der.first(written.unsafe_value())));
+    return inner_decode(std::span<std::uint8_t const>(der.first(written.unsafe_value())));
 }
 
 /**
@@ -1016,9 +1018,12 @@ struct pem_buffer {
 };
 
 /**
- * Decodes the PEM `text` into a `Value` in place (design R24): the armor through codecs' buffer
- * form into a stack buffer of the inner format's decode bound, `max_decode_input_size` (owner
- * decision 23), then the inner value codec, allocating nothing.
+ * Decodes the PEM `text` into a `Value` in place (design R24), the inner step `inner_decode`: the
+ * armor through codecs' buffer form into a stack buffer of the inner format's decode bound,
+ * `max_decode_input_size` (owner decision 23), then `inner_decode` over the DER, allocating
+ * nothing of its own. `decode_pem`'s inner step is the inner value codec, as codecs calls it; a
+ * secp256k1 key pair's decode with a memory resource gives its own, which takes the key pair's
+ * signing context from the caller's resource (design R2).
  *
  * `text` converts to a `std::string_view` or is a contiguous sized range of `char`, as codecs
  * takes a text; any other input, and an inner pair that states no decode bound, stop the build. A
@@ -1031,13 +1036,16 @@ struct pem_buffer {
  * @tparam Value The value's type.
  * @tparam Format The PEM format's type, `formats::pem_t<Inner>`.
  * @tparam Text The text's type.
+ * @tparam InnerDecode The inner step's type.
  * @param format The PEM format.
  * @param text The PEM text.
+ * @param inner_decode The inner step: the value of the DER's bytes, or the error.
  * @return The value, or the error.
  */
-template <class Value, class Format, class Text>
-[[nodiscard]] codecs::result<Value> decode_pem(Format const& format, Text const& text) noexcept(
-    pem_decode_is_noexcept<Value, Format>()) {
+template <class Value, class Format, class Text, class InnerDecode>
+[[nodiscard]] codecs::result<Value>
+decode_pem_with(Format const& format, Text const& text, InnerDecode const& inner_decode) noexcept(
+    noexcept(inner_decode(std::span<std::uint8_t const>{}))) {
     using inner_type = pem_inner<Format>::type;
     constexpr bool secret = value_codec_secret_v<inner_type, Value> || codecs::is_secret_v<Value>;
     secure::timing_guard const timing_scope{secret};
@@ -1050,13 +1058,40 @@ template <class Value, class Format, class Text>
                       "its decode bound");
         if constexpr (states_decode_bound_v<inner_type, Value>) {
             pem_buffer<formats::max_decode_input_size<inner_type, Value>, secret> der;
-            return decode_pem_into<Value>(format, pem_text_view(text), std::span(der.bytes));
+            return decode_pem_into<Value>(format, pem_text_view(text), std::span(der.bytes),
+                                          inner_decode);
         } else {
             return error::invalid_encoding;
         }
     } else {
         return error::invalid_encoding;
     }
+}
+
+/**
+ * Decodes the PEM `text` into a `Value` in place (design R24): `decode_pem_with` whose inner step
+ * is the inner value codec, as `codecs::decode<Value>` calls it, holding `secure::timing_guard`
+ * when the decode is secret, as `decode_pem_with` does.
+ *
+ * @tparam Value The value's type.
+ * @tparam Format The PEM format's type, `formats::pem_t<Inner>`.
+ * @tparam Text The text's type.
+ * @param format The PEM format.
+ * @param text The PEM text.
+ * @return The value, or the error.
+ */
+template <class Value, class Format, class Text>
+[[nodiscard]] codecs::result<Value> decode_pem(Format const& format, Text const& text) noexcept(
+    pem_decode_is_noexcept<Value, Format>()) {
+    using inner_type = pem_inner<Format>::type;
+    // Its own guard first, as every function of crypto's that a secret decode enters.
+    secure::timing_guard const timing_scope{value_codec_secret_v<inner_type, Value> ||
+                                            codecs::is_secret_v<Value>};
+    return decode_pem_with<Value>(
+        format, text,
+        // Generic, so that its body is instantiated only where the armor's step reaches it.
+        [&format](auto const der_bytes) noexcept(pem_decode_is_noexcept<Value, Format>())
+            -> codecs::result<Value> { return codecs::decode<Value>(format.inner, der_bytes); });
 }
 
 }  // namespace detail

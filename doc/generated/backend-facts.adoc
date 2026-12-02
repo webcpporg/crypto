@@ -75,7 +75,7 @@ The library behind each, and what it costs a program:
 |libsecp256k1 v0.8.0, built from source with every module on
 |MIT
 |`+<secp256k1.h>+` and its modules
-|`+keypair::from_secret+` allocates the signing context, once, in the `+std::pmr::memory_resource+` it is given; nothing else allocates
+|`+keypair::from_secret+` allocates the signing context, once, in the `+std::pmr::memory_resource+` it is given, and so does a key pair's decode, `+keypair::decode(format, input, memory_resource)+` in the resource it is given; nothing else allocates
 
 |libsodium
 |libsodium 1.0.22, built from source

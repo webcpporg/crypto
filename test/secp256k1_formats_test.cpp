@@ -19,7 +19,10 @@
 // ecdsa_secp256k1_sha256_test.json through raw, spki and pem(spki); PEM with CRLF lines and
 // without its final line feed decoded, with text before BEGIN refused; an RSA key's PEM and an
 // empty armor refused; DER of r or s 0 or not below n refused and a short span refused untouched;
-// a moved-from key pair refused by every private format with nothing written. The outside oracle:
+// a moved-from key pair refused by every private format with nothing written; the key pair's
+// decode with a memory resource into an arena, none from the default resource, the same key and
+// the same refusals as the decode without one; a pem(pkcs8) decode whose resource throws, every
+// secret buffer wiped on the unwinding (the wipe record). The outside oracle:
 // OpenSSL's keys, encodings and PEM text (WEBCPP_TEST_OPENSSL_ORACLE: natively and on WASI); node's
 // crypto module is secp256k1_node_oracle_test.cpp's.
 
@@ -31,6 +34,7 @@
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include "support/default_resource.hpp"
 #include "support/format_checks.hpp"
 #include "support/hex.hpp"
 #include "support/test_data.hpp"
@@ -60,6 +64,7 @@
 #include <initializer_list>
 #include <iostream>
 #include <memory_resource>
+#include <new>
 #include <random>
 #include <span>
 #include <string>
@@ -316,18 +321,11 @@ signatures signed_by(keypair const& pair) {
     return {.ecdsa = *ecdsa, .recoverable = *recoverable, .schnorr = *schnorr};
 }
 
-// A resource of one block in a buffer of its own, set as the default while it lives, which counts
-// what it is asked: a key pair decoded takes its signing context from it, as from_secret without
-// a resource does, and the heap sees nothing.
-class lent_resource final : public std::pmr::memory_resource {
+// A resource of one block in a buffer of its own, which counts what it is asked: lent as the
+// default (test::lent_default_resource), a key pair decoded without a resource takes its signing
+// context from it, as from_secret without a resource does, and the heap sees nothing.
+class one_block_resource final : public std::pmr::memory_resource {
 public:
-    lent_resource() noexcept : previous_(std::pmr::set_default_resource(this)) {}
-
-    lent_resource(lent_resource const&) = delete;
-    lent_resource& operator=(lent_resource const&) = delete;
-
-    ~lent_resource() override { std::pmr::set_default_resource(previous_); }
-
     std::size_t allocated = 0;
     std::size_t deallocated = 0;
 
@@ -348,8 +346,34 @@ private:
         return this == &other;
     }
 
-    std::pmr::memory_resource* previous_;
     alignas(std::max_align_t) std::array<std::byte, 1024> buffer_{};
+};
+
+// A program's arena: a monotonic resource over a buffer on the stack whose upstream refuses
+// everything, counted, as doc/memory.adoc's arena_signer has it.
+class counting_arena final : public std::pmr::memory_resource {
+public:
+    std::size_t allocated = 0;
+    std::size_t deallocated = 0;
+
+private:
+    void* do_allocate(std::size_t size, std::size_t alignment) override {
+        ++allocated;
+        return arena_.allocate(size, alignment);
+    }
+
+    void do_deallocate(void* block, std::size_t size, std::size_t alignment) override {
+        ++deallocated;
+        arena_.deallocate(block, size, alignment);
+    }
+
+    [[nodiscard]] bool do_is_equal(std::pmr::memory_resource const& other) const noexcept override {
+        return this == &other;
+    }
+
+    alignas(std::max_align_t) std::array<std::byte, 8192> storage_{};
+    std::pmr::monotonic_buffer_resource arena_{storage_.data(), storage_.size(),
+                                               std::pmr::null_memory_resource()};
 };
 
 // The constants are the DER the builder writes, and the generator's key gives the generator in
@@ -577,6 +601,16 @@ static_assert(noexcept(std::declval<keypair const&>().encode(formats::pem(format
 static_assert(!noexcept(keypair::decode(formats::pkcs8, std::declval<bytes_input>())));
 static_assert(!noexcept(keypair::decode(formats::raw, std::declval<bytes_input>())));
 static_assert(!noexcept(keypair::decode(formats::pem(formats::pkcs8), std::string_view{})));
+static_assert(!noexcept(keypair::decode(formats::raw, std::declval<bytes_input>(),
+                                        std::declval<std::pmr::memory_resource*>())));
+static_assert(!noexcept(keypair::decode(formats::pkcs8, std::declval<bytes_input>(),
+                                        std::declval<std::pmr::memory_resource*>())));
+static_assert(!noexcept(keypair::decode(formats::pem(formats::pkcs8), std::string_view{},
+                                        std::declval<std::pmr::memory_resource*>())));
+static_assert(
+    std::is_same_v<decltype(keypair::decode(formats::pkcs8, std::declval<bytes_input>(),
+                                            std::declval<std::pmr::memory_resource*>())),
+                   decltype(keypair::decode(formats::pkcs8, std::declval<bytes_input>()))>);
 static_assert(noexcept(std::declval<ecdsa_signature const&>().encode(formats::der)));
 static_assert(noexcept(ecdsa_signature::decode(formats::der, std::declval<bytes_input>())));
 }  // namespace member_checks
@@ -653,10 +687,13 @@ void every_form() {
     {
         // A decoded key pair's signing context comes from the default resource: one block of the
         // lent one each, given back.
-        lent_resource const lent;
-        crypto::test::check_no_heap(formats::raw, pair);
-        crypto::test::check_no_heap(formats::pkcs8, pair);
-        crypto::test::check_no_heap(formats::pem(formats::pkcs8), pair);
+        one_block_resource lent;
+        {
+            test::lent_default_resource const lending{lent};
+            crypto::test::check_no_heap(formats::raw, pair);
+            crypto::test::check_no_heap(formats::pkcs8, pair);
+            crypto::test::check_no_heap(formats::pem(formats::pkcs8), pair);
+        }
         BOOST_TEST_EQ(lent.allocated, 3U);
         BOOST_TEST_EQ(lent.deallocated, 3U);
     }
@@ -812,6 +849,13 @@ void round_trip(keypair const& pair, bytes const& secret) {
     auto const from_text =
         crypto::decode<keypair>(formats::pem(formats::pkcs8), private_text->view());
     auto const from_secret = keypair::decode(formats::raw, secret);
+    auto* const default_resource = std::pmr::get_default_resource();
+    BOOST_TEST(
+        same_pair(keypair::decode(formats::pkcs8, pkcs8->view(), default_resource), pair, secret));
+    BOOST_TEST(same_pair(
+        keypair::decode(formats::pem(formats::pkcs8), private_text->view(), default_resource), pair,
+        secret));
+    BOOST_TEST(same_pair(keypair::decode(formats::raw, secret, default_resource), pair, secret));
     BOOST_TEST(same_pair(from_pkcs8, pair, secret));
     BOOST_TEST(same_pair(from_text, pair, secret));
     BOOST_TEST(same_pair(from_secret, pair, secret));
@@ -1091,7 +1135,8 @@ bytes joined(std::span<std::uint8_t const> r, std::span<std::uint8_t const> s) {
 }
 
 // A signature out of range given to DER (Review Focus 4): r = 0, s = 0, r = n, s = n, r all ones
-// are invalid_signature from encode, with nothing written, and from decode of their DER.
+// are invalid_signature from encode, with nothing written, also from the value codec into a span
+// too short for any DER (the value's fault first), and from decode of their DER.
 void der_out_of_range() {
     auto const valid = signed_by(generator_pair()).ecdsa;
     auto const r_value = std::span(valid.bytes()).first(32);
@@ -1115,6 +1160,11 @@ void der_out_of_range() {
         BOOST_TEST(!result.has_value() && result.error() == error::invalid_signature);
         auto const member = signature.encode(formats::der);
         BOOST_TEST(!member.has_value() && member.error() == error::invalid_signature);
+        // The value codec gives the value's fault before a short span's, nothing written.
+        auto const short_span = codecs::value_codec<formats::der_t, ecdsa_signature>::encode(
+            formats::der, signature, std::span(out).first(1));
+        BOOST_TEST(!short_span.has_value() && short_span.error() == error::invalid_signature);
+        BOOST_TEST(all_untouched(out));
         auto const decoded = crypto::decode<ecdsa_signature>(formats::der, der_of(out_of_range));
         BOOST_TEST(!decoded.has_value() && decoded.error() == error::invalid_signature);
         // Its raw form is a signature still: only verification and DER judge the range.
@@ -1238,6 +1288,137 @@ void moved_from_key_pair() {
     BOOST_TEST(all_untouched(text_out));
     // NOLINTEND(bugprone-use-after-move,hicpp-invalid-access-moved)
 }
+
+// The key pair's decode with a memory resource (the migration of decode_pkcs8's resource): raw,
+// pkcs8 and pem(pkcs8) put the signing context in a program's arena, one block each, none from the
+// default resource, and give the key pair the decode without a resource gives; the context goes
+// back to the arena with the key pair, once, also after a move, whose source is invalid_state.
+void decode_into_arena() {
+    auto const pair = generator_pair();
+    auto const secret = secret_one();
+    auto const pkcs8 = encoded_bytes(formats::pkcs8, pair);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), pair);
+    if (!BOOST_TEST(text.has_value())) {
+        return;
+    }
+    counting_arena arena;
+    one_block_resource unused;
+    {
+        test::lent_default_resource const lending{unused};
+        auto const from_raw = keypair::decode(formats::raw, secret, &arena);
+        auto const from_pkcs8 = keypair::decode(formats::pkcs8, pkcs8, &arena);
+        auto from_text = keypair::decode(formats::pem(formats::pkcs8), text->view(), &arena);
+        BOOST_TEST_EQ(arena.allocated, 3U);
+        BOOST_TEST_EQ(unused.allocated, 0U);
+        BOOST_TEST(same_pair(from_raw, pair, secret));
+        BOOST_TEST(same_pair(from_pkcs8, pair, secret));
+        BOOST_TEST(same_pair(from_text, pair, secret));
+        BOOST_TEST_EQ(unused.allocated, 0U);
+        if (!BOOST_TEST(from_text.has_value())) {
+            return;
+        }
+        // A move takes the context; the source is empty, and the arena gets the block back once.
+        keypair const moved_to = std::move(*from_text);
+        // NOLINTBEGIN(bugprone-use-after-move,hicpp-invalid-access-moved): the moved-from key
+        // pair is the case
+        keypair const& source = *from_text;
+        BOOST_TEST(source.public_key().error() == error::invalid_state);
+        BOOST_TEST(source.encode(formats::pkcs8).error() == error::invalid_state);
+        // NOLINTEND(bugprone-use-after-move,hicpp-invalid-access-moved)
+        BOOST_TEST(encoded_bytes(formats::pkcs8, moved_to) == pkcs8);
+        BOOST_TEST_EQ(arena.deallocated, 0U);
+    }
+    BOOST_TEST_EQ(arena.deallocated, 3U);
+    BOOST_TEST_EQ(unused.allocated, 0U);
+    // The key is the one the decode without a resource gives.
+    {
+        counting_arena other;
+        auto const with_resource = keypair::decode(formats::pkcs8, pkcs8, &other);
+        auto const without = keypair::decode(formats::pkcs8, pkcs8);
+        BOOST_TEST(with_resource.has_value() && without.has_value() &&
+                   *with_resource->public_key() == *without->public_key() &&
+                   secret_of(*with_resource) == secret_of(*without));
+    }
+}
+
+// What the decode without a resource refuses, the decode with one refuses with the same error,
+// every block it took given back.
+template <class Format, class Input>
+void same_refusal(std::string const& label, Format const& format, Input const& input) {
+    counting_arena arena;
+    auto const with_resource = keypair::decode(format, input, &arena);
+    auto const without = keypair::decode(format, input);
+    if (!BOOST_TEST(!with_resource.has_value() && !without.has_value() &&
+                    with_resource.error() == without.error())) {
+        std::cerr << "refused otherwise with a resource: " << label << '\n';
+    }
+    BOOST_TEST_EQ(arena.allocated, arena.deallocated);
+}
+
+void arena_refusals() {
+    auto const pair = generator_pair();
+    auto const pkcs8 = encoded_bytes(formats::pkcs8, pair);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), pair);
+    if (!BOOST_TEST(text.has_value())) {
+        return;
+    }
+    std::string const pem_text(text->view());
+    same_refusal("a raw of 31 bytes", formats::raw, bytes(31, 1));
+    same_refusal("a raw of 33 bytes", formats::raw, bytes(33, 1));
+    same_refusal("a raw of 0", formats::raw, bytes(32));
+    same_refusal("a raw of n", formats::raw, test::from_hex(order_hex));
+    same_refusal("an empty pkcs8", formats::pkcs8, bytes{});
+    same_refusal("a short pkcs8", formats::pkcs8, bytes(pkcs8.begin(), pkcs8.end() - 1));
+    bytes other_version = pkcs8;
+    other_version[5] = 1;
+    same_refusal("a pkcs8 of version 1", formats::pkcs8, other_version);
+    bytes other_point = pkcs8;
+    other_point.back() ^= 1U;
+    same_refusal("a pkcs8 whose point is not the secret's", formats::pkcs8, other_point);
+    bytes zero_secret = pkcs8;
+    std::fill_n(zero_secret.begin() + 33, 32, std::uint8_t{0});
+    same_refusal("a pkcs8 of the secret 0", formats::pkcs8, zero_secret);
+    same_refusal("a pem with text before BEGIN", formats::pem(formats::pkcs8), "x" + pem_text);
+    same_refusal("an RSA public key's pem", formats::pem(formats::pkcs8), std::string(rsa_pem));
+    same_refusal("a pem of another label", formats::pem(formats::pkcs8),
+                 replaced(pem_text, "PRIVATE KEY", "PUBLIC KEY"));
+    same_refusal("an empty pem", formats::pem(formats::pkcs8), std::string{});
+}
+
+#ifndef WEBCPP_CRYPTO_NO_EXCEPTIONS
+// A pem(pkcs8) decode whose resource throws std::bad_alloc, the default one and one given: the
+// exception reaches the caller, and every secret buffer was wiped on the unwinding: the DER the
+// armor wrote (135 bytes, crypto's RAII buffer), the secret's copy and the context's seed (32
+// each), every wipe leaving zero bytes.
+void pem_pkcs8_throwing_resource() {
+    auto const pair = generator_pair();
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), pair);
+    if (!BOOST_TEST(text.has_value())) {
+        return;
+    }
+    test::throwing_resource throwing;
+    for (bool const lent : {true, false}) {
+        test::clear_wipes();
+        bool threw = false;
+        try {
+            if (lent) {
+                test::lent_default_resource const lending{throwing};
+                static_cast<void>(
+                    crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view()));
+            } else {
+                static_cast<void>(
+                    keypair::decode(formats::pem(formats::pkcs8), text->view(), &throwing));
+            }
+        } catch (std::bad_alloc const&) {
+            threw = true;
+        }
+        BOOST_TEST(threw);
+        std::vector<std::size_t> const sizes = test::wiped_sizes();
+        BOOST_TEST_EQ(std::ranges::count(sizes, std::size_t{135}), 1);
+        BOOST_TEST_GE(std::ranges::count(sizes, std::size_t{32}), 2);
+    }
+}
+#endif
 
 // Wycheproof's files: the text of a JSON string, and a file's document, read from the submodule.
 std::string str(json::value const& value) {
@@ -1498,6 +1679,11 @@ int main() {
     der_short_span();
     der_lengths();
     moved_from_key_pair();
+    decode_into_arena();
+    arena_refusals();
+#ifndef WEBCPP_CRYPTO_NO_EXCEPTIONS
+    pem_pkcs8_throwing_resource();
+#endif
     wycheproof_ecdh_spki();
     wycheproof_ecdsa_keys();
 #ifdef WEBCPP_TEST_OPENSSL_ORACLE

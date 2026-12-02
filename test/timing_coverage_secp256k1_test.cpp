@@ -8,8 +8,9 @@
 // and leaves the thread's DIT as it found it, on every target, also where DIT does not apply, each
 // with valid input and, where it has one, with input refused before the backend
 // (support/timing_coverage.hpp). One section per header. With exceptions, a memory resource that
-// throws in basic_keypair::from_secret and decode_pkcs8 unwinds through the guard, which leaves DIT
-// clear from clear and set from set during the unwinding; after the catch DIT is what the system
+// throws in basic_keypair::from_secret, the pkcs8 value codec's decode and the key pair's decode of
+// pem(pkcs8) with a resource unwinds through the guard, which leaves DIT clear from clear and set
+// from set during the unwinding; after the catch DIT is what the system
 // leaves (Windows on ARM64 clears it on resuming after any catch). A check fails, naming itself,
 // when its call enters no guard or when the first guard it enters is not the one of the function it
 // names (support/timing_seam.hpp), so that a function that forgot its own guard fails although it
@@ -40,6 +41,7 @@
 // (curves/secp256k1/formats.hpp), the value codecs as codecs calls them: the public key's raw in
 // each form, raw(xonly), spki in each form, the x-only key's raw, the key pair's raw and pkcs8,
 // the ECDSA signature's der, each with an encoding and one refused, inside their own guards;
+// basic_keypair::decode with a memory resource of raw, pkcs8 and pem(pkcs8), likewise;
 // crypto::encode and crypto::decode of them, which enter a guard of crypto's; not guarded (no
 // libsecp256k1 call): the three signatures' raw. Its tweaks: secret_key_tweak_add,
 // secret_key_tweak_mul, secret_key_negate, public_key_tweak_add, public_key_tweak_mul,
@@ -68,6 +70,7 @@
 #include <webcpp/secure/timing_guard.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include "support/default_resource.hpp"
 #include "support/timing_coverage.hpp"
 
 #include <boost/core/lightweight_test.hpp>
@@ -897,6 +900,54 @@ void cover_private(buffers& values) {
         });
 }
 
+/**
+ * The key pair's decode with a memory resource, of raw, pkcs8 and pem(pkcs8), each entering its own
+ * guard first (the detail decode's, the value codec's, is entered after it), and refused once.
+ */
+void cover_resource_decodes(buffers const& values) {
+    std::pmr::memory_resource* const resource = std::pmr::get_default_resource();
+    char const* const member = "secp256k1::basic_keypair::decode(memory_resource";
+    covered(
+        "secp256k1::basic_keypair::decode of raw with a memory resource on secp256k1", member, [&] {
+            BOOST_TEST(secp::keypair::decode(formats::raw, values.secret, resource).has_value());
+        });
+    covered("secp256k1::basic_keypair::decode of a short raw with a memory resource on secp256k1",
+            member, [&] {
+                BOOST_TEST(secp::keypair::decode(formats::raw, std::span(values.secret).first(31),
+                                                 resource)
+                               .error() == crypto::error::invalid_key_size);
+            });
+    covered(
+        "secp256k1::basic_keypair::decode of pkcs8 with a memory resource on secp256k1", member,
+        [&] {
+            BOOST_TEST(secp::keypair::decode(formats::pkcs8, values.pkcs8, resource).has_value());
+        });
+    covered("secp256k1::basic_keypair::decode of a short pkcs8 with a memory resource on secp256k1",
+            member, [&] {
+                BOOST_TEST(secp::keypair::decode(formats::pkcs8, std::span(values.pkcs8).first(1),
+                                                 resource)
+                               .error() == crypto::error::invalid_encoding);
+            });
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), values.made);
+    if (!BOOST_TEST(text.has_value())) {
+        return;
+    }
+    covered(
+        "secp256k1::basic_keypair::decode of pem(pkcs8) with a memory resource on secp256k1",
+        member, [&] {
+            BOOST_TEST(secp::keypair::decode(formats::pem(formats::pkcs8), text->view(), resource)
+                           .has_value());
+        });
+    covered(
+        "secp256k1::basic_keypair::decode of an empty pem(pkcs8) with a memory resource on "
+        "secp256k1",
+        member, [&] {
+            BOOST_TEST(
+                !secp::keypair::decode(formats::pem(formats::pkcs8), std::string_view{}, resource)
+                     .has_value());
+        });
+}
+
 /** The ECDSA signature's DER both ways, each refused once before libsecp256k1. */
 void cover_der() {
     auto const signer = keypair_of(0x61);
@@ -1000,6 +1051,7 @@ void cover_formats() {
     formats_coverage::cover_public_encodes(values);
     formats_coverage::cover_public_decodes(values);
     formats_coverage::cover_private(values);
+    formats_coverage::cover_resource_decodes(values);
     formats_coverage::cover_der();
     formats_coverage::cover_verbs(values);
 }
@@ -1430,38 +1482,8 @@ void cover_tweaks() {
 #ifndef WEBCPP_CRYPTO_NO_EXCEPTIONS
 using webcpp::test::force_dit;
 
-/** A memory resource whose every allocation throws `std::bad_alloc`. */
-class throwing_resource final : public std::pmr::memory_resource {
-private:
-    void* do_allocate(std::size_t /*bytes*/, std::size_t /*alignment*/) override {
-        throw std::bad_alloc();
-    }
-
-    void do_deallocate(void* /*pointer*/, std::size_t /*bytes*/,
-                       std::size_t /*alignment*/) override {}
-
-    [[nodiscard]] bool do_is_equal(std::pmr::memory_resource const& other) const noexcept override {
-        return this == &other;
-    }
-};
-
-/** Sets a resource as the default while it lives, and puts the previous one back, an exception's
- * unwinding included. */
-class default_resource_lent {
-public:
-    explicit default_resource_lent(std::pmr::memory_resource& lent) noexcept
-        : previous_(std::pmr::set_default_resource(&lent)) {}
-
-    default_resource_lent(default_resource_lent const&) = delete;
-    default_resource_lent& operator=(default_resource_lent const&) = delete;
-    default_resource_lent(default_resource_lent&&) = delete;
-    default_resource_lent& operator=(default_resource_lent&&) = delete;
-
-    ~default_resource_lent() { std::pmr::set_default_resource(previous_); }
-
-private:
-    std::pmr::memory_resource* previous_;
-};
+using webcpp::test::lent_default_resource;
+using webcpp::test::throwing_resource;
 
 /** Throws `std::bad_alloc` through no guard. */
 void throw_bad_alloc() {
@@ -1522,9 +1544,10 @@ bool throws_bad_alloc(Call const& call) {
 }
 
 /**
- * An exception from the memory resource unwinds through basic_keypair::from_secret's guard and
+ * An exception from the memory resource unwinds through basic_keypair::from_secret's guard,
  * through the pkcs8 value codec's decode, whose key pair takes its context from the default
- * resource, set to the throwing one: the guards leave DIT clear from clear and set from set
+ * resource, set to the throwing one, and through the key pair's decode of pem(pkcs8) given the
+ * throwing one: the guards leave DIT clear from clear and set from set
  * (ruling R6), as throws_bad_alloc checks during the unwinding; after the catch, what the system
  * leaves.
  */
@@ -1542,8 +1565,17 @@ void throwing_resource_restores_state() {
     // by cover_formats' refusal; here the subject is the state the unwinding leaves.
     using pkcs8_codec = webcpp::codecs::value_codec<crypto::formats::pkcs8_t, secp::keypair>;
     auto const decode = [&] {
-        default_resource_lent const lent{resource};
+        lent_default_resource const lent{resource};
         static_cast<void>(pkcs8_codec::decode(crypto::formats::pkcs8, pkcs8->view()));
+    };
+    auto const text =
+        crypto::encode(crypto::formats::pem(crypto::formats::pkcs8), keypair_of(0xc1));
+    if (!BOOST_TEST(text.has_value())) {
+        return;
+    }
+    auto const decode_into = [&] {
+        static_cast<void>(secp::keypair::decode(crypto::formats::pem(crypto::formats::pkcs8),
+                                                text->view(), &resource));
     };
     for (bool const set : {false, true}) {
         std::string const from = set ? " from set" : " from clear";
@@ -1555,6 +1587,11 @@ void throwing_resource_restores_state() {
         covered("secp256k1 value_codec::decode of pkcs8 with a throwing resource" + from +
                     " on secp256k1",
                 "value_codec::decode", [&] { BOOST_TEST(throws_bad_alloc(decode)); });
+        BOOST_TEST_EQ(webcpp::secure::dit_is_set(), set && webcpp::secure::cpu_has_dit());
+        covered("secp256k1::basic_keypair::decode of pem(pkcs8) with a throwing resource" + from +
+                    " on secp256k1",
+                "secp256k1::basic_keypair::decode(memory_resource",
+                [&] { BOOST_TEST(throws_bad_alloc(decode_into)); });
         BOOST_TEST_EQ(webcpp::secure::dit_is_set(), set && webcpp::secure::cpu_has_dit());
     }
     force_dit(false);

@@ -9,8 +9,8 @@
 
 An audio worklet, a game loop or an embedded device must not allocate on its
 hot path, or must allocate only from its own arena. crypto's own code allocates
-one thing: a secp256k1 key pair's signing context, once, in `keypair::from_secret`
-and in `generate`, which allocates through `from_secret`,
+one thing: a secp256k1 key pair's signing context, once, in `keypair::from_secret`,
+in `generate` and in a key pair's decode, which allocate through `from_secret`,
 from the `std::pmr::memory_resource` the program passes, which must outlive the
 key pair. A resource that cannot allocate throws, as the standard has it, and
 `from_secret` lets the exception through; without exceptions such a resource ends the
@@ -26,7 +26,9 @@ and the public key's byte forms, the tweaks and negations,
 `public_key_combine` (in a `workspace` the caller lends), the formats'
 `crypto::encode` and `crypto::decode` (a key pair decoded from `formats::raw`,
 `formats::pkcs8` or its PEM is made as `from_secret` makes one, its context the
-one allocation above, from `std::pmr::get_default_resource()`), and `ellswift_*`, MuSig2's functions and silent payments'
+one allocation above, from `std::pmr::get_default_resource()`, or, with
+`keypair::decode(format, input, resource)`, from the resource the program
+passes), and `ellswift_*`, MuSig2's functions and silent payments'
 (each over a `workspace` the caller lends, where it takes one). The counting
 tests of `test/` prove it, every `operator new` and the C library's allocator
 counted.
@@ -48,7 +50,10 @@ into OpenSSL's heap: none is placed in memory shared with another process,
 and a key never should be.
 
 *Example.* A key pair whose context comes from an arena on the stack, through a
-resource that counts what it gives:
+resource that counts what it gives, then read back from its PKCS#8 into the
+same arena with `keypair::decode(crypto::formats::pkcs8, bytes, resource)`, the
+decode that takes the program's resource (`crypto::decode` and the decode
+without a resource take the context from `std::pmr::get_default_resource()`):
 
 [source,cpp]
 ----

@@ -241,7 +241,7 @@
 |native, wasip2, wasip3, emscripten
 |`+secp256k1_tweak+`
 
-|`+crypto::encode+`, `+crypto::decode+`, `+curves::secp256k1::public_key::encode+`, `+public_key::decode+`, `+xonly_public_key::encode+`, `+xonly_public_key::decode+`, `+keypair::encode+`, `+keypair::decode+`, `+ecdsa_signature::encode+`, `+ecdsa_signature::decode+`, `+recoverable_signature::encode+`, `+schnorr_signature::encode+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::secp256k1::public_key::encode+`, `+public_key::decode+`, `+xonly_public_key::encode+`, `+xonly_public_key::decode+`, `+keypair::encode+`, `+keypair::decode (also with a std::pmr::memory_resource)+`, `+ecdsa_signature::encode+`, `+ecdsa_signature::decode+`, `+recoverable_signature::encode+`, `+schnorr_signature::encode+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
 |`+secp256k1_formats+`, `+secp256k1_formats_openssl+`, `+secp256k1_node_oracle+`, `+secp256k1_der+`, `+secp256k1_allocation+`
@@ -528,7 +528,7 @@ The same, by target: the backends each operation runs on.
 |libsecp256k1
 |libsecp256k1
 
-|`+crypto::encode+`, `+crypto::decode+`, `+curves::secp256k1::public_key::encode+`, `+public_key::decode+`, `+xonly_public_key::encode+`, `+xonly_public_key::decode+`, `+keypair::encode+`, `+keypair::decode+`, `+ecdsa_signature::encode+`, `+ecdsa_signature::decode+`, `+recoverable_signature::encode+`, `+schnorr_signature::encode+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::secp256k1::public_key::encode+`, `+public_key::decode+`, `+xonly_public_key::encode+`, `+xonly_public_key::decode+`, `+keypair::encode+`, `+keypair::decode (also with a std::pmr::memory_resource)+`, `+ecdsa_signature::encode+`, `+ecdsa_signature::decode+`, `+recoverable_signature::encode+`, `+schnorr_signature::encode+`
 |libsecp256k1
 |libsecp256k1
 |libsecp256k1

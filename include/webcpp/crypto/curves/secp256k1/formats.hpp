@@ -24,7 +24,9 @@
  form decodes both forms, so that an SPKI stored compressed, the former default, still decodes
  (design R1). A key pair decoded takes its signing context from `std::pmr::get_default_resource()`,
  as `basic_keypair::from_secret` without a resource does, and its decodes are not `noexcept`: that
- resource's allocation may throw.
+ resource's allocation may throw. `basic_keypair::decode(format, input, memory_resource)`, defined
+ here too, takes it from the caller's resource instead, through the same detail decode as the value
+ codec's (design R2).
 
  @see "Keys in files: SPKI, PKCS#8 and PEM", in the guide's secp256k1 chapter.
 */
@@ -52,6 +54,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory_resource>
 #include <span>
 #include <type_traits>
 
@@ -117,9 +120,6 @@ inline constexpr std::size_t secp256k1_pkcs8_size =
     secp256k1_pkcs8_prefix.size() + curves::secp256k1::keypair::secret_key_size +
     secp256k1_pkcs8_infix.size() + secp256k1_uncompressed_size;
 
-/** The longest strict DER of a secp256k1 ECDSA signature: 2 + 2 * (2 + 33). */
-inline constexpr std::size_t secp256k1_der_size = 72;
-
 static_assert(secp256k1_spki_size == 88 && secp256k1_spki_compressed_size == 56 &&
               secp256k1_pkcs8_size == 135);
 
@@ -172,6 +172,104 @@ inline constexpr bool secp256k1_xonly_form_v =
     std::span<std::uint8_t const, 64> signature_bytes) noexcept {
     return 6 + secp256k1_der_integer_size(signature_bytes.first<32>()) +
            secp256k1_der_integer_size(signature_bytes.last<32>());
+}
+
+/**
+ * The longest strict DER of a secp256k1 ECDSA signature: `secp256k1_der_size_of` of an r and an s
+ * of 32 significant bytes whose top bit is set, each INTEGER then 33 bytes with its leading zero,
+ * 2 + 2 * (2 + 33).
+ */
+inline constexpr std::size_t secp256k1_der_size = [] {
+    std::array<std::uint8_t, 64> top_bits_set{};
+    top_bits_set.fill(0x80);
+    return secp256k1_der_size_of(top_bits_set);
+}();
+
+static_assert(secp256k1_der_size == 72);
+
+/**
+ * The key pair of a secret key, its signing context from `memory_resource`: the decode of a key
+ * pair's `formats::raw`, which its value codec runs with `std::pmr::get_default_resource()` and
+ * `basic_keypair::decode` with a resource with the caller's (design R2), one implementation.
+ *
+ * @tparam Backend The key pair's backend.
+ * @param input_bytes The secret key.
+ * @param memory_resource The resource of the signing context; it must outlive the key pair.
+ * @return The key pair; `from_secret`'s errors. A failed allocation is the resource's to report.
+ */
+template <class Backend>
+[[nodiscard]] boost::system::result<curves::secp256k1::basic_keypair<Backend>>
+secp256k1_keypair_of_raw(std::span<std::uint8_t const> input_bytes,
+                         std::pmr::memory_resource* memory_resource) {
+    secure::timing_guard const timing_scope;
+    return curves::secp256k1::basic_keypair<Backend>::from_secret(input_bytes, memory_resource);
+}
+
+/**
+ * The key pair of a PKCS#8 that is exactly what a key pair's `formats::pkcs8` writes for its
+ * secret, its signing context from `memory_resource`: the decode of `formats::pkcs8`, which its
+ * value codec runs with `std::pmr::get_default_resource()` and `basic_keypair::decode` with a
+ * resource with the caller's (design R2), one implementation. The secret it reads is copied into a
+ * `secure::secret`, wiped when it goes, on every path, an exception's included.
+ *
+ * @tparam Backend The key pair's backend.
+ * @param input_bytes The DER, exactly: nothing may follow it.
+ * @param memory_resource The resource of the signing context; it must outlive the key pair.
+ * @return The key pair; `invalid_encoding` for any other bytes (another version, another curve, no
+ * public key, [0] parameters inside the ECPrivateKey, a compressed public key, a secret 0 or not
+ * below n, a public key that is not the secret's); `entropy_unavailable` and `backend_failure` as
+ * `from_secret` reports them. A failed allocation is the resource's to report.
+ */
+template <class Backend>
+[[nodiscard]] boost::system::result<curves::secp256k1::basic_keypair<Backend>>
+secp256k1_keypair_of_pkcs8(std::span<std::uint8_t const> input_bytes,
+                           std::pmr::memory_resource* memory_resource) {
+    using keypair_type = curves::secp256k1::basic_keypair<Backend>;
+    secure::timing_guard const timing_scope;
+    constexpr std::size_t prefix_size = secp256k1_pkcs8_prefix.size();
+    constexpr std::size_t infix_at = prefix_size + keypair_type::secret_key_size;
+    constexpr std::size_t point_at = infix_at + secp256k1_pkcs8_infix.size();
+    if (input_bytes.size() != secp256k1_pkcs8_size) {
+        return error::invalid_encoding;
+    }
+    // Whether the layout is the format's is public, since it is reported: marked so for the
+    // constant-time checks, for an encoding read from a secret text (a PKCS#8's PEM), whose
+    // fixed bytes carry the text's secrecy through its base64.
+    // Not const: the branch reads it again after the mark (secure::declassify's tip).
+    // NOLINTNEXTLINE(misc-const-correctness): see above
+    bool layout_matches =
+        secure::constant_time_equal(input_bytes.first(prefix_size), secp256k1_pkcs8_prefix) &&
+        secure::constant_time_equal(input_bytes.subspan(infix_at, secp256k1_pkcs8_infix.size()),
+                                    secp256k1_pkcs8_infix);
+    secure::declassify(layout_matches);
+    if (!layout_matches) {
+        return error::invalid_encoding;
+    }
+    // The secret's copy is a secret, wiped when it goes, on every path.
+    secure::secret<keypair_type::secret_key_size> secret_bytes;
+    std::ranges::copy(input_bytes.subspan(prefix_size, keypair_type::secret_key_size),
+                      secret_bytes.writable().begin());
+    auto made_pair = keypair_type::from_secret(secret_bytes.bytes(), memory_resource);
+    if (!made_pair) {
+        if (made_pair.error() == error::invalid_secret_key) {
+            return error::invalid_encoding;
+        }
+        return made_pair.error();
+    }
+    auto const public_point = made_pair.unsafe_value().public_key();
+    if (!public_point) {
+        return public_point.error();
+    }
+    // The point is d * G, computed from the secret; whether the input's is the same is public.
+    // Not const: the branch reads it again after the mark (secure::declassify's tip).
+    // NOLINTNEXTLINE(misc-const-correctness): see above
+    bool is_same = secure::constant_time_equal(public_point.unsafe_value().uncompressed(),
+                                               input_bytes.subspan(point_at));
+    secure::declassify(is_same);
+    if (!is_same) {
+        return error::invalid_encoding;
+    }
+    return made_pair;
 }
 
 /**
@@ -624,7 +722,9 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::secp256k1::basic_ke
     }
 
     /**
-     * The key pair of a secret key, `from_secret`, its context from the default resource.
+     * The key pair of a secret key, `from_secret`, its context from the default resource
+     * (`crypto::detail::secp256k1_keypair_of_raw`, which `basic_keypair::decode` with a resource
+     * runs with the caller's).
      *
      * @param input_bytes The secret key.
      * @return The key pair; `invalid_key_size`; `invalid_secret_key`; `entropy_unavailable` and
@@ -633,7 +733,8 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::secp256k1::basic_ke
     [[nodiscard]] static result<keypair_type> decode(crypto::formats::raw_t<> const& /*format*/,
                                                      std::span<std::uint8_t const> input_bytes) {
         secure::timing_guard const timing_scope;
-        return keypair_type::from_secret(input_bytes);
+        return crypto::detail::secp256k1_keypair_of_raw<Backend>(input_bytes,
+                                                                 std::pmr::get_default_resource());
     }
 };
 
@@ -706,7 +807,9 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::curves::secp256k1::basic_ke
     }
 
     /**
-     * The key pair of a PKCS#8 that is exactly what `encode` writes for its secret.
+     * The key pair of a PKCS#8 that is exactly what `encode` writes for its secret, its context
+     * from the default resource (`crypto::detail::secp256k1_keypair_of_pkcs8`, which
+     * `basic_keypair::decode` with a resource runs with the caller's).
      *
      * @param input_bytes The DER, exactly: nothing may follow it.
      * @return The key pair; `invalid_encoding`; `entropy_unavailable` and `backend_failure` as
@@ -715,52 +818,8 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::curves::secp256k1::basic_ke
     [[nodiscard]] static result<keypair_type> decode(crypto::formats::pkcs8_t const& /*format*/,
                                                      std::span<std::uint8_t const> input_bytes) {
         secure::timing_guard const timing_scope;
-        constexpr std::size_t prefix_size = crypto::detail::secp256k1_pkcs8_prefix.size();
-        constexpr std::size_t infix_at = prefix_size + keypair_type::secret_key_size;
-        constexpr std::size_t point_at = infix_at + crypto::detail::secp256k1_pkcs8_infix.size();
-        if (input_bytes.size() != max_decode_input_size) {
-            return crypto::error::invalid_encoding;
-        }
-        // Whether the layout is the format's is public, since it is reported: marked so for the
-        // constant-time checks, for an encoding read from a secret text (a PKCS#8's PEM), whose
-        // fixed bytes carry the text's secrecy through its base64.
-        // Not const: the branch reads it again after the mark (secure::declassify's tip).
-        // NOLINTNEXTLINE(misc-const-correctness): see above
-        bool layout_matches =
-            secure::constant_time_equal(input_bytes.first(prefix_size),
-                                        crypto::detail::secp256k1_pkcs8_prefix) &&
-            secure::constant_time_equal(
-                input_bytes.subspan(infix_at, crypto::detail::secp256k1_pkcs8_infix.size()),
-                crypto::detail::secp256k1_pkcs8_infix);
-        secure::declassify(layout_matches);
-        if (!layout_matches) {
-            return crypto::error::invalid_encoding;
-        }
-        // The secret's copy is a secret, wiped when it goes, on every path.
-        secure::secret<keypair_type::secret_key_size> secret_bytes;
-        std::ranges::copy(input_bytes.subspan(prefix_size, keypair_type::secret_key_size),
-                          secret_bytes.writable().begin());
-        auto made_pair = keypair_type::from_secret(secret_bytes.bytes());
-        if (!made_pair) {
-            if (made_pair.error() == crypto::error::invalid_secret_key) {
-                return crypto::error::invalid_encoding;
-            }
-            return made_pair.error();
-        }
-        auto const public_point = made_pair.unsafe_value().public_key();
-        if (!public_point) {
-            return public_point.error();
-        }
-        // The point is d * G, computed from the secret; whether the input's is the same is public.
-        // Not const: the branch reads it again after the mark (secure::declassify's tip).
-        // NOLINTNEXTLINE(misc-const-correctness): see above
-        bool is_same = secure::constant_time_equal(public_point.unsafe_value().uncompressed(),
-                                                   input_bytes.subspan(point_at));
-        secure::declassify(is_same);
-        if (!is_same) {
-            return crypto::error::invalid_encoding;
-        }
-        return made_pair;
+        return crypto::detail::secp256k1_keypair_of_pkcs8<Backend>(
+            input_bytes, std::pmr::get_default_resource());
     }
 };
 
@@ -1177,6 +1236,47 @@ template <class Format, class Input>
 auto basic_keypair<Backend>::decode(Format const& format, Input const& input) noexcept(
     detail::decode_is_noexcept<basic_keypair, Format, Input>()) {
     return crypto::decode<basic_keypair>(format, input);
+}
+
+/**
+ * Decodes a key pair from `input` in `format`, its signing context from `memory_resource`: the
+ * pair checked as `crypto::decode` checks it, then the detail decode the value codec runs with the
+ * default resource (design R2), run with the caller's.
+ *
+ * @tparam Format The format's type.
+ * @tparam Input The input's type.
+ * @param format The format.
+ * @param input The encoding.
+ * @param memory_resource The resource of the signing context.
+ * @return The key pair, or the error.
+ */
+template <class Backend>
+template <class Format, class Input>
+auto basic_keypair<Backend>::decode(Format const& format, Input const& input,
+                                    std::pmr::memory_resource* memory_resource) {
+    using result_type = boost::system::result<basic_keypair>;
+    secure::timing_guard const timing_scope;
+    if constexpr (!detail::pair_accepted<true, Format, basic_keypair>()) {
+        detail::refuse_pair<true, Format, basic_keypair>();
+        return result_type{error::invalid_encoding};
+    } else if constexpr (std::is_same_v<Format, formats::pem_t<formats::pkcs8_t>>) {
+        return detail::decode_pem_with<basic_keypair>(
+            format, input, [memory_resource](std::span<std::uint8_t const> der_bytes) {
+                return detail::secp256k1_keypair_of_pkcs8<Backend>(der_bytes, memory_resource);
+            });
+    } else {
+        static_assert(std::is_convertible_v<Input const&, std::span<std::uint8_t const>>,
+                      "webcpp::crypto: a key pair decodes from bytes: a "
+                      "std::span<std::uint8_t const>, or what converts to one");
+        if constexpr (!std::is_convertible_v<Input const&, std::span<std::uint8_t const>>) {
+            return result_type{error::invalid_encoding};
+        } else if constexpr (std::is_same_v<Format, formats::pkcs8_t>) {
+            return detail::secp256k1_keypair_of_pkcs8<Backend>(input, memory_resource);
+        } else {
+            static_assert(std::is_same_v<Format, formats::raw_t<>>);
+            return detail::secp256k1_keypair_of_raw<Backend>(input, memory_resource);
+        }
+    }
 }
 
 }  // namespace webcpp::crypto::curves::secp256k1

@@ -629,7 +629,12 @@ context from `std::pmr::get_default_resource()`. A key pair's `formats::raw`
 is its secret key, `secret()` and `from_secret` under the format's name. Both
 are secret: their results are `codecs::secret_bytes<N>`, wiped when they go. A
 key pair's decodes are not `noexcept`: the default resource's allocation may
-throw, as in `from_secret`.
+throw, as in `from_secret`, and the exception reaches the caller, every
+secret buffer wiped. A program that keeps its allocations in its own arena
+(<<crypto-memory>>) decodes with
+`keypair::decode(format, input, resource)`, `raw`, `pkcs8` or
+`pem(formats::pkcs8)`, its context from that resource, as
+`from_secret(secret, resource)` takes it, with the same errors.
 * An ECDSA signature's `formats::raw` is its 64 bytes, r then s, and
 `formats::der` its strict DER, BIP 66's, 8 to 72 bytes, written by
 libsecp256k1's `secp256k1_ecdsa_signature_serialize_der` and read by its
@@ -645,7 +650,11 @@ moved-from key pair with `invalid_state` and a buffer shorter than the exact
 encoding with `codecs::error::output_too_small`, writing nothing then.
 
 The decoders are strict (design D30): they accept exactly the bytes the
-encoders write, and refuse anything else with `invalid_encoding`. The point
+encoders write, and refuse anything else, each with its error: `spki` and
+`pkcs8` with `invalid_encoding`; a public key's and an x-only key's `raw` with
+`invalid_public_key`, as `from_bytes` refuses it; a key pair's `raw` with
+`invalid_key_size` or `invalid_secret_key`, as `from_secret` refuses it; `der`
+and a signature's `raw` with `invalid_signature`. The point
 must be on the curve, the secret below the group order, and the public key
 inside a PKCS#8 the secret's own: the decoder makes the key pair and compares
 its point with the one the file carries. The tests read OpenSSL's keys and give

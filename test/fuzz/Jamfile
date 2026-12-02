@@ -129,9 +129,32 @@ crypto-fuzz p256_der : <library>/third_party//bearssl ;
 crypto-fuzz p256_pem_spki : <library>/third_party//bearssl ;
 crypto-fuzz p256_pem_pkcs8 : <library>/third_party//bearssl ;
 
+# secp256k1's decoders (curves/secp256k1/formats.hpp), on libsecp256k1, each
+# seeded with the generator's key (secret 1), BIP340's row 0's x-only key,
+# Wycheproof's ecdh_secp256k1_test.json (an SPKI), ecdsa_secp256k1_sha256_test.json
+# (a key's point, SPKI and PEM) and ecdsa_secp256k1_sha256_bitcoin_test.json
+# (DER, BER's among them), and the formats test's refusals, one a file: raw, a
+# public key's point in both forms and a key pair's secret, one target for the
+# two; the x-only key's raw (secp256k1_xonly_raw); spki in both forms; pkcs8,
+# the compressed public key, the one without it and [0] parameters among them;
+# der, a signature's strict DER and the three signatures' raw; pem(spki) and
+# pem(pkcs8), with CRLF lines, without the final line feed and with explanatory
+# text before BEGIN, an RSA key's PEM among them. A key pair's signing context
+# comes from the default memory resource, which the key pair targets set to
+# blocks of their own (secp256k1_resource.hpp), so that nothing is on the heap.
+crypto-fuzz secp256k1_raw : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_xonly_raw : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_spki : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_pkcs8 : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_der : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_pem_spki : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_pem_pkcs8 : <library>/third_party//secp256k1 ;
+
 webcpp.lane fuzz : toy_pem_spki_fuzz base58_with_checksum_fuzz ed25519_raw_fuzz
     ed25519_spki_fuzz ed25519_pkcs8_fuzz ed25519_pem_spki_fuzz ed25519_pem_pkcs8_fuzz
     x25519_raw_fuzz x25519_spki_fuzz x25519_pkcs8_fuzz x25519_pem_spki_fuzz
     x25519_pem_pkcs8_fuzz p256_raw_fuzz p256_spki_fuzz p256_pkcs8_fuzz p256_der_fuzz
-    p256_pem_spki_fuzz p256_pem_pkcs8_fuzz
+    p256_pem_spki_fuzz p256_pem_pkcs8_fuzz secp256k1_raw_fuzz secp256k1_xonly_raw_fuzz
+    secp256k1_spki_fuzz secp256k1_pkcs8_fuzz secp256k1_der_fuzz secp256k1_pem_spki_fuzz
+    secp256k1_pem_pkcs8_fuzz
   : native ;

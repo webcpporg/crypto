@@ -5,78 +5,72 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // A server's secp256k1 key in files that OpenSSL also reads: its public key written as PEM SPKI
-// for a configuration file that its clients read, and read back; its key pair written as PEM
-// PKCS#8 for the server's own key file, which is never printed, and read back. The secret is
-// the fixed 0x11 repeated, so that the output is fixed: a real server draws its own.
+// with crypto::encode for a configuration file its clients read, uncompressed as OpenSSL and node
+// write it, printed and read back with crypto::decode, and an SPKI stored compressed, as the
+// library's former default wrote it, read back too; its x-only key, BIP340's 32 bytes, as a Nostr
+// client publishes it; its key pair written as PEM PKCS#8 for the server's own key file, a secret
+// result never printed, and read back. The secret is the fixed 0x11 repeated, so that the output
+// is fixed: a real server draws its own.
+//
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/curves/secp256k1/formats.hpp>
-#include <webcpp/crypto/pem.hpp>
-#include <webcpp/secure/secret.hpp>
+#include <webcpp/crypto/formats.hpp>
 
 #include <array>
 #include <cstdint>
 #include <cstdio>
-#include <span>
-#include <string_view>
 
-namespace secure = webcpp::secure;
-namespace pem = webcpp::crypto::pem;
+namespace crypto = webcpp::crypto;
+namespace formats = webcpp::crypto::formats;
 namespace secp256k1 = webcpp::crypto::curves::secp256k1;
 
 namespace {
 
-// The public key as PEM SPKI, compressed, printed as the configuration file holds it, and read
-// back from that text: the same key.
+// The public key as PEM SPKI, printed as the configuration file holds it, and read back from that
+// text: the same key. A file written compressed reads back to it as well.
 bool public_key_to_pem(secp256k1::public_key const& key) {
-    std::array<std::uint8_t, secp256k1::max_spki_size> spki{};
-    auto const size = secp256k1::encode_spki(key, spki);
-    if (!size) {
+    auto const text = crypto::encode(formats::pem(formats::spki), key);
+    if (!text) {
         return false;
     }
-    std::array<char, pem::armoured_size(pem::public_key_label.size(), secp256k1::max_spki_size)>
-        text{};
-    auto const written = pem::armour(pem::public_key_label, std::span(spki).first(*size), text);
-    if (!written) {
+    std::printf("%.*s", static_cast<int>(text->view().size()), text->view().data());
+    auto const back =
+        crypto::decode<secp256k1::public_key>(formats::pem(formats::spki), text->view());
+    auto const stored = key.encode(formats::pem(formats::spki(formats::compressed)));
+    if (!stored) {
         return false;
     }
-    std::string_view const config(text.data(), *written);
-    std::printf("%.*s", static_cast<int>(config.size()), config.data());
-
-    std::array<std::uint8_t, secp256k1::max_spki_size> read{};
-    auto const read_size = pem::unarmour(pem::public_key_label, config, read);
-    if (!read_size) {
-        return false;
-    }
-    auto const back = secp256k1::decode_spki(std::span(read).first(*read_size));
-    return back && *back == key;
+    auto const from_stored =
+        secp256k1::public_key::decode(formats::pem(formats::spki), stored->view());
+    return back && *back == key && from_stored && *from_stored == key;
 }
 
-// The key pair as PEM PKCS#8, which holds the secret: the DER and the text are kept in
-// secret<N>, which wipes itself, the text as its bytes' characters. Read back, it is a key pair
-// of the same public key.
-bool key_pair_to_pem(secp256k1::keypair const& key_pair) {
-    secure::secret<secp256k1::max_pkcs8_size> pkcs8;
-    auto const size = secp256k1::encode_pkcs8(key_pair, pkcs8.writable());
-    if (!size) {
+// The x-only key, as a Nostr client publishes it, and read back into the typed x-only key.
+bool xonly_key(secp256k1::public_key const& key) {
+    auto const xonly = crypto::encode(formats::raw(formats::xonly), key);
+    if (!xonly) {
         return false;
     }
-    constexpr std::size_t file_size =
-        pem::armoured_size(pem::private_key_label.size(), secp256k1::max_pkcs8_size);
-    secure::secret<file_size> file;
-    std::span<char> const text(reinterpret_cast<char*>(file.writable().data()), file_size);
-    auto const written = pem::armour(pem::private_key_label, pkcs8.bytes().first(*size), text);
-    if (!written) {
-        return false;
+    std::printf("x-only ");
+    for (std::uint8_t const byte : xonly->view()) {
+        std::printf("%02x", byte);
     }
+    std::printf("\n");
+    auto const back = crypto::decode<secp256k1::xonly_public_key>(formats::raw, xonly->view());
+    return back && *back == key.xonly();
+}
 
-    secure::secret<secp256k1::max_pkcs8_size> read;
-    auto const read_size = pem::unarmour(pem::private_key_label,
-                                         std::string_view(text.data(), *written), read.writable());
-    if (!read_size) {
+// The key pair as PEM PKCS#8, which holds the secret: the result is a secret text, which wipes
+// itself, decoded in place. Read back, it is a key pair of the same public key.
+bool key_pair_to_pem(secp256k1::keypair const& key_pair) {
+    auto const text = key_pair.encode(formats::pem(formats::pkcs8));
+    if (!text) {
         return false;
     }
-    auto const back = secp256k1::decode_pkcs8(read.bytes().first(*read_size));
+    std::printf("PKCS#8: %zu bytes, %zu characters of PEM, kept secret\n",
+                formats::max_encoded_size<formats::pkcs8_t, secp256k1::keypair>, text->size());
+    auto const back = secp256k1::keypair::decode(formats::pem(formats::pkcs8), text->view());
     if (!back) {
         return false;
     }
@@ -85,19 +79,14 @@ bool key_pair_to_pem(secp256k1::keypair const& key_pair) {
     return back_key && original_key && *back_key == *original_key;
 }
 
-// The server's files written and read back.
-bool store_and_read(secp256k1::keypair const& key_pair) {
-    auto const key = key_pair.public_key();
-    return key && public_key_to_pem(*key) && key_pair_to_pem(key_pair);
-}
-
 }  // namespace
 
 int main() {
     std::array<std::uint8_t, 32> secret_key{};
     secret_key.fill(0x11);
-    auto const key_pair = secp256k1::keypair::from_secret(secret_key);
-    if (!key_pair || !store_and_read(*key_pair)) {
+    auto const key_pair = crypto::decode<secp256k1::keypair>(formats::raw, secret_key);
+    auto const key = key_pair ? key_pair->public_key() : key_pair.error();
+    if (!key || !public_key_to_pem(*key) || !xonly_key(*key) || !key_pair_to_pem(*key_pair)) {
         std::printf("failed\n");
         return 1;
     }

@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <span>
 #include <type_traits>
+#include <utility>
 
 #ifndef WEBCPP_CRYPTO_HAS_SECP256K1
 #error "the test needs /third_party//secp256k1, which defines WEBCPP_CRYPTO_HAS_SECP256K1"
@@ -36,8 +37,14 @@ static_assert(webcpp::crypto::can_verify<webcpp::crypto::signing_schemes::ecdsa_
                                          secp::public_key>);
 static_assert(std::is_function_v<decltype(secp::secret_key_tweak_add<>)>);
 static_assert(std::is_function_v<decltype(secp::public_key_combine<>)>);
-static_assert(std::is_function_v<decltype(secp::decode_spki<>)>);
-static_assert(std::is_function_v<decltype(secp::decode_pkcs8<>)>);
+static_assert(std::is_same_v<decltype(webcpp::crypto::decode<secp::public_key>(
+                                 webcpp::crypto::formats::spki,
+                                 std::declval<std::span<std::uint8_t const>>())),
+                             webcpp::codecs::result<secp::public_key>>);
+static_assert(std::is_same_v<decltype(webcpp::crypto::decode<secp::keypair>(
+                                 webcpp::crypto::formats::pkcs8,
+                                 std::declval<std::span<std::uint8_t const>>())),
+                             webcpp::codecs::result<secp::keypair>>);
 static_assert(std::is_function_v<decltype(secp::ellswift_decode<>)>);
 static_assert(std::is_function_v<decltype(secp::ellswift_xdh<secp::keypair::backend_type>)>);
 static_assert(std::is_function_v<decltype(secp::musig::key_aggregate<>)>);

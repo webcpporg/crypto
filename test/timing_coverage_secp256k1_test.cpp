@@ -30,14 +30,18 @@
 // with Schnorr's auxiliary randomness given, agree, agree_hashed, agree_point, tweak_xonly;
 // public_key::verify of ecdsa_sha256 and of schnorr; the free recover of each recoverable scheme,
 // of a message and of a digest, crypto::verify of ecdsa_sha256 and of schnorr (against the public
-// key and against the x-only key), to_der, from_der, the ECDSA signatures' low_s and is_low_s;
+// key and against the x-only key), the ECDSA signatures' low_s and is_low_s;
 // the free synchronous forms of the members, crypto::from_secret, crypto::generate,
 // crypto::sign (with each scheme, Keccak-256's of a message and of a digest, Schnorr's randomness
 // drawn and given, and hedged) and crypto::agree, which enter their own guard before the member's,
 // and crypto::from_bytes of a public key, which holds none (the member's is its first). Not guarded
 // (no libsecp256k1 call): ecdsa_signature's, recoverable_signature's and schnorr_signature's
-// from_bytes, member and free, and bytes, and recoverable_signature's recovery_id. Its formats:
-// encode_spki, decode_spki, encode_pkcs8, decode_pkcs8. Its tweaks: secret_key_tweak_add,
+// from_bytes, member and free, and bytes, and recoverable_signature's recovery_id. Its formats
+// (curves/secp256k1/formats.hpp), the value codecs as codecs calls them: the public key's raw in
+// each form, raw(xonly), spki in each form, the x-only key's raw, the key pair's raw and pkcs8,
+// the ECDSA signature's der, each with an encoding and one refused, inside their own guards;
+// crypto::encode and crypto::decode of them, which enter a guard of crypto's; not guarded (no
+// libsecp256k1 call): the three signatures' raw. Its tweaks: secret_key_tweak_add,
 // secret_key_tweak_mul, secret_key_negate, public_key_tweak_add, public_key_tweak_mul,
 // public_key_negate, public_key_combine.
 // - ElligatorSwift: ellswift_encode, ellswift_decode, ellswift_create, ellswift_xdh.
@@ -50,6 +54,7 @@
 
 #include "support/timing_dit.hpp"
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/curves/secp256k1/ellswift.hpp>
 #include <webcpp/crypto/curves/secp256k1/formats.hpp>
@@ -57,6 +62,7 @@
 #include <webcpp/crypto/curves/secp256k1/silent_payments.hpp>
 #include <webcpp/crypto/curves/secp256k1/tweak.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/secure/timing_guard.hpp>
@@ -71,6 +77,7 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <memory_resource>
 #include <optional>
@@ -90,6 +97,19 @@ namespace secp = crypto::curves::secp256k1;
 namespace musig = secp::musig;
 namespace sp = secp::silent_payments;
 using webcpp::test::covered;
+
+/**
+ * Runs `call` and reports an error when it entered no guard of crypto's: a verb that calls a value
+ * codec, whose own guard is the first a value codec enters.
+ */
+template <class Call>
+void enters_crypto(char const* name, Call&& call) {
+    std::size_t const before = webcpp::test::timing_entries;
+    std::forward<Call>(call)();
+    if (!BOOST_TEST(webcpp::test::timing_entries > before)) {
+        static_cast<void>(std::fprintf(stderr, "%s entered no guard of crypto's\n", name));
+    }
+}
 
 /** 32 bytes. */
 using bytes32 = std::array<std::uint8_t, 32>;
@@ -629,35 +649,6 @@ void cover_free_forms() {
     });
 }
 
-/** ECDSA's DER form, a refusal of each. */
-void cover_signature_forms() {
-    auto const signer = keypair_of(0x61);
-    auto const ecdsa = signer.sign(crypto::signing_schemes::ecdsa_sha256,
-                                   crypto::signing_schemes::prehashed{secret_bytes(0x5d)});
-    auto const public_key = signer.public_key();
-    if (!BOOST_TEST(ecdsa.has_value()) || !BOOST_TEST(public_key.has_value())) {
-        return;
-    }
-    std::array<std::uint8_t, secp::max_der_size> der{};
-    std::size_t der_size = 0;
-    covered("secp256k1::to_der on secp256k1", [&] {
-        auto const written = secp::to_der(*ecdsa, der);
-        if (BOOST_TEST(written.has_value())) {
-            der_size = *written;
-        }
-    });
-    covered("secp256k1::from_der on secp256k1",
-            [&] { BOOST_TEST(secp::from_der(std::span(der).first(der_size)).has_value()); });
-    covered("secp256k1::to_der into a short output on secp256k1", [&] {
-        BOOST_TEST(secp::to_der(*ecdsa, std::span(der).first(1)).error() ==
-                   crypto::error::invalid_input_size);
-    });
-    covered("secp256k1::from_der of no byte on secp256k1", [&] {
-        BOOST_TEST(secp::from_der(std::span(der).first(0)).error() ==
-                   crypto::error::invalid_signature);
-    });
-}
-
 /** The ECDSA signatures' low-S members, a refusal of each. */
 void cover_low_s() {
     auto const signer = keypair_of(0x62);
@@ -745,44 +736,267 @@ void cover_ellswift() {
 // curves/secp256k1/formats.hpp.
 // ---------------------------------------------------------------------------------------------
 
+namespace formats_coverage {
+
+namespace formats = crypto::formats;
+namespace codecs = webcpp::codecs;
+using point_codec = codecs::value_codec<formats::raw_t<>, secp::public_key>;
+using compressed_codec =
+    codecs::value_codec<formats::raw_t<formats::compressed_t>, secp::public_key>;
+using xonly_codec = codecs::value_codec<formats::raw_t<formats::xonly_t>, secp::public_key>;
+using spki_codec = codecs::value_codec<formats::spki_t<>, secp::public_key>;
+using compressed_spki_codec =
+    codecs::value_codec<formats::spki_t<formats::compressed_t>, secp::public_key>;
+using xonly_key_codec = codecs::value_codec<formats::raw_t<>, secp::xonly_public_key>;
+using secret_codec = codecs::value_codec<formats::raw_t<>, secp::keypair>;
+using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, secp::keypair>;
+using der_codec = codecs::value_codec<formats::der_t, secp::ecdsa_signature>;
+
+/** The key pair the checks encode and decode, its public key, and the buffers of its encodings. */
+struct buffers {
+    /** The key pair. */
+    secp::keypair const& made;
+    /** A key pair moved from. */
+    secp::keypair const& empty;
+    /** Its public key. */
+    secp::public_key const& key;
+    /** The point. */
+    std::array<std::uint8_t, 65> point{};
+    /** The compressed point. */
+    std::array<std::uint8_t, 33> compressed{};
+    /** The x-only key's x. */
+    std::array<std::uint8_t, 32> xonly{};
+    /** The SPKI. */
+    std::array<std::uint8_t, 88> spki{};
+    /** The compressed SPKI. */
+    std::array<std::uint8_t, 56> compressed_spki{};
+    /** The secret key, the key pair's raw. */
+    std::array<std::uint8_t, 32> secret{};
+    /** The PKCS#8. */
+    std::array<std::uint8_t, 135> pkcs8{};
+};
+
+/** The public key's value codecs, raw, raw(xonly) and spki in their forms, and the x-only key's. */
+void cover_public(buffers& values) {
+    covered("secp256k1 value_codec::encode of raw of a public key on secp256k1",
+            "value_codec::encode", [&] {
+                BOOST_TEST(point_codec::encode(formats::raw, values.key, values.point).has_value());
+            });
+    covered("secp256k1 value_codec::encode of raw(compressed) on secp256k1", "value_codec::encode",
+            [&] {
+                BOOST_TEST(compressed_codec::encode(formats::raw(formats::compressed), values.key,
+                                                    values.compressed)
+                               .has_value());
+            });
+    covered("secp256k1 value_codec::encode of raw(xonly) on secp256k1", "value_codec::encode", [&] {
+        BOOST_TEST(xonly_codec::encode(formats::raw(formats::xonly), values.key, values.xonly)
+                       .has_value());
+    });
+    covered("secp256k1 value_codec::encode of raw(xonly) into a short output on secp256k1",
+            "value_codec::encode", [&] {
+                BOOST_TEST(xonly_codec::encode(formats::raw(formats::xonly), values.key,
+                                               std::span(values.xonly).first(31))
+                               .error() == codecs::error::output_too_small);
+            });
+    covered("secp256k1 value_codec::encode of spki on secp256k1", "value_codec::encode", [&] {
+        BOOST_TEST(spki_codec::encode(formats::spki, values.key, values.spki).has_value());
+    });
+    covered("secp256k1 value_codec::encode of spki(compressed) on secp256k1", "value_codec::encode",
+            [&] {
+                BOOST_TEST(compressed_spki_codec::encode(formats::spki(formats::compressed),
+                                                         values.key, values.compressed_spki)
+                               .has_value());
+            });
+    covered("secp256k1 value_codec::encode of spki into a short output on secp256k1",
+            "value_codec::encode", [&] {
+                BOOST_TEST(
+                    spki_codec::encode(formats::spki, values.key, std::span(values.spki).first(1))
+                        .error() == codecs::error::output_too_small);
+            });
+    covered("secp256k1 value_codec::decode of raw of a public key on secp256k1",
+            "value_codec::decode",
+            [&] { BOOST_TEST(point_codec::decode(formats::raw, values.point).has_value()); });
+    covered(
+        "secp256k1 value_codec::decode of raw(compressed) of 65 bytes on secp256k1",
+        "value_codec::decode", [&] {
+            BOOST_TEST(
+                compressed_codec::decode(formats::raw(formats::compressed), values.point).error() ==
+                crypto::error::invalid_public_key);
+        });
+    covered("secp256k1 value_codec::decode of spki on secp256k1", "value_codec::decode",
+            [&] { BOOST_TEST(spki_codec::decode(formats::spki, values.spki).has_value()); });
+    covered(
+        "secp256k1 value_codec::decode of a compressed spki on secp256k1", "value_codec::decode",
+        [&] { BOOST_TEST(spki_codec::decode(formats::spki, values.compressed_spki).has_value()); });
+    covered(
+        "secp256k1 value_codec::decode of a short spki on secp256k1", "value_codec::decode", [&] {
+            BOOST_TEST(spki_codec::decode(formats::spki, std::span(values.spki).first(1)).error() ==
+                       crypto::error::invalid_encoding);
+        });
+    auto const xonly_key = values.key.xonly();
+    covered(
+        "secp256k1 value_codec::encode of an x-only key's raw on secp256k1", "value_codec::encode",
+        [&] {
+            BOOST_TEST(xonly_key_codec::encode(formats::raw, xonly_key, values.xonly).has_value());
+        });
+    covered("secp256k1 value_codec::decode of an x-only key's raw on secp256k1",
+            "value_codec::decode",
+            [&] { BOOST_TEST(xonly_key_codec::decode(formats::raw, values.xonly).has_value()); });
+    covered(
+        "secp256k1 value_codec::decode of a short x-only key on secp256k1", "value_codec::decode",
+        [&] {
+            BOOST_TEST(
+                xonly_key_codec::decode(formats::raw, std::span(values.xonly).first(31)).error() ==
+                crypto::error::invalid_public_key);
+        });
+}
+
+/** Every function of the key pair's raw and pkcs8, each entering its own guard first. */
+void cover_private(buffers& values) {
+    covered("secp256k1 value_codec::encode of pkcs8 on secp256k1", "value_codec::encode", [&] {
+        BOOST_TEST(pkcs8_codec::encode(formats::pkcs8, values.made, values.pkcs8).has_value());
+    });
+    covered(
+        "secp256k1 value_codec::encode of pkcs8 moved from on secp256k1", "value_codec::encode",
+        [&] {
+            BOOST_TEST(pkcs8_codec::encode(formats::pkcs8, values.empty, values.pkcs8).error() ==
+                       crypto::error::invalid_state);
+        });
+    covered("secp256k1 value_codec::decode of pkcs8 on secp256k1", "value_codec::decode",
+            [&] { BOOST_TEST(pkcs8_codec::decode(formats::pkcs8, values.pkcs8).has_value()); });
+    covered("secp256k1 value_codec::decode of a short pkcs8 on secp256k1", "value_codec::decode",
+            [&] {
+                BOOST_TEST(
+                    pkcs8_codec::decode(formats::pkcs8, std::span(values.pkcs8).first(1)).error() ==
+                    crypto::error::invalid_encoding);
+            });
+    covered(
+        "secp256k1 value_codec::encode of raw of a key pair on secp256k1", "value_codec::encode",
+        [&] {
+            BOOST_TEST(secret_codec::encode(formats::raw, values.made, values.secret).has_value());
+        });
+    covered(
+        "secp256k1 value_codec::encode of raw of a key pair moved from on secp256k1",
+        "value_codec::encode", [&] {
+            BOOST_TEST(secret_codec::encode(formats::raw, values.empty, values.secret).error() ==
+                       crypto::error::invalid_state);
+        });
+    covered("secp256k1 value_codec::decode of raw of a key pair on secp256k1",
+            "value_codec::decode",
+            [&] { BOOST_TEST(secret_codec::decode(formats::raw, values.secret).has_value()); });
+    covered(
+        "secp256k1 value_codec::decode of a short raw of a key pair on secp256k1",
+        "value_codec::decode", [&] {
+            BOOST_TEST(
+                secret_codec::decode(formats::raw, std::span(values.secret).first(31)).error() ==
+                crypto::error::invalid_key_size);
+        });
+}
+
+/** The ECDSA signature's DER both ways, each refused once before libsecp256k1. */
+void cover_der() {
+    auto const signer = keypair_of(0x61);
+    auto const ecdsa = signer.sign(crypto::signing_schemes::ecdsa_sha256,
+                                   crypto::signing_schemes::prehashed{secret_bytes(0x5d)});
+    if (!BOOST_TEST(ecdsa.has_value())) {
+        return;
+    }
+    std::array<std::uint8_t, 72> der{};
+    std::size_t der_size = 0;
+    covered("secp256k1 value_codec::encode of der on secp256k1", "value_codec::encode", [&] {
+        auto const written = der_codec::encode(formats::der, *ecdsa, der);
+        if (BOOST_TEST(written.has_value())) {
+            der_size = *written;
+        }
+    });
+    covered("secp256k1 value_codec::decode of der on secp256k1", "value_codec::decode", [&] {
+        BOOST_TEST(der_codec::decode(formats::der, std::span(der).first(der_size)).has_value());
+    });
+    std::array<std::uint8_t, 64> zero_r{};
+    std::ranges::copy(std::span(ecdsa->bytes()).last(32), zero_r.begin() + 32);
+    auto const out_of_range = secp::ecdsa_signature::from_bytes(zero_r);
+    covered("secp256k1 value_codec::encode of der with r = 0 on secp256k1", "value_codec::encode",
+            [&] {
+                BOOST_TEST(out_of_range.has_value() &&
+                           der_codec::encode(formats::der, *out_of_range, der).error() ==
+                               crypto::error::invalid_signature);
+            });
+    covered("secp256k1 value_codec::decode of der of nothing on secp256k1", "value_codec::decode",
+            [&] {
+                BOOST_TEST(der_codec::decode(formats::der, std::span(der).first(0)).error() ==
+                           crypto::error::invalid_signature);
+            });
+    enters_crypto("secp256k1 crypto::encode of der on secp256k1",
+                  [&] { BOOST_TEST(crypto::encode(formats::der, *ecdsa).has_value()); });
+    enters_crypto("secp256k1 crypto::decode of der on secp256k1", [&] {
+        BOOST_TEST(
+            crypto::decode<secp::ecdsa_signature>(formats::der, std::span(der).first(der_size))
+                .has_value());
+    });
+    // The three signatures' raw: their bytes, with no libsecp256k1 call.
+    webcpp::test::uncovered(
+        "secp256k1 value_codec::encode of raw of an ECDSA signature on secp256k1",
+        [&] { BOOST_TEST(crypto::encode(formats::raw, *ecdsa).has_value()); });
+    webcpp::test::uncovered(
+        "secp256k1 value_codec::decode of raw of an ECDSA signature on secp256k1", [&] {
+            BOOST_TEST(
+                crypto::decode<secp::ecdsa_signature>(formats::raw, ecdsa->bytes()).has_value());
+        });
+}
+
+/** crypto::encode and crypto::decode of the guarded pairs, each entering a guard of crypto's. */
+void cover_verbs(buffers const& values) {
+    enters_crypto("secp256k1 crypto::encode of pkcs8 on secp256k1",
+                  [&] { BOOST_TEST(crypto::encode(formats::pkcs8, values.made).has_value()); });
+    enters_crypto("secp256k1 crypto::decode of pkcs8 on secp256k1", [&] {
+        BOOST_TEST(crypto::decode<secp::keypair>(formats::pkcs8, values.pkcs8).has_value());
+    });
+    enters_crypto("secp256k1 crypto::encode of pem(pkcs8) on secp256k1", [&] {
+        BOOST_TEST(crypto::encode(formats::pem(formats::pkcs8), values.made).has_value());
+    });
+    enters_crypto("secp256k1 crypto::decode of pem(pkcs8) on secp256k1", [&] {
+        auto const text = crypto::encode(formats::pem(formats::pkcs8), values.made);
+        BOOST_TEST(
+            text.has_value() &&
+            crypto::decode<secp::keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
+    });
+    enters_crypto("secp256k1 crypto::encode of spki on secp256k1",
+                  [&] { BOOST_TEST(crypto::encode(formats::spki, values.key).has_value()); });
+    enters_crypto("secp256k1 crypto::decode of spki on secp256k1", [&] {
+        BOOST_TEST(crypto::decode<secp::public_key>(formats::spki, values.spki).has_value());
+    });
+    enters_crypto("secp256k1 crypto::encode of raw(xonly) on secp256k1", [&] {
+        BOOST_TEST(crypto::encode(formats::raw(formats::xonly), values.key).has_value());
+    });
+    enters_crypto("secp256k1 crypto::decode of an x-only key's raw on secp256k1", [&] {
+        BOOST_TEST(
+            crypto::decode<secp::xonly_public_key>(formats::raw(formats::xonly), values.xonly)
+                .has_value());
+    });
+    enters_crypto("secp256k1 crypto::encode of raw of a key pair on secp256k1",
+                  [&] { BOOST_TEST(crypto::encode(formats::raw, values.made).has_value()); });
+    enters_crypto("secp256k1 crypto::decode of raw of a key pair on secp256k1", [&] {
+        BOOST_TEST(crypto::decode<secp::keypair>(formats::raw, values.secret).has_value());
+    });
+}
+
+}  // namespace formats_coverage
+
 /**
- * SPKI and PKCS#8, each refused once before the backend too: the decoders call equal, and
- * decode_pkcs8 also from_secret and encode_pkcs8, so only their refusals show their own guards.
+ * secp256k1's formats (design R35): the value codecs as codecs calls them, each with an encoding
+ * and one refused, inside their own guards (from_bytes', from_secret's and the members', which
+ * they call, are entered after theirs); crypto::encode and crypto::decode of the guarded pairs,
+ * which enter a guard of crypto's; and the signatures' raw, which enter none.
  */
 void cover_formats() {
     auto const made = keypair_of(0x81);
     auto const empty = moved_from();
     auto const key = public_of(made);
-    std::array<std::uint8_t, secp::max_spki_size> spki{};
-    std::size_t spki_size = 0;
-    std::array<std::uint8_t, secp::max_pkcs8_size> pkcs8{};
-    covered("secp256k1::encode_spki on secp256k1", [&] {
-        auto const written = secp::encode_spki(key, spki);
-        if (BOOST_TEST(written.has_value())) {
-            spki_size = *written;
-        }
-    });
-    covered("secp256k1::decode_spki on secp256k1",
-            [&] { BOOST_TEST(secp::decode_spki(std::span(spki).first(spki_size)).has_value()); });
-    covered("secp256k1::encode_pkcs8 on secp256k1",
-            [&] { BOOST_TEST(secp::encode_pkcs8(made, pkcs8).has_value()); });
-    covered("secp256k1::decode_pkcs8 on secp256k1",
-            [&] { BOOST_TEST(secp::decode_pkcs8(pkcs8).has_value()); });
-    covered("secp256k1::encode_spki into a short output on secp256k1", [&] {
-        BOOST_TEST(secp::encode_spki(key, std::span(spki).first(1)).error() ==
-                   crypto::error::invalid_input_size);
-    });
-    covered("secp256k1::decode_spki of a short encoding on secp256k1", [&] {
-        BOOST_TEST(secp::decode_spki(std::span(spki).first(1)).error() ==
-                   crypto::error::invalid_encoding);
-    });
-    covered("secp256k1::encode_pkcs8 moved from on secp256k1", [&] {
-        BOOST_TEST(secp::encode_pkcs8(empty, pkcs8).error() == crypto::error::invalid_state);
-    });
-    covered("secp256k1::decode_pkcs8 of a short encoding on secp256k1", [&] {
-        BOOST_TEST(secp::decode_pkcs8(std::span(pkcs8).first(1)).error() ==
-                   crypto::error::invalid_encoding);
-    });
+    formats_coverage::buffers values{.made = made, .empty = empty, .key = key};
+    formats_coverage::cover_public(values);
+    formats_coverage::cover_private(values);
+    formats_coverage::cover_der();
+    formats_coverage::cover_verbs(values);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1226,6 +1440,24 @@ private:
     }
 };
 
+/** Sets a resource as the default while it lives, and puts the previous one back, an exception's
+ * unwinding included. */
+class default_resource_lent {
+public:
+    explicit default_resource_lent(std::pmr::memory_resource& lent) noexcept
+        : previous_(std::pmr::set_default_resource(&lent)) {}
+
+    default_resource_lent(default_resource_lent const&) = delete;
+    default_resource_lent& operator=(default_resource_lent const&) = delete;
+    default_resource_lent(default_resource_lent&&) = delete;
+    default_resource_lent& operator=(default_resource_lent&&) = delete;
+
+    ~default_resource_lent() { std::pmr::set_default_resource(previous_); }
+
+private:
+    std::pmr::memory_resource* previous_;
+};
+
 /** Throws `std::bad_alloc` through no guard. */
 void throw_bad_alloc() {
     throw std::bad_alloc();
@@ -1286,23 +1518,27 @@ bool throws_bad_alloc(Call const& call) {
 
 /**
  * An exception from the memory resource unwinds through basic_keypair::from_secret's guard and
- * through decode_pkcs8's: the guards leave DIT clear from clear and set from set (ruling R6), as
- * throws_bad_alloc checks during the unwinding; after the catch, what the system leaves.
+ * through the pkcs8 value codec's decode, whose key pair takes its context from the default
+ * resource, set to the throwing one: the guards leave DIT clear from clear and set from set
+ * (ruling R6), as throws_bad_alloc checks during the unwinding; after the catch, what the system
+ * leaves.
  */
 void throwing_resource_restores_state() {
     throwing_resource resource;
     auto const secret_key = secret_bytes(0xc1);
-    std::array<std::uint8_t, secp::max_pkcs8_size> pkcs8{};
-    if (!BOOST_TEST(secp::encode_pkcs8(keypair_of(0xc1), pkcs8).has_value())) {
+    auto const pkcs8 = crypto::encode(crypto::formats::pkcs8, keypair_of(0xc1));
+    if (!BOOST_TEST(pkcs8.has_value())) {
         return;
     }
     auto const from_secret = [&] {
         static_cast<void>(secp::keypair::from_secret(secret_key, &resource));
     };
-    // decode_pkcs8 reaches the resource through from_secret, guarded too: its own entry is checked
+    // The decode reaches the resource through from_secret, guarded too: its own entry is checked
     // by cover_formats' refusal; here the subject is the state the unwinding leaves.
+    using pkcs8_codec = webcpp::codecs::value_codec<crypto::formats::pkcs8_t, secp::keypair>;
     auto const decode = [&] {
-        static_cast<void>(secp::decode_pkcs8(std::span<std::uint8_t const>(pkcs8), &resource));
+        default_resource_lent const lent{resource};
+        static_cast<void>(pkcs8_codec::decode(crypto::formats::pkcs8, pkcs8->view()));
     };
     for (bool const set : {false, true}) {
         std::string const from = set ? " from set" : " from clear";
@@ -1311,8 +1547,9 @@ void throwing_resource_restores_state() {
                     " on secp256k1",
                 [&] { BOOST_TEST(throws_bad_alloc(from_secret)); });
         BOOST_TEST_EQ(webcpp::secure::dit_is_set(), set && webcpp::secure::cpu_has_dit());
-        covered("secp256k1::decode_pkcs8 with a throwing resource" + from + " on secp256k1",
-                [&] { BOOST_TEST(throws_bad_alloc(decode)); });
+        covered("secp256k1 value_codec::decode of pkcs8 with a throwing resource" + from +
+                    " on secp256k1",
+                "value_codec::decode", [&] { BOOST_TEST(throws_bad_alloc(decode)); });
         BOOST_TEST_EQ(webcpp::secure::dit_is_set(), set && webcpp::secure::cpu_has_dit());
     }
     force_dit(false);
@@ -1336,7 +1573,6 @@ int main() {
     cover_public_key_verify();
     cover_free_factories();
     cover_free_forms();
-    cover_signature_forms();
     cover_low_s();
     webcpp::test::cover_signature<secp::ecdsa_signature>("secp256k1::ecdsa_signature", "secp256k1");
     webcpp::test::cover_signature<secp::recoverable_signature>("secp256k1::recoverable_signature",

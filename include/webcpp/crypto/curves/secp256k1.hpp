@@ -21,7 +21,9 @@
  its `verify_tweak`), under `crypto::verification_policies::canonical`; `recover`, the signer's
  key, under either recoverable scheme and `low_s_only`; ECDH
  in three forms, `agree` (the shared x, as P-256's), `agree_hashed` and `agree_point`, each a
- secret; ECDSA's DER form, and the workspace a function over many keys borrows.
+ secret; and the workspace a function over many keys borrows. Its keys' and signatures' formats,
+ `crypto::encode` and `crypto::decode` and the types' members `encode` and `decode`, are
+ `<webcpp/crypto/curves/secp256k1/formats.hpp>`'s.
 
  @see "secp256k1", in the guide.
 */
@@ -34,6 +36,7 @@
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -840,9 +843,6 @@ using recoverable_signature =
  */
 using schnorr_signature = detail::basic_signature<detail::secp256k1_schnorr_signature_tag, 64>;
 
-/** The longest strict DER encoding of a secp256k1 ECDSA signature, in bytes. */
-inline constexpr std::size_t max_der_size = 72;
-
 /**
  * Memory a caller lends to a function over many keys, nonces or outputs, for libsecp256k1's
  * arrays of pointers, which crypto builds there and allocates nowhere.
@@ -938,6 +938,36 @@ public:
                                                            output_bytes.data(), &native_value_));
         return output_bytes;
     }
+
+    /**
+     * Encodes the x-only key in `format`, as `crypto::encode(format, key)` does.
+     *
+     * The formats are `formats::raw` and `formats::raw(formats::xonly)`, its 32 bytes, as BIP340
+     * serializes it. Defined by `<webcpp/crypto/curves/secp256k1/formats.hpp>`: without it, the
+     * call is the compiler's "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, xonly_public_key>());
+
+    /**
+     * Decodes an x-only key from `input` in `format`, as `crypto::decode<xonly_public_key>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/secp256k1/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<xonly_public_key>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<xonly_public_key, Format, Input>());
 
     /**
      * Ordered as their 32 bytes are (`secp256k1_xonly_pubkey_cmp`).
@@ -1208,7 +1238,7 @@ public:
     [[nodiscard]] std::array<std::uint8_t, point_size<point_form::compressed>> compressed()
         const noexcept {
         secure::timing_guard const timing_scope;
-        return encoded<point_size<point_form::compressed>>(
+        return serialized<point_size<point_form::compressed>>(
             webcpp::crypto::detail::secp256k1_compressed);
     }
 
@@ -1220,7 +1250,7 @@ public:
     [[nodiscard]] std::array<std::uint8_t, point_size<point_form::uncompressed>> uncompressed()
         const noexcept {
         secure::timing_guard const timing_scope;
-        return encoded<point_size<point_form::uncompressed>>(
+        return serialized<point_size<point_form::uncompressed>>(
             webcpp::crypto::detail::secp256k1_uncompressed);
     }
 
@@ -1238,6 +1268,39 @@ public:
         return webcpp::crypto::detail::secp256k1_access::make_xonly_public_key(
             webcpp::crypto::detail::secp256k1_xonly_of(point_value_));
     }
+
+    /**
+     * Encodes the key in `format`, as `crypto::encode(format, key)` does.
+     *
+     * The formats are `formats::raw`, the uncompressed point, 65 bytes (`raw(formats::compressed)`
+     * 33, and `raw(formats::xonly)` 32, the x-only key's, which decodes into an `xonly_public_key`
+     * alone), `formats::spki`, RFC 5480's 88 bytes (`spki(formats::compressed)` 56), and
+     * `formats::pem(formats::spki)`, their PEM. Defined by
+     * `<webcpp/crypto/curves/secp256k1/formats.hpp>`: without it, the call is the compiler's
+     * "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, public_key>());
+
+    /**
+     * Decodes a public key from `input` in `format`, as `crypto::decode<public_key>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/secp256k1/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<public_key>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<public_key, Format, Input>());
 
     /**
      * Verifies a signature with this key under a verification policy, of ECDSA over SHA-256 or of
@@ -1374,7 +1437,7 @@ private:
      * @return `N` bytes.
      */
     template <std::size_t N>
-    [[nodiscard]] std::array<std::uint8_t, N> encoded(unsigned encoding_flags) const noexcept {
+    [[nodiscard]] std::array<std::uint8_t, N> serialized(unsigned encoding_flags) const noexcept {
         webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
         secp256k1_selftest();
         std::array<std::uint8_t, N> output_bytes{};
@@ -1611,6 +1674,39 @@ public:
         static_cast<void>(secp256k1_keypair_sec(context_, secret_key.writable().data(), &keypair_));
         return secret_key;
     }
+
+    /**
+     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)` does.
+     *
+     * The formats are `formats::raw`, its secret key, 32 bytes, `formats::pkcs8`, 135 bytes, and
+     * `formats::pem(formats::pkcs8)`, private formats each. Defined by
+     * `<webcpp/crypto/curves/secp256k1/formats.hpp>`: without it, the call is the compiler's
+     * "deduced return type used before it is defined". A key pair decoded takes its signing context
+     * from `std::pmr::get_default_resource()`, as `from_secret` without a resource does, whose
+     * allocation may throw: `decode` is not `noexcept`.
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key_pair)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_keypair>());
+
+    /**
+     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/secp256k1/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_keypair, Format, Input>());
 
     /**
      * Signs with one of secp256k1's four schemes: ECDSA over SHA-256 with RFC 6979's nonce, low
@@ -2238,69 +2334,6 @@ template <class Backend = default_backend_t<families::secp256k1>, class Scheme, 
     return error::invalid_signature;
 }
 
-/**
- * Encodes a compact ECDSA signature as strict DER (BIP66), with libsecp256k1's own encoder.
- *
- * @tparam Backend The backend, `backends::secp256k1`.
- * @param signature_value The signature.
- * @param der_output At least `max_der_size` bytes, whatever this signature's length; nothing is
- * written on an error.
- * @return The number of bytes written, at most `max_der_size`; `invalid_input_size` when
- * `der_output` is shorter than `max_der_size`; `invalid_signature` when r or s is zero or not
- * below the group order.
- */
-template <class Backend = default_backend_t<families::secp256k1>>
-[[nodiscard]] boost::system::result<std::size_t> to_der(
-    ecdsa_signature const& signature_value, std::span<std::uint8_t> der_output) noexcept {
-    secure::timing_guard const timing_scope;
-    static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-    if (der_output.size() < max_der_size) {
-        return error::invalid_input_size;
-    }
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    secp256k1_ecdsa_signature parsed_value{};
-    if (!webcpp::crypto::detail::secp256k1_parse_compact(signature_value.bytes(), parsed_value)) {
-        return error::invalid_signature;
-    }
-    std::array<std::uint8_t, max_der_size> der_signature{};
-    std::size_t der_size = der_signature.size();
-    secp256k1_ecdsa_signature_serialize_der(secp256k1_context_static, der_signature.data(),
-                                            &der_size, &parsed_value);
-    std::ranges::copy(std::span<std::uint8_t const>(der_signature).first(der_size),
-                      der_output.begin());
-    return der_size;
-}
-
-/**
- * Decodes a strict DER ECDSA signature (BIP66, `secp256k1_ecdsa_signature_parse_der`) to its
- * compact form.
- *
- * @tparam Backend The backend, `backends::secp256k1`.
- * @param der_signature The encoding, exactly: nothing may follow it.
- * @return The signature, r then s; `invalid_signature` for anything that is not strict DER, and
- * for an r or an s that is zero or not below the group order.
- */
-template <class Backend = default_backend_t<families::secp256k1>>
-[[nodiscard]] boost::system::result<ecdsa_signature> from_der(
-    std::span<std::uint8_t const> der_signature) noexcept {
-    secure::timing_guard const timing_scope;
-    static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-    if (der_signature.empty()) {
-        return error::invalid_signature;
-    }
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    secp256k1_ecdsa_signature parsed_value{};
-    std::array<std::uint8_t, 64> output_bytes{};
-    if (secp256k1_ecdsa_signature_parse_der(secp256k1_context_static, &parsed_value,
-                                            der_signature.data(), der_signature.size()) == 0 ||
-        !webcpp::crypto::detail::secp256k1_compact_of(parsed_value, output_bytes)) {
-        return error::invalid_signature;
-    }
-    return webcpp::crypto::detail::signature_access::of<ecdsa_signature>(output_bytes);
-}
-
 }  // namespace webcpp::crypto::curves::secp256k1
 
 namespace webcpp::crypto {
@@ -2322,7 +2355,8 @@ namespace webcpp::crypto {
  * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
  * @param verification_policy `crypto::verification_policies::low_s_only`.
  * @param signature_value The signature, r then s; bytes from a peer are made into one by
- * `curves::secp256k1::ecdsa_signature::from_bytes`, and DER by `curves::secp256k1::from_der`.
+ * `curves::secp256k1::ecdsa_signature::from_bytes`, and DER by
+ * `crypto::decode<curves::secp256k1::ecdsa_signature>(crypto::formats::der, der_bytes)`.
  * @param signing_input The signed message, hashed with SHA-256 inside the call; or
  * `crypto::signing_schemes::prehashed{digest}`, the 32-byte digest signed (a Bitcoin sighash).
  * @param public_key The signer's public key: a key pair's `public_key()`, or
@@ -2461,6 +2495,10 @@ namespace webcpp::crypto::detail {
 /** A secp256k1 public key's formats are secp256k1's (`curves/secp256k1/formats.hpp`). */
 template <>
 inline constexpr curve_id curve_of_v<curves::secp256k1::public_key> = curve_id::secp256k1;
+
+/** A BIP340 x-only public key's formats are secp256k1's. */
+template <>
+inline constexpr curve_id curve_of_v<curves::secp256k1::xonly_public_key> = curve_id::secp256k1;
 
 /**
  * A secp256k1 key pair's formats are secp256k1's.

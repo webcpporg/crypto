@@ -698,28 +698,62 @@ int secp256k1_secret_tweaks() {
 }
 
 /**
- * PKCS#8 on libsecp256k1: the key pair's secret secret, the encoding traced, then the encoding
- * read back with its secret still secret, the decoded key pair's own encoding traced; the
- * re-encoding's comparison is declassified where webcpp branches on it.
+ * Where the secret's characters begin in a secp256k1 PKCS#8's PEM: the BEGIN line's 28, then the
+ * base64 of the 33 bytes before the secret, 44 characters.
+ */
+inline constexpr std::size_t secp256k1_pem_secret_at = 28 + 44;
+
+/**
+ * secp256k1's private formats on libsecp256k1, its value codecs (design R35): the key pair of a
+ * secret key encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
+ * encoding traced; then each read back, the PKCS#8 and the raw secret with their secret bytes
+ * still secret: the layout's verdict and the comparison of the public point are declassified
+ * where the library branches on them, and the decoded key pair's own PKCS#8 is traced. The PEM's
+ * text is traced where the checker's shadow follows a subtraction's carry (codecs' base64 reduces
+ * a secret through one), and its decode is checked to give the key pair back.
  */
 template <class Checker>
-int secp256k1_pkcs8() {
-    namespace secp256k1 = crypto::curves::secp256k1;
-    using backend = crypto::backends::secp256k1;
+int secp256k1_formats() {
+    namespace formats = crypto::formats;
+    using secp256k1_pair = crypto::curves::secp256k1::keypair;
     auto const pair = secp256k1_secret_pair<Checker>(0x42);
     if (!pair) {
-        return check(false, "secp256k1's key pair for PKCS#8");
+        return check(false, "secp256k1's key pair for its formats");
     }
-    std::array<std::uint8_t, secp256k1::max_pkcs8_size> encoded{};
-    auto const written = secp256k1::encode_pkcs8(*pair, encoded);
-    int const failures =
-        check(written.has_value() && carries_mark<Checker>(encoded), "secp256k1's encode_pkcs8");
-    auto const decoded = secp256k1::decode_pkcs8<backend>(encoded);
-    std::array<std::uint8_t, secp256k1::max_pkcs8_size> encoded_again{};
-    bool const decoded_traced = decoded.has_value() &&
-                                secp256k1::encode_pkcs8(*decoded, encoded_again).has_value() &&
-                                carries_mark<Checker>(encoded_again);
-    return failures + check(decoded_traced, "secp256k1's decode_pkcs8");
+    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
+    auto const raw = crypto::encode(formats::raw, *pair);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), *pair);
+    int failures =
+        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
+              "secp256k1's pkcs8 encode") +
+        check(raw.has_value() && carries_mark<Checker>(raw->view()), "secp256k1's raw encode") +
+        check(text.has_value() && (!Checker::exact_subtraction ||
+                                   carries_mark<Checker>(std::span<std::uint8_t const>(
+                                                             reinterpret_cast<std::uint8_t const*>(
+                                                                 text->view().data()),
+                                                             text->view().size())
+                                                             .subspan(secp256k1_pem_secret_at))),
+              "secp256k1's pem(pkcs8) encode");
+    if (!pkcs8 || !raw || !text) {
+        return failures;
+    }
+    auto const traced_again = [](boost::system::result<secp256k1_pair> const& decoded) {
+        if (!decoded) {
+            return false;
+        }
+        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
+        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
+    };
+    failures += check(traced_again(crypto::decode<secp256k1_pair>(formats::pkcs8, pkcs8->view())),
+                      "secp256k1's pkcs8 decode");
+    failures += check(traced_again(crypto::decode<secp256k1_pair>(formats::raw, raw->view())),
+                      "secp256k1's raw decode");
+    auto const from_text =
+        crypto::decode<secp256k1_pair>(formats::pem(formats::pkcs8), text->view());
+    failures +=
+        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
+              "secp256k1's pem(pkcs8) decode");
+    return failures;
 }
 
 /**
@@ -1083,7 +1117,7 @@ int planted_scalar_check() {
 template <class Checker>
 int secp256k1_paths() {
     return secp256k1_ecdh<Checker>() + secp256k1_signing<Checker>() +
-           secp256k1_secret_tweaks<Checker>() + secp256k1_pkcs8<Checker>() +
+           secp256k1_secret_tweaks<Checker>() + secp256k1_formats<Checker>() +
            secp256k1_ellswift<Checker>() + secp256k1_musig<Checker>() +
            secp256k1_silent_payments<Checker>();
 }

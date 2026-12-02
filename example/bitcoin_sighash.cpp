@@ -13,6 +13,8 @@
 // crypto::signing_schemes::schnorr instead (musig_taproot.cpp, taproot_tweak.cpp).
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/hash/algorithms.hpp>
 #include <webcpp/secure/erase_secret.hpp>
@@ -82,12 +84,12 @@ int main() {
         return 1;
     }
     // end::sign[]
-    std::array<std::uint8_t, secp256k1::max_der_size> der{};
-    auto const der_size = secp256k1::to_der(*signature, der);
-    if (!der_size) {
+    // Its strict DER, as a script carries it: the signature's member of crypto::encode.
+    auto const der = signature->encode(crypto::formats::der);
+    if (!der) {
         return 1;
     }
-    print("der    ", std::span<std::uint8_t const>(der).first(*der_size));
+    print("der    ", der->view());
     // end::sighash[]
     std::printf("verified, low S: %s\n", signature->is_low_s() ? "yes" : "no");
     return 0;

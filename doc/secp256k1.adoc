@@ -103,17 +103,19 @@ public key alone; `recover`, which finds the key of a recoverable signature
 `xonly()` (<<crypto-secp256k1-keys>>); the `xonly_public_key` type, BIP 340's
 x-only key, made by its `from_bytes`, written by `bytes()`, verifying with
 `verify`, tweaked by `tweak_add` and its tweak checked by `verify_tweak`
-(<<crypto-secp256k1-xonly>>); and `to_der`, `from_der` (strict DER),
-ECDSA's DER form, and the low-S members `is_low_s()` and `low_s()` of the ECDSA
-signatures;
+(<<crypto-secp256k1-xonly>>); and the low-S members `is_low_s()` and `low_s()`
+of the ECDSA signatures;
 * `<webcpp/crypto/curves/secp256k1/tweak.hpp>`: `secret_key_tweak_add`,
 `secret_key_tweak_mul` and `secret_key_negate`, `public_key_tweak_add`,
 `public_key_tweak_mul` and `public_key_negate`, and `public_key_combine` with
 its `combine_workspace_size`: the tweaks, negation and combination of whole keys
 (<<crypto-secp256k1-tweaks>>);
-* `<webcpp/crypto/curves/secp256k1/formats.hpp>`: `encode_spki`,
-`decode_spki`, `encode_pkcs8` and `decode_pkcs8`, the keys' SPKI and PKCS#8,
-which `pem` writes as PEM text (<<crypto-secp256k1-formats>>);
+* `<webcpp/crypto/curves/secp256k1/formats.hpp>`: the formats of the keys and
+signatures for `crypto::encode`, `crypto::decode` and the types' members
+`encode` and `decode`: a public key's point, uncompressed by default,
+compressed, or its x-only key; its SPKI; the x-only key's 32 bytes; a key
+pair's secret key and PKCS#8; the PEM of either; the signatures' bytes and
+ECDSA's strict DER (<<crypto-secp256k1-formats>>);
 * `<webcpp/crypto/curves/secp256k1/ellswift.hpp>`: `ellswift_create`,
 `ellswift_encode`, `ellswift_decode` and `ellswift_xdh`, keys sent as
 random-looking bytes (<<crypto-secp256k1-ellswift>>);
@@ -593,49 +595,87 @@ key with the same name
 curve holds RFC 5915's ECPrivateKey: the secret, and optionally the curve and
 the public key (link:https://www.rfc-editor.org/rfc/rfc5915[RFC 5915]).
 
-`<webcpp/crypto/curves/secp256k1/formats.hpp>` writes and reads them:
+`<webcpp/crypto/curves/secp256k1/formats.hpp>` registers secp256k1's formats
+into webcpp::codecs, for `crypto::encode(format, value)`,
+`crypto::decode<T>(format, input)` and the types' members `encode` and
+`decode` (<<crypto-key-formats>>). Each has one layout, fixed bytes around the
+key's own:
 
-* `encode_spki` writes the SPKI of a `public_key` with the secp256k1 OID, its
-point compressed, 56 bytes (the default), or uncompressed, 88 bytes, into a
-buffer of at least `max_spki_size` bytes; `decode_spki` reads either back;
-* `encode_pkcs8` writes a key pair's PKCS#8, 135 bytes, into a buffer of at
-least `max_pkcs8_size`: version 0, and an ECPrivateKey of version 1 with the
-uncompressed public key and no curve inside it, which is the form OpenSSL
-writes for a key in its default uncompressed form: OpenSSL's point form is
-uncompressed unless a program sets it, and it includes the public key when it
-encodes a private key unless told not to
+* `formats::spki` writes 88 bytes: 23 that name id-ecPublicKey and secp256k1
+and open the BIT STRING, then the 65-byte uncompressed point, as OpenSSL writes
+a key in its default form and node exports one. `formats::spki(formats::compressed)`
+writes 56 bytes, the same AlgorithmIdentifier around the compressed point.
+Decoding, `formats::spki` reads either, each named form its own alone, the
+point checked as `public_key::from_bytes` checks it. The default was the
+compressed SPKI before this version; an SPKI a program stored then still
+decodes, and `spki(formats::compressed)` writes it again.
+* `formats::raw` is the point itself, 65 bytes, or 33 with
+`formats::compressed`: `uncompressed()`, `compressed()` and `from_bytes` under
+the format's name, with the errors of `from_bytes`. `formats::raw(formats::xonly)`
+writes the key's BIP 340 x-only key, `xonly().bytes()`, 32 bytes, as Nostr
+publishes a key; it encodes only, since 32 bytes are an `xonly_public_key`,
+which `crypto::decode<xonly_public_key>(formats::raw(formats::xonly), bytes)`
+gives (BIP 340's lift of x, the point of even y). Decoding them into a
+`public_key` stops the build with a message that names `xonly_public_key`.
+* `formats::pkcs8` writes 135 bytes: version 0, the same algorithm, and an
+ECPrivateKey of version 1 with the secret and the uncompressed public key,
+without the curve inside it. That is the form OpenSSL writes for a key in its
+default uncompressed form: OpenSSL's point form is uncompressed unless a
+program sets it, and it includes the public key when it encodes a private key
+unless told not to
 (link:https://docs.openssl.org/master/man7/EVP_PKEY-EC/[OpenSSL's EVP_PKEY-EC]);
-`decode_pkcs8` reads it into a key pair, made as `keypair::from_secret` makes one.
+decoded, it is a key pair made as `keypair::from_secret` makes one, its signing
+context from `std::pmr::get_default_resource()`. A key pair's `formats::raw`
+is its secret key, `secret()` and `from_secret` under the format's name. Both
+are secret: their results are `codecs::secret_bytes<N>`, wiped when they go. A
+key pair's decodes are not `noexcept`: the default resource's allocation may
+throw, as in `from_secret`.
+* An ECDSA signature's `formats::raw` is its 64 bytes, r then s, and
+`formats::der` its strict DER, BIP 66's, 8 to 72 bytes, written by
+libsecp256k1's `secp256k1_ecdsa_signature_serialize_der` and read by its
+`secp256k1_ecdsa_signature_parse_der`, its exact size known before any write.
+DER refuses r or s 0 or not below n with `invalid_signature`, and reads only
+the DER it writes again. A recoverable signature's `formats::raw` is its 65
+bytes, a BIP 340 signature's its 64; neither has a DER form, and asking for
+one stops the build with a message that says so.
 
-The decoders are strict: they accept exactly the bytes the encoders write, and
-refuse anything else with `invalid_encoding`. The point must be on the curve,
-the secret below the group order, and the public key inside a PKCS#8 the
-secret's own: `decode_pkcs8` makes the key pair, encodes it again and compares
-the whole input. The encoders refuse a short buffer with `invalid_input_size`
-and a moved-from key pair with `invalid_state`, and write nothing then. The
-tests read OpenSSL's keys and give OpenSSL webcpp's, natively and on WASI, and
-under Emscripten round-trip every encoding through node's `crypto` module.
+`crypto::formats::max_encoded_size<Format, T>` sizes a caller's buffer: 65,
+33 and 32, 88 and 56, 32, 32, 135, 64, 72 and 65. Every encoder refuses a
+moved-from key pair with `invalid_state` and a buffer shorter than the exact
+encoding with `codecs::error::output_too_small`, writing nothing then.
+
+The decoders are strict (design D30): they accept exactly the bytes the
+encoders write, and refuse anything else with `invalid_encoding`. The point
+must be on the curve, the secret below the group order, and the public key
+inside a PKCS#8 the secret's own: the decoder makes the key pair and compares
+its point with the one the file carries. The tests read OpenSSL's keys and give
+OpenSSL webcpp's, natively and on WASI; under Emscripten node's `crypto`
+module, `createPrivateKey`, `createPublicKey` and `export`, gives back the
+SPKI and the PKCS#8 crypto writes, byte for byte. Of Wycheproof's 752
+secp256k1 ECDH peer keys, the 474 SPKIs in either form whose point is on the
+curve decode, and the rest are refused; the 109 keys of its ECDSA file decode
+from their point, their SPKI and their PEM and encode to the same bytes
+(link:https://github.com/C2SP/wycheproof[Wycheproof]).
 
 A configuration file, a terminal or a form carries text, not DER. PEM is the
 DER in base64 between a `-----BEGIN PUBLIC KEY-----` or
 `-----BEGIN PRIVATE KEY-----` line and its `-----END` line
 (link:https://www.rfc-editor.org/rfc/rfc7468[RFC 7468]), the form OpenSSL's
-`-pubout` and `genpkey` write. `pem::armour` and `pem::unarmour`
-(`<webcpp/crypto/pem.hpp>`, <<crypto-key-formats>>) write and read it around
-these functions' bytes, with the labels `pem::public_key_label` and
-`pem::private_key_label`, as strictly as the decoders read DER: another label,
-lines of another length than 64 or a carriage return are `invalid_encoding`.
-PEM needs libsodium's target, whose base64 runs in a time that does not depend
-on the bytes, those of a private key included: a program that writes or reads
-PEM links `/webcpp/crypto//pem-default` (or `/third_party//sodium`) beside
-`/third_party//secp256k1`. The tests compare the text that `pem::armour`
-writes with that of OpenSSL's `PEM_write_bio_PUBKEY` and
-`PEM_write_bio_PrivateKey`, character for character.
+`-pubout` and `genpkey` write: `formats::pem(formats::spki)`, 174 characters
+(130 compressed), and `formats::pem(formats::pkcs8)`, 237, through codecs'
+armor, in a time that does not depend on the bytes, decoded in place with no
+heap. It reads PEM as Windows and OpenSSL's tools write it, with CRLF lines or
+without its final line feed, and refuses text before BEGIN with
+`codecs::error::invalid_prefix`, and a payload longer than the format's DER, an
+RSA key's SPKI labelled `PUBLIC KEY` among them, with `invalid_encoding`. The
+tests compare the text crypto writes with that of OpenSSL's
+`PEM_write_bio_PUBKEY` and `PEM_write_bio_PrivateKey`, character for character.
 
 include::generated/backends-key_formats.adoc[]
 
 *Example.* A server's key pair from the fixed secret `0x11` repeated: its
-public key written as PEM SPKI for a configuration file and read back, and its
+public key written as PEM SPKI for a configuration file and read back, a
+compressed SPKI read back too, its x-only key printed and read back, and its
 key pair written as PEM PKCS#8 for its own key file, never printed, and read
 back:
 
@@ -656,19 +696,24 @@ things at once. RFC 5915 makes the curve and the public key optional inside
 ECPrivateKey (link:https://www.rfc-editor.org/rfc/rfc5915[RFC 5915]), so a
 PKCS#8 can carry a public key that is not its secret's; a program that shows or
 checks that key, rather than the one the secret gives, trusts the wrong key.
-`decode_pkcs8` refuses such a file.
+`formats::pkcs8` refuses such a file.
 * X9.62's hybrid point form, prefix 06 or 07, is refused: RFC 5480 forbids it
 in an SPKI (link:https://www.rfc-editor.org/rfc/rfc5480[RFC 5480]).
 * OpenSSL keeps a key's point form through its DER and PEM encodings
 (link:https://docs.openssl.org/master/man7/EVP_PKEY-EC/[OpenSSL's EVP_PKEY-EC]),
 so a key set to the compressed form carries its compressed point inside the
-PKCS#8 too, 102 bytes, which `decode_pkcs8` refuses: export the key in
+PKCS#8 too, 102 bytes, which `formats::pkcs8` refuses: export the key in
 OpenSSL's default uncompressed form, and choose the SPKI's form when writing
 it.
-* The PKCS#8 these functions write holds the secret key in clear, and so does
+* The PKCS#8 these formats write holds the secret key in clear, and so does
 its PEM text: base64 is an encoding, not encryption. Keep both where only the
 program reads them, out of source control, or seal them at rest
-(<<crypto-wallets-key>>), and wipe the buffers when done, as `secure::secret<N>` does.
+(<<crypto-wallets-key>>); the results wipe themselves, and a buffer of the
+program's own is the program's to wipe, as `secure::secret<N>` does.
+* A program that stored SPKIs or compared them as bytes before this version
+wrote them compressed, 56 bytes; the default is now the uncompressed 88. Both
+decode with `formats::spki`; to write the same bytes again, name
+`formats::spki(formats::compressed)`.
 
 [#crypto-secp256k1-ellswift]
 ==== ElligatorSwift: keys that look like noise

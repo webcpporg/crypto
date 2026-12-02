@@ -335,6 +335,18 @@ The fix: Remove the define, and name `+gcm<aes256<backends::bearssl>>+` where th
 
 The fix: Encode an Ed25519 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
 
+|`+der_on_recoverable+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a recoverable signature has no DER form+`
+
+The fix: Encode a recoverable signature with `+crypto::formats::raw+`, its 65 bytes, r, s and the recovery id, or its member `+signature.encode(crypto::formats::raw)+`; it has no DER form. A Bitcoin script's DER is that of an `+ecdsa_signature+`: sign with `+crypto::signing_schemes::ecdsa_sha256+` and encode it in `+crypto::formats::der+`.
+
+|`+der_on_schnorr+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: Ed25519 and BIP340 signatures have no DER form; their 64 bytes are the signature+`
+
+The fix: Encode a BIP340 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
+
 |`+der_short_name_removed_p256+`
 |native, wasip2, wasip3
 |`+no member named 'to_der' in namespace 'webcpp::crypto::curves::p256'+`
@@ -1106,6 +1118,12 @@ The fix: Make the key pair with `+curves::x25519::keypair::from_secret(secret)+`
 |`+no matching constructor for initialization of 'webcpp::crypto::curves::secp256k1::xonly_public_key'+`
 
 The fix: Make the x-only key with a value: `+curves::secp256k1::xonly_public_key::from_bytes(bytes)+`, a public key's `+xonly()+`, a key pair's `+xonly_public_key()+` or MuSig2's `+aggregate_key::xonly_public_key()+`; it is never unset, since libsecp256k1 aborts on an unset key.
+
+|`+xonly_into_public_key+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: an x-only key decodes into curves::secp256k1::xonly_public_key+`
+
+The fix: A 32-byte x-only key decodes into `+crypto::curves::secp256k1::xonly_public_key+`: `+crypto::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)+`, or its member `+xonly_public_key::decode+`; `+raw(crypto::formats::xonly)+` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `+public_key+` with `+crypto::formats::raw+`.
 |===
 
 At build and link time, from the fixtures of the user's Jamfiles, each built on a scratch superproject: the texts the build's output contains, per target and linker, as each fixture checks them.
@@ -1876,6 +1894,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Encode an Ed25519 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
 
+|`+der_on_recoverable+`
+|the compile
+|Encode a recoverable signature with `+crypto::formats::raw+`, its 65 bytes, r, s and the recovery id, or its member `+signature.encode(crypto::formats::raw)+`; it has no DER form. A Bitcoin script's DER is that of an `+ecdsa_signature+`: sign with `+crypto::signing_schemes::ecdsa_sha256+` and encode it in `+crypto::formats::der+`.
+
+|`+der_on_schnorr+`
+|the compile
+|Encode a BIP340 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
+
 |`+der_short_name_removed_p256+`
 |the compile
 |Write a P-256 signature's DER with `+crypto::encode(crypto::formats::der, signature)+` or its member `+signature.encode(crypto::formats::der)+`, and read it with `+crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)+`; the free `+to_der+` and `+from_der+` are gone, with no alias.
@@ -2087,6 +2113,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+xonly_default_constructed+`
 |the compile
 |Make the x-only key with a value: `+curves::secp256k1::xonly_public_key::from_bytes(bytes)+`, a public key's `+xonly()+`, a key pair's `+xonly_public_key()+` or MuSig2's `+aggregate_key::xonly_public_key()+`; it is never unset, since libsecp256k1 aborts on an unset key.
+
+|`+xonly_into_public_key+`
+|the compile
+|A 32-byte x-only key decodes into `+crypto::curves::secp256k1::xonly_public_key+`: `+crypto::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)+`, or its member `+xonly_public_key::decode+`; `+raw(crypto::formats::xonly)+` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `+public_key+` with `+crypto::formats::raw+`.
 |===
 
 Elsewhere than MSVC these mistakes build, and nothing stops them; the fixtures record it:

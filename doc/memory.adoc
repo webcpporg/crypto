@@ -23,9 +23,10 @@ buffer is the caller's.
 open's), `fill`, the signatures (hedged and recoverable too), `agree`,
 `agree_hashed`, `agree_point`, the verifications, `recover`, `public_key::from_bytes`
 and the public key's byte forms, the tweaks and negations,
-`public_key_combine` (in a `workspace` the caller lends), the SPKI and PKCS#8
-encoders and decoders (`decode_pkcs8` makes a key pair, whose context is the one
-allocation above), and `ellswift_*`, MuSig2's functions and silent payments'
+`public_key_combine` (in a `workspace` the caller lends), the formats'
+`crypto::encode` and `crypto::decode` (a key pair decoded from `formats::raw`,
+`formats::pkcs8` or its PEM is made as `from_secret` makes one, its context the
+one allocation above, from `std::pmr::get_default_resource()`), and `ellswift_*`, MuSig2's functions and silent payments'
 (each over a `workspace` the caller lends, where it takes one). The counting
 tests of `test/` prove it, every `operator new` and the C library's allocator
 counted.

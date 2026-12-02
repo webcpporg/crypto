@@ -16,6 +16,7 @@
 #include <webcpp/crypto/curves/secp256k1/musig.hpp>
 #include <webcpp/crypto/curves/secp256k1/silent_payments.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 
 #include <boost/core/lightweight_test.hpp>
@@ -149,8 +150,7 @@ inline void expect_empty_keypair(webcpp::crypto::curves::secp256k1::keypair& key
     BOOST_TEST(webcpp::crypto::curves::secp256k1::ellswift_xdh(
                    key, noise, noise, webcpp::crypto::curves::secp256k1::ellswift_party::initiator)
                    .error() == webcpp::crypto::error::invalid_state);
-    std::array<std::uint8_t, webcpp::crypto::curves::secp256k1::max_pkcs8_size> encoding{};
-    BOOST_TEST(webcpp::crypto::curves::secp256k1::encode_pkcs8(key, encoding).error() ==
+    BOOST_TEST(webcpp::crypto::encode(webcpp::crypto::formats::pkcs8, key).error() ==
                webcpp::crypto::error::invalid_state);
     if (BOOST_TEST(live.has_value())) {
         auto const peer = *live->public_key();

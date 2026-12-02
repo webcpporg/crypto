@@ -51,7 +51,9 @@ std::size_t engine_calls = 0;
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -303,7 +305,8 @@ void secp256k1_bitcoin() {
         for (auto const& tested : group.at("tests").as_array()) {
             ++cases;
             auto const message = test::from_hex(str(tested.at("msg")));
-            auto const decoded = secp::from_der(test::from_hex(str(tested.at("sig"))));
+            auto const decoded = crypto::decode<secp::ecdsa_signature>(
+                crypto::formats::der, test::from_hex(str(tested.at("sig"))));
             bool const verified =
                 decoded.has_value() &&
                 crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, *decoded, message, *key)

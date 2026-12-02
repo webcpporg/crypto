@@ -10,7 +10,9 @@
 // refuse the high-S twin.
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 
@@ -100,15 +102,16 @@ int main() {
     if (!signature) {
         return 1;
     }
-    std::array<std::uint8_t, secp256k1::max_der_size> der{};
-    auto const der_size = secp256k1::to_der(*signature, der);
-    if (!der_size) {
+    // Its strict DER for the wire, at most 72 bytes, in a result that holds them.
+    auto const der = crypto::encode(crypto::formats::der, *signature);
+    if (!der) {
         return 1;
     }
-    print("der", std::span<std::uint8_t const>(der).first(*der_size));
+    print("der", der->view());
     // end::sign[]
 
-    auto const parsed = secp256k1::from_der(std::span<std::uint8_t const>(der).first(*der_size));
+    auto const parsed =
+        crypto::decode<secp256k1::ecdsa_signature>(crypto::formats::der, der->view());
     if (!parsed || *parsed != *signature) {
         return 1;
     }

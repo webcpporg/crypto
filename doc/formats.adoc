@@ -53,6 +53,18 @@ bytes. Explicit curve parameters and a PKCS#8 that carries the curve inside
 its ECPrivateKey, the form the W3C text gives WebCrypto's `exportKey("pkcs8")`,
 are refused (<<crypto-p256-formats>>).
 
+For secp256k1, `<webcpp/crypto/curves/secp256k1/formats.hpp>` registers the
+same layouts with secp256k1's OID: a public key's `formats::raw`, 65 bytes, and
+`formats::spki`, 88 bytes, both uncompressed by default since this version, as
+OpenSSL and node write them, `formats::compressed` writing 33 and 56 bytes, the
+SPKI's former default, which the default forms still read; `raw(formats::xonly)`,
+BIP 340's x-only key, 32 bytes, to encode, decoded into an
+`xonly_public_key`, whose `formats::raw` is the same 32 bytes; a key pair's
+`formats::pkcs8`, 135 bytes, OpenSSL's form; and an ECDSA signature's
+`formats::der`, strict DER (BIP 66) through libsecp256k1's own encoder and
+parser. A Schnorr or a recoverable signature has `formats::raw` alone
+(<<crypto-secp256k1-formats>>).
+
 `<webcpp/crypto/curves/ed25519/formats.hpp>` registers Ed25519's formats into
 webcpp::codecs. `crypto::encode(format, value)` and
 `crypto::decode<T>(format, input)`, in `webcpp::crypto`, take the formats of

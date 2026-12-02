@@ -12,10 +12,12 @@
 // public key and the secret key, the public key's three byte forms, both verifications, Schnorr's
 // with the typed key and with x-only bytes, the made public key, recovery, the DER and
 // low-S functions, the x-only tweak, the tweaks, negations and combination of tweak.hpp, the
-// SPKI and PKCS#8 encoders and decoders of formats.hpp, the ElligatorSwift functions of
+// formats of formats.hpp (DER, both SPKIs, raw(xonly), the x-only key's raw, PKCS#8, through
+// crypto::encode and crypto::decode), the ElligatorSwift functions of
 // ellswift.hpp, the MuSig2 functions of musig.hpp and the silent payments of
 // silent_payments.hpp allocate nothing, each counted alone
-// (decode_pkcs8's key pair takes its one block from the resource it is given); the destructor
+// (a key pair decoded from pkcs8 or raw takes its one block from the default resource, which the
+// test sets to its own); the destructor
 // gives the block back; a refused from_secret allocates nothing. A control proves the counter
 // moves.
 
@@ -25,6 +27,7 @@
 #include <webcpp/crypto/curves/secp256k1/musig.hpp>
 #include <webcpp/crypto/curves/secp256k1/silent_payments.hpp>
 #include <webcpp/crypto/curves/secp256k1/tweak.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -251,15 +254,16 @@ int main() {
                 BOOST_ERROR(name);
             }
         };
-        std::array<std::uint8_t, secp::max_der_size> der{};
+        std::array<std::uint8_t, 72> der{};
         std::size_t der_size = 0;
-        none("to_der", [&] {
-            auto const r = secp::to_der(*ecdsa, der);
+        none("encode of der", [&] {
+            auto const r = crypto::encode(crypto::formats::der, *ecdsa, std::span(der));
             der_size = r ? *r : 0;
             return r;
         });
         auto const encoded = std::span<std::uint8_t const>(der).first(der_size);
-        none("from_der", [&] { return secp::from_der(encoded); });
+        none("decode of der",
+             [&] { return crypto::decode<secp::ecdsa_signature>(crypto::formats::der, encoded); });
         none("low_s", [&] { return ecdsa->low_s(); });
         none("is_low_s", [&] { return ecdsa->is_low_s(); });
         none("recoverable low_s", [&] { return recoverable->low_s(); });
@@ -307,18 +311,29 @@ int main() {
         std::array<secp::public_key, 2> const pair{*parsed, *parsed};
         none("public_key_combine", [&] { return secp::public_key_combine(pair, space); });
 
-        // formats.hpp: both SPKIs and the PKCS#8, written and read.
-        std::array<std::uint8_t, secp::max_pkcs8_size> encoding{};
+        // formats.hpp: both SPKIs, the raw forms and the PKCS#8, written and read.
+        std::array<std::uint8_t, 135> encoding{};
         std::size_t spki_size = 0;
-        none("encode_spki", [&] {
-            auto const r = secp::encode_spki(*parsed, encoding, secp::point_form::uncompressed);
+        none("encode of spki", [&] {
+            auto const r = crypto::encode(crypto::formats::spki, *parsed, std::span(encoding));
             spki_size = r ? *r : 0;
             return r;
         });
-        none("decode_spki", [&] {
-            return secp::decode_spki(std::span<std::uint8_t const>(encoding).first(spki_size));
+        none("decode of spki", [&] {
+            return crypto::decode<secp::public_key>(
+                crypto::formats::spki, std::span<std::uint8_t const>(encoding).first(spki_size));
         });
-        none("encode_pkcs8", [&] { return secp::encode_pkcs8(key, encoding); });
+        none("encode of spki(compressed)", [&] {
+            return crypto::encode(crypto::formats::spki(crypto::formats::compressed), *parsed);
+        });
+        none("encode of raw(xonly)",
+             [&] { return crypto::encode(crypto::formats::raw(crypto::formats::xonly), *parsed); });
+        none("decode of an x-only key's raw", [&] {
+            return crypto::decode<secp::xonly_public_key>(crypto::formats::raw, xonly.bytes());
+        });
+        none("encode of pkcs8", [&] { return crypto::encode(crypto::formats::pkcs8, key); });
+        none("encode of pkcs8 into a span",
+             [&] { return crypto::encode(crypto::formats::pkcs8, key, std::span(encoding)); });
 
         // ellswift.hpp: the encoding of a key and of a key pair, its decoding, and the exchange.
         std::array<std::uint8_t, secp::ellswift_size> noise{};
@@ -421,12 +436,19 @@ int main() {
         BOOST_TEST_EQ(resource.allocated, 1U);
         BOOST_TEST_EQ(resource.deallocated, 0U);
 
-        // decode_pkcs8 makes a key pair: its one block from the resource it is given, nothing
-        // else.
+        // The decode of pkcs8 makes a key pair: its one block from the default resource, nothing
+        // else, as from_secret without a resource takes it.
         counting_resource decoded_resource;
-        none("decode_pkcs8", [&] { return secp::decode_pkcs8(encoding, &decoded_resource); });
-        BOOST_TEST_EQ(decoded_resource.allocated, 1U);
-        BOOST_TEST_EQ(decoded_resource.deallocated, 1U);
+        std::pmr::memory_resource* const previous =
+            std::pmr::set_default_resource(&decoded_resource);
+        none("decode of pkcs8", [&] {
+            return crypto::decode<secp::keypair>(crypto::formats::pkcs8, std::span(encoding));
+        });
+        none("decode of raw of a key pair",
+             [&] { return crypto::decode<secp::keypair>(crypto::formats::raw, secret); });
+        std::pmr::set_default_resource(previous);
+        BOOST_TEST_EQ(decoded_resource.allocated, 2U);
+        BOOST_TEST_EQ(decoded_resource.deallocated, 2U);
     }
     // The destructor gave the block back, once.
     BOOST_TEST_EQ(resource.deallocated, 1U);

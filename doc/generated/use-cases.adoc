@@ -116,12 +116,11 @@
 `+/third_party//secp256k1+`
 |<<crypto-secp256k1-tweaks,[.keep]`+key_tweak.cpp+`>>
 
-|Store or exchange a secp256k1 key with OpenSSL or a config file
-|In `+curves::secp256k1+`: `+encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`; `+webcpp::crypto::pem::armour+`, `+unarmour+`
-|libsecp256k1, libsodium for PEM
+|Store or exchange a secp256k1 key with OpenSSL, node or a config file, or publish its x-only key (the point, compressed or not, x-only, SPKI, PKCS#8, as DER or PEM text)
+|In `+curves::secp256k1+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, and `+crypto::formats::compressed+` and `+xonly+`, on secp256k1's keys
+|libsecp256k1
 |`+/webcpp/crypto//crypto+` +
-`+/third_party//secp256k1+` +
-`+/webcpp/crypto//pem-default+`
+`+/third_party//secp256k1+`
 |<<crypto-secp256k1-formats,[.keep]`+secp256k1_key_formats.cpp+`>>
 
 |Make a peer-to-peer connection's key exchange look like random bytes (BIP 324's transport; its packets are a domain library's)
@@ -154,7 +153,7 @@
 |<<crypto-wallets-key,[.keep]`+wallet_key.cpp+`>>
 
 |Sign a Bitcoin SegWit v0 input (a domain library's job)
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{sighash})+`, `+to_der+`, `+signature.is_low_s()+`, `+signature.low_s()+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{sighash})+`, `+signature.encode(crypto::formats::der)+`, `+signature.is_low_s()+`, `+signature.low_s()+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`

@@ -91,7 +91,7 @@
 |native, wasip2, wasip3, emscripten
 |`+secp256k1_bip340+`, `+secp256k1_xonly_key+`, `+secp256k1_wycheproof+`, `+secp256k1_recovery+`, `+signing_curves+`
 
-|`+curves::secp256k1::to_der+`, `+from_der; ecdsa_signature::is_low_s+`, `+low_s; recoverable_signature::is_low_s+`, `+low_s+`
+|`+curves::secp256k1::ecdsa_signature::is_low_s+`, `+low_s; recoverable_signature::is_low_s+`, `+low_s+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
 |`+secp256k1_der+`
@@ -241,10 +241,10 @@
 |native, wasip2, wasip3, emscripten
 |`+secp256k1_tweak+`
 
-|`+curves::secp256k1::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::secp256k1::public_key::encode+`, `+public_key::decode+`, `+xonly_public_key::encode+`, `+xonly_public_key::decode+`, `+keypair::encode+`, `+keypair::decode+`, `+ecdsa_signature::encode+`, `+ecdsa_signature::decode+`, `+recoverable_signature::encode+`, `+schnorr_signature::encode+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
-|`+secp256k1_formats+`, `+secp256k1_formats_openssl+`
+|`+secp256k1_formats+`, `+secp256k1_formats_openssl+`, `+secp256k1_node_oracle+`, `+secp256k1_der+`, `+secp256k1_allocation+`
 
 |`+curves::secp256k1::ellswift_encode+`, `+ellswift_decode+`, `+ellswift_create+`, `+ellswift_xdh+`
 |libsecp256k1
@@ -378,7 +378,7 @@ The same, by target: the backends each operation runs on.
 |libsecp256k1
 |libsecp256k1
 
-|`+curves::secp256k1::to_der+`, `+from_der; ecdsa_signature::is_low_s+`, `+low_s; recoverable_signature::is_low_s+`, `+low_s+`
+|`+curves::secp256k1::ecdsa_signature::is_low_s+`, `+low_s; recoverable_signature::is_low_s+`, `+low_s+`
 |libsecp256k1
 |libsecp256k1
 |libsecp256k1
@@ -528,7 +528,7 @@ The same, by target: the backends each operation runs on.
 |libsecp256k1
 |libsecp256k1
 
-|`+curves::secp256k1::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::secp256k1::public_key::encode+`, `+public_key::decode+`, `+xonly_public_key::encode+`, `+xonly_public_key::decode+`, `+keypair::encode+`, `+keypair::decode+`, `+ecdsa_signature::encode+`, `+ecdsa_signature::decode+`, `+recoverable_signature::encode+`, `+schnorr_signature::encode+`
 |libsecp256k1
 |libsecp256k1
 |libsecp256k1

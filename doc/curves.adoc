@@ -36,16 +36,18 @@ by header:
 type's `from_bytes`, `compressed`, `uncompressed` and `xonly`; the typed x-only
 key's (`xonly_public_key`) `from_bytes`, `bytes`, `verify`, `tweak_add` and
 `verify_tweak`; `crypto::verify`
-with `crypto::signing_schemes::schnorr` and `crypto::signing_schemes::ecdsa_sha256`, `recover`, `to_der`,
-`from_der` and the low-S members of its ECDSA signatures;
+with `crypto::signing_schemes::schnorr` and `crypto::signing_schemes::ecdsa_sha256`, `recover` and
+the low-S members of its ECDSA signatures;
 * `secp256k1/tweak.hpp`, tweaks of whole keys, the arithmetic of BIP 32's
 derivation and of watch-only wallets: `secret_key_tweak_add`,
 `secret_key_tweak_mul`, `secret_key_negate`, `public_key_tweak_add`,
 `public_key_tweak_mul`, `public_key_negate` and `public_key_combine`
 (<<crypto-secp256k1-tweaks>>);
-* `secp256k1/formats.hpp`, keys in the SPKI and PKCS#8 files that OpenSSL
-exchanges: `encode_spki`, `decode_spki`, `encode_pkcs8` and `decode_pkcs8`
-(<<crypto-secp256k1-formats>>);
+* `secp256k1/formats.hpp`, the formats of its keys and signatures for
+`crypto::encode` and `crypto::decode`: a public key's point (uncompressed by
+default, compressed, and its x-only key), the SPKI and PKCS#8 files that
+OpenSSL and node exchange, their PEM, the x-only key's 32 bytes and an ECDSA
+signature's strict DER (<<crypto-secp256k1-formats>>);
 * `secp256k1/ellswift.hpp`, keys sent as random-looking bytes, BIP 324's
 ElligatorSwift: `ellswift_create`, `ellswift_encode`, `ellswift_decode` and
 `ellswift_xdh` (<<crypto-secp256k1-ellswift>>);
@@ -354,12 +356,13 @@ verifies only its own scheme's, a signature of the other being
 Which of the two a protocol uses is the protocol's choice, and the program
 passes the same scheme to `sign` and to `verify`.
 
-DER, low S and the 64-byte form are formats of a signature, not schemes, and
-they need the curve's order: each ECDSA curve's namespace has the same four
-functions, typed by its `ecdsa_signature`. `to_der(signature, output)` writes
-strict DER into at least `max_der_size` bytes and returns its length,
-allocating nothing; `from_der(der)` reads strict DER back into the curve's
-`ecdsa_signature`. Low S is a member of each ECDSA signature type (and of
+DER, low S and the 64-byte form are forms of a signature, not schemes, and
+they need the curve's order. DER and the 64-byte form are formats:
+`crypto::encode(crypto::formats::der, signature)` writes strict DER, 8 to 72
+bytes, allocating nothing, and
+`crypto::decode<ecdsa_signature>(crypto::formats::der, der)` reads strict DER
+back into the curve's `ecdsa_signature` (each curve's `formats.hpp`,
+<<crypto-key-formats>>). Low S is a member of each ECDSA signature type (and of
 secp256k1's `recoverable_signature`), not a function of the namespace:
 `signature.low_s()` returns the low-S form, and `invalid_signature` for an r or
 an s that is 0 or not below n (and, for a recoverable signature, a recovery id

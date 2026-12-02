@@ -454,16 +454,27 @@ crypto-run secp256k1_c_api : secp256k1_c_api_test.cpp : <library>/third_party//s
 # Tweaks, negation and combination of secret and public keys, against the
 # C API, and their refusals.
 crypto-run secp256k1_tweak : secp256k1_tweak_test.cpp : <library>/third_party//secp256k1 ;
-# SPKI and PKCS#8, and PEM around them on libsodium: round trips, Wycheproof's
-# SPKIs, malformed inputs and, on Emscripten, node's crypto module as the
-# outside oracle.
+# secp256k1's formats: every pair of design D4 in every form (the public key's
+# raw, uncompressed by default, compressed and x-only to encode; spki,
+# uncompressed by default, decoding a stored compressed one; the x-only key's
+# raw; the key pair's raw and pkcs8; the signatures' raw and the ECDSA one's
+# DER), the generator's key, 64 seeded key pairs, a Nostr key, the strict
+# decoders' refusals, Wycheproof's ECDH SPKIs and ECDSA keys, PEM through
+# codecs' armor.
 crypto-run secp256k1_formats : secp256k1_formats_test.cpp
-  : <library>/third_party//secp256k1 <library>/third_party//sodium
-    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
-# The same source with OpenSSL as the outside oracle: its keys, encodings and
-# PEM text.
+  : <library>/third_party//secp256k1 <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+# node's crypto module as the outside oracle of secp256k1's formats on
+# Emscripten (WebCrypto has no secp256k1): 64 seeded key pairs, node's SPKI and
+# PKCS#8 exports of a key imported from crypto's PKCS#8 equal to crypto's bytes,
+# both SPKI forms exported unchanged and read back; it prints `oracle ok 192`.
+crypto-run secp256k1_node_oracle : secp256k1_node_oracle_test.cpp
+  : <library>/third_party//secp256k1 : emscripten ;
+# The same source as secp256k1_formats with OpenSSL as the outside oracle: its
+# keys, encodings and PEM text.
 crypto-run secp256k1_formats_openssl : secp256k1_formats_test.cpp
-  : <library>/third_party//secp256k1 <library>/third_party//sodium
+  : <library>/third_party//secp256k1 <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD
     <library>/webcpp/crypto//openssl <define>WEBCPP_TEST_OPENSSL_ORACLE
   : native wasip2 wasip3 ;
 # ElligatorSwift against BIP 324's decoding and packet vectors, round trips

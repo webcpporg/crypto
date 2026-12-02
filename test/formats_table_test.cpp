@@ -58,7 +58,7 @@ namespace json = boost::json;
 
 /** A point form as a pair's spelling writes it: nothing for the default form. */
 template <class Form>
-constexpr std::string_view form_name = "";
+constexpr std::string_view form_name{};
 
 template <>
 constexpr std::string_view form_name<formats::compressed_t> = "compressed";
@@ -89,25 +89,25 @@ struct spelling;
 /** `raw`, with its form. */
 template <class Form>
 struct spelling<formats::raw_t<Form>> {
-    static std::string text() { return with_form("raw", form_name<Form>); }
+    static std::string text() { return with_form(formats::raw_t<Form>::name, form_name<Form>); }
 };
 
 /** `spki`, with its form. */
 template <class Form>
 struct spelling<formats::spki_t<Form>> {
-    static std::string text() { return with_form("spki", form_name<Form>); }
+    static std::string text() { return with_form(formats::spki_t<Form>::name, form_name<Form>); }
 };
 
 /** `pkcs8`. */
 template <>
 struct spelling<formats::pkcs8_t> {
-    static std::string text() { return "pkcs8"; }
+    static std::string text() { return std::string(formats::pkcs8_t::name); }
 };
 
 /** `der`. */
 template <>
 struct spelling<formats::der_t> {
-    static std::string text() { return "der"; }
+    static std::string text() { return std::string(formats::der_t::name); }
 };
 
 /** The PEM of its inner format. */
@@ -245,9 +245,46 @@ bool flag(json::object const& entry, std::string_view key) {
     return value != nullptr && value->is_bool() && value->get_bool();
 }
 
+/** The pairs `found` against crypto.json's `pairs` of the type `name`: each listed, as it is. */
+void check_found(std::string_view name, std::vector<found_pair> const& found,
+                 json::object const& pairs) {
+    for (auto const& pair : found) {
+        auto const* listed_value = pairs.if_contains(pair.spelling);
+        auto const* listed = listed_value == nullptr ? nullptr : listed_value->if_object();
+        if (listed == nullptr) {
+            BOOST_ERROR("a pair crypto.json does not list");
+            std::cerr << name << " has " << pair.spelling << ", which crypto.json does not list\n";
+            continue;
+        }
+        BOOST_TEST(pair.encodes);
+        BOOST_TEST_EQ(flag(*listed, "encode_only"), !pair.decodes);
+        BOOST_TEST_EQ(flag(*listed, "secret"), pair.secret);
+        if (auto const* size = listed->if_contains("size")) {
+            BOOST_TEST_EQ(largest_of(*size), pair.max_encoded_size);
+        } else {
+            // Only a PEM's size is computed, by generate.py, from its inner pair's.
+            BOOST_TEST(pair.spelling.starts_with("pem("));
+        }
+    }
+}
+
+/** crypto.json's `pairs` of the type `name` against the pairs `found`: none it does not have. */
+void check_listed(std::string_view name, std::vector<found_pair> const& found,
+                  json::object const& pairs) {
+    for (auto const& listed : pairs) {
+        bool const has = std::ranges::any_of(
+            found, [&listed](found_pair const& pair) { return pair.spelling == listed.key(); });
+        if (!has) {
+            BOOST_ERROR("a pair the type does not have");
+            std::cerr << "crypto.json lists " << std::string_view(listed.key()) << " on " << name
+                      << ", which it does not have\n";
+        }
+    }
+}
+
 /**
  * `Value`'s pairs against its row of crypto.json, `entry`: the same type name, the same pairs, each
- * with its direction, its secrecy and, for a binary format, its size.
+ * with its direction, its secrecy and, for a binary format, its size. It prints them.
  */
 template <class Value>
 void check_type(std::string_view name, json::value const& entry) {
@@ -269,31 +306,8 @@ void check_type(std::string_view name, json::value const& entry) {
     if (!BOOST_TEST(pairs != nullptr)) {
         return;
     }
-    for (auto const& pair : found) {
-        auto const* listed_value = pairs->if_contains(pair.spelling);
-        auto const* listed = listed_value == nullptr ? nullptr : listed_value->if_object();
-        if (!BOOST_TEST(listed != nullptr)) {
-            std::cerr << name << " has " << pair.spelling << ", which crypto.json does not list\n";
-            continue;
-        }
-        BOOST_TEST(pair.encodes);
-        BOOST_TEST_EQ(flag(*listed, "encode_only"), !pair.decodes);
-        BOOST_TEST_EQ(flag(*listed, "secret"), pair.secret);
-        if (auto const* size = listed->if_contains("size")) {
-            BOOST_TEST_EQ(largest_of(*size), pair.max_encoded_size);
-        } else {
-            // Only a PEM's size is computed, by generate.py, from its inner pair's.
-            BOOST_TEST(pair.spelling.starts_with("pem("));
-        }
-    }
-    for (auto const& listed : *pairs) {
-        bool const has = std::ranges::any_of(
-            found, [&listed](found_pair const& pair) { return pair.spelling == listed.key(); });
-        if (!BOOST_TEST(has)) {
-            std::cerr << "crypto.json lists " << std::string_view(listed.key()) << " on " << name
-                      << ", which it does not have\n";
-        }
-    }
+    check_found(name, found, *pairs);
+    check_listed(name, found, *pairs);
 }
 
 /** A type of the table and its row's name. */
@@ -333,7 +347,8 @@ int main() {
 
     // The list is all_formats's, in its order.
     std::vector<std::string> listed;
-    if (auto const* list = section->as_object().if_contains("list"); list && list->is_array()) {
+    if (auto const* list = section->as_object().if_contains("list");
+        list != nullptr && list->is_array()) {
         for (auto const& name : list->get_array()) {
             listed.emplace_back(name.is_string() ? std::string_view(name.get_string()) : "");
         }
@@ -350,6 +365,7 @@ int main() {
     if (!BOOST_TEST(types != nullptr && types->is_array())) {
         return webcpp::test::exit_status(boost::report_errors());
     }
+    using secp256k1_keypair = curves::secp256k1::basic_keypair<crypto::backends::secp256k1>;
     check_types(
         types->get_array(), row<curves::ed25519::public_key>{"ed25519::public_key"},
         row<curves::x25519::public_key>{"x25519::public_key"},
@@ -359,8 +375,7 @@ int main() {
         row<curves::ed25519::basic_keypair<crypto::backends::sodium>>{"ed25519::basic_keypair<B>"},
         row<curves::x25519::basic_keypair<crypto::backends::sodium>>{"x25519::basic_keypair<B>"},
         row<curves::p256::basic_keypair<crypto::backends::bearssl>>{"p256::basic_keypair<B>"},
-        row<curves::secp256k1::basic_keypair<crypto::backends::secp256k1>>{
-            "secp256k1::basic_keypair<B>"},
+        row<secp256k1_keypair>{"secp256k1::basic_keypair<B>"},
         row<curves::p256::ecdsa_signature>{"p256::ecdsa_signature"},
         row<curves::secp256k1::ecdsa_signature>{"secp256k1::ecdsa_signature"},
         row<curves::secp256k1::recoverable_signature>{"secp256k1::recoverable_signature"},

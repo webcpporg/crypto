@@ -26,6 +26,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace codecs = webcpp::codecs;
@@ -132,7 +133,8 @@ int main() {
     std::ranges::copy(wif, typo.begin());
     typo[10] = typo[10] == '2' ? '3' : '2';
     auto const refused = read_wif(std::string_view(typo.data(), typo.size()));
-    std::printf("a typo: %s\n", refused ? "accepted" : refused.error().message().c_str());
+    std::string const verdict = refused ? std::string("accepted") : refused.error().message();
+    std::printf("a typo: %s\n", verdict.c_str());
     return refused || refused.error() != codecs::error::checksum_mismatch ? 1 : 0;
 }
 

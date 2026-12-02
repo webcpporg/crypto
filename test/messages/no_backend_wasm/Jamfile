@@ -8,4 +8,6 @@ project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp ;
 
+# Not on MSVC: the refusal is WebAssembly's alone (no backend of the family runs
+# there); a native program has one.
 webcpp.compile-diagnostic no_backend_wasm : no_backend_wasm.cpp : : wasip2 wasip3 ;

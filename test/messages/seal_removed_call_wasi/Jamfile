@@ -12,5 +12,7 @@ import webcpp ;
 # compile's only errors, on WASI, whose C library declares fopen; natively,
 # seal_removed_call. The pinned arity text names wasi-libc's fopen as the
 # pinned clang and wasi-sdk declare it, and may drift with their updates.
+# Not on MSVC: the WASI form of seal_removed_call, whose MSVC twin is
+# test/msvc/seal_removed_call.
 webcpp.compile-diagnostic seal_removed_call_wasi : seal_removed_call_wasi.cpp
   : : wasip2 wasip3 : alone ;

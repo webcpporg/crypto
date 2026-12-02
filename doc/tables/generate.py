@@ -513,6 +513,62 @@ def check_backend_sources(data: Data, sources: List[str]) -> None:
                                     f'and not {file}')
 
 
+NOT_ON_MSVC = re.compile(r'^# Not on MSVC: (\S.*)$', re.MULTILINE)
+DIAGNOSTIC_RULES = ('webcpp.compile-diagnostic', 'webcpp.link-diagnostic')
+
+
+def check_msvc_twins(library: Path) -> None:
+    """Checks that each message test of test/messages (a program its Jamfile declares with a
+    diagnostic rule) has its MSVC twin, a case of test/msvc of its name or of its name and
+    `_msvc`, unless its Jamfile states why MSVC cannot build it, in a line `# Not on MSVC:
+    <why>`: the global rule that a message test has its twin where MSVC builds it, made
+    mechanical."""
+    twins = msvc_cases(library)
+    for jamfile in sorted((library / 'test' / 'messages').glob('*/Jamfile')):
+        stated = NOT_ON_MSVC.search(jamfile.read_text(encoding='utf-8'))
+        for fields in statements(jamfile):
+            head = fields[0]
+            if len(head) < 2 or head[0] not in DIAGNOSTIC_RULES:
+                continue
+            name = head[1]
+            if name in twins or f'{name}_msvc' in twins or stated:
+                continue
+            raise Fault(f'{jamfile.relative_to(library)}: the message test {name} has no MSVC '
+                        f'twin, test/msvc/{name}, and its Jamfile states no "# Not on MSVC: '
+                        'why"')
+
+
+USER_GLOBALS_TEST = Path('test/user_globals_test.cpp')
+CRYPTO_HEADER = Path('include/webcpp/crypto.hpp')
+CRYPTO_INCLUDE = re.compile(r'^#include <(webcpp/crypto/[^>]+)>', re.MULTILINE)
+
+
+def is_formats_header(header: str) -> bool:
+    """Whether `header` is formats.hpp or a curve's formats header, which include codecs."""
+    return header == 'webcpp/crypto/formats.hpp' or re.fullmatch(
+        r'webcpp/crypto/curves/[a-z0-9]+/formats\.hpp', header) is not None
+
+
+def check_user_globals(library: Path) -> None:
+    """Checks that test/user_globals_test.cpp includes, of crypto's headers, every header
+    <webcpp/crypto.hpp> includes but the formats headers (formats.hpp and each curve's), none of
+    those, and beside them only headers of include/ that crypto.hpp leaves out: so that a header
+    crypto.hpp gains is checked against a program's globals without a reviewer's eye."""
+    umbrella = set(CRYPTO_INCLUDE.findall((library / CRYPTO_HEADER).read_text(encoding='utf-8')))
+    tested = set(CRYPTO_INCLUDE.findall((library / USER_GLOBALS_TEST).read_text(
+        encoding='utf-8')))
+    wanted = {header for header in umbrella if not is_formats_header(header)}
+    for header in sorted(wanted - tested):
+        raise Fault(f'{USER_GLOBALS_TEST}: <{header}>, which <webcpp/crypto.hpp> includes, is '
+                    'not included')
+    for header in sorted(tested):
+        if is_formats_header(header):
+            raise Fault(f'{USER_GLOBALS_TEST}: <{header}> is a formats header, which the test '
+                        'leaves out')
+        if not (library / 'include' / header).is_file():
+            raise Fault(f'{USER_GLOBALS_TEST}: <{header}> is no header of include/')
+
+
 def check_families(data: Data, declared: Dict[str, List[str]]) -> None:
     """Checks crypto.json's families against its backends, its operations and the tests: a cell is
     claimed only for a tag of `backends`, on a target it is built for and where a test of the
@@ -2135,6 +2191,8 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
     matrix = Matrix(data, declared, refusals)
     check_families(data, declared)
     check_backend_sources(data, sorted(path.name for path in (library / 'src').glob('*.c')))
+    check_msvc_twins(library)
+    check_user_globals(library)
     generated = DOC / 'generated'
     files: Dict[Path, str] = {}
     performance = read_performance(library)

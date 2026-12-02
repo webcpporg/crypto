@@ -1782,6 +1782,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name one of the three ChaCha20-Poly1305 families; AES-GCM is `+ciphers::gcm+`, as in `+aes256_gcm+`, and a secret box `+secret_key_encryption::basic_secretbox+`, as in `+secret_key_encryption::secretbox<>+`.
 
+|`+aead_template_removed+`
+|the compile
+|Name `+ciphers::basic_chacha20_poly1305<Family, Backend>+`, or its aliases `+chacha20_poly1305+`, `+chacha20_poly1305_original+` and `+xchacha20_poly1305+`: the template is named for its algorithm, with no alias.
+
+|`+aead_template_removed_call+`
+|the compile
+|As `+aead_template_removed+`: name `+ciphers::basic_chacha20_poly1305+`.
+
 |`+aes_block_default_not_linked+`
 |the compile
 |Natively the block cipher's default is OpenSSL: add `+/webcpp/crypto//aes_block-default+`, which links `+/webcpp/crypto//openssl+` there, or name ctaes in the type, as in `+aes256<backends::ctaes>+`.
@@ -1789,6 +1797,34 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+aes_on_bearssl+`
 |the compile
 |Name `+ciphers::aes256<backends::ctaes>+`, include `+<webcpp/crypto/backends/ctaes.hpp>+` and add `+/third_party//ctaes+`.
+
+|`+agree_asynchronous_backend+`
+|the compile
+|Call `+async_agree+` on a backend that completes by itself: its synchronous forms cannot wait for it.
+
+|`+agree_ed25519+`
+|the compile
+|Convert the Ed25519 key pair with `+to_x25519()+` and agree with the X25519 key pair it gives, and the peer's key converted with `+public_key.to_x25519()+`: an Ed25519 key pair signs and does not agree.
+
+|`+agree_free_wrong_peer+`
+|the compile
+|Give `+agree+` the peer's typed public key of the key pair's own curve and backend: `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256, `+curves::secp256k1::public_key::from_bytes(bytes)+` for secp256k1.
+
+|`+async_agree_ed25519+`
+|the compile
+|As `+agree_ed25519+`: give `+async_agree+` the X25519 key pair that the Ed25519 key pair's `+to_x25519()+` gives, and the peer's converted key.
+
+|`+async_agree_secp256k1+`
+|the compile
+|Call the key pair's own `+agree+`: secp256k1 is not in WebCrypto, so only X25519's and P-256's key pairs have `+async_agree+`.
+
+|`+async_agree_wrong_peer+`
+|the compile
+|As `+agree_free_wrong_peer+`: give `+async_agree+` the peer's typed public key of the key pair's own curve and backend, `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256.
+
+|`+async_from_key_secretbox_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the secret box's `+async_from_key+`: WebCrypto has no secret box.
 
 |`+async_from_key_xchacha+`
 |the compile
@@ -1798,17 +1834,77 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Call the synchronous `+from_secret+`: secp256k1 is not in WebCrypto, so only Ed25519's, X25519's and P-256's key pairs have `+async_from_secret+`.
 
+|`+async_member_without_async_hpp+`
+|the compile
+|Include `+<webcpp/crypto/async.hpp>+`, which defines the asynchronous members, and add `+<library>/webcpp/asio//asio+` to the program's Jamfile.
+
+|`+async_open_box_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the crypto_box: WebCrypto has no crypto_box, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.
+
 |`+async_open_xchacha+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for `+async_open+`, or open with AES-GCM on the browser's backend: WebCrypto has no XChaCha20-Poly1305.
+
+|`+async_seal_box_associated_data+`
+|the compile
+|Call the box form, `+secret_key_encryption::async_seal(executor, box, nonce, data, token)+`, or the box's own `+async_seal(executor, nonce, data, token)+`: a secret box or a crypto_box takes no associated data.
+
+|`+async_seal_box_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the secret box: WebCrypto has no secret box, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.
+
+|`+async_seal_member_asynchronous_backend+`
+|the compile
+|As `+async_seal_xchacha+`: name a native backend, such as `+backends::sodium+`, for XChaCha20-Poly1305's `+async_seal+`.
+
+|`+async_seal_removed+`
+|the compile
+|Call crypto::secret_key_encryption::aead::async_seal and async_open. clang's suggestion, `+secret_key_encryption::async_seal+` and `+async_open+`, is the box form, which takes no associated data and is wrong for an AES-GCM or ChaCha20-Poly1305 user.
+
+|`+async_seal_removed_declaration+`
+|the compile
+|As `+async_seal_removed+`: call crypto::secret_key_encryption::aead::async_seal and async_open, in <webcpp/crypto/async.hpp>.
 
 |`+async_seal_xchacha+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for `+async_seal+`, or seal with AES-GCM on the browser's backend: WebCrypto has no XChaCha20-Poly1305.
 
+|`+async_sign_ed25519_prehashed+`
+|the compile
+|Give `+async_sign+` the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as the synchronous `+sign+` does; a message's SHA-512 is signed with `+crypto::signing_schemes::eddsa_prehashed+` (Ed25519ph), on a native backend.
+
+|`+async_sign_eddsa_prehashed_asynchronous_backend+`
+|the compile
+|As `+sign_eddsa_prehashed_asynchronous_backend+`: `+async_sign+` under `+crypto::signing_schemes::eddsa_prehashed+` runs on a native backend.
+
+|`+async_sign_p256_eddsa+`
+|the compile
+|Give `+async_sign+` the key pair's own scheme: `+crypto::signing_schemes::ecdsa_sha256+` for a P-256 key pair, `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+` for an Ed25519 key pair.
+
 |`+async_sign_secp256k1+`
 |the compile
 |Call the key pair's own signing function: secp256k1 is not in WebCrypto, so only Ed25519's and P-256's key pairs have `+async_sign+`.
+
+|`+async_sign_x25519+`
+|the compile
+|As `+sign_x25519+`: give `+async_sign+` an Ed25519 key pair, which signs; an X25519 key pair agrees, with `+async_agree+`.
+
+|`+async_verify_eddsa_bytes_key+`
+|the compile
+|Give `+async_verify+` with `+crypto::signing_schemes::eddsa+` the public key as a `+curves::ed25519::public_key+`, as `+crypto::verify+` takes it: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+`.
+
+|`+async_verify_eddsa_prehashed_asynchronous_backend+`
+|the compile
+|As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::signing_schemes::eddsa_prehashed+`, free and member, runs on a native backend.
+
+|`+async_verify_named_backend+`
+|the compile
+|As `+async_verify_wrong_key+`: naming the backend does not add a scheme; call `+crypto::verify+` for `+crypto::signing_schemes::schnorr+` and secp256k1's keys.
+
+|`+async_verify_p256_bytes_signature+`
+|the compile
+|As `+verify_p256_secp256k1_signature+`: make the 64 bytes received into a `+curves::p256::ecdsa_signature+` with `+from_bytes+`, then give it to `+async_verify+`.
 
 |`+async_verify_secp256k1_without_policy+`
 |the compile
@@ -1817,6 +1913,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+async_verify_without_policy+`
 |the compile
 |As `+verify_without_policy+`: `+async_verify(executor, crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key, token)+` for a signature crypto made, `+any_s+` for one a browser's WebCrypto or a passkey made, whose S may be high.
+
+|`+async_verify_wrong_key+`
+|the compile
+|Call `+crypto::verify+` for a key the asynchronous family lacks (secp256k1's, Schnorr's x-only key): `+async_verify+` has a `+curves::ed25519::public_key+` with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+` and a `+curves::p256::basic_public_key+` with `+crypto::signing_schemes::ecdsa_sha256+`.
 
 |`+bearssl_not_linked+`
 |the compile
@@ -1882,6 +1982,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name a backend of `+webcpp::crypto::backends+` that has the family, as `+backends::bearssl+`, or leave the backend out for the family's default: `+chacha20_poly1305<>+`.
 
+|`+constant_time_equal_moved+`
+|the compile
+|Call `+webcpp::secure::constant_time_equal+`, from `+<webcpp/secure/constant_time_equal.hpp>+`, the same comparison in constant time; `+crypto::constant_time_equal+` moved to webcpp::secure, with no alias.
+
 |`+ctaes_not_linked+`
 |the compile
 |Add `+/third_party//ctaes+`.
@@ -1946,6 +2050,18 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::ellswift_decode(encoded_key)+`.
 
+|`+equal_header_removed+`
+|the compile
+|Include `+<webcpp/secure/constant_time_equal.hpp>+`, the header of `+secure::constant_time_equal+`; `+equal.hpp+` is gone, with no header left at its path.
+
+|`+equal_removed+`
+|the compile
+|Call `+webcpp::secure::constant_time_equal+`, the same comparison of two byte sequences in constant time; `+crypto::equal+` is gone, with no alias.
+
+|`+erase_secret_moved+`
+|the compile
+|Call `+webcpp::secure::erase_secret+`, from `+<webcpp/secure/erase_secret.hpp>+`, the same erasure; `+crypto::erase_secret+` moved to webcpp::secure, with no alias.
+
 |`+format_header_missing_toy+`
 |the compile
 |Include the formats header of the type's curve, the one the assertion names, `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, beside the curve's own header, which declares no format.
@@ -1974,6 +2090,22 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Call the synchronous operation the message names, or build with threads: natively without `+WEBCPP_CRYPTO_NO_THREADS+`, on Emscripten with `+-pthread+`; WASI has none.
 
+|`+heavy_without_threads_first+`
+|the compile
+|As `+heavy_without_threads+`.
+
+|`+hybrid_header_removed+`
+|the compile
+|Include `+<webcpp/crypto/public_key_encryption/box.hpp>+` for `+box+` and `+box_xchacha20poly1305+`, `+<webcpp/crypto/public_key_encryption/sealed_box.hpp>+` for `+sealed_box+`, `+<webcpp/crypto/key_exchange/kx.hpp>+` for `+kx_keypair+`; the old directory is kept free for post-quantum hybrids.
+
+|`+hybrid_names_removed+`
+|the compile
+|Name `+crypto::public_key_encryption::box+`, `+box_xchacha20poly1305+` and `+sealed_box+`, and `+crypto::key_exchange::kx_keypair+` and `+session_keys+`; `+crypto::hybrid+` and the names in `+curves::x25519+` are gone, with no alias.
+
+|`+iv_size_removed+`
+|the compile
+|Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
+
 |`+keypair_decode_resource_from_text+`
 |the compile
 |Give the key pair's decode with a memory resource bytes for `+crypto::formats::raw+` and `+crypto::formats::pkcs8+`, a `+std::span<std::uint8_t const>+` or what converts to one (`+std::array+`, `+std::vector+`, a result's `+view()+`); a PEM text decodes with `+crypto::formats::pem(crypto::formats::pkcs8)+`.
@@ -1994,6 +2126,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Only an ECDSA signature has low S: Ed25519 and Schnorr signatures have no `+is_low_s()+` or `+low_s()+`, and need none, for no other S verifies as theirs.
 
+|`+make_removed+`
+|the compile
+|Call the factory named by its input, member or free: `+from_secret+` for a key pair, `+from_bytes+` for a public key, `+from_key+` for a cipher (`+crypto::from_secret<K>(bytes)+`, `+K::from_secret(bytes)+`); `+make+` is gone, with no alias.
+
 |`+memory_missing_definition_from_key+`
 |the link
 |Define `+std::pmr::memory_resource& webcpp::crypto::openssl_memory_resource() noexcept+` once in the program, returning a resource that is never destroyed.
@@ -2010,9 +2146,21 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Pass the nonce with std::move, once: a secret nonce signs one message.
 
+|`+musig_nonce_gen_removed+`
+|the compile
+|Call musig::generate_nonce: crypto spells out the names libsecp256k1 abbreviates.
+
+|`+musig_nonce_gen_removed_call+`
+|the compile
+|As `+musig_nonce_gen_removed+`.
+
 |`+musig_other_backend+`
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::musig::parse_public_nonce(encoded_nonce)+`.
+
+|`+open_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for ChaCha20-Poly1305: WebCrypto has no ChaCha20-Poly1305, so neither its `+open+` nor its `+async_open+` completes on the browser's backend; there, use AES-GCM.
 
 |`+openssl_memory_not_linked+`
 |the compile
@@ -2054,6 +2202,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; a key's raw bytes have no PEM.
 
+|`+ph_removed+`
+|the compile
+|Name Ed25519ph's streaming signer `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`, the same `+begin+`, `+update+`, `+sign+` and `+verify+`; `+curves::ed25519::ph+` is gone, with no alias.
+
 |`+pkcs8_on_asynchronous_ed25519+`
 |the compile
 |Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
@@ -2062,9 +2214,21 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, BearSSL, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
 
+|`+prehashed_dynamic+`
+|the compile
+|Give `+crypto::signing_schemes::prehashed+` a digest of a fixed size: a `+std::array<std::uint8_t, 32>+`, a `+std::span<std::uint8_t const, 32>+` or a `+boost::hash2::digest<32>+`.
+
 |`+prehashed_signer_verify_without_policy+`
 |the compile
 |Name the policy first: `+signer.verify(crypto::verification_policies::canonical, signature, public_key)+`, Ed25519ph's only policy.
+
+|`+prevouts_summary_removed+`
+|the compile
+|Name silent_payments::previous_outputs_summary and make_previous_outputs_summary: crypto spells out libsecp256k1's prevouts.
+
+|`+prevouts_summary_removed_call+`
+|the compile
+|As `+prevouts_summary_removed+`.
 
 |`+raw_on_asynchronous_x25519+`
 |the compile
@@ -2073,6 +2237,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+recover_any_s+`
 |the compile
 |Recover under `+crypto::verification_policies::low_s_only+`, its only policy: a signature whose S is high is refused before recovery; made low first, n - s with bit 0 of the recovery id flipped, it keeps its signer.
+
+|`+recover_ecdsa_signature+`
+|the compile
+|Give `+recover+` a `+curves::secp256k1::recoverable_signature+`, which `+sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)+` gives, or made from 65 bytes with `+from_bytes+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
 
 |`+recover_ecdsa_without_policy+`
 |the compile
@@ -2086,6 +2254,34 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Encode the signature with `+crypto::formats::raw+`: an Ed25519 or BIP340 signature has no DER form, its 64 bytes are the signature.
 
+|`+scheme_in_crypto_namespace+`
+|the compile
+|Name the scheme in `+crypto::signing_schemes+`: `+crypto::signing_schemes::ecdsa_sha256+`; the tags are no longer in `+crypto+`, with no alias.
+
+|`+seal_asynchronous_backend+`
+|the compile
+|Call `+async_seal+` on a backend that completes by itself: its synchronous forms cannot wait for it.
+
+|`+seal_box_associated_data+`
+|the compile
+|Call the box form, `+secret_key_encryption::seal(box, nonce, data)+` or the box's own `+seal(nonce, data)+`: a secret box or a crypto_box takes no associated data; authenticate it with an AEAD, as `+ciphers::xchacha20_poly1305<>+`.
+
+|`+seal_box_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the crypto_box: WebCrypto has no crypto_box, so neither its `+seal+` nor its `+async_seal+` completes on the browser's backend.
+
+|`+seal_removed+`
+|the compile
+|Call crypto::secret_key_encryption::aead::seal and open, in <webcpp/crypto/secret_key_encryption/aead.hpp>, which every AEAD's header includes.
+
+|`+seal_removed_call+`
+|the compile
+|As `+seal_removed+`: call crypto::secret_key_encryption::aead::seal and open, which the cipher's header brings.
+
+|`+seal_secretbox_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the secret box: WebCrypto has no secret box, so neither its `+seal+` nor its `+async_seal+` completes on the browser's backend; there, use AES-GCM.
+
 |`+secp256k1_not_linked+`
 |the compile
 |Add `+/third_party//secp256k1+`.
@@ -2094,13 +2290,109 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::keypair+`.
 
+|`+secp256k1_tweak_names_removed+`
+|the compile
+|Call public_key_tweak_add, public_key_tweak_mul, public_key_negate, public_key_combine, secret_key_tweak_add, secret_key_tweak_mul and secret_key_negate: crypto spells out the names libsecp256k1 abbreviates.
+
+|`+secp256k1_tweak_names_removed_call+`
+|the compile
+|As `+secp256k1_tweak_names_removed+`.
+
+|`+secret_moved+`
+|the compile
+|Name `+webcpp::secure::secret<N>+`, from `+<webcpp/secure/secret.hpp>+`, the type every secret crypto returns; `+crypto::secret+` moved to webcpp::secure, with no alias.
+
+|`+secretbox_header_removed+`
+|the compile
+|Include `+<webcpp/crypto/secret_key_encryption/secretbox.hpp>+`, the secret boxes' header; `+ciphers/secretbox.hpp+` is gone, with no header left at its path.
+
+|`+secretbox_not_a_family+`
+|the compile
+|Name `+families::secretbox_xsalsa20poly1305+` or `+families::secretbox_xchacha20poly1305+`, or use `+secret_key_encryption::secretbox<>+` or `+secret_key_encryption::secretbox_xchacha20poly1305<>+`; an AEAD is `+ciphers::basic_chacha20_poly1305+`, as in `+ciphers::xchacha20_poly1305<>+`.
+
+|`+secretbox_removed+`
+|the compile
+|Name `+crypto::secret_key_encryption::secretbox+` and `+secretbox_xchacha20poly1305+`, the secret boxes' namespace; `+ciphers::secretbox+` is gone, with no alias.
+
+|`+secretbox_removed_call+`
+|the compile
+|As `+secretbox_removed+`: name `+crypto::secret_key_encryption::secretbox<>+` and `+secretbox_xchacha20poly1305<>+`, the names clang offers.
+
+|`+sign_asynchronous_backend+`
+|the compile
+|Call `+async_sign+` on a backend that completes by itself: its synchronous forms cannot wait for it.
+
+|`+sign_ed25519_ecdsa+`
+|the compile
+|Sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; `+crypto::signing_schemes::ecdsa_sha256+` is P-256's and secp256k1's.
+
+|`+sign_ed25519_keccak+`
+|the compile
+|Sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; Ethereum's `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` is secp256k1's.
+
+|`+sign_ed25519_prehashed+`
+|the compile
+|Sign the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest; to sign a message's SHA-512, use Ed25519ph, `+crypto::signing_schemes::eddsa_prehashed+`, or for a message given in pieces `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+
+|`+sign_eddsa_prehashed_asynchronous_backend+`
+|the compile
+|Sign under `+crypto::signing_schemes::eddsa_prehashed+` with a key pair of a native backend: WebCrypto has no Ed25519ph; on the browser's backend, sign the message with `+crypto::signing_schemes::eddsa+`.
+
+|`+sign_eddsa_prehashed_digest_32+`
+|the compile
+|Give `+crypto::signing_schemes::eddsa_prehashed+` SHA-512's 64-byte digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`: RFC 8032 defines Ed25519ph over SHA-512.
+
 |`+sign_eddsa_prehashed_message+`
 |the compile
 |Give `+crypto::signing_schemes::eddsa_prehashed+` the message's SHA-512 marked as a digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`; sign the message itself with `+crypto::signing_schemes::eddsa+`, or give it in pieces to `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
 
+|`+sign_free_ed25519_ecdsa+`
+|the compile
+|As `+sign_ed25519_ecdsa+`: `+crypto::sign+` calls the key pair's own `+sign+`, so sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes.
+
+|`+sign_free_public_key+`
+|the compile
+|Give `+crypto::sign+` the key pair, whose public key verifies: `+crypto::sign(key_pair, scheme, input)+`, then `+crypto::verify(scheme, policy, signature, input, public_key)+` or `+public_key.verify(scheme, policy, signature, input)+`.
+
+|`+sign_keccak_digest_20+`
+|the compile
+|As `+sign_p256_digest_48+`: give `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` Keccak-256's 32-byte digest, or the message itself, which it hashes with Keccak-256.
+
 |`+sign_keccak_without_xkcp+`
 |the compile
 |Add `+/third_party//xkcp+` to the program's Jamfile, whose Keccak-256 hashes the message, or build the 32-byte digest elsewhere and sign `+crypto::signing_schemes::prehashed{digest}+`, which needs no XKCP.
+
+|`+sign_p256_digest_48+`
+|the compile
+|Give `+crypto::signing_schemes::ecdsa_sha256+` SHA-256's 32-byte digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 32>+`, or the message itself, which it hashes.
+
+|`+sign_p256_keccak+`
+|the compile
+|Sign with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; Ethereum's `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` is secp256k1's.
+
+|`+sign_p256_schnorr+`
+|the compile
+|Sign with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; BIP340's `+crypto::signing_schemes::schnorr+` is secp256k1's.
+
+|`+sign_schnorr_prehashed+`
+|the compile
+|Sign the message itself with `+crypto::signing_schemes::schnorr+`, BIP340's, which has no prehash mode; a taproot sighash, BIP341's tagged hash, is that message.
+
+|`+sign_secp256k1_eddsa+`
+|the compile
+|Sign with `+crypto::signing_schemes::ecdsa_sha256+`, `+crypto::signing_schemes::ecdsa_sha256_recoverable+`, `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` or `+crypto::signing_schemes::schnorr+`, secp256k1's schemes; `+crypto::signing_schemes::eddsa+` is Ed25519's.
+
+|`+sign_secp256k1_not_a_scheme+`
+|the compile
+|Name the scheme with its tag: `+crypto::signing_schemes::ecdsa_sha256+`, `+crypto::signing_schemes::ecdsa_sha256_recoverable+`, `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` or `+crypto::signing_schemes::schnorr+`.
+
+|`+sign_secp256k1_recoverable_digest_48+`
+|the compile
+|As `+sign_p256_digest_48+`: give `+crypto::signing_schemes::ecdsa_sha256_recoverable+` SHA-256's 32-byte digest, or the message itself, which it hashes.
+
+|`+sign_x25519+`
+|the compile
+|Sign with an Ed25519 key pair, a `+crypto::signing_keypair+`: an X25519 key pair agrees and does not sign. One Ed25519 key pair can do both: `+to_x25519()+` gives the X25519 key pair that agrees.
 
 |`+silent_payments_other_backend+`
 |the compile
@@ -2110,17 +2402,77 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Add `+/third_party//sodium+`.
 
+|`+verify_asynchronous_backend+`
+|the compile
+|Call `+async_verify+` on a backend that completes by itself: its synchronous forms cannot wait for it.
+
+|`+verify_ecdsa_bytes_key+`
+|the compile
+|Give `+crypto::signing_schemes::ecdsa_sha256+` the public key as a typed object, `+curves::secp256k1::public_key::from_bytes(bytes)+` or `+curves::p256::public_key::from_bytes(bytes)+`: bytes never choose the curve.
+
+|`+verify_ed25519_bytes_signature+`
+|the compile
+|Make the 64 bytes received into a `+curves::ed25519::signature+` with `+curves::ed25519::signature::from_bytes+`, which checks their size, and verify that.
+
+|`+verify_eddsa_bytes_key+`
+|the compile
+|Give `+crypto::signing_schemes::eddsa+` (or `+crypto::signing_schemes::eddsa_prehashed+`) the public key as a `+curves::ed25519::public_key+`: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+` for a key received as bytes.
+
 |`+verify_eddsa_low_s_only+`
 |the compile
 |Verify Ed25519 and Ed25519ph under `+crypto::verification_policies::canonical+`, libsodium's rules, their only policy; `+low_s_only+` and `+any_s+` are ECDSA's.
+
+|`+verify_eddsa_prehashed_asynchronous_backend+`
+|the compile
+|Verify under `+crypto::signing_schemes::eddsa_prehashed+` on a native backend, `+crypto::verify+` and the key's `+verify+` alike: WebCrypto has no Ed25519ph; on the browser's backend, verify a signature of the message with `+crypto::signing_schemes::eddsa+`.
+
+|`+verify_eddsa_prehashed_message+`
+|the compile
+|As `+sign_eddsa_prehashed_message+`: verify under `+crypto::signing_schemes::eddsa_prehashed+` the marker of the message's SHA-512, or the message itself under `+crypto::signing_schemes::eddsa+`.
+
+|`+verify_free_asynchronous_backend+`
+|the compile
+|As `+verify_asynchronous_backend+`.
+
+|`+verify_free_secp256k1_recoverable+`
+|the compile
+|As `+verify_member_secp256k1_recoverable+`: give a recoverable signature to `+curves::secp256k1::recover+`, which gives the signer's key; `+crypto::verify+` takes `+crypto::signing_schemes::ecdsa_sha256+` and `+crypto::signing_schemes::schnorr+` with a secp256k1 key.
+
+|`+verify_keccak_recoverable+`
+|the compile
+|Give the signature to `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, which gives the signer's key, and compare that key, or its address, with the one expected: Ethereum's recoverable ECDSA has no `+verify+`.
+
+|`+verify_member_ed25519_ecdsa+`
+|the compile
+|Verify with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; `+crypto::signing_schemes::ecdsa_sha256+` is P-256's and secp256k1's, whose keys are `+curves::p256::basic_public_key+` and `+curves::secp256k1::public_key+`.
+
+|`+verify_member_eddsa_prehashed+`
+|the compile
+|Verify the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as `+crypto::verify+` does; a signature of a message's SHA-512 is Ed25519ph's, verified with `+crypto::signing_schemes::eddsa_prehashed+`, or for a message given in pieces with `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+
+|`+verify_member_p256_eddsa+`
+|the compile
+|Verify with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; `+crypto::signing_schemes::eddsa+` is Ed25519's, whose key is a `+curves::ed25519::public_key+`.
+
+|`+verify_member_secp256k1_recoverable+`
+|the compile
+|Give a recoverable signature to `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, which gives the signer's key; a public key verifies `+crypto::signing_schemes::ecdsa_sha256+` and `+crypto::signing_schemes::schnorr+`.
 
 |`+verify_p256_canonical+`
 |the compile
 |Verify P-256's ECDSA under `+crypto::verification_policies::low_s_only+`, for a signature crypto made, or `+any_s+`, for one a browser's WebCrypto or a passkey made, whose S may be high; `+canonical+` is Ed25519's and BIP340's.
 
+|`+verify_p256_secp256k1_signature+`
+|the compile
+|Give a P-256 key a `+curves::p256::ecdsa_signature+`, made from the 64 bytes received with `+curves::p256::ecdsa_signature::from_bytes+`; a secp256k1 signature verifies with a `+curves::secp256k1::public_key+`.
+
 |`+verify_schnorr_any_s+`
 |the compile
 |Verify BIP340 under `+crypto::verification_policies::canonical+`, its only policy; `+low_s_only+` and `+any_s+` are ECDSA's.
+
+|`+verify_schnorr_as_ecdsa+`
+|the compile
+|Verify a BIP340 signature with `+crypto::signing_schemes::schnorr+`, its scheme; `+crypto::signing_schemes::ecdsa_sha256+` takes a `+curves::secp256k1::ecdsa_signature+`, which `+sign(crypto::signing_schemes::ecdsa_sha256, input)+` gives.
 
 |`+verify_schnorr_span_removed+`
 |the compile
@@ -2138,6 +2490,18 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Verify BIP340 against the x-only key under `+crypto::verification_policies::canonical+`, its only policy, member and free; `+low_s_only+` and `+any_s+` are ECDSA's.
 
+|`+wipe_removed+`
+|the compile
+|Call `+webcpp::secure::erase_secret+`, which zeroes a contiguous range the program owns (a `+std::string&+`, a `+std::span<std::byte>+`) with stores the optimiser keeps; `+crypto::wipe+` is gone, with no alias.
+
+|`+x25519_asynchronous_backend+`
+|the compile
+|Call `+async_from_secret+`, `+async_generate+` or `+async_agree+` on a backend that completes by itself: an X25519 key pair's synchronous forms cannot wait for it.
+
+|`+x25519_constructions_other_backend+`
+|the compile
+|Name a backend that has X25519 as well, as libsodium, the default of crypto_kx, the boxes and the sealed box on every target: each takes an X25519 key pair of its own backend.
+
 |`+x25519_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//x25519-default+`, which links `+/third_party//sodium+` on every target.
@@ -2145,6 +2509,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+x25519_formats_header_missing+`
 |the compile
 |Include `+<webcpp/crypto/curves/x25519/formats.hpp>+`, which registers X25519's formats, beside `+<webcpp/crypto/curves/x25519.hpp>+`.
+
+|`+x25519_free_functions_removed+`
+|the compile
+|Make the key pair with `+curves::x25519::keypair::from_secret(secret)+`, then call its `+public_key()+`, and its `+agree+` with the peer's `+curves::x25519::public_key+` from `+from_bytes+`; the free functions over bytes are gone, with no alias. The `+x25519::public_key(secret)+` half pins clang's generic "no matching conversion for functional-style cast", since `+public_key+` now names the type.
 
 |`+xonly_default_constructed+`
 |the compile

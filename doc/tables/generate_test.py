@@ -431,6 +431,57 @@ def test_a_without_b2_text_names_every_c_file_of_the_backend(_: Path) -> None:
     generate.check_backend_sources(data, sources)
 
 
+def a_library_fault(check, library: Path, wanted: str) -> None:
+    """Checks that `check(library)` is a fault whose text holds `wanted`."""
+    try:
+        check(library)
+    except generate.Fault as fault:
+        assert wanted in str(fault), fault
+    else:
+        raise AssertionError(f'no fault: {wanted}')
+
+
+def test_a_message_test_without_its_msvc_twin_is_refused(scratch: Path) -> None:
+    diagnostic = 'import webcpp ;\nwebcpp.compile-diagnostic {0} : {0}.cpp : : native ;\n'
+    written(scratch, 'test/messages/a/Jamfile', diagnostic.format('a'))
+    written(scratch, 'test/messages/b/Jamfile', diagnostic.format('b'))
+    written(scratch, 'test/messages/c/Jamfile', 'webcpp.compile c : c.cpp : : native ;\n')
+    written(scratch, 'test/msvc/a/Jamfile', 'webcpp.compile-fail a : app.cpp : : native ;\n')
+    # b has no twin, c is no message test.
+    a_library_fault(generate.check_msvc_twins, scratch, 'the message test b has no MSVC twin')
+    written(scratch, 'test/msvc/b_msvc/Jamfile',
+            'webcpp.link-fail b_msvc : app.cpp : : native ;\n')
+    generate.check_msvc_twins(scratch)
+    written(scratch, 'test/messages/d/Jamfile', '# Not on MSVC: WebAssembly alone.\n' +
+            diagnostic.format('d'))
+    generate.check_msvc_twins(scratch)
+    written(scratch, 'test/messages/e/Jamfile', '# Not on MSVC:\n' + diagnostic.format('e'))
+    a_library_fault(generate.check_msvc_twins, scratch, 'the message test e has no MSVC twin')
+
+
+def test_user_globals_includes_the_umbrella_but_its_formats_headers(scratch: Path) -> None:
+    for header in ('formats.hpp', 'curves/p256/formats.hpp', 'curves/p256.hpp', 'signing.hpp',
+                   'async.hpp'):
+        written(scratch, f'include/webcpp/crypto/{header}', '')
+    written(scratch, 'include/webcpp/crypto.hpp',
+            '#include <webcpp/crypto/curves/p256.hpp>\n#include <webcpp/crypto/formats.hpp>\n'
+            '#include <webcpp/crypto/curves/p256/formats.hpp>\n'
+            '#include <webcpp/crypto/signing.hpp>\n')
+    test = 'test/user_globals_test.cpp'
+    written(scratch, test, '#include <webcpp/crypto/async.hpp>\n'
+            '#include <webcpp/crypto/curves/p256.hpp>\n#include <webcpp/crypto/signing.hpp>\n')
+    generate.check_user_globals(scratch)
+    written(scratch, test, '#include <webcpp/crypto/curves/p256.hpp>\n')
+    a_library_fault(generate.check_user_globals, scratch,
+                    '<webcpp/crypto/signing.hpp>, which <webcpp/crypto.hpp> includes')
+    written(scratch, test, '#include <webcpp/crypto/curves/p256.hpp>\n'
+            '#include <webcpp/crypto/signing.hpp>\n#include <webcpp/crypto/formats.hpp>\n')
+    a_library_fault(generate.check_user_globals, scratch, 'is a formats header')
+    written(scratch, test, '#include <webcpp/crypto/curves/p256.hpp>\n'
+            '#include <webcpp/crypto/signing.hpp>\n#include <webcpp/crypto/gone.hpp>\n')
+    a_library_fault(generate.check_user_globals, scratch, 'is no header of include/')
+
+
 def test_a_backend_without_a_family_is_refused_naming_those_that_have_it(_: Path) -> None:
     header = generate.capabilities_header(small_table())
     assert ('static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, '
@@ -1800,6 +1851,8 @@ CASES: list[Callable[[Path], None]] = [
     test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it,
     test_a_namespace_table_is_split_into_its_parts,
     test_a_without_b2_text_names_every_c_file_of_the_backend,
+    test_a_message_test_without_its_msvc_twin_is_refused,
+    test_user_globals_includes_the_umbrella_but_its_formats_headers,
 ]
 
 

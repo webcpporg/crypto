@@ -61,11 +61,15 @@ below times the 64-bit code natively and the 32-bit code under wasmtime. ECDSA
 is BearSSL's `br_ecdsa_i31_sign_raw` and `br_ecdsa_i31_vrfy_raw` on every
 target, over the curve code chosen.
 
-[#crypto-backends-bearssl-nonce-leak]
-webcpp's BearSSL is upstream's commit `7bea48e`, unmodified: webcpp never
-patches third-party code, and a defect found in BearSSL is reported to the
-owner, who reports it upstream (CODING-GUIDELINES.md chapter 5, rule 1).
-Upstream's ECDSA signing reads RFC 6979's nonce through
+[#crypto-backends-bearssl-fix]
+webcpp's BearSSL is `ae63032` of its fork's branch
+`upstream/ecdsa-bits2int-constant-time`
+(link:https://github.com/webcpporg/bearssl/commit/ae63032d9f30bf53674db5445875adf71b8626b7[webcpporg/bearssl
+ae63032]): upstream's commit `7bea48e` and exactly one patch, the fix below,
+which the owner submits upstream. webcpp never modifies third-party code: a
+defect found in a dependency is reported to the owner, who submits the fix
+upstream, and the pin returns to upstream once upstream applies it
+(CODING-GUIDELINES.md chapter 5, rule 1). Upstream's ECDSA signing reads RFC 6979's nonce through
 `br_ecdsa_i31_bits2int`
 (link:https://www.bearssl.org/gitweb/?p=BearSSL;a=blob;f=src/ec/ecdsa_i31_bits.c;hb=7bea48e5e850ab4cafbe68d3765cdaba13a86d6f#l44[ecdsa_i31_bits.c,
 lines 44 and 45]): `br_i31_decode` writes the nonce's actual bit length into
@@ -76,11 +80,15 @@ its nonce is short, the leak a lattice turns into the key from enough timed
 signatures
 (link:https://minerva.crocs.fi.muni.cz/[Minerva, CVE-2019-15809]). The 15-bit
 copy, `br_ecdsa_i15_bits2int`, which webcpp does not call, has the same leak.
-The constant-time lane found it on 2026-11-21 under memcheck and
-MemorySanitizer, and both report it in P-256's `sign` until upstream fixes it:
-the lane is red there, and nothing silences it. dudect, which would see one
-measurement in about 256 differ by a few instructions, does not. The leak is
-reported to the owner for upstream.
+The patch sets the header, before the shift, to the larger of the decoded bit
+length and the order's, both public, so the shift runs over the same words for
+every nonce: the words above the nonce are zero, and the nonce is unchanged,
+P-521's 66-byte nonce included, whose decoded length exceeds the order's. It
+changes `br_ecdsa_i31_bits2int` and `br_ecdsa_i15_bits2int` alone. The
+constant-time lane found the leak on 2026-11-21 under memcheck and
+MemorySanitizer; dudect, which would see one measurement in about 256 differ
+by a few instructions, did not. At the pin both checkers find nothing in
+P-256's `sign` (<<crypto-backends-constant-time>>).
 
 A program has one copy of each library: libsecp256k1's tables and OpenSSL's
 state are global symbols, so webcpp's build is never linked with another copy.
@@ -176,12 +184,12 @@ measured again in the final quiet pass.
 memcheck and MemorySanitizer last ran the lane on 2026-11-22 with the command
 the CI runs it with, in an arm64 Linux container (Ubuntu 24.04, the image
 `linux-lint:arm64` of webcpp's Linux lint, Valgrind 3.22, clang 18), on an
-Apple M5 Max, while webcpp's BearSSL carried a fix of its own, withdrawn on
-2026-12-02. Every path above passed under both, P-256's signing with its low-S
-step included. The run of 2026-11-21 on upstream's BearSSL, as webcpp's is
-again, reported the nonce's leak under both
-(<<crypto-backends-bearssl-nonce-leak>>), and the lane reports it until
-upstream fixes it. Each planted program failed where it must, and the
+Apple M5 Max, while webcpp's BearSSL carried a fix of its own on its mirror's
+`webcpp` branch, replaced on 2026-12-02 by the same fix submitted upstream
+(<<crypto-backends-bearssl-fix>>). Every path above passed under both, P-256's
+signing with its low-S step included, and again on 2026-12-02 at the pin
+`ae63032`. The run of 2026-11-21 on upstream's BearSSL, without the fix,
+reported the nonce's leak under both. Each planted program failed where it must, and the
 lane's dudect programs passed there too, with `dudect_planted` at 34.89 on the
 2026-11-21 run.
 

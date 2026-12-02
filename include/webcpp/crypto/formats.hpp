@@ -848,6 +848,43 @@ struct pem_inner<formats::pem_t<Inner>> {
 };
 
 /**
+ * Whether a call of `Format` on `Value` runs with the inner format's fixed label (owner decision
+ * 1, "the label can never be wrong"): `Format` is a PEM and the pair is crypto's. A hand-built
+ * `formats::pem_t` whose armor holds another label, or none, encodes and decodes with
+ * `pem_label_v<Inner>` all the same; any other pair keeps its own armor.
+ *
+ * @tparam Format The format's type.
+ * @tparam Value The value's type.
+ */
+template <class Format, class Value>
+inline constexpr bool fixes_pem_label_v = false;
+
+/** A PEM of crypto's pair has its inner format's label. */
+template <class Inner, class Value>
+inline constexpr bool fixes_pem_label_v<formats::pem_t<Inner>, Value> =
+    checked_by_crypto_v<formats::pem_t<Inner>, Value>;
+
+/**
+ * The armor a PEM call of `Value` in `format` runs: codecs' armor with `pem_label_v<Inner>` for a
+ * pair of crypto's (`fixes_pem_label_v`), whatever armor `format` holds; `format`'s own for any
+ * other pair.
+ *
+ * @tparam Value The value's type.
+ * @tparam Inner The DER format inside the armor.
+ * @param format The PEM format.
+ * @return The armor.
+ */
+template <class Value, class Inner>
+[[nodiscard]] constexpr codecs::formats::armor_t pem_armor_of(
+    formats::pem_t<Inner> const& format) noexcept {
+    if constexpr (fixes_pem_label_v<formats::pem_t<Inner>, Value>) {
+        return codecs::formats::armor(pem_label_v<Inner>);
+    } else {
+        return format.outer;
+    }
+}
+
+/**
  * Whether `Text` is a text a PEM decodes from, as codecs takes one: a type that converts to
  * `std::string_view`, or a contiguous sized range of `char` (`std::span<char const>`,
  * `std::vector<char>`).
@@ -962,20 +999,19 @@ template <pem_text Text>
  * `invalid_encoding`; every other error of either step is returned unchanged.
  *
  * @tparam Value The value's type.
- * @tparam Format The PEM format's type.
  * @tparam InnerDecode The inner step's type.
- * @param format The PEM format.
+ * @param armor The armor, `pem_armor_of`'s.
  * @param text The PEM text.
  * @param der The buffer of the inner format's decode bound.
  * @param inner_decode The inner step: the value of the DER's bytes, or the error.
  * @return The value, or the error.
  */
-template <class Value, class Format, class InnerDecode>
+template <class Value, class InnerDecode>
 [[nodiscard]] codecs::result<Value> decode_pem_into(
-    Format const& format, std::string_view text, std::span<std::uint8_t> der,
+    codecs::formats::armor_t const& armor, std::string_view text, std::span<std::uint8_t> der,
     InnerDecode const&
         inner_decode) noexcept(noexcept(inner_decode(std::span<std::uint8_t const>{}))) {
-    codecs::result<std::size_t> const written = codecs::decode(format.outer, text, der);
+    codecs::result<std::size_t> const written = codecs::decode(armor, text, der);
     if (!written) {
         if (written.error() == codecs::error::output_too_small) {
             return error::invalid_encoding;
@@ -1058,8 +1094,8 @@ decode_pem_with(Format const& format, Text const& text, InnerDecode const& inner
                       "its decode bound");
         if constexpr (states_decode_bound_v<inner_type, Value>) {
             pem_buffer<formats::max_decode_input_size<inner_type, Value>, secret> der;
-            return decode_pem_into<Value>(format, pem_text_view(text), std::span(der.bytes),
-                                          inner_decode);
+            return decode_pem_into<Value>(pem_armor_of<Value>(format), pem_text_view(text),
+                                          std::span(der.bytes), inner_decode);
         } else {
             return error::invalid_encoding;
         }
@@ -1106,9 +1142,11 @@ template <class Value, class Format, class Text>
  * For a type of crypto's and a format of crypto's, the build stops when the type's curve's formats
  * header is not included, when the pair has a reason of its own (an Ed25519 signature has no DER
  * form), when the type's list lacks the format or its point form (the list printed in the failed
- * requirement), or when no value codec encodes the pair. Any other pair is passed to codecs
- * untouched. The span form refuses an output shorter than the exact encoding with
- * `codecs::error::output_too_small` and writes nothing on any error (design R34).
+ * requirement), or when no value codec encodes the pair. A PEM of crypto's pair is written with
+ * its inner format's label, `PUBLIC KEY` or `PRIVATE KEY`, whatever armor a hand-built
+ * `formats::pem_t` holds. Any other pair is passed to codecs untouched. The span form refuses an
+ * output shorter than the exact encoding with `codecs::error::output_too_small` and writes nothing
+ * on any error (design R34).
  *
  * @tparam Format The format's type.
  * @tparam Value The value's type.
@@ -1121,11 +1159,14 @@ template <class Value, class Format, class Text>
 template <class Format, class Value, class... Rest>
 [[nodiscard]] auto encode(Format const& format, Value const& value, Rest&&... rest) noexcept(
     detail::encode_is_noexcept<Format, Value, Rest...>()) {
-    if constexpr (detail::pair_accepted<false, Format, Value>()) {
-        return codecs::encode(format, value, std::forward<Rest>(rest)...);
-    } else {
+    if constexpr (!detail::pair_accepted<false, Format, Value>()) {
         detail::refuse_pair<false, Format, Value>();
         return codecs::result<std::size_t>{std::size_t{0}};
+    } else if constexpr (detail::fixes_pem_label_v<Format, Value>) {
+        return codecs::encode(Format{detail::pem_armor_of<Value>(format), format.inner}, value,
+                              std::forward<Rest>(rest)...);
+    } else {
+        return codecs::encode(format, value, std::forward<Rest>(rest)...);
     }
 }
 
@@ -1139,8 +1180,11 @@ template <class Format, class Value, class... Rest>
  * The PEM's armor is codecs': lines ended by a line feed or a carriage return and a line feed, the
  * last ending optional, nothing before BEGIN or after END; its errors are codecs'; a payload longer
  * than the inner format's decode bound is `crypto::error::invalid_encoding`. A PEM of crypto's pair
- * is always decoded in place, never on codecs' heap path. `noexcept` on every pair of crypto's; a
- * pair crypto does not check is as `codecs::decode<Value>` is, which allocates for a heap result.
+ * is always decoded in place, never on codecs' heap path, and read with its inner format's label,
+ * whatever armor a hand-built `formats::pem_t` holds: another label is codecs'
+ * `invalid_prefix`. `noexcept` on every pair of crypto's but a key pair whose decode allocates from
+ * a memory resource (secp256k1's signing context); a pair crypto does not check is as
+ * `codecs::decode<Value>` is, which allocates for a heap result.
  *
  * @tparam Value The value's type.
  * @tparam Format The format's type.

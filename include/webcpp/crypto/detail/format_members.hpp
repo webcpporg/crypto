@@ -19,8 +19,9 @@
 namespace webcpp::crypto::detail {
 
 /**
- * Whether `crypto::encode` of `Value` in `Format`, with `Rest`, cannot throw: true for every pair
- * of crypto's (`formats.hpp` defines it).
+ * Whether `crypto::encode` of `Value` in `Format`, with `Rest`, cannot throw: codecs' verb's own
+ * answer, true for every pair of crypto's into its default result or a span (`formats.hpp`
+ * defines it).
  *
  * @tparam Format The format's type.
  * @tparam Value The value's type.
@@ -32,7 +33,8 @@ consteval bool encode_is_noexcept();
 
 /**
  * Whether `crypto::decode<Value>` of `Input` in `Format` cannot throw: true for every pair of
- * crypto's (`formats.hpp` defines it).
+ * crypto's but a key pair whose decode allocates from a memory resource (secp256k1's signing
+ * context) (`formats.hpp` defines it).
  *
  * @tparam Value The value's type.
  * @tparam Format The format's type.

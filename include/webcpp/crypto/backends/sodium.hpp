@@ -625,7 +625,7 @@ struct ed25519_state<families::ed25519, backends::sodium> {
     std::array<unsigned char, crypto_sign_ed25519_SECRETKEYBYTES> secret_key{};
 };
 
-/** Ed25519 on libsodium: strict verification, `crypto_sign_ed25519_verify_detached`. */
+/** Ed25519 on libsodium: the policy `canonical`, `crypto_sign_ed25519_verify_detached`. */
 template <>
 struct ed25519_engine<families::ed25519, backends::sodium> {
     /** The key pair's state. */
@@ -795,7 +795,8 @@ struct ed25519ph_engine<tags::ed25519ph, backends::sodium> {
     }
 
     /**
-     * Verifies a signature of the message, `crypto_sign_ed25519ph_final_verify`, strict.
+     * Verifies a signature of the message, `crypto_sign_ed25519ph_final_verify`, the policy
+     * `canonical`.
      *
      * @return Nothing; `invalid_signature`.
      */
@@ -833,7 +834,7 @@ struct ed25519ph_engine<tags::ed25519ph, backends::sodium> {
     }
 
     /**
-     * Verifies Ed25519ph's signature of a message's SHA-512, strictly: libsodium's internal
+     * Verifies Ed25519ph's signature of a message's SHA-512, `canonical`: libsodium's internal
      * `_crypto_sign_ed25519_verify_detached` with `prehashed` 1, the call
      * `crypto_sign_ed25519ph_final_verify` makes with its state's digest (ruling P27; RFC 8032's
      * Ed25519ph vectors guard this dependency on libsodium's internals).

@@ -547,15 +547,13 @@ inline constexpr bool signs_with_v = false;
 
 /**
  * Whether the public key `PublicKey` verifies the scheme `Scheme`: false, unless the key's curve
- * says so, for its public key types and for the byte keys of its schemes (a key pair never
- * verifies: its public key does).
+ * says so, for its public key types (a key pair never verifies: its public key does).
  *
  * A curve's header specialises it: the header is included before `can_verify`, `crypto::verify`
  * or this trait is used on its public keys, or the specialisation comes after the first use
  * (ill-formed).
  *
- * @tparam PublicKey A public key's type, a curve's type or bytes, without its reference and
- * qualifiers.
+ * @tparam PublicKey A curve's public key type, without its reference and qualifiers.
  * @tparam Scheme A scheme tag.
  */
 template <class PublicKey, class Scheme>
@@ -1060,7 +1058,7 @@ concept can_sign =
  * @tparam Policy A verification policy's type.
  * @tparam Signature The signature's type.
  * @tparam Input The input's type: a message, or `prehashed<N>`.
- * @tparam PublicKey The public key's type, a curve's type or bytes.
+ * @tparam PublicKey A curve's public key type.
  */
 template <class Scheme, class Policy, class Signature, class Input, class PublicKey>
 concept can_verify =

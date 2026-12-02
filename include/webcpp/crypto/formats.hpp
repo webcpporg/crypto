@@ -1085,8 +1085,8 @@ template <class Value, class Format, class Text>
     pem_decode_is_noexcept<Value, Format>()) {
     using inner_type = pem_inner<Format>::type;
     // Its own guard first, as every function of crypto's that a secret decode enters.
-    secure::timing_guard const timing_scope{value_codec_secret_v<inner_type, Value> ||
-                                            codecs::is_secret_v<Value>};
+    constexpr bool secret = value_codec_secret_v<inner_type, Value> || codecs::is_secret_v<Value>;
+    secure::timing_guard const timing_scope{secret};
     return decode_pem_with<Value>(
         format, text,
         // Generic, so that its body is instantiated only where the armor's step reaches it.

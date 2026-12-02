@@ -59,16 +59,6 @@ namespace json = boost::json;
 
 namespace {
 
-/** A backend whose key pairs live in WebCrypto, as part B's browser backend's will (design D7). */
-struct stand_in_browser {};
-
-}  // namespace
-
-template <>
-inline constexpr bool webcpp::crypto::detail::asynchronous_backend_v<stand_in_browser> = true;
-
-namespace {
-
 // RFC 8410 section 10.1: an Ed25519 public key's SPKI, in PEM.
 constexpr std::string_view rfc8410_public =
     "-----BEGIN PUBLIC KEY-----\n"
@@ -242,22 +232,16 @@ void bounds() {
     BOOST_TEST_EQ(codecs::encoded_size(formats::pem(formats::pkcs8), *pair), 119U);
 }
 
-/** The pairs refused by type: an Ed25519 signature's DER, and every private format on WebCrypto. */
+/**
+ * The pairs refused by type: an Ed25519 signature's DER (the private formats on WebCrypto are
+ * formats_asynchronous_test's, on the shared stand-in).
+ */
 void refused_pairs() {
     namespace detail = crypto::detail;
     static_assert(detail::refusal_reason_v<formats::der_t, ed25519::signature> ==
                   detail::refusal_reason::no_der_ed25519_bip340);
     static_assert(!detail::pair_accepted<false, formats::der_t, ed25519::signature>());
     static_assert(!detail::pair_accepted<true, formats::der_t, ed25519::signature>());
-    using browser_pair = ed25519::basic_keypair<stand_in_browser>;
-    static_assert(detail::refusal_reason_v<formats::raw_t<>, browser_pair> ==
-                  detail::refusal_reason::private_on_asynchronous);
-    static_assert(detail::refusal_reason_v<formats::pkcs8_t, browser_pair> ==
-                  detail::refusal_reason::private_on_asynchronous);
-    static_assert(detail::refusal_reason_v<formats::pem_t<formats::pkcs8_t>, browser_pair> ==
-                  detail::refusal_reason::private_on_asynchronous);
-    static_assert(!detail::pair_accepted<false, formats::pkcs8_t, browser_pair>());
-    static_assert(!detail::pair_accepted<true, formats::pem_t<formats::pkcs8_t>, browser_pair>());
     static_assert(detail::pair_accepted<false, formats::pkcs8_t, ed25519::keypair>());
     // The public key has no PKCS#8, the key pair no SPKI, the signature no PEM.
     static_assert(!detail::pair_accepted<false, formats::pkcs8_t, ed25519::public_key>());

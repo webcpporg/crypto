@@ -107,7 +107,6 @@
         "libsodium-secretbox": ["libsodium's documentation, secret-key authenticated encryption", "https://doc.libsodium.org/secret-key_cryptography/secretbox"],
         "libsodium-box": ["libsodium's documentation, public-key authenticated encryption", "https://doc.libsodium.org/public-key_cryptography/authenticated_encryption"],
         "libsodium-sealed": ["libsodium's documentation, sealed boxes", "https://doc.libsodium.org/public-key_cryptography/sealed_boxes"],
-        "libsodium-base64": ["libsodium's documentation, helpers: base64 encoding and decoding", "https://doc.libsodium.org/helpers#base64-encoding-decoding"],
         "rfc8410": ["RFC 8410, algorithm identifiers for Ed25519, Ed448, X25519 and X448", "https://www.rfc-editor.org/rfc/rfc8410"],
         "rfc5958": ["RFC 5958, asymmetric key packages (PKCS#8's OneAsymmetricKey)", "https://www.rfc-editor.org/rfc/rfc5958"],
         "rfc7468": ["RFC 7468, textual encodings of PKIX, PKCS and CMS structures (PEM)", "https://www.rfc-editor.org/rfc/rfc7468"],

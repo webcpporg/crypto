@@ -93,7 +93,6 @@
 #include <sodium/crypto_secretbox.h>
 #include <sodium/crypto_secretbox_xchacha20poly1305.h>
 #include <sodium/crypto_sign_ed25519.h>
-#include <sodium/utils.h>
 
 #include <algorithm>
 #include <array>

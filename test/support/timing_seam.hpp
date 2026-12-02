@@ -349,7 +349,7 @@ inline bool names_function(std::string_view entered, named_function const& named
     std::string const needle = "::" + named.identifier;
     std::string_view name = text.substr(0, open);
     if (!name.ends_with(needle) && name.ends_with('>')) {
-        // MSVC writes a function template's arguments after its name: armour<struct ...>(.
+        // MSVC writes a function template's arguments after its name: seal<struct ...>(.
         std::size_t depth = 0;
         std::size_t end = name.size();
         while (end > 0) {

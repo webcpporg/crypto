@@ -281,7 +281,7 @@ void probe_each(detail::format_list<Formats...> /*formats*/, Value const& value,
 template <class Value, class... Formats>
 std::vector<found_pair> pairs_of(detail::format_list<Formats...> /*all*/) {
     std::vector<found_pair> found;
-    Value const value = sample<Value>();
+    auto const value = sample<Value>();
     (probe_each<Value>(typename variants_of<Formats>::type{}, value, found), ...);
     return found;
 }
@@ -358,7 +358,7 @@ void check_size(found_pair const& pair, json::object const& listed, json::object
         BOOST_TEST_EQ(smallest_of(*size), pair.encoded_size);
         return;
     }
-    BOOST_TEST(pair.spelling.starts_with("pem(") && pair.spelling.ends_with(")"));
+    BOOST_TEST(pair.spelling.starts_with("pem(") && pair.spelling.ends_with(')'));
     std::string const inner = pair.spelling.substr(4, pair.spelling.size() - 5);
     auto const* inner_value = pairs.if_contains(inner);
     auto const* inner_pair = inner_value == nullptr ? nullptr : inner_value->if_object();

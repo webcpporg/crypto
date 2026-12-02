@@ -71,6 +71,25 @@ p256::ecdsa_signature high_s_of(p256::ecdsa_signature const& signature) {
     return p256::ecdsa_signature::from_bytes(bytes).value();
 }
 
+/**
+ * The high-S peer signature and its low-S form: the low one differs and is low S, and only it
+ * verifies under low_s_only.
+ */
+void check_normalized(p256::ecdsa_signature const& high,
+                      boost::system::result<p256::ecdsa_signature> const& low,
+                      std::span<std::uint8_t const> message, p256::public_key const& peer_key) {
+    BOOST_TEST(!high.is_low_s());
+    if (!BOOST_TEST(low.has_value())) {
+        return;
+    }
+    BOOST_TEST(*low != high);
+    BOOST_TEST(low->is_low_s());
+    BOOST_TEST(
+        crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, *low, message, peer_key));
+    BOOST_TEST(
+        !crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, high, message, peer_key));
+}
+
 void before_and_after() {
     auto const key = p256::keypair::from_secret(filled(0x11)).value();
     auto const public_key = key.public_key().value();
@@ -136,12 +155,7 @@ void before_and_after() {
                same_read->public_key().value() == public_key);
     BOOST_TEST(signature && der && der->size() >= 8 && der->size() <= 72);
     BOOST_TEST(ok);
-    BOOST_TEST(!peer_signature.is_low_s());
-    BOOST_TEST(low && *low != peer_signature && low->is_low_s());
-    BOOST_TEST(low && crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, *low, message,
-                                     peer_key));
-    BOOST_TEST(!crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, peer_signature, message,
-                               peer_key));
+    check_normalized(peer_signature, low, message, peer_key);
     BOOST_TEST(nostr_key && *nostr_key == internal_key && valid);
     BOOST_TEST(output_key && internal_key.verify_tweak(tap_tweak, *output_key));
     BOOST_TEST(x && x->size() == 44);

@@ -78,13 +78,10 @@ namespace test = webcpp::test;
 namespace json = boost::json;
 
 using crypto::error;
-using crypto::test::algorithm;
-using crypto::test::bit_string;
 using crypto::test::bytes;
 using crypto::test::bytes_of;
 using crypto::test::cat;
 using crypto::test::compressed_by_hand;
-using crypto::test::der;
 using crypto::test::der_of;
 using crypto::test::ec_private_key;
 using crypto::test::encoded_bytes;

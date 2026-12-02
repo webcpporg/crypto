@@ -63,6 +63,7 @@ inline bool all_untouched(std::span<char const> out) {
 template <class Range>
 std::vector<std::uint8_t> bytes_of(Range const& range) {
     std::vector<std::uint8_t> out;
+    out.reserve(std::ranges::size(range));
     for (auto const element : range) {
         out.push_back(static_cast<std::uint8_t>(element));
     }
@@ -392,6 +393,43 @@ void check_pem_variants(Format const& format, std::string_view text, std::string
 }
 
 /**
+ * Checks that `text` relabelled `CERTIFICATE` or `EC PRIVATE KEY` (in place of `label`) is
+ * codecs' invalid_prefix when `format` decodes it into a `Value`.
+ */
+template <class Value, class Format>
+void check_other_labels_refused(Format const& format, std::string_view text,
+                                std::string_view label) {
+    for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY"}) {
+        auto const relabelled = crypto::decode<Value>(format, replaced(text, label, other));
+        BOOST_TEST(!relabelled.has_value() && relabelled.error() == codecs::error::invalid_prefix);
+    }
+}
+
+/**
+ * Checks that `built`, a hand-built PEM format of the pair, writes `text`, the PEM `format`
+ * writes, through the default result and the span form, and reads it back to a value `format`
+ * writes as `text` again.
+ */
+template <class Value, class Inner>
+void check_built_pem_writes(formats::pem_t<Inner> const& format, formats::pem_t<Inner> const& built,
+                            Value const& value, std::string_view text) {
+    auto const written = crypto::encode(built, value);
+    if (BOOST_TEST(written.has_value())) {
+        BOOST_TEST(written->view() == text);
+    }
+    std::array<char, formats::max_encoded_size<formats::pem_t<Inner>, Value>> out{};
+    auto const into_span = crypto::encode(built, value, std::span<char>(out));
+    if (BOOST_TEST(into_span.has_value())) {
+        BOOST_TEST(std::string_view(out.data(), *into_span) == text);
+    }
+    auto const decoded = crypto::decode<Value>(built, text);
+    if (BOOST_TEST(decoded.has_value())) {
+        auto const again = crypto::encode(format, *decoded);
+        BOOST_TEST(again.has_value() && again->view() == text);
+    }
+}
+
+/**
  * Checks that the PEM of `value` in `format`, a crypto pair, is written with `label` and read
  * with it alone (owner decision 1, "the label can never be wrong"): a hand-built
  * `formats::pem_t` whose armor holds no label, or `CERTIFICATE`, writes `text`, the PEM
@@ -407,30 +445,10 @@ void check_pem_label_fixed(formats::pem_t<Inner> const& format, Value const& val
              pem_format{codecs::formats::armor, format.inner},
              pem_format{codecs::formats::armor("CERTIFICATE"), format.inner},
          }) {
-        auto const written = crypto::encode(built, value);
-        if (BOOST_TEST(written.has_value())) {
-            BOOST_TEST(written->view() == text);
-        }
-        std::array<char, formats::max_encoded_size<pem_format, Value>> out{};
-        auto const into_span = crypto::encode(built, value, std::span<char>(out));
-        if (BOOST_TEST(into_span.has_value())) {
-            BOOST_TEST(std::string_view(out.data(), *into_span) == text);
-        }
-        auto const decoded = crypto::decode<Value>(built, text);
-        if (BOOST_TEST(decoded.has_value())) {
-            auto const again = crypto::encode(format, *decoded);
-            BOOST_TEST(again.has_value() && again->view() == text);
-        }
-        for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY"}) {
-            auto const relabelled = crypto::decode<Value>(built, replaced(text, label, other));
-            BOOST_TEST(!relabelled.has_value() &&
-                       relabelled.error() == codecs::error::invalid_prefix);
-        }
+        check_built_pem_writes(format, built, value, text);
+        check_other_labels_refused<Value>(built, text, label);
     }
-    for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY"}) {
-        auto const relabelled = crypto::decode<Value>(format, replaced(text, label, other));
-        BOOST_TEST(!relabelled.has_value() && relabelled.error() == codecs::error::invalid_prefix);
-    }
+    check_other_labels_refused<Value>(format, text, label);
 }
 
 /**

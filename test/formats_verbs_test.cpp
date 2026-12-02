@@ -42,6 +42,8 @@ namespace webcpp::crypto::test {
  * A text format of the test's own, not crypto's, whose value codec allocates to decode a toy key:
  * the toy key's 8 bytes as 16 lower-case hexadecimal digits, read through a `std::string`.
  */
+// NOLINTNEXTLINE(misc-use-internal-linkage): codecs' value_codec specialization names it from
+// namespace webcpp::codecs, and in an unnamed namespace its static members read as unused
 struct allocating_text_t {
     /** The format's name. */
     static constexpr std::string_view name = "allocating";

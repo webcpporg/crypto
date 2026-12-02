@@ -96,7 +96,7 @@ struct contract_input {
 template <class Scheme>
 struct contract_input<Scheme, false> {
     /** The marker of a digest of the scheme's size. */
-    using type = prehashed<scheme_traits<Scheme>::digest_size>;
+    using type = signing_schemes::prehashed<scheme_traits<Scheme>::digest_size>;
 };
 
 /**
@@ -218,7 +218,7 @@ concept has_agree_member =
  * `key.sign(scheme, input)` is valid for every scheme its curve declares for it
  * (`detail::signs_with_v`), and it declares at least one, each giving `result` of the scheme's
  * signature type for its curve (`detail::signature_of_t`); the input a message, or the marker of
- * a digest for a scheme that takes its digest alone (`crypto::eddsa_prehashed`).
+ * a digest for a scheme that takes its digest alone (`crypto::signing_schemes::eddsa_prehashed`).
  *
  * The schemes asked are the library's one list of them, `detail::all_schemes`, which the concept
  * folds over (`detail::signing_keypair_over`).
@@ -258,7 +258,7 @@ concept agreement_keypair = keypair<Keypair> && requires {
  * secp256k1's.
  * @tparam Scheme A scheme tag.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, or
- * `crypto::prehashed<N>`.
+ * `crypto::signing_schemes::prehashed<N>`.
  * @tparam Extra Nothing, or secp256k1's 32 bytes: the hedged ECDSA's extra entropy or BIP340's
  * auxiliary randomness.
  * @param key_pair The key pair.

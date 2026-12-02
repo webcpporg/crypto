@@ -117,7 +117,7 @@ int main() {
         return 1;
     }
     auto const spending_key = spending_pair->public_key();
-    if (!spending_key || spending_key->xonly() != found[0].output_key) {
+    if (!spending_key || spending_key->xonly().bytes() != found[0].output_key) {
         return 1;
     }
     std::printf("the spending key matches the output\n");

@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.bat text eol=crlf
+# The fuzz corpora are inputs byte for byte: no line ending of theirs is converted.
+test/fuzz/corpus/** -text

@@ -42,6 +42,12 @@ Each fact is checked against the tree: a test, a message case, a fixture or an e
 crypto.json names and the tree does not hold is a fault, and so is a fixture or a message case of
 the tree that crypto.json does not describe.
 
+The table of the valid pairs of a format and a type (design D4) is crypto.json's `formats`, whose
+list of formats must be detail::all_formats as include/webcpp/crypto/formats.hpp declares it, in
+its order; a PEM's size is computed from its inner pair's (RFC 7468). test/formats_table_test.cpp
+asserts each type's pairs against codecs' concepts and crypto's check: the two lists cannot drift
+apart unseen.
+
 The size matrix is the own lane sizes' (test/sizes/Jamfile): `--sizes <json>...` reads the tables
 the lane wrote at variant=release on each target (webcpp.program-sizes's <name>.sizes.json), and
 writes them, dated, into doc/tables/sizes.json, which no hand edits (its digest is checked); a cell
@@ -80,7 +86,8 @@ CASES_NOTICE = LICENCE + (
 FIXTURES = 'tools/test/fixtures/crypto_jamfiles'
 ED25519_CASES = Path('meta/ed25519_cases.json')
 # The outside views of the edge cases, by their key in meta/ed25519_cases.json: verdicts recorded
-# beside the backends', which strict is never compared with, headed by the versions that gave them.
+# beside the backends', which canonical is never compared with, headed by the versions that gave
+# them.
 OUTSIDE_TITLES = {'webcrypto-node': 'WebCrypto in node {node} (OpenSSL {openssl}), outside view'}
 VERDICTS = ('accept', 'reject')
 RUN_RULES = ('crypto-run', 'memory-run', 'webcpp.run', 'webcpp.compile',
@@ -474,6 +481,140 @@ def cell_targets(data: Data, family: Data, backend: str) -> List[str]:
     return [target for target in data['targets'] if target in wanted]
 
 
+def check_backend_sources(data: Data, sources: List[str]) -> None:
+    """Checks that each text telling a build without b2 what to compile into a backend's library
+    names every C file of crypto's for it: each `src/<name>_<backend>.c` of `sources`
+    (libs/crypto/src), whatever it holds. A backend's `without_b2` names them all, and so does every
+    other text of crypto.json that names one, a canary's fixture or fix; else a library built as the
+    text says fails at link with a symbol whose name is no instruction."""
+    for tag, facts in data['backends'].items():
+        files = sorted(f'src/{name}' for name in sources if name.endswith(f'_{tag}.c'))
+        if not files:
+            continue
+        if 'without_b2' in facts:
+            for file in files:
+                if file not in facts['without_b2']:
+                    raise Fault(f'crypto.json: the backend {tag}\'s without_b2 names no {file}')
+
+        def texts(value: object, path: str) -> List[Tuple[str, str]]:
+            if isinstance(value, dict):
+                return [found for key, item in value.items()
+                        for found in texts(item, key if path == '' else f'{path} {key}')]
+            if isinstance(value, list):
+                return [found for item in value for found in texts(item, path)]
+            return [(path, value)] if isinstance(value, str) else []
+
+        for section, kind in (('fixes', 'fix'), ('fixtures', 'fixture')):
+            for key, text in texts(data.get(section, {}), ''):
+                named = [file for file in files if file in text]
+                for file in files:
+                    if named and file not in text:
+                        raise Fault(f'crypto.json: the {kind} {key} names {named[0]} '
+                                    f'and not {file}')
+
+
+NOT_ON_MSVC = re.compile(r'^# Not on MSVC: (\S.*)$', re.MULTILINE)
+MSVC_TWIN = re.compile(r'^# MSVC twin: (\S+)$', re.MULTILINE)
+DIAGNOSTIC_RULES = ('webcpp.compile-diagnostic', 'webcpp.link-diagnostic')
+# The longest path b2 writes for a case of test/msvc on the CI, with --abbreviate-paths, is its
+# object file: the runner's checkout, D:\a\webcpp\webcpp\ (19 characters), then
+# bin\libs\crypto\test\msvc\ (26), <directory>\, <target>.test\, the abbreviated properties
+# msvc-14.5\dbg\adrs-mdl-64\archt-x86\cxstd-20-iso\thrd-mlt\ (58), and <target>.obj. Windows
+# refuses a path of 260 characters or more (MAX_PATH, its terminating null included), and a case's
+# own requirements may add a property directory (wbcp-scp25-tbls-lrg\, 20): the bound keeps room
+# for one.
+MSVC_PATH_FIXED = 19 + 26 + 1 + len('.test\\') + 58 + len('.obj')
+MSVC_PATH_ROOM = 20
+MSVC_PATH_LIMIT = 259
+
+
+def msvc_object_path_size(directory: str, target: str) -> int:
+    """The size of the longest path b2 writes for the case `target` of test/msvc/`directory` on
+    the CI, a property directory of its own requirements included (MSVC_PATH_ROOM)."""
+    return MSVC_PATH_FIXED + len(directory) + 2 * len(target) + MSVC_PATH_ROOM
+
+
+def declared_twins(library: Path) -> Dict[str, str]:
+    """Each MSVC twin a message test's Jamfile names in a line `# MSVC twin: <name>` (a shorter
+    name than the test's, which keeps the twin's paths under Windows' limit), and the message
+    test's directory it stands for."""
+    found: Dict[str, str] = {}
+    for jamfile in sorted((library / 'test' / 'messages').glob('*/Jamfile')):
+        for twin in MSVC_TWIN.findall(jamfile.read_text(encoding='utf-8')):
+            found[twin] = jamfile.parent.name
+    return found
+
+
+def check_msvc_twins(library: Path) -> None:
+    """Checks that each message test of test/messages (a program its Jamfile declares with a
+    diagnostic rule) has its MSVC twin, a case of test/msvc of its name, of its name and
+    `_msvc`, or of the name a line `# MSVC twin: <name>` of its Jamfile gives, unless its Jamfile
+    states why MSVC cannot build it, in a line `# Not on MSVC: <why>`: the global rule that a
+    message test has its twin where MSVC builds it, made mechanical. Then that every case of
+    test/msvc writes no path longer than Windows takes on the CI (msvc_object_path_size)."""
+    twins = msvc_cases(library)
+    for jamfile in sorted((library / 'test' / 'messages').glob('*/Jamfile')):
+        text = jamfile.read_text(encoding='utf-8')
+        stated = NOT_ON_MSVC.search(text)
+        named = MSVC_TWIN.findall(text)
+        for twin in named:
+            if twin not in twins:
+                raise Fault(f'{jamfile.relative_to(library)}: the MSVC twin {twin} it names is '
+                            'no case of test/msvc')
+        for fields in statements(jamfile):
+            head = fields[0]
+            if len(head) < 2 or head[0] not in DIAGNOSTIC_RULES:
+                continue
+            name = head[1]
+            if name in twins or f'{name}_msvc' in twins or named or stated:
+                continue
+            raise Fault(f'{jamfile.relative_to(library)}: the message test {name} has no MSVC '
+                        f'twin, test/msvc/{name}, and its Jamfile states no "# Not on MSVC: '
+                        'why"')
+    for jamfile in sorted((library / 'test' / 'msvc').glob('*/Jamfile')):
+        for fields in statements(jamfile):
+            head = fields[0]
+            if len(head) < 2 or head[0] not in ('webcpp.compile-fail', 'webcpp.link-fail'):
+                continue
+            size = msvc_object_path_size(jamfile.parent.name, head[1])
+            if size > MSVC_PATH_LIMIT:
+                raise Fault(f'{jamfile.relative_to(library)}: the case {head[1]} writes a path of '
+                            f'{size} characters on the CI, past Windows\' {MSVC_PATH_LIMIT}: '
+                            'give it a shorter name, declared by its message test\'s Jamfile '
+                            '("# MSVC twin: <name>")')
+
+
+USER_GLOBALS_TEST = Path('test/user_globals_test.cpp')
+CRYPTO_HEADER = Path('include/webcpp/crypto.hpp')
+CRYPTO_INCLUDE = re.compile(r'^#include <(webcpp/crypto/[^>]+)>', re.MULTILINE)
+
+
+def is_formats_header(header: str) -> bool:
+    """Whether `header` is formats.hpp or a curve's formats header, which include codecs."""
+    return header == 'webcpp/crypto/formats.hpp' or re.fullmatch(
+        r'webcpp/crypto/curves/[a-z0-9]+/formats\.hpp', header) is not None
+
+
+def check_user_globals(library: Path) -> None:
+    """Checks that test/user_globals_test.cpp includes, of crypto's headers, every header
+    <webcpp/crypto.hpp> includes but the formats headers (formats.hpp and each curve's), none of
+    those, and beside them only headers of include/ that crypto.hpp leaves out: so that a header
+    crypto.hpp gains is checked against a program's globals without a reviewer's eye."""
+    umbrella = set(CRYPTO_INCLUDE.findall((library / CRYPTO_HEADER).read_text(encoding='utf-8')))
+    tested = set(CRYPTO_INCLUDE.findall((library / USER_GLOBALS_TEST).read_text(
+        encoding='utf-8')))
+    wanted = {header for header in umbrella if not is_formats_header(header)}
+    for header in sorted(wanted - tested):
+        raise Fault(f'{USER_GLOBALS_TEST}: <{header}>, which <webcpp/crypto.hpp> includes, is '
+                    'not included')
+    for header in sorted(tested):
+        if is_formats_header(header):
+            raise Fault(f'{USER_GLOBALS_TEST}: <{header}> is a formats header, which the test '
+                        'leaves out')
+        if not (library / 'include' / header).is_file():
+            raise Fault(f'{USER_GLOBALS_TEST}: <{header}> is no header of include/')
+
+
 def check_families(data: Data, declared: Dict[str, List[str]]) -> None:
     """Checks crypto.json's families against its backends, its operations and the tests: a cell is
     claimed only for a tag of `backends`, on a target it is built for and where a test of the
@@ -530,14 +671,16 @@ def check_families(data: Data, declared: Dict[str, List[str]]) -> None:
                     raise Fault(f'crypto.json: the family {name} states constant time for '
                                 f'{backend} on {target}, where the lane does not run it')
                 cite(data, why)
-            for target, checker in entry.get('constant_time_checker', {}).items():
-                if checker not in entry.get('lane', {}).get(target, []):
-                    raise Fault(f'crypto.json: the family {name} names {checker} as the checker '
-                                f'of its finding for {backend} on {target}, which its lane does '
-                                'not run there')
-                if target not in entry.get('constant_time', {}):
-                    raise Fault(f'crypto.json: the family {name} names {checker} as the checker '
-                                f'of a finding for {backend} on {target}, where it states none')
+            for target in entry.get('constant_time_checker', {}):
+                for checker in finders(entry, target) or []:
+                    if checker not in entry.get('lane', {}).get(target, []):
+                        raise Fault(f'crypto.json: the family {name} names {checker} as the '
+                                    f'checker of its finding for {backend} on {target}, which its '
+                                    'lane does not run there')
+                    if target not in entry.get('constant_time', {}):
+                        raise Fault(f'crypto.json: the family {name} names {checker} as the '
+                                    f'checker of a finding for {backend} on {target}, where it '
+                                    'states none')
         # One default per target, chosen by the target alone (design D32): a row of some
         # compilers, named from crypto.json's compilers, restates it with a reason of its own, and
         # each compiler of a target has one row. Each is claimed only where a test that fixes it
@@ -1095,6 +1238,16 @@ def and_list(words: List[str]) -> str:
     return words[0] if len(words) == 1 else f'{", ".join(words[:-1])} and {words[-1]}'
 
 
+def finders(entry: Data, target: str) -> Optional[List[str]]:
+    """The checkers a family's backend gives its finding on a target to: the one name, or the list
+    of names, `constant_time_checker` has for that target; None where it has none, the finding
+    then being every checker's of the target."""
+    named = entry.get('constant_time_checker', {}).get(target)
+    if named is None:
+        return None
+    return [named] if isinstance(named, str) else list(named)
+
+
 def checker_note(entry: Data, checker: str) -> Optional[str]:
     """The note a family's backend gives one checker of its lane: its `lane_note` of that checker,
     where the note is per checker (an object); None otherwise."""
@@ -1115,7 +1268,7 @@ def with_note(title: str, note: Optional[str], names_with: Any) -> str:
 def lane_text(data: Data, family: Data, cite_with: Any, names_with: Any = None) -> str:
     """What the constant-time lane covers of a family, per backend and target, from crypto.json's
     `lane` of each backend: the checkers on each target, then nothing found, or the family's
-    measured `constant_time` there, given to the checker `constant_time_checker` names, the others
+    measured `constant_time` there, given to the checkers `constant_time_checker` names, the others
     nothing found; not measured yet on the targets the lane does not run; a
     backend's `lane_note` beside its name, or, a note of one checker, beside that checker's.
     Names between backticks are written by names_with, inline code by default; llms.txt keeps the
@@ -1136,12 +1289,12 @@ def lane_text(data: Data, family: Data, cite_with: Any, names_with: Any = None) 
                 for name in names])
         for target in data['targets']:
             if target in lane:
-                found_by = entry.get('constant_time_checker', {}).get(target)
-                others = [name for name in lane[target] if name != found_by]
+                found_by = finders(entry, target)
+                others = [name for name in lane[target] if name not in (found_by or [])]
                 if target in found and found_by is not None and others:
-                    # A finding of one checker is that checker's: the others found nothing.
+                    # A finding of some checkers is theirs: the others found nothing.
                     pieces.append(f'{target}, {titled(others)}, nothing found, and '
-                                  f'{titled([found_by])}: {cite_with(data, found[target])}')
+                                  f'{titled(found_by)}: {cite_with(data, found[target])}')
                     continue
                 result = (f': {cite_with(data, found[target])}' if target in found
                           else ', nothing found')
@@ -1356,12 +1509,12 @@ def lane_cell(data: Data, backend: str, target: str) -> str:
             note = entry.get('lane_note')
             notes = [marked(note)] if isinstance(note, str) else (
                 [marked(note[checker])] if isinstance(note, dict) and checker in note else [])
-            # A finding marks the checker that measured it, where crypto.json names one
+            # A finding marks the checkers that measured it, where crypto.json names them
             # (`constant_time_checker`), otherwise every checker of the target.
-            found_by = entry.get('constant_time_checker', {}).get(target, checker)
+            found_by = finders(entry, target) or [checker]
             by_checker.setdefault(checker, []).append(
                 (family['title'], notes,
-                 target in entry.get('constant_time', {}) and found_by == checker))
+                 target in entry.get('constant_time', {}) and checker in found_by))
     for path in data['backends'][backend].get('lane_paths', []):
         for checker in path['lane'].get(target, []):
             by_checker.setdefault(checker, []).append((marked(path['what']), [], False))
@@ -1556,7 +1709,7 @@ def sizes_page(data: Data, sizes: Data) -> str:
 
 def ed25519_cases_page(data: Data, cases: Data) -> str:
     """The twelve Ed25519 edge cases of meta/ed25519_cases.json: a row per case, what it tests,
-    then each backend's raw verdict and its verdict under `strict`, then each outside view's,
+    then each backend's raw verdict and its verdict under `canonical`, then each outside view's,
     headed by the node and OpenSSL that gave it. A backend or an outside view the generator does
     not know, an outside view without its node and OpenSSL, a row whose length is not the cases'
     and a verdict other than accept or reject are faults."""
@@ -1571,8 +1724,8 @@ def ed25519_cases_page(data: Data, cases: Data) -> str:
         if rows is None:
             continue
         title = data['backends'][backend]['title']
-        columns += [f'{title}, raw', f'{title}, strict']
-        verdicts += [rows['raw'], rows['strict']]
+        columns += [f'{title}, raw', f'{title}, canonical']
+        verdicts += [rows['raw'], rows['canonical']]
     for name, view in cases['outside'].items():
         if name not in OUTSIDE_TITLES:
             raise Fault(f'{ED25519_CASES} names the outside view {name}, which generate.py does '
@@ -1591,6 +1744,125 @@ def ed25519_cases_page(data: Data, cases: Data) -> str:
             for index, text in enumerate(cases['cases'])]
     widths = ','.join(['1', '5'] + ['2'] * len(verdicts))
     return table(columns, rows, f'cols="{widths}",')
+
+
+# The library's one list of formats, detail::all_formats, as formats.hpp declares it: the formats
+# table's columns are its formats, which crypto.json's `formats` list must name in its order.
+FORMATS_HEADER = Path('include/webcpp/crypto/formats.hpp')
+ALL_FORMATS = re.compile(r'using all_formats\s*=\s*format_list<(.*?)>;', re.S)
+# A format of the list as formats.hpp writes it: `formats::raw_t<>`, `formats::pkcs8_t`,
+# `formats::pem_t<formats::spki_t<>>`.
+FORMAT_TYPE = re.compile(r'formats::([a-z0-9]+)_t(?:<>)?')
+PEM_TYPE = re.compile(r'formats::pem_t<(.*)>')
+# The formats a point form modifies, and the PEM of one of them (design D1): `raw(compressed)`,
+# `spki(compressed)`, `pem(spki(compressed))`.
+POINTED = ('raw', 'spki')
+# A pair's spelling in crypto.json: a format of the list, or one with its point form.
+PAIR = re.compile(r'(?P<pem>pem\()?(?P<base>[a-z0-9]+)(?:\((?P<form>[a-z0-9]+)\))?(?(pem)\))')
+# RFC 7468's label of the PEM of each inner format (design D1).
+PEM_LABELS = {'spki': 'PUBLIC KEY', 'pkcs8': 'PRIVATE KEY'}
+
+
+def compiled_formats(header: Path) -> List[str]:
+    """detail::all_formats as header (formats.hpp) declares it, each format named as crypto.json
+    names it: `raw`, `spki`, `pkcs8`, `der`, `pem(spki)`, `pem(pkcs8)`. A header without the list,
+    or a format the reader cannot name, is a fault."""
+    found = ALL_FORMATS.search(header.read_text(encoding='utf-8'))
+    if found is None:
+        raise Fault(f'{header.name} declares no `using all_formats = format_list<...>;`')
+    entries: List[str] = []
+    depth, start = 0, 0
+    text = found.group(1)
+    for index, character in enumerate(text):
+        depth += {'<': 1, '>': -1}.get(character, 0)
+        if character == ',' and depth == 0:
+            entries.append(text[start:index].strip())
+            start = index + 1
+    entries.append(text[start:].strip())
+
+    def name(entry: str) -> str:
+        pem = PEM_TYPE.fullmatch(entry)
+        if pem:
+            return f'pem({name(pem.group(1).strip())})'
+        plain = FORMAT_TYPE.fullmatch(entry)
+        if plain is None:
+            raise Fault(f'{header.name}: detail::all_formats holds {entry}, which generate.py '
+                        'cannot name')
+        return plain.group(1)
+    return [name(entry) for entry in entries]
+
+
+def pem_size(der_size: int, label: str) -> int:
+    """The characters of RFC 7468's PEM of der_size bytes under label: BEGIN's line, the base64 in
+    lines of 64 characters, each ended by a line feed, and END's line."""
+    characters = 4 * ((der_size + 2) // 3)
+    lines = (characters + 63) // 64
+    return len(f'-----BEGIN {label}-----\n') + characters + lines + len(f'-----END {label}-----\n')
+
+
+def formats_page(data: Data, compiled: List[str]) -> str:
+    """The table of the valid pairs (design D4), crypto.json's `formats`: a column per format of
+    its `list`, which must be detail::all_formats's (compiled), each PEM beside its inner format,
+    and a row per type, each cell the sizes of its pairs, the default form first, then each point
+    form of `forms` (secret, or encode only, as the pair says); a PEM's size is RFC 7468's of its
+    inner pair's. test/formats_table_test.cpp asserts the pairs themselves against codecs'
+    concepts and crypto's check. A format of one list missing from the other, the two in another
+    order, a pair of a format or a form the lists do not hold, and a PEM without its inner pair
+    are faults."""
+    section = data.get('formats')
+    if section is None:
+        raise Fault('crypto.json has no formats section, the table of detail::all_formats\'s '
+                    'pairs')
+    listed: List[str] = section['list']
+    for name in compiled:
+        if name not in listed:
+            raise Fault(f'the format {name} of detail::all_formats is missing from crypto.json\'s '
+                        'formats list')
+    for name in listed:
+        if name not in compiled:
+            raise Fault(f'crypto.json\'s formats list names {name}, which detail::all_formats '
+                        'does not hold')
+    if listed != compiled:
+        raise Fault('crypto.json\'s formats list is not in detail::all_formats\'s order: '
+                    f'{", ".join(compiled)}')
+    forms: List[str] = section['forms']
+    columns = [name for name in listed if not name.startswith('pem(')]
+    for name in listed:
+        if name.startswith('pem('):
+            columns.insert(columns.index(name[4:-1]) + 1, name)
+    rows: List[List[str]] = []
+    for entry in section['types']:
+        kind = entry['type']
+        cells: Dict[str, List[str]] = {column: [] for column in columns}
+        ordered = []
+        for spelling, pair in entry['pairs'].items():
+            match = PAIR.fullmatch(spelling)
+            base = match.group('base') if match else ''
+            form: Optional[str] = match.group('form') if match else None
+            pem = bool(match and match.group('pem'))
+            column = f'pem({base})' if pem else base
+            if (match is None or column not in listed or
+                    (form is not None and (form not in forms or base not in POINTED))):
+                raise Fault(f'crypto.json\'s formats: {kind} has the pair {spelling}, which is no '
+                            'format of the list with a point form of its own')
+            size = pair.get('size')
+            if pem:
+                inner = entry['pairs'].get(spelling[4:-1], {})
+                if not isinstance(inner.get('size'), int):
+                    raise Fault(f'crypto.json\'s formats: {kind} has {spelling} and no size of '
+                                f'its inner pair {spelling[4:-1]}')
+                size = pem_size(inner['size'], PEM_LABELS[base])
+            text = str(size) if form is None else f'{code(form)} {size}'
+            if pair.get('secret'):
+                text += ', secret'
+            if pair.get('encode_only'):
+                text += ' (encode only)'
+            order = 0 if form is None else 1 + forms.index(form)
+            ordered.append((order, column, text))
+        for _, column, text in sorted(ordered, key=lambda item: item[0]):
+            cells[column].append(text)
+        rows.append([code(kind)] + ['; '.join(cells[column]) or '-' for column in columns])
+    return table(['Type'] + columns, rows)
 
 
 def block(lines: List[str]) -> str:
@@ -1655,7 +1927,8 @@ def jamfiles_page(data: Data, cases: Dict[str, Tuple[List[str], Outcome]]) -> st
 
 
 def messages_page(data: Data, refusals: Dict[str, Tuple[List[str], List[str]]],
-                  cases: Dict[str, Tuple[List[str], Outcome]], msvc: Dict[str, str]) -> str:
+                  cases: Dict[str, Tuple[List[str], Outcome]], msvc: Dict[str, str],
+                  twin_of: Optional[Dict[str, str]] = None) -> str:
     """Every message: the compiler's, checked by a message test; the build's, from a fixture."""
     fixes: Dict[str, str] = data['fixes']
     rows: List[List[str]] = []
@@ -1690,7 +1963,8 @@ def messages_page(data: Data, refusals: Dict[str, Tuple[List[str], List[str]]],
     text += case_list(entries)
     windows: List[List[str]] = []
     for name, stage in msvc.items():
-        fix = fixes.get(name) or fixes.get(f'{name}_msvc')
+        fix = (fixes.get(name) or fixes.get(f'{name}_msvc') or
+               fixes.get((twin_of or {}).get(name, '')))
         if fix is None:
             raise Fault(f'the MSVC case {name} has no fix in crypto.json')
         windows.append([code(name), f'the {stage}', marked(fix)])
@@ -1783,16 +2057,26 @@ def declared_brief(library: Path, operation: Data, function: str) -> str:
     """The first sentence of the Doc Comment of a function an operation names, read from the
     operation's headers: the description llms.txt gives it. A function written `class::name` is
     read in that class's body alone, for a name that another class of the header declares first.
-    A function the operation's `overloads` name is read in the first declaration that holds the
-    text they give it, for a name another family's overload declares first. A function no header
+    A function the operation's `function_headers` map to a header is read in that header instead
+    of the operation's. A function the operation's `overloads` name is read in the first
+    declaration that holds the text they give it, for a name another family's overload declares
+    first; a function written `name(text)`, beside `name`, is read in the first declaration that
+    holds text, so that each of a member's overloads has a line of its own. A function no header
     declares is a fault."""
-    scope, _, name = function.rpartition('::')
+    listed = function
     overload = operation.get('overloads', {}).get(function)
+    if function.endswith(')') and '(' in function:
+        function, _, overload = function[:-1].partition('(')
+    scope, _, name = function.rpartition('::')
     if name == 'operator()':
         pattern = re.compile(r'\boperator\(\)\(')
     else:
         pattern = re.compile(rf'(?:\b{re.escape(name)}|\({re.escape(name)}\))\s*\(')
-    for header in HEADER.findall(operation['header']):
+    # A function whose declaration is in another header than the operation's, such as a member of
+    # the signature template, names it in `function_headers`.
+    headers = operation.get('function_headers', {}).get(
+        listed, operation.get('function_headers', {}).get(function, operation['header']))
+    for header in HEADER.findall(headers):
         text = (library / 'include' / header).read_text(encoding='utf-8')
         if scope:
             text = class_body(text, scope)
@@ -1814,14 +2098,23 @@ def declared_brief(library: Path, operation: Data, function: str) -> str:
                 words = LINE_REFERENCE.sub('', words.replace('@ref ', ''))
                 return re.split(r'(?<=\.)\s', words, maxsplit=1)[0]
     held = f' with {overload} in its declaration' if overload is not None else ''
-    raise Fault(f'crypto.json names {function} of {operation["id"]}, which no Doc Comment of '
+    raise Fault(f'crypto.json names {listed} of {operation["id"]}, which no Doc Comment of '
                 f'{operation["header"]} declares{held}')
 
 
 def llms_entry(library: Path, operation: Data, function: str) -> str:
     """The line of llms.txt that lists a function of an operation, under the operation's entry:
-    its bare name, a function written `class::name` included, and its brief."""
-    name = function.rpartition('::')[2]
+    its bare name, a function written `class::name` included, and its brief; `class::name` where
+    another function of the operation has the same bare name (the members `encode` and `decode`
+    of each of a curve's types), so that each line says whose it is; an overload written
+    `name(text)` keeps its text."""
+    def bare(listed: str) -> str:
+        return listed.split('(', 1)[0].rpartition('::')[2]
+    name = function.rpartition('::')[2] if '(' not in function else (
+        bare(function) + function[function.index('('):])
+    bare_names = [bare(listed) for listed in operation.get('functions', [])]
+    if bare_names.count(bare(function)) > 1:
+        name = function
     return f'  - {name}: {declared_brief(library, operation, function)}'
 
 
@@ -1833,7 +2126,12 @@ def first_comment(source: Path) -> str:
         if not line.startswith('//') or line.startswith('// tag::'):
             break
         words.append(line[2:].strip())
-    return ' '.join(words)
+    text = ' '.join(words).strip()
+    if 'tag::' in text or 'end::' in text:
+        raise Fault(f'{source.name}: the comment that opens the example holds an AsciiDoc tag '
+                    f'directive (tag:: or end::), which reflowing joined into the description: '
+                    f'keep "// tag::program[]" on its own line after a blank "//" line')
+    return text
 
 
 def llms_default(data: Data, operation: Data) -> str:
@@ -1952,6 +2250,9 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
             raise Fault(f'crypto.json describes the fixture {name}, which the tree does not hold')
     matrix = Matrix(data, declared, refusals)
     check_families(data, declared)
+    check_backend_sources(data, sorted(path.name for path in (library / 'src').glob('*.c')))
+    check_msvc_twins(library)
+    check_user_globals(library)
     generated = DOC / 'generated'
     files: Dict[Path, str] = {}
     performance = read_performance(library)
@@ -1969,8 +2270,11 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
     files[generated / 'jamfiles.adoc'] = jamfiles_page(data, cases)
     files[generated / 'default-aliases.adoc'] = aliases_page(data, cases)
     files[generated / 'messages.adoc'] = messages_page(data, refusals, cases,
-                                                       msvc_cases(library))
+                                                       msvc_cases(library),
+                                                       declared_twins(library))
     files[generated / 'use-cases.adoc'] = use_cases_page(data, library)
+    files[generated / 'formats.adoc'] = formats_page(data, compiled_formats(library /
+                                                                            FORMATS_HEADER))
     files[library / CAPABILITIES] = capabilities_header(data)
     files[library / CAPABILITIES_TEST] = capabilities_test(data)
     files[library / DEFAULTS] = defaults_header(data)

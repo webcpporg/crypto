@@ -35,13 +35,15 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/detail/windows.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
-  crypto/ciphers/chacha20_poly1305.hpp crypto/pem.hpp
+  crypto/ciphers/chacha20_poly1305.hpp
   crypto/secret_key_encryption/aead.hpp
   crypto/secret_key_encryption/authenticated_box.hpp
   crypto/secret_key_encryption/secretbox.hpp
   crypto/detail/p_curves.hpp crypto/signing.hpp crypto/keypair.hpp
   crypto/factories.hpp crypto/detail/asynchronous.hpp
-  crypto/detail/signature.hpp ;
+  crypto/detail/signature.hpp crypto/detail/curve_of.hpp
+  crypto/detail/format_members.hpp crypto/formats.hpp
+  crypto/detail/bearssl_i31.hpp ;
 # detail/heavy.hpp compiles alone only with webcpp::asio, which it includes
 # where the build has threads; async.hpp, which includes it, only with
 # webcpp::asio on every target.
@@ -191,6 +193,13 @@ crypto-run async_p256 : async_p256_test.cpp
 # pair and peer, and complete through the executor.
 crypto-run async_agree_engine : async_agree_engine_test.cpp
   : <library>/webcpp/asio//asio : native ;
+# P-256's async_verify on a stand-in backend that completes by itself,
+# natively: the verification policy is applied before the stand-in's engine is
+# named, so the RFC's high S under low_s_only completes with invalid_signature
+# and no engine call, and under any_s reaches the engine once; the free form
+# and the member alike.
+crypto-run async_verify_engine : async_verify_engine_test.cpp
+  : <library>/webcpp/asio//asio : native ;
 # Without threads (WEBCPP_CRYPTO_NO_THREADS natively; WASI has none), a heavy
 # operation's async_ variant that forgets its refusal stops at
 # detail::run_on_work's stand-in, which names the refusal, and with that
@@ -202,6 +211,55 @@ crypto-run error : error_test.cpp ;
 # signing.hpp's tags and their one list, prehashed, the input checks and the
 # concepts, over stand-in key types; the catch-all verify; sha256_of.
 crypto-run signing : signing_test.cpp ;
+# The scheme tags and prehashed in crypto::signing_schemes: each of the six is a
+# scheme, constructible by name and from no braces; prehashed signs what the
+# message signs.
+crypto-run signing_namespaces : signing_namespaces_test.cpp
+  : <library>/third_party//bearssl ;
+# The formats' vocabulary (design D1): each tag a codecs::format, named
+# whatever its point form and made from no braces; raw and spki take a point
+# form, spki no x-only one; pem's label from the inner format; the one list,
+# is_format_v and base_format_t.
+crypto-run formats_vocabulary : formats_vocabulary_test.cpp ;
+# The verbs over the tests' toy type (support/formats_toy.hpp): every form
+# gives one encoding, nothing on the heap, strict decoding, secret results
+# wiped when moved from, the two bounds and check_bounds, a moved-from key
+# pair refused, a type crypto does not own passed to codecs untouched; the
+# wipes through secure's seam (support/wipe_record.hpp).
+crypto-run formats_verbs : formats_verbs_test.cpp
+  : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+# The in-place PEM decode over the toy (design R24): the text OpenSSL writes,
+# its CRLF form and one without the final line feed, no heap where codecs'
+# decode of a std::string_view has one, the armor's refusals, a payload past
+# the decode bound (an RSA key's) invalid_encoding, the DER buffer wiped after
+# a pkcs8, the guard held for a private format alone, the same values and
+# errors as codecs::decode.
+crypto-run formats_pem : formats_pem_test.cpp
+  : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+# The room for JWK (design R17): a stand-in text format of the tests' own,
+# added to a copy of the list, through crypto::encode and crypto::decode with
+# no change to either.
+crypto-run formats_stand_in : formats_stand_in_test.cpp ;
+# The table of the valid pairs (design D4): every format of detail::all_formats
+# with every point form over every type of the table, codecs' concepts and
+# crypto's check agreeing, against doc/tables/crypto.json's formats section,
+# read at run time from the directory WEBCPP_TEST_CRYPTO_TABLES gives (quoted,
+# with forward slashes, preopened on WASI), from which generate.py writes the
+# guide's table.
+path-constant CRYPTO_TEST_TABLES : ../doc/tables ;
+.crypto-tables = [ regex.replace $(CRYPTO_TEST_TABLES) "\\\\" "/" ] ;
+crypto-run formats_table : formats_table_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//secp256k1
+    <library>/third_party//sodium <library>/webcpp//boost_json
+    <define>"\"WEBCPP_TEST_CRYPTO_TABLES=\\\"$(.crypto-tables)\\\"\""
+    [ webcpp.data $(CRYPTO_TEST_TABLES) ]
+    <dependency>../doc/tables/crypto.json ;
+# The guide's "Before and after": the calls that replaced the format functions,
+# crypto::pem, the scheme tags in crypto:: and the free low-S functions, on
+# real keys, each result checked; the guide shows its region `after`.
+crypto-run formats_before_after : formats_before_after_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//secp256k1
+    <library>/third_party//sodium ;
 # The three key pair concepts, keypair, signing_keypair and agreement_keypair:
 # stand-ins that sign, agree, do both, lack a member or sign or agree into
 # another type give each verdict; the four curves' key pairs give D4's table,
@@ -380,10 +438,14 @@ webcpp.compile crypto_secp256k1 : crypto_secp256k1_test.cpp : <library>/third_pa
 webcpp.compile secp256k1_keccak_alone : secp256k1_keccak_alone_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//xkcp ;
 # crypto.hpp with OpenSSL alone linked, where on WASI BearSSL stays the
-# default: the program names OpenSSL in the type.
+# default: the program names OpenSSL in the type; and the formats headers of
+# Ed25519, X25519 and P-256, without their default backends.
 crypto-run crypto_openssl_alone : crypto_openssl_alone_test.cpp
   : <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
 crypto-run secp256k1 : secp256k1_test.cpp : <library>/third_party//secp256k1 ;
+# Low S as members of the ECDSA signatures: P-256's call no backend, secp256k1's
+# enter libsecp256k1's, and a recoverable one's flips its recovery id with s.
+crypto-run signature_low_s : signature_low_s_test.cpp : <library>/third_party//secp256k1 ;
 crypto-run secp256k1_allocation : secp256k1_allocation_test.cpp
   : <library>/third_party//secp256k1 ;
 crypto-run secp256k1_bip340 : secp256k1_bip340_test.cpp
@@ -400,7 +462,7 @@ crypto-run secp256k1_keys : secp256k1_keys_test.cpp : <library>/third_party//sec
 # Recoverable ECDSA signatures, libsecp256k1's edge cases, and hedged ECDSA.
 crypto-run secp256k1_recovery : secp256k1_recovery_test.cpp : <library>/third_party//secp256k1 ;
 # Ethereum's recoverable ECDSA over Keccak-256
-# (crypto::ecdsa_keccak256_recoverable): go-ethereum's recovery vector,
+# (signing_schemes::ecdsa_keccak256_recoverable): go-ethereum's recovery vector,
 # web3.js's personal_sign, a message hashed with Keccak-256 (XKCP's) and never
 # SHA3-256, low S, and a signature recovered under the other recoverable scheme
 # giving another key.
@@ -412,16 +474,28 @@ crypto-run secp256k1_c_api : secp256k1_c_api_test.cpp : <library>/third_party//s
 # Tweaks, negation and combination of secret and public keys, against the
 # C API, and their refusals.
 crypto-run secp256k1_tweak : secp256k1_tweak_test.cpp : <library>/third_party//secp256k1 ;
-# SPKI and PKCS#8, and PEM around them on libsodium: round trips, Wycheproof's
-# SPKIs, malformed inputs and, on Emscripten, node's crypto module as the
-# outside oracle.
+# secp256k1's formats: every pair of design D4 in every form (the public key's
+# raw, uncompressed by default, compressed and x-only to encode; spki,
+# uncompressed by default, decoding a stored compressed one; the x-only key's
+# raw; the key pair's raw and pkcs8; the signatures' raw and the ECDSA one's
+# DER), the generator's key, 64 seeded key pairs, a Nostr key, the strict
+# decoders' refusals, Wycheproof's ECDH SPKIs and ECDSA keys, PEM through
+# codecs' armor; the key pair's decode with a memory resource into an arena;
+# a throwing resource's unwinding through pem(pkcs8), its buffers wiped.
 crypto-run secp256k1_formats : secp256k1_formats_test.cpp
-  : <library>/third_party//secp256k1 <library>/third_party//sodium
-    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
-# The same source with OpenSSL as the outside oracle: its keys, encodings and
-# PEM text.
+  : <library>/third_party//secp256k1 <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+# node's crypto module as the outside oracle of secp256k1's formats on
+# Emscripten (WebCrypto has no secp256k1): 64 seeded key pairs, node's SPKI and
+# PKCS#8 exports of a key imported from crypto's PKCS#8 equal to crypto's bytes,
+# both SPKI forms exported unchanged and read back; it prints `oracle ok 192`.
+crypto-run secp256k1_node_oracle : secp256k1_node_oracle_test.cpp
+  : <library>/third_party//secp256k1 : emscripten ;
+# The same source as secp256k1_formats with OpenSSL as the outside oracle: its
+# keys, encodings and PEM text.
 crypto-run secp256k1_formats_openssl : secp256k1_formats_test.cpp
-  : <library>/third_party//secp256k1 <library>/third_party//sodium
+  : <library>/third_party//secp256k1 <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD
     <library>/webcpp/crypto//openssl <define>WEBCPP_TEST_OPENSSL_ORACLE
   : native wasip2 wasip3 ;
 # ElligatorSwift against BIP 324's decoding and packet vectors, round trips
@@ -457,6 +531,11 @@ crypto-run secp256k1_der : secp256k1_der_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
 crypto-run secp256k1_xonly_tweak : secp256k1_xonly_tweak_test.cpp
+  : <library>/third_party//secp256k1 <library>/third_party//bips <library>/webcpp//boost_json ;
+# secp256k1's typed x-only public key: BIP340's rows through from_bytes and both
+# verify forms, the keys' order, BIP341's seven output keys through tweak_add
+# and verify_tweak, a key pair's x-only key and parity, MuSig2's aggregate.
+crypto-run secp256k1_xonly_key : secp256k1_xonly_key_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//bips <library>/webcpp//boost_json ;
 
 build-project messages ;
@@ -515,6 +594,11 @@ build-project c_suites ;
 # Constant time under memcheck, MemorySanitizer and dudect, in the own lane
 # constant-time.
 build-project constant_time ;
+
+# The own lane fuzz: libFuzzer on Linux over every decoder of crypto's formats
+# and over hash's Base58Check, each target replayed here on every lane, over its
+# corpus and a fixed stream.
+build-project fuzz ;
 
 # A backend named and not called adds no byte (webcpp.same-program).
 build-project unused ;
@@ -578,19 +662,29 @@ crypto-run p256_wycheproof_bearssl : p256_wycheproof_bearssl_test.cpp
 crypto-run p256_ecdh_bearssl : p256_ecdh_bearssl_test.cpp
   : <library>/third_party//bearssl <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
-# P-256's SPKI and PKCS#8 on BearSSL, by fixed layouts: round trips, BearSSL's
-# own PKCS#8 encoder as an oracle of the layout, the strict decoders' refusals,
-# Wycheproof's ECDH SPKIs, and PEM around both on libsodium.
+# P-256's formats on BearSSL: every pair of design D4 in every form, the
+# compressed point's square root, BearSSL's own PKCS#8 encoder as an oracle of
+# the layout, the strict decoders' refusals, Wycheproof's compressed points,
+# ECDH SPKIs and PEMs and ECDSA DER, PEM through codecs' armor.
 crypto-run p256_formats_bearssl : p256_formats_bearssl_test.cpp
-  : <library>/third_party//bearssl <library>/third_party//sodium
-    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+  : <library>/third_party//bearssl <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+# The prototypes of BearSSL's internal i31 integers that P-256's decompression
+# calls (detail/bearssl_i31.hpp) are BearSSL's own: a C program that includes
+# BearSSL's src/inner.h and then them, conflicting declarations failing it.
+crypto-run bearssl_i31_prototypes : bearssl_i31_prototypes_test.c
+  : <library>/third_party//bearssl <library>/third_party//bearssl-test-config ;
 # OpenSSL as an outside oracle of P-256 on native, wasip2 and wasip3 (linked in
 # the test alone), from a printed seed, 200 cases each: its RFC 6979 signature
 # of a digest equals ours and each side verifies the other's; its ECDH equals
-# agree's; its SPKI and PrivateKeyInfo decode and encode again to its bytes, and
-# ours load in it to the same key. It prints `oracle ok 600`.
+# agree's; its compressed point, its SPKI in both point forms, its
+# PrivateKeyInfo and their PEM decode and encode again to its bytes, and ours
+# load in it to the same key. It prints `oracle ok 600`; then Wycheproof's
+# compressed points and Review Focus 2's four decode, or are refused, as
+# OpenSSL decodes them.
 crypto-run p256_openssl_oracle : p256_openssl_oracle_test.cpp
   : <library>/webcpp/crypto//openssl <library>/third_party//bearssl
+    <library>/third_party//wycheproof <library>/webcpp//boost_json
   : native wasip2 wasip3 ;
 # node's WebCrypto as an outside oracle of P-256 on Emscripten (EM_ASYNC_JS
 # under the JSPI link, as oracle_25519): 200 seeded cases each of ECDSA with
@@ -618,10 +712,11 @@ crypto-run ed25519_sodium : ed25519_sodium_test.cpp
 crypto-run ed25519_wycheproof_sodium : ed25519_wycheproof_sodium_test.cpp
   : <library>/third_party//sodium <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
-# Ed25519ph on libsodium, the scheme crypto::eddsa_prehashed and the streaming
-# signer: RFC 8032 section 7.3's case, the signer equal to the scheme, the two
-# Ed25519 schemes not interchangeable; P-256's and secp256k1's key pairs, which
-# do not sign under the scheme, are linked for can_sign's checks.
+# Ed25519ph on libsodium, the scheme signing_schemes::eddsa_prehashed and the
+# streaming signer: RFC 8032 section 7.3's case, the signer equal to the
+# scheme, the two Ed25519 schemes not interchangeable; P-256's and secp256k1's
+# key pairs, which do not sign under the scheme, are linked for can_sign's
+# checks.
 crypto-run ed25519ph_sodium : ed25519ph_sodium_test.cpp
   : <library>/third_party//sodium <library>/third_party//bearssl
     <library>/third_party//secp256k1 ;
@@ -643,6 +738,21 @@ crypto-run ed25519_speccheck : ed25519_speccheck_test.cpp
     [ webcpp.data $(CRYPTO_TEST_META) ]
     <dependency>../meta/ed25519_cases.json
     <toolset>emscripten:<linkflags>-sJSPI ;
+# The verification policies (design D9): P-256's low_s_only and any_s on
+# BearSSL, the RFC's high S and every Wycheproof P1363 case under both, a
+# refusal before the engine; secp256k1's low_s_only against Wycheproof's
+# Bitcoin and P1363 files; recover's low_s_only under both recoverable
+# schemes; Ed25519's and BIP340's canonical; the asynchronous forms on
+# Ed25519 and P-256.
+crypto-run verification_policies : verification_policies_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//secp256k1
+    <library>/third_party//xkcp <library>/third_party//sodium
+    <library>/third_party//wycheproof <library>/third_party//bips
+    <library>/third_party//ed25519-speccheck <library>/webcpp/asio//asio
+    <library>/webcpp//boost_json
+    <define>"\"WEBCPP_TEST_CRYPTO_META=\\\"$(.crypto-meta)\\\"\""
+    [ webcpp.data $(CRYPTO_TEST_META) ]
+    <dependency>../meta/ed25519_cases.json ;
 
 # X25519 on libsodium: RFC 7748's scalar multiplications and Alice and Bob, a
 # peer of order 8 refused as weak, the guards and the conversion from Ed25519;
@@ -679,16 +789,20 @@ crypto-run oracle_25519_corrupted : oracle_25519_test.cpp
 # wasip2 and wasip3 (linked in the test alone), and node's WebCrypto importKey
 # and exportKey on Emscripten (the JSPI link, for EM_ASYNC_JS): 200 seeded
 # cases per curve each.
-# PEM's generic layer on a stand-in whose base64 decoder is lenient: unarmour's
-# own checks refuse what armour does not write, whatever the backend takes, and
-# a backend failing on the second pass leaves no byte of the DER in the output.
-crypto-run pem_mock : pem_mock_test.cpp ;
-crypto-run formats_25519_sodium : formats_25519_sodium_test.cpp
-  : <library>/third_party//sodium ;
+crypto-run formats_ed25519_sodium : formats_ed25519_sodium_test.cpp
+  : <library>/third_party//sodium <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+crypto-run formats_x25519_sodium : formats_x25519_sodium_test.cpp
+  : <library>/third_party//sodium <library>/third_party//wycheproof
+    <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
 crypto-run formats_25519_openssl_oracle : formats_25519_openssl_oracle_test.cpp
   : <library>/third_party//sodium <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
 crypto-run formats_25519_webcrypto_oracle : formats_25519_webcrypto_oracle_test.cpp
   : <library>/third_party//sodium <linkflags>-sJSPI : emscripten ;
+# The private formats refused on a backend whose key pairs live in WebCrypto
+# (design D7), on every curve whose key pair takes one: Ed25519, X25519 and
+# P-256 on the stand-in asynchronous backend, checked at compile time.
+crypto-run formats_asynchronous : formats_asynchronous_test.cpp ;
 
 # crypto_kx on libsodium, on X25519's typed keys: libsodium's kx.exp, the
 # client's transmit key the server's receive key and the reverse,
@@ -845,9 +959,6 @@ webcpp.compile doc_p256_default_app
 webcpp.compile doc_x25519_default_app
   : ../../../tools/test/fixtures/crypto_jamfiles/x25519_default/app.cpp
   : <library>/webcpp/crypto//x25519-default ;
-webcpp.compile doc_pem_default_app
-  : ../../../tools/test/fixtures/crypto_jamfiles/pem_default/app.cpp
-  : <library>/webcpp/crypto//pem-default ;
 webcpp.compile doc_kx_default_app
   : ../../../tools/test/fixtures/crypto_jamfiles/kx_default/app.cpp
   : <library>/webcpp/crypto//kx-default ;

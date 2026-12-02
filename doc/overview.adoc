@@ -27,9 +27,10 @@ through libsecp256k1.
 * *P-256.* ECDSA over SHA-256, signed low S, ECDH, strict DER and low-S forms,
 and SPKI and PKCS#8 keys, through BearSSL.
 * *One way to sign.* Every key pair signs with `sign(scheme, input)`, and
-`crypto::verify(scheme, signature, input, public_key)` checks the signature,
-the scheme named at every call and a digest given only as
-`+crypto::prehashed{digest}+` (<<crypto-curves-signatures>>). Each operation
+`crypto::verify(scheme, policy, signature, input, public_key)` checks the
+signature, the scheme and its verification policy named at every call and a
+digest given only as
+`+crypto::signing_schemes::prehashed{digest}+` (<<crypto-curves-signatures>>). Each operation
 has the member and its free form, and, where WebCrypto has the algorithm,
 their asynchronous forms, with one implementation
 (<<crypto-curves-four-forms>>).
@@ -81,8 +82,9 @@ factories `from_secret`, `from_bytes`, `from_key` and `generate`
 algorithm on the target (`<webcpp/crypto/supports.hpp>`; <<crypto-backends>>),
 and the asynchronous family (`<webcpp/crypto/async.hpp>`; <<crypto-root>>,
 <<crypto-curves-four-forms>>, <<crypto-async>>);
-* `webcpp::crypto::pem`: `armour`, `unarmour`, `armoured_size` and the labels,
-a key's DER as PEM text (`<webcpp/crypto/pem.hpp>`; <<crypto-key-formats>>);
+* `webcpp::crypto::formats`: `raw`, `spki`, `pkcs8`, `der` and `pem`, a key's
+or a signature's encodings, PEM being codecs' armor over a key's DER
+(`<webcpp/crypto/formats.hpp>`; <<crypto-key-formats>>);
 * `webcpp::crypto::ciphers`: `aes128`, `aes192`, `aes256`, `gcm`, `aes128_gcm`,
 `aes256_gcm`, `chacha20_poly1305`, `chacha20_poly1305_original` and
 `xchacha20_poly1305` (<<crypto-ciphers>>);

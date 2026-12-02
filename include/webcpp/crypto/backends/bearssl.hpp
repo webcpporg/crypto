@@ -25,6 +25,7 @@
 #else
 
 #include <webcpp/crypto/detail/canary.h>
+#include <webcpp/crypto/detail/bearssl_i31.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
@@ -480,6 +481,131 @@ struct p_curve_engine<families::p256, backends::bearssl> {
         return bearssl_p256()->mul(decoded_point.data(), decoded_point.size(), one_scalar.data(),
                                    one_scalar.size(), BR_EC_secp256r1) == 1 &&
                std::ranges::equal(decoded_point, point_bytes);
+    }
+
+    /** An i31 integer of P-256's size: the announced bit length, then 9 words of 31 bits. */
+    using i31_integer = std::array<std::uint32_t, 10>;
+
+    /** p, the field prime, 2^256 - 2^224 + 2^192 + 2^96 - 1 (FIPS 186-5; SEC 2). */
+    static constexpr std::array<std::uint8_t, 32> field_prime{
+        0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    };
+
+    /** b, of the curve's equation y^2 = x^3 - 3x + b (FIPS 186-5; SEC 2). */
+    static constexpr std::array<std::uint8_t, 32> curve_b{
+        0x5a, 0xc6, 0x35, 0xd8, 0xaa, 0x3a, 0x93, 0xe7, 0xb3, 0xeb, 0xbd,
+        0x55, 0x76, 0x98, 0x86, 0xbc, 0x65, 0x1d, 0x06, 0xb0, 0xcc, 0x53,
+        0xb0, 0xf6, 0x3b, 0xce, 0x3c, 0x3e, 0x27, 0xd2, 0x60, 0x4b,
+    };
+
+    /** (p + 1) / 4, the exponent of the square root. */
+    static constexpr std::array<std::uint8_t, 32> root_exponent{
+        0x3f, 0xff, 0xff, 0xff, 0xc0, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x40, 0x00,
+        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    };
+
+    /**
+     * sum_value + addend modulo p, both below p: subtracted once when the sum is not below p
+     * (BearSSL's add and sub run over every word, so the carry out is 0 and the borrow decides).
+     *
+     * @param sum_value The first, and the sum.
+     * @param addend The second.
+     * @param modulus p.
+     */
+    static void add_modulo(i31_integer& sum_value, i31_integer const& addend,
+                           i31_integer const& modulus) noexcept {
+        std::uint32_t const carry_bit = br_i31_add(sum_value.data(), addend.data(), 1);
+        std::uint32_t const below_bit = br_i31_sub(sum_value.data(), modulus.data(), 0);
+        static_cast<void>(
+            br_i31_sub(sum_value.data(), modulus.data(), carry_bit | (below_bit ^ 1U)));
+    }
+
+    /**
+     * difference_value - subtrahend modulo p, both below p: p added back when it borrowed.
+     *
+     * @param difference_value The first, and the difference.
+     * @param subtrahend The second.
+     * @param modulus p.
+     */
+    static void subtract_modulo(i31_integer& difference_value, i31_integer const& subtrahend,
+                                i31_integer const& modulus) noexcept {
+        std::uint32_t const borrow_bit = br_i31_sub(difference_value.data(), subtrahend.data(), 1);
+        static_cast<void>(br_i31_add(difference_value.data(), modulus.data(), borrow_bit));
+    }
+
+    /**
+     * The y of a compressed point: BearSSL decodes uncompressed points alone, so its internal i31
+     * integers (`detail/bearssl_i31.hpp`) compute the square root SEC 1 gives for p = 3 mod 4,
+     * y = (x^3 - 3x + b)^((p + 1) / 4) mod p, checked by squaring it, and y negated when its
+     * parity is not the prefix's (owner decisions of 2026-12-01). Public data: a peer's key. The
+     * point is not yet a key: `valid_point` checks it after.
+     *
+     * @param parity_prefix 02 (y even) or 03 (y odd).
+     * @param x_bytes x, big-endian.
+     * @param y_bytes y, big-endian, written on success.
+     * @return False, with nothing written, for another prefix, an x not below p, or an x that is
+     * no point's.
+     */
+    [[nodiscard]] static bool decompress(std::uint8_t parity_prefix,
+                                         std::span<std::uint8_t const, 32> x_bytes,
+                                         std::span<std::uint8_t, 32> y_bytes) noexcept {
+        WEBCPP_CRYPTO_DETAIL_P_CURVE_ENGINE_ENTERED();
+        read_canary(WEBCPP_CRYPTO_DETAIL_BEARSSL_CANARY);
+        if (parity_prefix != 0x02 && parity_prefix != 0x03) {
+            return false;
+        }
+        i31_integer modulus{};
+        br_i31_decode(modulus.data(), field_prime.data(), field_prime.size());
+        std::uint32_t const inverse_word = br_i31_ninv31(modulus[1]);
+        i31_integer x_form{};
+        if (br_i31_decode_mod(x_form.data(), x_bytes.data(), x_bytes.size(), modulus.data()) == 0) {
+            return false;  // x not below p
+        }
+        i31_integer b_form{};
+        static_cast<void>(
+            br_i31_decode_mod(b_form.data(), curve_b.data(), curve_b.size(), modulus.data()));
+        // x^3 - 3x + b, in Montgomery's form.
+        br_i31_to_monty(x_form.data(), modulus.data());
+        br_i31_to_monty(b_form.data(), modulus.data());
+        i31_integer square_form{};
+        br_i31_montymul(square_form.data(), x_form.data(), x_form.data(), modulus.data(),
+                        inverse_word);
+        i31_integer right_side{};
+        br_i31_montymul(right_side.data(), square_form.data(), x_form.data(), modulus.data(),
+                        inverse_word);
+        i31_integer three_x = x_form;
+        add_modulo(three_x, x_form, modulus);
+        add_modulo(three_x, x_form, modulus);
+        subtract_modulo(right_side, three_x, modulus);
+        add_modulo(right_side, b_form, modulus);
+        // The root, from the right side as an integer modulo p, which modpow takes and gives.
+        i31_integer root = right_side;
+        br_i31_from_monty(root.data(), modulus.data(), inverse_word);
+        i31_integer scratch_one{};
+        i31_integer scratch_two{};
+        br_i31_modpow(root.data(), root_exponent.data(), root_exponent.size(), modulus.data(),
+                      inverse_word, scratch_one.data(), scratch_two.data());
+        // Squared, in Montgomery's form, it must be the right side: else x is no point's x.
+        i31_integer root_form = root;
+        br_i31_to_monty(root_form.data(), modulus.data());
+        br_i31_montymul(square_form.data(), root_form.data(), root_form.data(), modulus.data(),
+                        inverse_word);
+        if (square_form != right_side) {
+            return false;
+        }
+        if ((root[1] & 1U) != (parity_prefix & 1U)) {
+            if (br_i31_iszero(root.data()) != 0) {
+                return false;  // y = 0 has no odd form; no point of P-256 has it
+            }
+            i31_integer negated = modulus;
+            static_cast<void>(br_i31_sub(negated.data(), root.data(), 1));
+            root = negated;
+        }
+        br_i31_encode(y_bytes.data(), y_bytes.size(), root.data());
+        return true;
     }
 
     /**

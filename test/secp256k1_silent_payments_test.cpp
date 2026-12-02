@@ -412,13 +412,13 @@ void check_found(bip352_receive_subtest const& subtest, sp::found_output const& 
         return;
     }
     auto const spending = keypair_of(spend_tweaked->bytes());
-    auto const signature = spending.sign(crypto::schnorr, message, aux);
+    auto const signature = spending.sign(crypto::signing_schemes::schnorr, message, aux);
     if (BOOST_TEST(signature.has_value())) {
         BOOST_TEST(std::ranges::equal(signature->bytes(), subtest.found_signatures[at]));
     }
     auto const output_of_key = spending.public_key();
     if (BOOST_TEST(output_of_key.has_value())) {
-        BOOST_TEST(output_of_key->xonly() == output.output_key);
+        BOOST_TEST(output_of_key->xonly().bytes() == output.output_key);
     }
 }
 
@@ -515,7 +515,7 @@ void find_labelled(secp::keypair const& scan_key, secp::public_key const& spend_
     auto const tweaked = secp::secret_key_tweak_add(key_bytes(3), found[0].spend_tweak);
     if (BOOST_TEST(tweaked.has_value())) {
         auto const output_key = keypair_of(tweaked->bytes()).public_key();
-        BOOST_TEST(output_key.has_value() && output_key->xonly() == outputs[0]);
+        BOOST_TEST(output_key.has_value() && output_key->xonly().bytes() == outputs[0]);
     }
     std::vector<sp::found_output> unlabelled_found(1);
     auto const unlabelled =
@@ -655,7 +655,7 @@ void one_kind_of_input(refusal_keys& keys) {
     BOOST_TEST(all_zero(keys.space));
     auto const taproot_key = keys.second.public_key();
     if (BOOST_TEST(taproot_key.has_value())) {
-        std::array<xonly, 1> const taproot_keys{taproot_key->xonly()};
+        std::array<xonly, 1> const taproot_keys{taproot_key->xonly().bytes()};
         BOOST_TEST(sp::make_previous_outputs_summary(keys.outpoint, taproot_keys, emptied_points,
                                                      keys.fresh(sp::summary_workspace_size(1, 0)))
                        .has_value());

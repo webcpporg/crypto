@@ -10,5 +10,7 @@ import webcpp ;
 
 # alone: the two refusals are the compile's only errors, so a regression that
 # puts another error before or after them fails the test.
+# MSVC twin: async_verify_ed25519ph_on_async_backend
+# (shorter: the twin's object path stays under Windows' 260 characters)
 webcpp.compile-diagnostic async_verify_eddsa_prehashed_asynchronous_backend : async_verify_eddsa_prehashed_asynchronous_backend.cpp
   : <library>/webcpp/asio//asio : native wasip2 wasip3 : alone ;

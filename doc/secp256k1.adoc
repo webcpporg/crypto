@@ -12,14 +12,15 @@
 `webcpp::crypto::curves::secp256k1`. It offers two signature schemes and one
 key agreement:
 
-* *BIP 340 Schnorr signatures*, `crypto::schnorr`, 64 bytes over a message of
-any length, with a 32-byte x-only public key: Bitcoin's Taproot and Nostr's
+* *BIP 340 Schnorr signatures*, `crypto::signing_schemes::schnorr`, 64 bytes over a message of
+any length, with an x-only public key of 32 bytes,
+`curves::secp256k1::xonly_public_key`: Bitcoin's Taproot and Nostr's
 events
 (link:https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki[BIP 340];
 link:https://github.com/nostr-protocol/nips/blob/master/01.md[NIP-01];
 link:https://en.wikipedia.org/wiki/Schnorr_signature[Wikipedia]);
-* *ECDSA signatures*, `crypto::ecdsa_sha256`, 64 bytes over the SHA-256 of a
-message, or over a 32-byte digest given as `+crypto::prehashed{digest}+`, with a
+* *ECDSA signatures*, `crypto::signing_schemes::ecdsa_sha256`, 64 bytes over the SHA-256 of a
+message, or over a 32-byte digest given as `+crypto::signing_schemes::prehashed{digest}+`, with a
 33-byte compressed public key: Bitcoin before Taproot and Ethereum
 (link:https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm[Wikipedia];
 link:https://ethereum.github.io/yellowpaper/paper.pdf[Ethereum's yellow paper]).
@@ -45,8 +46,13 @@ and refusals (<<crypto-curves-four-forms>>). It has no asynchronous form:
 secp256k1 is not in WebCrypto, whose algorithms the asynchronous family
 follows. `sign` and `crypto::sign` take the 32 bytes of hedged ECDSA's extra
 entropy or BIP 340's auxiliary randomness after the input; `public_key.verify`
-takes `crypto::ecdsa_sha256` and `crypto::schnorr`, and `crypto::verify` with
-`crypto::schnorr` also takes the 32-byte x-only key:
+takes `crypto::signing_schemes::ecdsa_sha256` and `crypto::signing_schemes::schnorr`, and `crypto::verify` with
+`crypto::signing_schemes::schnorr` also takes the typed x-only key,
+`xonly_public_key`, as its own `verify` does. Every
+verification takes a policy second, after the scheme: ECDSA
+`crypto::verification_policies::low_s_only` alone, Schnorr
+`crypto::verification_policies::canonical`, and `recover` `low_s_only`; another
+one, or none, stops the build with the one the scheme takes:
 
 .secp256k1's operations in their two forms
 [cols="1,3,3",options="header"]
@@ -66,8 +72,8 @@ takes `crypto::ecdsa_sha256` and `crypto::schnorr`, and `crypto::verify` with
 | `crypto::sign(key_pair, scheme, input)`
 
 | Verify
-| `public_key.verify(scheme, signature, input)`
-| `crypto::verify(scheme, signature, input, public_key)`
+| `public_key.verify(scheme, policy, signature, input)`
+| `crypto::verify(scheme, policy, signature, input, public_key)`
 
 | Agree
 | `key_pair.agree(peer)`
@@ -83,27 +89,33 @@ nothing else (<<crypto-memory>>). The namespace's functions, by header:
 
 * `<webcpp/crypto/curves/secp256k1.hpp>`: the key pair's `from_secret` and
 `generate`, its `public_key()` and its `secret()`, its signatures (`sign` with
-`crypto::schnorr`, its auxiliary randomness drawn or given, with
-`crypto::ecdsa_sha256`, hedged or not, with
-`crypto::ecdsa_sha256_recoverable`, and with Ethereum's
-`crypto::ecdsa_keccak256_recoverable`), its ECDH (`agree`, `agree_hashed`,
-`agree_point`) and its tweak in place (`tweak_xonly`); `crypto::verify` with
-`crypto::schnorr` and `crypto::ecdsa_sha256`, which checks a signature with a
+`crypto::signing_schemes::schnorr`, its auxiliary randomness drawn or given, with
+`crypto::signing_schemes::ecdsa_sha256`, hedged or not, with
+`crypto::signing_schemes::ecdsa_sha256_recoverable`, and with Ethereum's
+`crypto::signing_schemes::ecdsa_keccak256_recoverable`), its ECDH (`agree`, `agree_hashed`,
+`agree_point`), its x-only key and the parity of its y (`xonly_public_key()`,
+`xonly_parity()`) and its tweak in place (`tweak_xonly`); `crypto::verify` with
+`crypto::signing_schemes::schnorr` and `crypto::signing_schemes::ecdsa_sha256`, which checks a signature with a
 public key alone; `recover`, which finds the key of a recoverable signature
 (<<crypto-secp256k1-recovery>>, <<crypto-secp256k1-ethereum>>); the
 `public_key` type, made from its bytes by
 `public_key::from_bytes` and written by `compressed()`, `uncompressed()` and
-`xonly()` (<<crypto-secp256k1-keys>>); `to_der`, `from_der` (strict DER),
-`normalize_low_s` and `is_low_s`, ECDSA's DER and low-S forms; and
-`tweak_xonly`, the tweak of an x-only public key;
+`xonly()` (<<crypto-secp256k1-keys>>); the `xonly_public_key` type, BIP 340's
+x-only key, made by its `from_bytes`, written by `bytes()`, verifying with
+`verify`, tweaked by `tweak_add` and its tweak checked by `verify_tweak`
+(<<crypto-secp256k1-xonly>>); and the low-S members `is_low_s()` and `low_s()`
+of the ECDSA signatures;
 * `<webcpp/crypto/curves/secp256k1/tweak.hpp>`: `secret_key_tweak_add`,
 `secret_key_tweak_mul` and `secret_key_negate`, `public_key_tweak_add`,
 `public_key_tweak_mul` and `public_key_negate`, and `public_key_combine` with
 its `combine_workspace_size`: the tweaks, negation and combination of whole keys
 (<<crypto-secp256k1-tweaks>>);
-* `<webcpp/crypto/curves/secp256k1/formats.hpp>`: `encode_spki`,
-`decode_spki`, `encode_pkcs8` and `decode_pkcs8`, the keys' SPKI and PKCS#8,
-which `pem` writes as PEM text (<<crypto-secp256k1-formats>>);
+* `<webcpp/crypto/curves/secp256k1/formats.hpp>`: the formats of the keys and
+signatures for `crypto::encode`, `crypto::decode` and the types' members
+`encode` and `decode`: a public key's point, uncompressed by default,
+compressed, or its x-only key; its SPKI; the x-only key's 32 bytes; a key
+pair's secret key and PKCS#8; the PEM of either; the signatures' bytes and
+ECDSA's strict DER (<<crypto-secp256k1-formats>>);
 * `<webcpp/crypto/curves/secp256k1/ellswift.hpp>`: `ellswift_create`,
 `ellswift_encode`, `ellswift_decode` and `ellswift_xdh`, keys sent as
 random-looking bytes (<<crypto-secp256k1-ellswift>>);
@@ -129,8 +141,6 @@ include::generated/backends-keypair.adoc[]
 include::generated/backends-verify.adoc[]
 
 include::generated/backends-encodings.adoc[]
-
-include::generated/backends-tweak.adoc[]
 
 *Example.* BIP 340's first test vector, signed and verified; then the key pair
 tweaked and used again, its signature verified under the tweaked key:
@@ -159,13 +169,13 @@ overwhelming probability, but not always: `from_secret` returns
 * Keep the secret key out of logs, crash reports and source control: the key
 pair wipes its copy, the program wipes its own.
 * BIP 340's auxiliary randomness is fresh for each signature:
-`sign(crypto::schnorr, message)` draws it from `random_device`, and returns
-`entropy_unavailable` when it cannot. `sign(crypto::schnorr, message,
+`sign(crypto::signing_schemes::schnorr, message)` draws it from `random_device`, and returns
+`entropy_unavailable` when it cannot. `sign(crypto::signing_schemes::schnorr, message,
 auxiliary_random_bytes)` takes the caller's 32 bytes; a fixed value is safe
 only because the nonce also depends on the key and the message, and the
 examples pass zeros only to print fixed signatures.
-* `+crypto::verify(crypto::ecdsa_sha256, ...)+` refuses a high-S signature, as
-libsecp256k1 does: `normalize_low_s` gives the low-S form of a signature from a
+* `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, ...)+` refuses a high-S signature, as
+libsecp256k1 does, and secp256k1's ECDSA takes no other policy: the signature's `low_s()` gives its low-S form for a signature from a
 signer that does not enforce it. A verifier that normalizes before verifying
 accepts both forms of a signature, so it must not rely on the signature's bytes
 being unique
@@ -269,9 +279,10 @@ the uncompressed form without its prefix
 (link:https://ethereum.github.io/yellowpaper/paper.pdf[Ethereum's yellow paper]).
 
 `public_key::from_bytes` reads either, and a `public_key` writes itself in each:
-`compressed()`, `uncompressed()`, and BIP 340's x-only form, `xonly()`, its x
-coordinate alone, 32 bytes, which `+crypto::verify(crypto::schnorr, ...)+` takes
-as it takes the `public_key` itself. Two `public_key` values compare
+`compressed()` and `uncompressed()`. Its BIP 340 x-only key, `xonly()`, is its x
+coordinate alone, a typed `xonly_public_key` whose `bytes()` are 32, which
+`+crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...)+` takes
+as it takes the `public_key` itself (<<crypto-secp256k1-xonly>>). Two `public_key` values compare
 with `==`, and order with `+<=>+` as their compressed encodings do, the order
 MuSig2's key sorting uses
 (link:https://github.com/bitcoin/bips/blob/master/bip-0327.mediawiki[BIP 327]).
@@ -294,6 +305,47 @@ compare the `public_key` values.
 prefix before `public_key::from_bytes`, and drop it from what `uncompressed()`
 gives.
 
+[#crypto-secp256k1-xonly]
+==== The x-only public key
+
+BIP 340 keys are the x coordinate alone, 32 bytes: the key of a Schnorr
+signature, Taproot's output key, a Nostr key and MuSig2's aggregate key.
+`curves::secp256k1::xonly_public_key` is that key, typed as the `public_key`
+is (design D12), libsecp256k1's `secp256k1_xonly_pubkey`:
+
+* `xonly_public_key::from_bytes(bytes)` is BIP 340's lift_x, the point of even
+y whose x the 32 bytes are; another size, or 32 bytes that are no point's x
+(not below p, or whose x^3^ + 7 has no square root), is `invalid_public_key`;
+* `bytes()` gives the 32 bytes back, and two keys compare with `==` and order
+with `+<=>+` as their bytes do (`secp256k1_xonly_pubkey_cmp`);
+* `key.verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, signature, message)`
+and `crypto::verify` with the key last verify a BIP 340 signature;
+* `tweak_add(tweak)` is BIP 341's output key of an internal key, P + t*G: a
+`tweaked_xonly_key`, the tweaked key and the parity of its y, 0 or 1;
+`invalid_secret_key` for a tweak not below the group order;
+* `verify_tweak(tweak, tweaked)` checks that `tweaked`, key and parity, is this
+key tweaked by `tweak` (`secp256k1_xonly_pubkey_tweak_add_check`), else
+`invalid_public_key`: a Taproot output key checked against its internal key.
+
+It has no default constructor: libsecp256k1 aborts on an unset key, so every
+value is a valid key, made by `from_bytes`, a public key's `xonly()`, a key
+pair's `xonly_public_key()` and MuSig2's `aggregate_key::xonly_public_key()`.
+A key pair's `xonly_parity()` gives the parity of its public key's y, which the
+x-only key drops. Every function holds the timing guard, reads the canary and
+allocates nothing. x-only bytes that are protocol data, silent payments' inputs
+and outputs or a tweak's input, stay bytes: `bytes()` gives them.
+
+include::generated/backends-xonly_public_key.adoc[]
+
+*Pitfalls.*
+
+* 32 bytes are no key: `crypto::verify` of `schnorr` takes the typed key alone.
+Make it with `from_bytes` where the bytes arrive, and handle
+`invalid_public_key` there.
+* A key pair's public key of odd y and its x-only key differ in that bit: the
+x-only key verifies the key pair's Schnorr signatures, BIP 340 negating the
+secret where y is odd; the parity is `xonly_parity()`.
+
 [#crypto-secp256k1-recovery]
 ==== Recoverable signatures
 
@@ -304,16 +356,16 @@ made it
 paper, appendix F]). An ECDSA signature fits up to four keys, and the
 recovery id, 0 to 3, names the one that made it
 (link:https://www.secg.org/sec1-v2.pdf[SEC 1, section 4.1.6]).
-`sign(crypto::ecdsa_sha256_recoverable, input)` gives a
+`sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` gives a
 `recoverable_signature`, 65 bytes, r, s and the id, with the same r and s as
-`sign(crypto::ecdsa_sha256, input)`, and
-`recover(crypto::ecdsa_sha256_recoverable, signature, input)` returns the
+`sign(crypto::signing_schemes::ecdsa_sha256, input)`, and
+`recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)` returns the
 `public_key` from that signature (65 bytes received are made into one with
 `recoverable_signature::from_bytes`) and the same input, the message it hashes or
-a digest marked `crypto::prehashed`. It refuses with `invalid_signature` an id
-above 3, an r or an s not below the group order, and a signature from which no
-key is recovered. Ethereum's digest is Keccak-256's, not SHA-256's: its scheme
-is `crypto::ecdsa_keccak256_recoverable` (<<crypto-secp256k1-ethereum>>).
+a digest marked `crypto::signing_schemes::prehashed`. It refuses with `invalid_signature` an id
+above 3, an r or an s not below the group order, a high S, before recovery, and
+a signature from which no key is recovered. Ethereum's digest is Keccak-256's, not SHA-256's: its scheme
+is `crypto::signing_schemes::ecdsa_keccak256_recoverable` (<<crypto-secp256k1-ethereum>>).
 
 include::generated/backends-recovery.adoc[]
 
@@ -331,7 +383,7 @@ include::{examples}/recover_signer.cpp[tag=program]
 include::{examples}/recover_signer.expected[]
 ----
 
-`sign(crypto::ecdsa_sha256, input, extra_entropy)` is ECDSA's hedged form,
+`sign(crypto::signing_schemes::ecdsa_sha256, input, extra_entropy)` is ECDSA's hedged form,
 which takes 32 more bytes, drawn from
 `random_device` and new for each signature, and mixes them into RFC 6979's
 nonce, as the RFC's variant with additional data allows
@@ -363,16 +415,16 @@ extra data leaves the signature deterministic, as plain RFC 6979.
 
 Ethereum signs with recoverable ECDSA over Keccak-256
 (link:https://ethereum.github.io/yellowpaper/paper.pdf[Ethereum's yellow
-paper, appendix F]), the scheme `crypto::ecdsa_keccak256_recoverable`.
-`sign(crypto::ecdsa_keccak256_recoverable, input)` gives the
+paper, appendix F]), the scheme `crypto::signing_schemes::ecdsa_keccak256_recoverable`.
+`sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, input)` gives the
 `recoverable_signature` of <<crypto-secp256k1-recovery>>, r, s with a low S as
 EIP-2 requires (link:https://eips.ethereum.org/EIPS/eip-2[EIP-2]) and the
-recovery id, and `recover(crypto::ecdsa_keccak256_recoverable, signature,
+recovery id, and `recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, crypto::verification_policies::low_s_only, signature,
 input)` gives the signer's `public_key`. The input is a message, which the call
 hashes with Keccak-256 (`webcpp::hash::keccak_256`, the original padding, never
 SHA3-256), or the 32-byte digest the program builds, given as
-`+crypto::prehashed{digest}+`. The scheme has no `crypto::verify`, as
-`crypto::ecdsa_sha256_recoverable` has none: Ethereum compares the key
+`+crypto::signing_schemes::prehashed{digest}+`. The scheme has no `crypto::verify`, as
+`crypto::signing_schemes::ecdsa_sha256_recoverable` has none: Ethereum compares the key
 recovered, or its address, with the one expected. It has no asynchronous form,
 as no operation of secp256k1's has one.
 
@@ -442,15 +494,18 @@ include::{examples}/ethereum_personal_sign.expected[]
 
 *Pitfalls.*
 
-* A message signed with `crypto::ecdsa_keccak256_recoverable` and recovered
-under `crypto::ecdsa_sha256_recoverable`, or the other way round, is hashed
+* A message signed with `crypto::signing_schemes::ecdsa_keccak256_recoverable` and recovered
+under `crypto::signing_schemes::ecdsa_sha256_recoverable`, or the other way round, is hashed
 with the other hash and gives another key, not an error: both schemes give one
 signature type, and the comparison with the key expected is the check.
 * Give the scheme the digest the protocol signs: a message passed in place of
 EIP-191's digest is hashed without its prefix and recovers another key.
-* `recover` accepts a high S, as libsecp256k1's recovery and Ethereum's
-`ecrecover` do; `sign` gives a low S always. A node that applies EIP-2 to a
-transaction checks `is_low_s` of its r and s itself.
+* `recover` takes `low_s_only` alone and refuses a high S before recovery, as
+EIP-2 does for a transaction, although libsecp256k1's recovery and Ethereum's
+`ecrecover` precompile accept one; `sign` gives a low S always. A program that
+must recover a high-S signature makes it low first with the recoverable
+signature's `low_s()`, which replaces s and flips the recovery id's bit 0,
+which keeps the signer.
 
 [#crypto-secp256k1-tweaks]
 ==== Tweaks, negation and combination
@@ -540,49 +595,96 @@ key with the same name
 curve holds RFC 5915's ECPrivateKey: the secret, and optionally the curve and
 the public key (link:https://www.rfc-editor.org/rfc/rfc5915[RFC 5915]).
 
-`<webcpp/crypto/curves/secp256k1/formats.hpp>` writes and reads them:
+`<webcpp/crypto/curves/secp256k1/formats.hpp>` registers secp256k1's formats
+into webcpp::codecs, for `crypto::encode(format, value)`,
+`crypto::decode<T>(format, input)` and the types' members `encode` and
+`decode` (<<crypto-key-formats>>). Each has one layout, fixed bytes around the
+key's own:
 
-* `encode_spki` writes the SPKI of a `public_key` with the secp256k1 OID, its
-point compressed, 56 bytes (the default), or uncompressed, 88 bytes, into a
-buffer of at least `max_spki_size` bytes; `decode_spki` reads either back;
-* `encode_pkcs8` writes a key pair's PKCS#8, 135 bytes, into a buffer of at
-least `max_pkcs8_size`: version 0, and an ECPrivateKey of version 1 with the
-uncompressed public key and no curve inside it, which is the form OpenSSL
-writes for a key in its default uncompressed form: OpenSSL's point form is
-uncompressed unless a program sets it, and it includes the public key when it
-encodes a private key unless told not to
+* `formats::spki` writes 88 bytes: 23 that name id-ecPublicKey and secp256k1
+and open the BIT STRING, then the 65-byte uncompressed point, as OpenSSL writes
+a key in its default form and node exports one. `formats::spki(formats::compressed)`
+writes 56 bytes, the same AlgorithmIdentifier around the compressed point.
+Decoding, `formats::spki` reads either, each named form its own alone, the
+point checked as `public_key::from_bytes` checks it. The default was the
+compressed SPKI before this version; an SPKI a program stored then still
+decodes, and `spki(formats::compressed)` writes it again.
+* `formats::raw` is the point itself, 65 bytes, or 33 with
+`formats::compressed`: `uncompressed()`, `compressed()` and `from_bytes` under
+the format's name, with the errors of `from_bytes`. `formats::raw(formats::xonly)`
+writes the key's BIP 340 x-only key, `xonly().bytes()`, 32 bytes, as Nostr
+publishes a key; it encodes only, since 32 bytes are an `xonly_public_key`,
+which `crypto::decode<xonly_public_key>(formats::raw(formats::xonly), bytes)`
+gives (BIP 340's lift of x, the point of even y). Decoding them into a
+`public_key` stops the build with a message that names `xonly_public_key`.
+* `formats::pkcs8` writes 135 bytes: version 0, the same algorithm, and an
+ECPrivateKey of version 1 with the secret and the uncompressed public key,
+without the curve inside it. That is the form OpenSSL writes for a key in its
+default uncompressed form: OpenSSL's point form is uncompressed unless a
+program sets it, and it includes the public key when it encodes a private key
+unless told not to
 (link:https://docs.openssl.org/master/man7/EVP_PKEY-EC/[OpenSSL's EVP_PKEY-EC]);
-`decode_pkcs8` reads it into a key pair, made as `keypair::from_secret` makes one.
+decoded, it is a key pair made as `keypair::from_secret` makes one, its signing
+context from `std::pmr::get_default_resource()`. A key pair's `formats::raw`
+is its secret key, `secret()` and `from_secret` under the format's name. Both
+are secret: their results are `codecs::secret_bytes<N>`, wiped when they go. A
+key pair's decodes are not `noexcept`: the default resource's allocation may
+throw, as in `from_secret`, and the exception reaches the caller, every
+secret buffer wiped. A program that keeps its allocations in its own arena
+(<<crypto-memory>>) decodes with
+`keypair::decode(format, input, resource)`, `raw`, `pkcs8` or
+`pem(formats::pkcs8)`, its context from that resource, as
+`from_secret(secret, resource)` takes it, with the same errors.
+* An ECDSA signature's `formats::raw` is its 64 bytes, r then s, and
+`formats::der` its strict DER, BIP 66's, 8 to 72 bytes, written by
+libsecp256k1's `secp256k1_ecdsa_signature_serialize_der` and read by its
+`secp256k1_ecdsa_signature_parse_der`, its exact size known before any write.
+DER refuses r or s 0 or not below n with `invalid_signature`, and reads only
+the DER it writes again. A recoverable signature's `formats::raw` is its 65
+bytes, a BIP 340 signature's its 64; neither has a DER form, and asking for
+one stops the build with a message that says so.
 
-The decoders are strict: they accept exactly the bytes the encoders write, and
-refuse anything else with `invalid_encoding`. The point must be on the curve,
-the secret below the group order, and the public key inside a PKCS#8 the
-secret's own: `decode_pkcs8` makes the key pair, encodes it again and compares
-the whole input. The encoders refuse a short buffer with `invalid_input_size`
-and a moved-from key pair with `invalid_state`, and write nothing then. The
-tests read OpenSSL's keys and give OpenSSL webcpp's, natively and on WASI, and
-under Emscripten round-trip every encoding through node's `crypto` module.
+`crypto::formats::max_encoded_size<Format, T>` sizes a caller's buffer: 65,
+33 and 32, 88 and 56, 32, 32, 135, 64, 72 and 65. Every encoder refuses a
+moved-from key pair with `invalid_state` and a buffer shorter than the exact
+encoding with `codecs::error::output_too_small`, writing nothing then.
+
+The decoders are strict (design D30): they accept exactly the bytes the
+encoders write, and refuse anything else, each with its error: `spki` and
+`pkcs8` with `invalid_encoding`; a public key's and an x-only key's `raw` with
+`invalid_public_key`, as `from_bytes` refuses it; a key pair's `raw` with
+`invalid_key_size` or `invalid_secret_key`, as `from_secret` refuses it; `der`
+and a signature's `raw` with `invalid_signature`. The point
+must be on the curve, the secret below the group order, and the public key
+inside a PKCS#8 the secret's own: the decoder makes the key pair and compares
+its point with the one the file carries. The tests read OpenSSL's keys and give
+OpenSSL webcpp's, natively and on WASI; under Emscripten node's `crypto`
+module, `createPrivateKey`, `createPublicKey` and `export`, gives back the
+SPKI and the PKCS#8 crypto writes, byte for byte. Of Wycheproof's 752
+secp256k1 ECDH peer keys, the 474 SPKIs in either form whose point is on the
+curve decode, and the rest are refused; the 109 keys of its ECDSA file decode
+from their point, their SPKI and their PEM and encode to the same bytes
+(link:https://github.com/C2SP/wycheproof[Wycheproof]).
 
 A configuration file, a terminal or a form carries text, not DER. PEM is the
 DER in base64 between a `-----BEGIN PUBLIC KEY-----` or
 `-----BEGIN PRIVATE KEY-----` line and its `-----END` line
 (link:https://www.rfc-editor.org/rfc/rfc7468[RFC 7468]), the form OpenSSL's
-`-pubout` and `genpkey` write. `pem::armour` and `pem::unarmour`
-(`<webcpp/crypto/pem.hpp>`, <<crypto-key-formats>>) write and read it around
-these functions' bytes, with the labels `pem::public_key_label` and
-`pem::private_key_label`, as strictly as the decoders read DER: another label,
-lines of another length than 64 or a carriage return are `invalid_encoding`.
-PEM needs libsodium's target, whose base64 runs in a time that does not depend
-on the bytes, those of a private key included: a program that writes or reads
-PEM links `/webcpp/crypto//pem-default` (or `/third_party//sodium`) beside
-`/third_party//secp256k1`. The tests compare the text that `pem::armour`
-writes with that of OpenSSL's `PEM_write_bio_PUBKEY` and
-`PEM_write_bio_PrivateKey`, character for character.
+`-pubout` and `genpkey` write: `formats::pem(formats::spki)`, 174 characters
+(130 compressed), and `formats::pem(formats::pkcs8)`, 237, through codecs'
+armor, in a time that does not depend on the bytes, decoded in place with no
+heap. It reads PEM as Windows and OpenSSL's tools write it, with CRLF lines or
+without its final line feed, and refuses text before BEGIN with
+`codecs::error::invalid_prefix`, and a payload longer than the format's DER, an
+RSA key's SPKI labelled `PUBLIC KEY` among them, with `invalid_encoding`. The
+tests compare the text crypto writes with that of OpenSSL's
+`PEM_write_bio_PUBKEY` and `PEM_write_bio_PrivateKey`, character for character.
 
 include::generated/backends-key_formats.adoc[]
 
 *Example.* A server's key pair from the fixed secret `0x11` repeated: its
-public key written as PEM SPKI for a configuration file and read back, and its
+public key written as PEM SPKI for a configuration file and read back, a
+compressed SPKI read back too, its x-only key printed and read back, and its
 key pair written as PEM PKCS#8 for its own key file, never printed, and read
 back:
 
@@ -603,19 +705,24 @@ things at once. RFC 5915 makes the curve and the public key optional inside
 ECPrivateKey (link:https://www.rfc-editor.org/rfc/rfc5915[RFC 5915]), so a
 PKCS#8 can carry a public key that is not its secret's; a program that shows or
 checks that key, rather than the one the secret gives, trusts the wrong key.
-`decode_pkcs8` refuses such a file.
+`formats::pkcs8` refuses such a file.
 * X9.62's hybrid point form, prefix 06 or 07, is refused: RFC 5480 forbids it
 in an SPKI (link:https://www.rfc-editor.org/rfc/rfc5480[RFC 5480]).
 * OpenSSL keeps a key's point form through its DER and PEM encodings
 (link:https://docs.openssl.org/master/man7/EVP_PKEY-EC/[OpenSSL's EVP_PKEY-EC]),
 so a key set to the compressed form carries its compressed point inside the
-PKCS#8 too, 102 bytes, which `decode_pkcs8` refuses: export the key in
+PKCS#8 too, 102 bytes, which `formats::pkcs8` refuses: export the key in
 OpenSSL's default uncompressed form, and choose the SPKI's form when writing
 it.
-* The PKCS#8 these functions write holds the secret key in clear, and so does
+* The PKCS#8 these formats write holds the secret key in clear, and so does
 its PEM text: base64 is an encoding, not encryption. Keep both where only the
 program reads them, out of source control, or seal them at rest
-(<<crypto-wallets-key>>), and wipe the buffers when done, as `secure::secret<N>` does.
+(<<crypto-wallets-key>>); the results wipe themselves, and a buffer of the
+program's own is the program's to wipe, as `secure::secret<N>` does.
+* A program that stored SPKIs or compared them as bytes before this version
+wrote them compressed, 56 bytes; the default is now the uncompressed 88. Both
+decode with `formats::spki`; to write the same bytes again, name
+`formats::spki(formats::compressed)`.
 
 [#crypto-secp256k1-ellswift]
 ==== ElligatorSwift: keys that look like noise
@@ -710,8 +817,8 @@ signature. `<webcpp/crypto/curves/secp256k1/musig.hpp>`, namespace
 
 * `key_aggregate` aggregates the signers' keys, in the order given, into an
 `aggregate_key`; sort them first with `std::ranges::sort`, since the order of
-`public_key` is BIP 327's KeySort. Its `xonly_public_key` is the key the
-signature verifies under; `tweak_add` and `tweak_xonly_add` tweak it as a
+`public_key` is BIP 327's KeySort. Its `xonly_public_key()`, a typed
+`curves::secp256k1::xonly_public_key`, is the key the signature verifies under; `tweak_add` and `tweak_xonly_add` tweak it as a
 protocol asks;
 * `generate_nonce` makes one signer's nonce for one signature from its key pair,
 its randomness drawn inside: a `secret_nonce` to keep and a `public_nonce` to
@@ -721,7 +828,7 @@ send;
 * `partial_sign` signs this signer's part, consuming its secret nonce;
 `partial_signature_verify` checks one signer's part, and
 `partial_signature_aggregate` adds the parts into 64 bytes that
-`+crypto::verify(crypto::schnorr, ...)+` checks;
+`+crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...)+` checks;
 * `parse_public_nonce`, `parse_aggregate_nonce` and `parse_partial_signature`
 read what the other signers send, and the `serialize_` functions write it.
 

@@ -31,26 +31,27 @@
      backend that completes by itself each stops the build, as its synchronous form does: only
      AES-GCM seals and opens there.
    - Ed25519: `async_from_secret` (a key pair from its seed), `async_generate`,
-     `async_sign(executor, key_pair, crypto::eddsa, message, token)` and
-     `async_verify(executor, crypto::eddsa, signature, message, public_key[, policy], token)`,
-     over `curves::ed25519::basic_keypair::sign` and `crypto::verify`, with their inputs: the
-     message itself, never a digest, the typed `curves::ed25519::signature` and the typed
-     `curves::ed25519::public_key`. Under `crypto::eddsa_prehashed` (Ed25519ph), the same
-     functions take `crypto::prehashed{digest}`, the message's SHA-512, on a native backend
-     alone: WebCrypto has no Ed25519ph, and the browser's backend stops the build. A key pair of
-     an algorithm WebCrypto lacks (secp256k1) is not here: call its own `sign`.
+     `async_sign(executor, key_pair, crypto::signing_schemes::eddsa, message, token)` and
+     `async_verify(executor, crypto::signing_schemes::eddsa,
+ crypto::verification_policies::canonical, signature, message, public_key, token)`, over
+ `curves::ed25519::basic_keypair::sign` and `crypto::verify`, with their inputs: the message itself,
+ never a digest, the typed `curves::ed25519::signature` and the typed `curves::ed25519::public_key`.
+ Under `crypto::signing_schemes::eddsa_prehashed` (Ed25519ph), the same functions take
+ `crypto::signing_schemes::prehashed{digest}`, the message's SHA-512, on a native backend alone:
+ WebCrypto has no Ed25519ph, and the browser's backend stops the build. A key pair of an algorithm
+ WebCrypto lacks (secp256k1) is not here: call its own `sign`.
    - X25519: `async_from_secret` (a key pair from its secret key), `async_generate` and
      `async_agree(executor, key_pair, peer_public_key, token)`, over
      `curves::x25519::basic_keypair::agree`, the peer's key a `curves::x25519::public_key`.
    - P-256: `async_from_secret` (a key pair from its secret scalar), `async_generate`,
-     `async_sign(executor, key_pair, crypto::ecdsa_sha256, input, token)` and
-     `async_verify(executor, crypto::ecdsa_sha256, signature, input, public_key, token)`, ECDSA
-     over `curves::p256::basic_keypair::sign` and `crypto::verify`, with their inputs: the typed
-     `curves::p256::ecdsa_signature`, and the message, hashed with SHA-256, as WebCrypto's ECDSA
-     with SHA-256 hashes it, or
-     `crypto::prehashed{digest}` (which the browser's backend, with no prehash mode, will refuse
-     at compile time); and `async_agree`, ECDH's raw x coordinate (WebCrypto's `deriveBits`), over
-     `curves::p256::basic_keypair::agree`.
+     `async_sign(executor, key_pair, crypto::signing_schemes::ecdsa_sha256, input, token)` and
+     `async_verify(executor, crypto::signing_schemes::ecdsa_sha256, policy, signature, input,
+ public_key, token)`, the policy `crypto::verification_policies::low_s_only` or `any_s`, ECDSA over
+ `curves::p256::basic_keypair::sign` and `crypto::verify`, with their inputs: the typed
+ `curves::p256::ecdsa_signature`, and the message, hashed with SHA-256, as WebCrypto's ECDSA with
+ SHA-256 hashes it, or `crypto::signing_schemes::prehashed{digest}` (which the browser's backend,
+ with no prehash mode, will refuse at compile time); and `async_agree`, ECDH's raw x coordinate
+ (WebCrypto's `deriveBits`), over `curves::p256::basic_keypair::agree`.
  - The heavy functions (design D32's list) take the work executor first (a
    `webcpp::asio::thread_pool`'s): they check their guards on the caller's thread, run the work on
    the work executor and complete on the handler's associated executor, with webcpp::hash's
@@ -62,7 +63,7 @@
  `C::async_from_key(executor, key_bytes, token)`, `K::async_generate(executor, token)`,
  `key_pair.async_sign(executor, scheme, input, token)`,
  `key_pair.async_agree(executor, peer, token)` (X25519, P-256),
- `public_key.async_verify(executor, scheme, signature, input[, policy], token)`, and every AEAD's
+ `public_key.async_verify(executor, scheme, policy, signature, input, token)`, and every AEAD's
  and box's `aead.async_seal` and `aead.async_open`. The classes declare them and this header
  defines them, so that a curve's or a cipher's header never includes Asio; the free function calls
  the member, which runs the synchronous member, so that the four forms of an operation share their
@@ -163,12 +164,14 @@ namespace detail {
  *   `ecdsa_sha256_t` for P-256) and the message itself, as `std::span<std::uint8_t const>`,
  *   which for P-256 the engine hashes with SHA-256, as WebCrypto's ECDSA does (a marker never
  *   reaches it: `can_sign` refuses one on a backend that completes by itself);
- * - `verify(executor, scheme, signature, input, public_key, policy, token)` for Ed25519, its
- *   signature `curves::ed25519::signature`, its message span, its key
- *   `curves::ed25519::public_key`, by value, and its policy `curves::ed25519::strict_t`, and
- *   `verify(executor, scheme, signature, input, public_key, token)` for P-256, its signature
- *   `curves::p256::ecdsa_signature`, by value, its key P-256's `basic_public_key` and the message
- *   itself, as `std::span<std::uint8_t const>`, which the engine hashes with SHA-256;
+ * - `verify(executor, scheme, policy, signature, input, public_key, token)`: for Ed25519, the
+ *   policy `verification_policies::canonical_t`, its signature `curves::ed25519::signature`, its
+ *   message span and its key `curves::ed25519::public_key`, by value; for P-256, the policy
+ *   `verification_policies::low_s_only_t` or `any_s_t`, which crypto has applied to the public
+ *   signature before the engine is named (`p256_engine_verify_initiation`: a high S under
+ *   `low_s_only` completes with `invalid_signature`, the engine never called), its signature
+ * `curves::p256::ecdsa_signature`, by value, its key P-256's `basic_public_key` and the message
+ * itself, as `std::span<std::uint8_t const>`, which the engine hashes with SHA-256;
  * - `agree(executor, key_pair, peer_public_key, token)` for X25519 and for P-256, its key pair
  *   and its peer's key the curve's types.
  * A signature's input reaches the engine as a view, by value (`detail::kept_input`), never as a
@@ -262,6 +265,47 @@ auto complete_by_post(Executor const& completion_executor, CompletionToken& comp
         post_initiation{}, completion_token, completion_executor, std::move(bound_call));
 }
 
+/**
+ * The initiation of P-256's `async_verify` on a backend that completes by itself: the verification
+ * policy is applied to the public signature first, as the synchronous `verify` applies it before
+ * any backend call (design D9), so that a signature it refuses, a high S under `low_s_only` or an r
+ * or an s out of range, completes with `invalid_signature` through a post to the executor and the
+ * engine is never called; any other is given to the engine's `verify` with the concrete handler.
+ * Both arms take the same handler, so the completion token's `async_result` is the one of
+ * `void(boost::system::error_code)` whatever the arm.
+ *
+ * @tparam Backend The backend that completes by itself.
+ */
+template <class Backend>
+struct p256_engine_verify_initiation {
+    /**
+     * Applies the policy, then posts the refusal or calls the engine.
+     *
+     * @param completion_handler The completion handler.
+     * @param completion_executor The executor the completion is posted to.
+     * @param verification_policy `verification_policies::low_s_only` or `any_s`.
+     * @param signature_value The signature, copied into the operation.
+     * @param signing_input The message's view, kept by value.
+     * @param public_key The caller's key, which is the caller's until the completion.
+     */
+    template <class Handler, class Executor, class Policy, class Signature, class Input,
+              class PublicKey>
+    void operator()(Handler&& completion_handler, Executor const& completion_executor,
+                    Policy verification_policy, Signature const& signature_value,
+                    Input signing_input, PublicKey const* public_key) const {
+        if (!p256_policy_admits<Policy>(signature_value.bytes())) {
+            boost::system::error_code const refused = error::invalid_signature;
+            webcpp::asio::post(
+                completion_executor,
+                webcpp::asio::append(std::forward<Handler>(completion_handler), refused));
+            return;
+        }
+        async_engine<Backend>::verify(completion_executor, signing_schemes::ecdsa_sha256,
+                                      verification_policy, signature_value, signing_input,
+                                      *public_key, std::forward<Handler>(completion_handler));
+    }
+};
+
 /** Whether `Type` is an AES-GCM, `ciphers::gcm<Cipher>`. */
 template <class Type>
 inline constexpr bool is_gcm_v = false;
@@ -334,9 +378,27 @@ inline constexpr bool is_p256_public_key_v<curves::p256::basic_public_key<Backen
  */
 template <class Scheme, class Key>
 inline constexpr bool has_async_verifier_v =
-    ((std::is_same_v<Scheme, eddsa_t> || std::is_same_v<Scheme, eddsa_prehashed_t>) &&
+    ((std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
+      std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) &&
      std::is_same_v<Key, curves::ed25519::public_key>) ||
-    (std::is_same_v<Scheme, ecdsa_sha256_t> && is_p256_public_key_v<Key>);
+    (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> && is_p256_public_key_v<Key>);
+
+/**
+ * Stops the build: no `async_verify` checks a signature of `Scheme` against this public key; the
+ * message names the keys and schemes the asynchronous family has. Both catch-alls of
+ * `async_verify`, with a policy and of the arity before the policies, give it.
+ *
+ * @tparam Scheme The scheme tag given, which makes the refusal dependent.
+ */
+template <class Scheme>
+constexpr void refuse_async_verify_key() noexcept {
+    static_assert(
+        refused_v<Scheme>,
+        "webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or "
+        "crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or "
+        "crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the "
+        "algorithms WebCrypto has: call crypto::verify for the others.");
+}
 
 /**
  * Stops the build with the one reason the key pair `Keypair` does not sign `Input` with `Scheme`:
@@ -350,10 +412,12 @@ inline constexpr bool has_async_verifier_v =
 template <class Keypair, class Scheme, class Input>
 constexpr void refuse_async_sign() noexcept {
     if constexpr (!signs_with_v<Keypair, Scheme>) {
-        static_assert(refused_v<Scheme>,
-                      "webcpp::crypto: async_sign: this key pair does not sign with this scheme: "
-                      "an Ed25519 key pair signs with crypto::eddsa or crypto::eddsa_prehashed, a "
-                      "P-256 key pair with crypto::ecdsa_sha256.");
+        static_assert(
+            refused_v<Scheme>,
+            "webcpp::crypto: async_sign: this key pair does not sign with this scheme: an "
+            "Ed25519 key pair signs with crypto::signing_schemes::eddsa or "
+            "crypto::signing_schemes::eddsa_prehashed, a P-256 key pair with "
+            "crypto::signing_schemes::ecdsa_sha256.");
     } else {
         check_input<Scheme, Input, typename key_backend<Keypair>::type>();
     }
@@ -414,7 +478,7 @@ constexpr void refuse_async_agree_keypair() noexcept {
  */
 template <class Keypair, class Scheme>
 inline constexpr bool ed25519ph_on_browser_v =
-    is_ed25519_keypair_v<Keypair> && std::is_same_v<Scheme, eddsa_prehashed_t> &&
+    is_ed25519_keypair_v<Keypair> && std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t> &&
     asynchronous_backend_v<typename key_backend<Keypair>::type>;
 
 /**
@@ -545,48 +609,51 @@ auto initiate_sign(Executor const& completion_executor, Keypair const& key_pair,
 }
 
 /**
- * Ed25519's `async_verify` once its guard is held, for the free functions and the members, with
- * and without the policy, under `eddsa` and `eddsa_prehashed`: the scheme, the signature and the
- * input checked as `crypto::can_verify` checks them, then the engine of a backend that completes
- * by itself (`eddsa` alone: the public functions refuse `eddsa_prehashed` there first), or the
- * key's `verify` run when the operation is initiated.
+ * Ed25519's `async_verify` once its guard is held, for the free functions and the members, under
+ * `eddsa` and `eddsa_prehashed`: the scheme, the policy, the signature and the input checked as
+ * `crypto::can_verify` checks them, then the engine of a backend that completes by itself
+ * (`eddsa` alone: the public functions refuse `eddsa_prehashed` there first), or the key's
+ * `verify` run when the operation is initiated.
  *
  * @tparam Backend The backend.
  * @tparam Scheme `eddsa_t` or `eddsa_prehashed_t`; another scheme stops the build.
+ * @tparam Policy `verification_policies::canonical_t`; another type stops the build.
  * @tparam Signature `curves::ed25519::signature`; another type stops the build.
  * @param completion_executor The executor the completion is posted to.
  * @param signature_value The signature, copied into the operation.
  * @param signing_input The message, or under `eddsa_prehashed` the marker of its SHA-512.
  * @param public_key The public key, copied into the operation.
- * @param verification_policy `curves::ed25519::strict`.
  * @param completion_token The completion token.
  * @return What the completion token's `async_result` gives.
  */
-template <class Backend, class Scheme, class Executor, class Signature, class Input,
+template <class Backend, class Scheme, class Policy, class Executor, class Signature, class Input,
           class CompletionToken>
 auto initiate_verify_ed25519(Executor const& completion_executor, Signature const& signature_value,
                              Input const& signing_input,
                              curves::ed25519::public_key const& public_key,
-                             [[maybe_unused]] curves::ed25519::strict_t verification_policy,
                              CompletionToken&& completion_token) {
-    if constexpr (!std::is_same_v<Scheme, eddsa_t> && !std::is_same_v<Scheme, eddsa_prehashed_t>) {
-        static_assert(refused_v<Scheme>,
-                      "webcpp::crypto: an Ed25519 public key verifies crypto::eddsa or "
-                      "crypto::eddsa_prehashed.");
-    } else if constexpr (!check_signature<curves::ed25519::signature, Signature, Scheme>()) {
-        // Never compiled into a program: check_signature stopped the build.
+    if constexpr (!std::is_same_v<Scheme, signing_schemes::eddsa_t> &&
+                  !std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
+        static_assert(
+            refused_v<Scheme>,
+            "webcpp::crypto: an Ed25519 public key verifies crypto::signing_schemes::eddsa or "
+            "crypto::signing_schemes::eddsa_prehashed.");
+    } else if constexpr (!check_policy<Policy, Scheme, curves::ed25519::public_key>() ||
+                         !check_signature<curves::ed25519::signature, Signature, Scheme>()) {
+        // Never compiled into a program: check_policy or check_signature stopped the build.
     } else if constexpr (!input_valid_v<Scheme, Input, Backend>) {
         check_input<Scheme, Input, Backend>();
     } else if constexpr (asynchronous_backend_v<Backend>) {
-        return async_engine<Backend>::verify(
-            completion_executor, eddsa, signature_value, kept_input(signing_input), public_key,
-            verification_policy, std::forward<CompletionToken>(completion_token));
+        return async_engine<Backend>::verify(completion_executor, signing_schemes::eddsa,
+                                             verification_policies::canonical, signature_value,
+                                             kept_input(signing_input), public_key,
+                                             std::forward<CompletionToken>(completion_token));
     } else {
         return complete_by_post(
             completion_executor, completion_token,
             [signature_value, kept = kept_input(signing_input), public_key]() noexcept {
-                return public_key.template verify<Backend>(Scheme{}, signature_value, kept,
-                                                           curves::ed25519::strict);
+                return public_key.template verify<Backend>(
+                    Scheme{}, verification_policies::canonical, signature_value, kept);
             });
     }
 }
@@ -927,12 +994,13 @@ auto async_open(Executor const& completion_executor, Box& keyed_box,
  * The free form of the member `key_pair.async_sign`, which it calls with the arguments after
  * `key_pair`.
  *
- * Ed25519 signs the message with `crypto::eddsa`, or with `crypto::eddsa_prehashed` (Ed25519ph)
- * `crypto::prehashed{digest}`, the message's 64-byte SHA-512, on a native backend alone (WebCrypto
- * has no Ed25519ph: the browser's backend stops the build first); P-256 signs with
- * `crypto::ecdsa_sha256` the message, which it hashes with SHA-256, as WebCrypto's ECDSA with
- * SHA-256 signs, or `crypto::prehashed{digest}` (RFC 6979's nonce: the same key and input give the
- * same signature; S low).
+ * Ed25519 signs the message with `crypto::signing_schemes::eddsa`, or with
+ * `crypto::signing_schemes::eddsa_prehashed` (Ed25519ph)
+ * `crypto::signing_schemes::prehashed{digest}`, the message's 64-byte SHA-512, on a native backend
+ * alone (WebCrypto has no Ed25519ph: the browser's backend stops the build first); P-256 signs with
+ * `crypto::signing_schemes::ecdsa_sha256` the message, which it hashes with SHA-256, as WebCrypto's
+ * ECDSA with SHA-256 signs, or `crypto::signing_schemes::prehashed{digest}` (RFC 6979's nonce: the
+ * same key and input give the same signature; S low).
  *
  * The key pair, the scheme and the input are checked as `crypto::can_sign` checks them, before
  * anything else: another pair stops the build with its reason, and so does a marker on a backend
@@ -943,18 +1011,19 @@ auto async_open(Executor const& completion_executor, Box& keyed_box,
  * `curves::p256::basic_keypair<Backend>`; the other key pairs are not in WebCrypto: call the key
  * pair's own `sign`.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
- * @tparam Scheme `crypto::eddsa_t` or `crypto::eddsa_prehashed_t` for Ed25519,
- * `crypto::ecdsa_sha256_t` for P-256.
+ * @tparam Scheme `crypto::signing_schemes::eddsa_t` or `crypto::signing_schemes::eddsa_prehashed_t`
+ * for Ed25519, `crypto::signing_schemes::ecdsa_sha256_t` for P-256.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
- * empty included, or for P-256 `crypto::prehashed<32>`; under `crypto::eddsa_prehashed`,
- * `crypto::prehashed<64>` alone.
+ * empty included, or for P-256 `crypto::signing_schemes::prehashed<32>`; under
+ * `crypto::signing_schemes::eddsa_prehashed`, `crypto::signing_schemes::prehashed<64>` alone.
  * @tparam CompletionToken Any completion token for the signature `completion_token` states.
  * @param completion_executor The executor the completion is posted to.
  * @param key_pair The key pair.
- * @param signing_scheme `crypto::eddsa`, `crypto::eddsa_prehashed` or `crypto::ecdsa_sha256`.
- * @param signing_input The message, or for P-256 `crypto::prehashed{digest}`, its 32-byte SHA-256
- * digest, or under `crypto::eddsa_prehashed` `crypto::prehashed{digest}`, its 64-byte SHA-512
- * digest.
+ * @param signing_scheme `crypto::signing_schemes::eddsa`,
+ * `crypto::signing_schemes::eddsa_prehashed` or `crypto::signing_schemes::ecdsa_sha256`.
+ * @param signing_input The message, or for P-256 `crypto::signing_schemes::prehashed{digest}`, its
+ * 32-byte SHA-256 digest, or under `crypto::signing_schemes::eddsa_prehashed`
+ * `crypto::signing_schemes::prehashed{digest}`, its 64-byte SHA-512 digest.
  * @param completion_token The completion token, of signature `void(error_code, signature)`, the
  * signature the key pair's type, `curves::ed25519::signature` or `curves::p256::ecdsa_signature`
  * (r then s, IEEE P1363's form, WebCrypto's); on an error the signature of zeros
@@ -1004,26 +1073,29 @@ void async_sign([[maybe_unused]] Executor const& completion_executor,
 }
 
 /**
- * Verifies an Ed25519 signature (RFC 8032's pure Ed25519), asynchronously, strictly:
- * `crypto::verify<Backend>(crypto::eddsa, signature_value, message_bytes, public_key)` run when the
- * operation is initiated, its result posted to `completion_executor`.
+ * Verifies an Ed25519 signature (RFC 8032's pure Ed25519) under a verification policy,
+ * asynchronously: `crypto::verify<Backend>(crypto::signing_schemes::eddsa,
+ * crypto::verification_policies::canonical, ...)` run when the operation is initiated, its result
+ * posted to `completion_executor`.
  *
  * The free form of the member `public_key.async_verify<Backend>`, which it calls with the
- * arguments other than `public_key`, the scheme `crypto::eddsa` among them, and which runs the
- * key's `verify`, with the same work.
+ * arguments other than `public_key`, the scheme `crypto::signing_schemes::eddsa` among them, and
+ * which runs the key's `verify`, with the same work.
  *
- * The signature and the input are checked as `crypto::can_verify` checks them, before anything
- * else: a signature of another type, bytes included, stops the build, and so does a marker
- * (Ed25519 signs the message itself). The message's bytes are the caller's until the completion;
- * the signature and the public key are copied.
+ * The policy, the signature and the input are checked as `crypto::can_verify` checks them, before
+ * anything else: another policy than `canonical` stops the build, as does a signature of another
+ * type, bytes included, and a marker (Ed25519 signs the message itself). The message's bytes are
+ * the caller's until the completion; the signature and the public key are copied.
  *
  * @tparam Backend The backend; by default the asynchronous family's.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
+ * @tparam Policy `crypto::verification_policies::canonical_t`; anything else stops the build.
  * @tparam Signature `curves::ed25519::signature`; another type stops the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`.
  * @tparam CompletionToken Any completion token for the signature `completion_token` states.
  * @param completion_executor The executor the completion is posted to.
- * @param signing_scheme `crypto::eddsa`.
+ * @param signing_scheme `crypto::signing_schemes::eddsa`.
+ * @param verification_policy `crypto::verification_policies::canonical` (libsodium's rules).
  * @param signature_value The signature; bytes from a peer are made into one by
  * `curves::ed25519::signature::from_bytes`.
  * @param message_bytes The signed bytes.
@@ -1032,88 +1104,57 @@ void async_sign([[maybe_unused]] Executor const& completion_executor,
  * `invalid_signature` for a signature that does not verify; `backend_failure`.
  * @return What the completion token's `async_result` gives.
  */
-template <class Backend = default_async_backend_t<families::ed25519>, class Executor,
+template <class Backend = default_async_backend_t<families::ed25519>, class Executor, class Policy,
           class Signature, class Input, class CompletionToken>
-auto async_verify(Executor const& completion_executor, eddsa_t signing_scheme,
-                  Signature const& signature_value, Input const& message_bytes,
-                  curves::ed25519::public_key const& public_key,
+auto async_verify(Executor const& completion_executor, signing_schemes::eddsa_t signing_scheme,
+                  Policy verification_policy, Signature const& signature_value,
+                  Input const& message_bytes, curves::ed25519::public_key const& public_key,
                   CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     return public_key.template async_verify<Backend>(
-        completion_executor, signing_scheme, signature_value, message_bytes,
+        completion_executor, signing_scheme, verification_policy, signature_value, message_bytes,
         std::forward<CompletionToken>(completion_token));
 }
 
 /**
- * Verifies an Ed25519 signature under the verification policy given, asynchronously: as the
- * overload without it, with `crypto::verify`'s policy argument before the token.
- *
- * The policy is a policy tag, never deduced from another argument, so that a completion token is
- * never read as one.
- *
- * @tparam Backend The backend; by default the asynchronous family's.
- * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
- * @tparam Signature `curves::ed25519::signature`; another type stops the build.
- * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`.
- * @tparam CompletionToken Any completion token for the signature `completion_token` states.
- * @param completion_executor The executor the completion is posted to.
- * @param signing_scheme `crypto::eddsa`.
- * @param signature_value The signature.
- * @param message_bytes The signed bytes.
- * @param public_key The signer's public key.
- * @param verification_policy `curves::ed25519::strict` (libsodium's rules), the only policy
- * declared.
- * @param completion_token The completion token, of signature `void(boost::system::error_code)`, as
- * the overload without a policy completes.
- * @return What the completion token's `async_result` gives.
- */
-template <class Backend = default_async_backend_t<families::ed25519>, class Executor,
-          class Signature, class Input, class CompletionToken>
-auto async_verify(Executor const& completion_executor, eddsa_t signing_scheme,
-                  Signature const& signature_value, Input const& message_bytes,
-                  curves::ed25519::public_key const& public_key,
-                  curves::ed25519::strict_t verification_policy,
-                  CompletionToken&& completion_token) {
-    secure::timing_guard const timing_scope;
-    return public_key.template async_verify<Backend>(
-        completion_executor, signing_scheme, signature_value, message_bytes, verification_policy,
-        std::forward<CompletionToken>(completion_token));
-}
-
-/**
- * Verifies an Ed25519ph signature (RFC 8032's Ed25519 over a message's SHA-512), asynchronously,
- * strictly: `crypto::verify<Backend>` of `crypto::eddsa_prehashed` run when the operation is
- * initiated, its result posted to `completion_executor`.
+ * Verifies an Ed25519ph signature (RFC 8032's Ed25519 over a message's SHA-512) under a
+ * verification policy, asynchronously: `crypto::verify<Backend>` of
+ * `crypto::signing_schemes::eddsa_prehashed` and `crypto::verification_policies::canonical` run
+ * when the operation is initiated, its result posted to `completion_executor`.
  *
  * The free form of the member `public_key.async_verify<Backend>`, which it calls with the
- * arguments other than `public_key`, the scheme `crypto::eddsa_prehashed` among them, and which
- * runs the key's `verify`, with the same work. It runs on a native backend: on one that completes
- * by itself it stops the build first (WebCrypto has no Ed25519ph).
+ * arguments other than `public_key`, the scheme `crypto::signing_schemes::eddsa_prehashed` among
+ * them, and which runs the key's `verify`, with the same work. It runs on a native backend: on one
+ * that completes by itself it stops the build first (WebCrypto has no Ed25519ph).
  *
- * The signature and the input are checked as `crypto::can_verify` checks them, before anything
- * else: a signature of another type, bytes included, stops the build, and so do a message and a
- * digest of another size. The digest's bytes are the caller's until the completion; the signature
- * and the public key are copied.
+ * The policy, the signature and the input are checked as `crypto::can_verify` checks them, before
+ * anything else: another policy than `canonical` stops the build, as does a signature of another
+ * type, bytes included, a message and a digest of another size. The digest's bytes are the
+ * caller's until the completion; the signature and the public key are copied.
  *
  * @tparam Backend The backend; by default the asynchronous family's.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
+ * @tparam Policy `crypto::verification_policies::canonical_t`; anything else stops the build.
  * @tparam Signature `curves::ed25519::signature`; another type stops the build.
- * @tparam Input `crypto::prehashed<64>`, the message's SHA-512.
+ * @tparam Input `crypto::signing_schemes::prehashed<64>`, the message's SHA-512.
  * @tparam CompletionToken Any completion token for the signature `completion_token` states.
  * @param completion_executor The executor the completion is posted to.
- * @param signing_scheme `crypto::eddsa_prehashed`.
+ * @param signing_scheme `crypto::signing_schemes::eddsa_prehashed`.
+ * @param verification_policy `crypto::verification_policies::canonical` (libsodium's rules).
  * @param signature_value The signature; bytes from a peer are made into one by
  * `curves::ed25519::signature::from_bytes`.
- * @param digest_input `crypto::prehashed{digest}`, the 64 bytes of the message's SHA-512.
+ * @param digest_input `crypto::signing_schemes::prehashed{digest}`, the 64 bytes of the message's
+ * SHA-512.
  * @param public_key The signer's public key.
  * @param completion_token The completion token, of signature `void(boost::system::error_code)`:
  * `invalid_signature` for a signature that does not verify, an `eddsa` signature included;
  * `backend_failure`.
  * @return What the completion token's `async_result` gives.
  */
-template <class Backend = default_async_backend_t<families::ed25519>, class Executor,
+template <class Backend = default_async_backend_t<families::ed25519>, class Executor, class Policy,
           class Signature, class Input, class CompletionToken>
-auto async_verify(Executor const& completion_executor, eddsa_prehashed_t signing_scheme,
+auto async_verify(Executor const& completion_executor,
+                  signing_schemes::eddsa_prehashed_t signing_scheme, Policy verification_policy,
                   Signature const& signature_value, Input const& digest_input,
                   curves::ed25519::public_key const& public_key,
                   CompletionToken&& completion_token) {
@@ -1122,95 +1163,63 @@ auto async_verify(Executor const& completion_executor, eddsa_prehashed_t signing
         detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
     } else {
         return public_key.template async_verify<Backend>(
-            completion_executor, signing_scheme, signature_value, digest_input,
+            completion_executor, signing_scheme, verification_policy, signature_value, digest_input,
             std::forward<CompletionToken>(completion_token));
     }
 }
 
 /**
- * Verifies an Ed25519ph signature under the verification policy given, asynchronously: as the
- * overload without it, with `crypto::verify`'s policy argument before the token.
- *
- * The policy is a policy tag, never deduced from another argument, so that a completion token is
- * never read as one.
- *
- * @tparam Backend The backend; by default the asynchronous family's.
- * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
- * @tparam Signature `curves::ed25519::signature`; another type stops the build.
- * @tparam Input `crypto::prehashed<64>`, the message's SHA-512.
- * @tparam CompletionToken Any completion token for the signature `completion_token` states.
- * @param completion_executor The executor the completion is posted to.
- * @param signing_scheme `crypto::eddsa_prehashed`.
- * @param signature_value The signature.
- * @param digest_input `crypto::prehashed{digest}`, the 64 bytes of the message's SHA-512.
- * @param public_key The signer's public key.
- * @param verification_policy `curves::ed25519::strict` (libsodium's rules), the only policy
- * declared.
- * @param completion_token The completion token, of signature `void(boost::system::error_code)`, as
- * the overload without a policy completes.
- * @return What the completion token's `async_result` gives.
- */
-template <class Backend = default_async_backend_t<families::ed25519>, class Executor,
-          class Signature, class Input, class CompletionToken>
-auto async_verify(Executor const& completion_executor, eddsa_prehashed_t signing_scheme,
-                  Signature const& signature_value, Input const& digest_input,
-                  curves::ed25519::public_key const& public_key,
-                  curves::ed25519::strict_t verification_policy,
-                  CompletionToken&& completion_token) {
-    secure::timing_guard const timing_scope;
-    if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
-    } else {
-        return public_key.template async_verify<Backend>(
-            completion_executor, signing_scheme, signature_value, digest_input, verification_policy,
-            std::forward<CompletionToken>(completion_token));
-    }
-}
-
-/**
- * Verifies a P-256 ECDSA signature over SHA-256, asynchronously:
- * `crypto::verify(crypto::ecdsa_sha256, signature_value, signing_input, public_key)` run when the
+ * Verifies a P-256 ECDSA signature over SHA-256 under a verification policy, asynchronously:
+ * `crypto::verify(crypto::signing_schemes::ecdsa_sha256, verification_policy, ...)` run when the
  * operation is initiated, its result posted to `completion_executor`; the message is hashed with
- * SHA-256, as WebCrypto's ECDSA with SHA-256 verifies, or `crypto::prehashed{digest}` gives its
- * digest.
+ * SHA-256, as WebCrypto's ECDSA with SHA-256 verifies, or
+ * `crypto::signing_schemes::prehashed{digest}` gives its digest.
  *
  * The free form of the member `public_key.async_verify`, which it calls with the arguments
- * other than `public_key`, the scheme `crypto::ecdsa_sha256` among them, and which runs the key's
- * `verify`, with the same work.
+ * other than `public_key`, the scheme `crypto::signing_schemes::ecdsa_sha256` among them, and which
+ * runs the key's `verify`, with the same work.
  *
- * A high S and a low S are both accepted, as `crypto::verify` and WebCrypto accept them. The
+ * Under `crypto::verification_policies::low_s_only` a high S is refused before any backend call;
+ * under `any_s` a high S and a low S are both accepted, as WebCrypto accepts them. The policy, the
  * signature and the input are checked as `crypto::can_verify` checks them, before anything else:
- * a signature of another type, bytes included, stops the build, and so does a marker on a backend
- * that completes by itself. The key and the bytes the input views are the caller's until the
- * completion; the signature is copied.
+ * another policy stops the build, as does a signature of another type, bytes included, and a
+ * marker on a backend that completes by itself. The key and the bytes the input views are the
+ * caller's until the completion; the signature is copied.
  *
  * @tparam Backend The key's backend, which verifies: deduced from the key, or named first, as on
  * every curve.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
+ * @tparam Policy `crypto::verification_policies::low_s_only_t` or `any_s_t`; anything else stops
+ * the build.
  * @tparam Signature `curves::p256::ecdsa_signature`; another type stops the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
- * empty included, or `crypto::prehashed<32>`.
+ * empty included, or `crypto::signing_schemes::prehashed<32>`.
  * @tparam CompletionToken Any completion token for the signature `completion_token` states.
  * @param completion_executor The executor the completion is posted to.
- * @param signing_scheme `crypto::ecdsa_sha256`.
+ * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
+ * @param verification_policy `crypto::verification_policies::low_s_only` or `any_s`.
  * @param signature_value The signature, r then s (IEEE P1363's form, WebCrypto's); bytes from a
  * peer are made into one by `curves::p256::ecdsa_signature::from_bytes`, and DER by
- * `curves::p256::from_der`.
- * @param signing_input The signed message, or `crypto::prehashed{digest}`, its 32-byte SHA-256
- * digest.
+ * `crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)`.
+ * @param signing_input The signed message, or `crypto::signing_schemes::prehashed{digest}`, its
+ * 32-byte SHA-256 digest.
  * @param public_key The signer's public key, validated when it was made.
  * @param completion_token The completion token, of signature `void(boost::system::error_code)`:
- * `invalid_signature` for an r or an s that is 0 or not below n, and one that does not verify.
+ * `invalid_signature` for an r or an s that is 0 or not below n, a high S under `low_s_only`, and
+ * one that does not verify.
  * @return What the completion token's `async_result` gives.
  */
-template <class Backend, class Executor, class Signature, class Input, class CompletionToken>
-auto async_verify(Executor const& completion_executor, ecdsa_sha256_t signing_scheme,
+template <class Backend, class Executor, class Policy, class Signature, class Input,
+          class CompletionToken>
+auto async_verify(Executor const& completion_executor,
+                  signing_schemes::ecdsa_sha256_t signing_scheme, Policy verification_policy,
                   Signature const& signature_value, Input const& signing_input,
                   curves::p256::basic_public_key<Backend> const& public_key,
                   CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
-    return public_key.async_verify(completion_executor, signing_scheme, signature_value,
-                                   signing_input, std::forward<CompletionToken>(completion_token));
+    return public_key.async_verify(completion_executor, signing_scheme, verification_policy,
+                                   signature_value, signing_input,
+                                   std::forward<CompletionToken>(completion_token));
 }
 
 /**
@@ -1223,7 +1232,46 @@ auto async_verify(Executor const& completion_executor, ecdsa_sha256_t signing_sc
  * @tparam Backend Ignored: the first template parameter, as on every `async_verify`.
  * @tparam Executor The executor's type.
  * @tparam Scheme A scheme tag.
+ * @tparam Policy The policy's type.
  * @tparam Signature The signature's type.
+ * @tparam Input The input's type.
+ * @tparam PublicKey The public key's type.
+ * @tparam CompletionToken The completion token's type.
+ * @param completion_executor The executor.
+ * @param signing_scheme The scheme.
+ * @param verification_policy The policy.
+ * @param signature_value The signature.
+ * @param signing_input The message or the marker.
+ * @param public_key The public key.
+ * @param completion_token The completion token.
+ */
+template <class Backend = void, class Executor, class Scheme, class Policy, class Signature,
+          class Input, class PublicKey, class CompletionToken>
+    requires(detail::is_scheme_v<Scheme> &&
+             !detail::has_async_verifier_v<Scheme, std::remove_cvref_t<PublicKey>>)
+void async_verify([[maybe_unused]] Executor const& completion_executor,
+                  [[maybe_unused]] Scheme signing_scheme,
+                  [[maybe_unused]] Policy verification_policy,
+                  [[maybe_unused]] Signature const& signature_value,
+                  [[maybe_unused]] Input const& signing_input,
+                  [[maybe_unused]] PublicKey const& public_key,
+                  [[maybe_unused]] CompletionToken&& completion_token) {
+    detail::refuse_async_verify_key<Scheme>();
+}
+
+/**
+ * Stops the build: an `async_verify` of the arity before the verification policies,
+ * `async_verify(executor, scheme, signature, input, public_key, token)`, with no policy after the
+ * scheme.
+ *
+ * The message names the policies the scheme takes on the key (design D9); for a key that has no
+ * asynchronous form, it names first the keys `async_verify` takes, as the catch-all of the arity
+ * with a policy does, so that adding a policy does not meet a second refusal.
+ *
+ * @tparam Backend Ignored: the first template parameter, as on every `async_verify`.
+ * @tparam Executor The executor's type.
+ * @tparam Scheme A scheme tag.
+ * @tparam Signature The signature's type, which is no policy.
  * @tparam Input The input's type.
  * @tparam PublicKey The public key's type.
  * @tparam CompletionToken The completion token's type.
@@ -1236,19 +1284,18 @@ auto async_verify(Executor const& completion_executor, ecdsa_sha256_t signing_sc
  */
 template <class Backend = void, class Executor, class Scheme, class Signature, class Input,
           class PublicKey, class CompletionToken>
-    requires(detail::is_scheme_v<Scheme> &&
-             !detail::has_async_verifier_v<Scheme, std::remove_cvref_t<PublicKey>>)
+    requires(detail::is_scheme_v<Scheme> && !detail::is_policy_v<Signature>)
 void async_verify([[maybe_unused]] Executor const& completion_executor,
                   [[maybe_unused]] Scheme signing_scheme,
                   [[maybe_unused]] Signature const& signature_value,
                   [[maybe_unused]] Input const& signing_input,
                   [[maybe_unused]] PublicKey const& public_key,
                   [[maybe_unused]] CompletionToken&& completion_token) {
-    static_assert(detail::refused_v<Scheme>,
-                  "webcpp::crypto: async_verify takes crypto::eddsa or crypto::eddsa_prehashed "
-                  "with a curves::ed25519::public_key or crypto::ecdsa_sha256 with a "
-                  "curves::p256::basic_public_key, the algorithms WebCrypto has: call "
-                  "crypto::verify for the others.");
+    if constexpr (detail::has_async_verifier_v<Scheme, std::remove_cvref_t<PublicKey>>) {
+        detail::refuse_missing_policy<Scheme, std::remove_cvref_t<PublicKey>>();
+    } else {
+        detail::refuse_async_verify_key<Scheme>();
+    }
 }
 
 /**
@@ -1550,38 +1597,21 @@ auto curves::ed25519::basic_keypair<Backend>::async_sign(Executor const& complet
     }
 }
 
-template <class Backend, class Executor, class Scheme, class Signature, class Input,
+template <class Backend, class Executor, class Scheme, class Policy, class Signature, class Input,
           class CompletionToken>
 auto curves::ed25519::public_key::async_verify(Executor const& completion_executor,
                                                [[maybe_unused]] Scheme signing_scheme,
+                                               [[maybe_unused]] Policy verification_policy,
                                                Signature const& signature_value,
                                                Input const& message_input,
                                                CompletionToken&& completion_token) const {
     secure::timing_guard const timing_scope;
-    if constexpr (std::is_same_v<Scheme, eddsa_prehashed_t> &&
+    if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t> &&
                   detail::asynchronous_backend_v<Backend>) {
         detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
     } else {
-        return detail::initiate_verify_ed25519<Backend, Scheme>(
-            completion_executor, signature_value, message_input, *this, strict,
-            std::forward<CompletionToken>(completion_token));
-    }
-}
-
-template <class Backend, class Executor, class Scheme, class Signature, class Input,
-          class CompletionToken>
-auto curves::ed25519::public_key::async_verify(Executor const& completion_executor,
-                                               [[maybe_unused]] Scheme signing_scheme,
-                                               Signature const& signature_value,
-                                               Input const& message_input, strict_t verify_policy,
-                                               CompletionToken&& completion_token) const {
-    secure::timing_guard const timing_scope;
-    if constexpr (std::is_same_v<Scheme, eddsa_prehashed_t> &&
-                  detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
-    } else {
-        return detail::initiate_verify_ed25519<Backend, Scheme>(
-            completion_executor, signature_value, message_input, *this, verify_policy,
+        return detail::initiate_verify_ed25519<Backend, Scheme, Policy>(
+            completion_executor, signature_value, message_input, *this,
             std::forward<CompletionToken>(completion_token));
     }
 }
@@ -1667,29 +1697,36 @@ auto curves::p256::basic_keypair<Backend>::async_agree(Executor const& completio
 }
 
 template <class Backend>
-template <class Executor, class Scheme, class Signature, class Input, class CompletionToken>
+template <class Executor, class Scheme, class Policy, class Signature, class Input,
+          class CompletionToken>
 auto curves::p256::basic_public_key<Backend>::async_verify(
     Executor const& completion_executor, [[maybe_unused]] Scheme signing_scheme,
-    Signature const& signature_value, Input const& signing_input,
+    Policy verification_policy, Signature const& signature_value, Input const& signing_input,
     CompletionToken&& completion_token) const {
     secure::timing_guard const timing_scope;
-    if constexpr (!std::is_same_v<Scheme, ecdsa_sha256_t>) {
-        static_assert(detail::refused_v<Scheme>,
-                      "webcpp::crypto: a P-256 public key verifies crypto::ecdsa_sha256.");
-    } else if constexpr (!detail::check_signature<ecdsa_signature, Signature, ecdsa_sha256_t>()) {
-        // Never compiled into a program: check_signature stopped the build.
-    } else if constexpr (!detail::input_valid_v<ecdsa_sha256_t, Input, Backend>) {
-        detail::check_input<ecdsa_sha256_t, Input, Backend>();
+    if constexpr (!std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>) {
+        static_assert(
+            detail::refused_v<Scheme>,
+            "webcpp::crypto: a P-256 public key verifies crypto::signing_schemes::ecdsa_sha256.");
+    } else if constexpr (!detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
+                                               basic_public_key>() ||
+                         !detail::check_signature<ecdsa_signature, Signature,
+                                                  signing_schemes::ecdsa_sha256_t>()) {
+        // Never compiled into a program: check_policy or check_signature stopped the build.
+    } else if constexpr (!detail::input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
+        detail::check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
     } else if constexpr (detail::asynchronous_backend_v<Backend>) {
-        return detail::async_engine<Backend>::verify(
-            completion_executor, ecdsa_sha256, signature_value, detail::kept_input(signing_input),
-            *this, std::forward<CompletionToken>(completion_token));
+        return webcpp::asio_backend::async_initiate<CompletionToken,
+                                                    void(boost::system::error_code)>(
+            detail::p256_engine_verify_initiation<Backend>{}, completion_token, completion_executor,
+            verification_policy, signature_value, detail::kept_input(signing_input), this);
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [this, signature_value,
+            [this, verification_policy, signature_value,
              kept = detail::kept_input(signing_input)]() noexcept -> boost::system::result<void> {
-                return verify(ecdsa_sha256, signature_value, kept);
+                return verify(signing_schemes::ecdsa_sha256, verification_policy, signature_value,
+                              kept);
             });
     }
 }

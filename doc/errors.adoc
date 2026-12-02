@@ -28,9 +28,9 @@ of 32 bytes.
 |2 |`invalid_nonce_size` |A nonce of a size the algorithm does not accept: a GCM nonce that is
 empty or longer than 128 bytes, another AEAD's or a box's nonce of another size than its own.
 |3 |`invalid_tag_size` |A tag given to `open` or `verify` that is not of 16 bytes.
-|4 |`invalid_input_size` |Data given to a block cipher that is not a whole number of blocks, a
-DER output shorter than `max_der_size`, or the incremental open's `decrypt` past the
-authenticated length and `end_open` short of it.
+|4 |`invalid_input_size` |Data given to a block cipher that is not a whole number of blocks, the
+incremental open's `decrypt` past the authenticated length and `end_open` short of it, or a
+workspace or an output shorter than the function needs (MuSig2, silent payments).
 |5 |`message_too_long` |A message or associated data longer than the algorithm allows.
 |6 |`authentication_failed` |The tag does not match: the message or its associated data changed, or
 the key differs.
@@ -54,8 +54,10 @@ every `from_key` of the OpenSSL backend, with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESO
 |17 |`invalid_scalar` |A scalar that is not reduced, or zero where zero is refused.
 |18 |`invalid_padding` |Padding that cannot be removed, whatever the cause: one value for every
 cause, so that no padding oracle is built from it.
-|19 |`invalid_encoding` |Hexadecimal, base64, PEM, or a key's DER form that does not decode, or is
-not the one encoding the format allows.
+|19 |`invalid_encoding` |A key's `spki` or `pkcs8` that does not decode, or is not the one encoding
+the format allows, or a PEM whose payload is longer than its inner format's longest encoding. A
+`raw` or a `der` gives the key's or the signature's own error, and the armor's own faults are
+codecs' (below).
 |20 |`invalid_ciphertext_size` |A KEM or RSA ciphertext of another size than the key's.
 |===
 
@@ -68,6 +70,62 @@ OpenSSL's memory option, natively: <<crypto-memory-openssl>> says what each
 means and what to do.
 
 include::generated/backends-error.adoc[]
+
+[#crypto-errors-categories]
+*Two categories: crypto's and codecs'.* The key formats are formats of
+webcpp::codecs (<<crypto-key-formats>>), so a call of `crypto::encode` or
+`crypto::decode` reports either category, and a program that tells refusals
+apart compares with the enumeration of the category it is in
+(`error_code::category()` says which; each enumeration compares equal only to
+its own):
+
+[cols="4,3,2",options="header"]
+|===
+|Refusal |Value |Category
+
+|An `spki` or a `pkcs8` that is not the one encoding: another curve's
+identifier, BER where DER is required, a byte left over, PKCS#8 version 2, a
+point or a scalar the key refuses, a PKCS#8 whose public key is not its
+scalar's
+|`crypto::error::invalid_encoding` |`webcpp.crypto`
+|A PEM whose payload is longer than its inner format's longest encoding (an RSA
+key's SPKI read as P-256's)
+|`crypto::error::invalid_encoding` |`webcpp.crypto`
+|A public key's `raw` of a size its form does not have, a point that is not on
+the curve, a compressed x that is no point's or not below p
+|`crypto::error::invalid_public_key` |`webcpp.crypto`
+|A key pair's `raw` of another size than 32 bytes, or a secret key that is
+zero or not below the order
+|`crypto::error::invalid_key_size`, `invalid_secret_key` |`webcpp.crypto`
+|A key pair's decode whose `from_secret` fails: secp256k1's signing context
+without entropy, a backend's failure (P-256's PKCS#8 on BearSSL)
+|`crypto::error::entropy_unavailable`, `backend_failure` |`webcpp.crypto`
+|A signature's `raw` of another size; a `der` that is not strict DER; a
+signature given to `der` or `low_s()` whose r or s is 0 or not below n
+|`crypto::error::invalid_signature` |`webcpp.crypto`
+|A moved-from key pair given to a private format
+|`crypto::error::invalid_state` |`webcpp.crypto`
+|A PEM boundary or label that is not the format's, text before BEGIN or after
+END
+|`codecs::error::invalid_prefix` |`webcpp.codecs`
+|A PEM line of another length than 64 but the last
+|`codecs::error::invalid_length` |`webcpp.codecs`
+|A character outside base64's alphabet, or padding that is not the one
+encoding
+|`codecs::error::invalid_character`, `invalid_padding` |`webcpp.codecs`
+|A span or a fixed token shorter than the exact encoding
+|`codecs::error::output_too_small` |`webcpp.codecs`
+|An input past a bound codecs checks
+|`codecs::error::input_too_long` |`webcpp.codecs`
+|A Base58Check text (a WIF key, an address) whose checksum differs, through
+webcpp::hash's `base58_with_checksum`
+|`codecs::error::checksum_mismatch` |`webcpp.codecs`
+|===
+
+A value codec returns crypto's error unchanged, and codecs adds none to it; the
+armor's, the output's and the bounds' are codecs' own
+(link:{webcpp-libs}/codecs/{webcpp-page}#codecs-errors[codecs' errors]). Every
+other operation of crypto reports crypto's category alone.
 
 *Example.* A message is sealed, then opened three ways: with a flipped bit,
 with an empty nonce and with a short tag. Only the first is an attack, and only

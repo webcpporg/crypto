@@ -5,9 +5,11 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // secp256k1 against BIP340's test vectors (bip-0340/test-vectors.csv), through
-// key.sign(crypto::schnorr, message, aux_rand) and crypto::verify(crypto::schnorr, ...): each row
-// with a secret key gives its public key and its signature, every row verifies as its result
-// says, and the refusals are the error the row's reason names.
+// key.sign(crypto::signing_schemes::schnorr, message, aux_rand) and
+// crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...):
+// each row with a secret key gives its public key and its signature, every row verifies as its
+// result says, and the refusals are the error the row's reason names: a key that is no point's x
+// at curves::secp256k1::xonly_public_key::from_bytes, a signature at the verification.
 
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -75,8 +77,9 @@ void check_signing(std::vector<std::string> const& f, std::vector<std::uint8_t> 
         return;
     }
     auto const public_key = key->public_key();
-    BOOST_TEST(public_key.has_value() && std::ranges::equal(public_key->xonly(), pub));
-    auto const made = key->sign(crypto::schnorr, message, std::span<std::uint8_t const, 32>(aux));
+    BOOST_TEST(public_key.has_value() && std::ranges::equal(public_key->xonly().bytes(), pub));
+    auto const made = key->sign(crypto::signing_schemes::schnorr, message,
+                                std::span<std::uint8_t const, 32>(aux));
     BOOST_TEST(made.has_value());
     if (made.has_value() && !std::ranges::equal(made->bytes(), signature)) {
         fail("row " + f[0] + ": signature differs: " + test::to_hex(made->bytes()));
@@ -84,7 +87,7 @@ void check_signing(std::vector<std::string> const& f, std::vector<std::uint8_t> 
 }
 
 // One row: signed when it has a secret key, then verified as its result says; rows 5 and 14
-// are refused for their public key, the other FALSE rows for their signature.
+// are refused for their public key, at from_bytes, the other FALSE rows for their signature.
 void check_row(std::vector<std::string> const& f, tally& t) {
     ++t.rows;
     auto const index = std::stoi(f[0]);
@@ -100,15 +103,22 @@ void check_row(std::vector<std::string> const& f, tally& t) {
         ++t.signed_rows;
         check_signing(f, pub, message, signature);
     }
+    auto const key = secp::xonly_public_key::from_bytes(pub);
+    if (index == 5 || index == 14) {
+        ++t.refused_keys;
+        BOOST_TEST(key.has_error() && key.error() == crypto::error::invalid_public_key);
+        BOOST_TEST_EQ(f[6], "FALSE");
+        return;
+    }
+    if (!BOOST_TEST(key.has_value())) {
+        return;
+    }
     auto const result =
-        crypto::verify(crypto::schnorr, secp::schnorr_signature::from_bytes(signature).value(),
-                       message, std::span<std::uint8_t const, 32>(pub));
+        crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                       secp::schnorr_signature::from_bytes(signature).value(), message, *key);
     if (f[6] == "TRUE") {
         ++t.accepted;
         BOOST_TEST(result.has_value());
-    } else if (index == 5 || index == 14) {
-        ++t.refused_keys;
-        BOOST_TEST(result.has_error() && result.error() == crypto::error::invalid_public_key);
     } else {
         ++t.refused_signatures;
         BOOST_TEST(result.has_error() && result.error() == crypto::error::invalid_signature);

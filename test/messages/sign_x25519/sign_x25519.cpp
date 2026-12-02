@@ -25,5 +25,5 @@ int main() {
     std::array<std::uint8_t, 32> const secret_bytes{1};
     auto const key = crypto::curves::x25519::keypair::from_secret(secret_bytes);
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    return key && crypto::sign(*key, crypto::eddsa, message) ? 0 : 1;
+    return key && crypto::sign(*key, crypto::signing_schemes::eddsa, message) ? 0 : 1;
 }

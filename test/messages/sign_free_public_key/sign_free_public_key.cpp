@@ -24,5 +24,5 @@ int main() {
     auto const public_key =
         crypto::curves::ed25519::public_key::from_bytes(std::array<std::uint8_t, 32>{});
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    return public_key && crypto::sign(*public_key, crypto::eddsa, message) ? 0 : 1;
+    return public_key && crypto::sign(*public_key, crypto::signing_schemes::eddsa, message) ? 0 : 1;
 }

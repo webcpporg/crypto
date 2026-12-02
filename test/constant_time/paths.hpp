@@ -27,6 +27,7 @@
 #ifndef WEBCPP_TEST_CRYPTO_CONSTANT_TIME_PATHS_HPP
 #define WEBCPP_TEST_CRYPTO_CONSTANT_TIME_PATHS_HPP
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/ctaes.hpp>
 #include <webcpp/crypto/backends/secp256k1.hpp>
@@ -34,6 +35,7 @@
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
+#include <webcpp/crypto/curves/ed25519/formats.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/p256/formats.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
@@ -43,14 +45,17 @@
 #include <webcpp/crypto/curves/secp256k1/silent_payments.hpp>
 #include <webcpp/crypto/curves/secp256k1/tweak.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/curves/x25519/formats.hpp>
 #include <webcpp/crypto/detail/bytes.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/key_exchange/kx.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
 #include <webcpp/crypto/signing.hpp>
+#include <webcpp/hash/base58_with_checksum.hpp>
 #include <webcpp/secure/constant_time_equal.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 #include <webcpp/secure/secret.hpp>
@@ -65,6 +70,8 @@
 #include <new>
 #include <optional>
 #include <span>
+#include <string>
+#include <string_view>
 #include <utility>
 
 namespace webcpp::test::constant_time {
@@ -242,9 +249,9 @@ int sodium_ed25519() {
     seed.fill(0x42);
     Checker::mark_secret(seed);
     auto const pair = crypto::curves::ed25519::basic_keypair<sodium>::from_secret(seed);
-    auto const signature = pair->sign(crypto::eddsa, message);
-    auto const prehashed_signature =
-        pair->sign(crypto::eddsa_prehashed, crypto::prehashed{message});
+    auto const signature = pair->sign(crypto::signing_schemes::eddsa, message);
+    auto const prehashed_signature = pair->sign(crypto::signing_schemes::eddsa_prehashed,
+                                                crypto::signing_schemes::prehashed{message});
     auto const kept = pair->secret();
     auto const converted = pair->to_x25519();
     auto const converted_secret =
@@ -266,6 +273,84 @@ int sodium_ed25519() {
                  "Ed25519ph on libsodium") +
            check(kept.has_value() && carries_mark<Checker>(kept->bytes()),
                  "Ed25519's secret on libsodium");
+}
+
+/**
+ * A curve's private formats, its value codecs (design R35): `pair`, made of a marked secret,
+ * encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each encoding
+ * traced; then each read back, the PKCS#8 and the raw secret with their secret bytes still secret,
+ * the decoded key pair's own PKCS#8 traced. The PEM's text, from `pem_secret_at` (where the
+ * secret's characters begin), is traced where the checker's shadow follows a subtraction's carry
+ * (codecs' base64 reduces a secret through one), and its decode is checked to give the key pair
+ * back. Each check is named "<curve>'s <format> <encode|decode><where>".
+ *
+ * @param pair The key pair.
+ * @param pem_secret_at The first character of the PEM's text a secret reaches.
+ * @param curve The curve's name, as the checks print it.
+ * @param where The backend, as the checks print it after the step: " on BearSSL", or nothing.
+ * @return The number of failed checks.
+ */
+template <class Checker, class Keypair>
+int private_formats(Keypair const& pair, std::size_t pem_secret_at, std::string_view curve,
+                    std::string_view where) {
+    namespace formats = crypto::formats;
+    auto const named = [&](std::string_view step) {
+        return std::string(curve) + "'s " + std::string(step) + std::string(where);
+    };
+    auto const pkcs8 = crypto::encode(formats::pkcs8, pair);
+    auto const raw = crypto::encode(formats::raw, pair);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), pair);
+    int failures =
+        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
+              named("pkcs8 encode").c_str()) +
+        check(raw.has_value() && carries_mark<Checker>(raw->view()), named("raw encode").c_str()) +
+        check(text.has_value() && (!Checker::exact_subtraction ||
+                                   carries_mark<Checker>(std::span<std::uint8_t const>(
+                                                             reinterpret_cast<std::uint8_t const*>(
+                                                                 text->view().data()),
+                                                             text->view().size())
+                                                             .subspan(pem_secret_at))),
+              named("pem(pkcs8) encode").c_str());
+    if (!pkcs8 || !raw || !text) {
+        return failures;
+    }
+    auto const traced_again = [](boost::system::result<Keypair> const& decoded) {
+        if (!decoded) {
+            return false;
+        }
+        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
+        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
+    };
+    failures += check(traced_again(crypto::decode<Keypair>(formats::pkcs8, pkcs8->view())),
+                      named("pkcs8 decode").c_str());
+    failures += check(traced_again(crypto::decode<Keypair>(formats::raw, raw->view())),
+                      named("raw decode").c_str());
+    auto const from_text = crypto::decode<Keypair>(formats::pem(formats::pkcs8), text->view());
+    failures +=
+        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
+              named("pem(pkcs8) decode").c_str());
+    return failures;
+}
+
+/**
+ * Ed25519's private formats on libsodium, its value codecs (design R35): the key pair of a secret
+ * seed encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
+ * encoding traced; then each read back, the PKCS#8 and the raw seed with their secret bytes still
+ * secret, the decoded key pair's own PKCS#8 traced. The PEM's text is traced where the checker's
+ * shadow follows a subtraction's carry (codecs' base64 reduces a secret through one), and its
+ * decode is checked to give the key pair back.
+ */
+template <class Checker>
+int sodium_ed25519_formats() {
+    using keypair = crypto::curves::ed25519::basic_keypair<sodium>;
+    std::array<std::uint8_t, 32> seed{};
+    seed.fill(0x5a);
+    Checker::mark_secret(seed);
+    auto const pair = keypair::from_secret(seed);
+    if (!pair) {
+        return check(false, "Ed25519's key pair for its formats on libsodium");
+    }
+    return private_formats<Checker>(*pair, 0, "Ed25519", " on libsodium");
 }
 
 /**
@@ -292,6 +377,27 @@ int sodium_x25519() {
     return check(own_traced, "X25519's public key on libsodium") +
            check(shared.has_value() && carries_mark<Checker>(shared->bytes()),
                  "X25519's agreement on libsodium");
+}
+
+/**
+ * X25519's private formats on libsodium, its value codecs (design R35): the key pair of a secret
+ * secret key encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
+ * encoding traced; then each read back, the PKCS#8 and the raw secret key with their secret bytes
+ * still secret, the decoded key pair's own PKCS#8 traced. The PEM's text is traced where the
+ * checker's shadow follows a subtraction's carry (codecs' base64 reduces a secret through one),
+ * and its decode is checked to give the key pair back.
+ */
+template <class Checker>
+int sodium_x25519_formats() {
+    using keypair = crypto::curves::x25519::basic_keypair<sodium>;
+    std::array<std::uint8_t, 32> secret_key{};
+    secret_key.fill(0x6b);
+    Checker::mark_secret(secret_key);
+    auto const pair = keypair::from_secret(secret_key);
+    if (!pair) {
+        return check(false, "X25519's key pair for its formats on libsodium");
+    }
+    return private_formats<Checker>(*pair, 0, "X25519", " on libsodium");
 }
 
 /**
@@ -516,9 +622,11 @@ int secp256k1_ecdh() {
 /**
  * The key pair's signatures, BIP340 with its auxiliary randomness given and drawn, the
  * recoverable ECDSA and the hedged one of a digest, Ethereum's recoverable ECDSA of a message
- * (hashed with Keccak-256, XKCP's, which the programs link), then its x-only tweak: the key
- * pair's secret, the given auxiliary randomness and the extra entropy secret, the message, the
- * digest and the tweak public (libsecp256k1's `ctime_tests.c` holds the tweak public too). The
+ * (hashed with Keccak-256, XKCP's, which the programs link), its x-only key and the parity of its
+ * y (`xonly_public_key()`, `xonly_parity()`, marked public as libsecp256k1's `ctime_tests.c`
+ * marks a key pair's public key), then its x-only tweak: the key pair's secret, the given
+ * auxiliary randomness and the extra entropy secret, the message, the digest and the tweak public
+ * (libsecp256k1's `ctime_tests.c` holds the tweak public too). The
  * drawn auxiliary randomness comes from the system's generator, unmarked: its signature is traced
  * through the key pair's secret alone. Each signature is traced.
  */
@@ -533,14 +641,17 @@ int secp256k1_signing() {
     message_hash.fill(0x17);
     extra_entropy.fill(0x5a);
     Checker::mark_secret(extra_entropy);
-    crypto::prehashed const digest{message_hash};
-    auto const schnorr = pair->sign(crypto::schnorr, message_hash, extra_entropy);
-    auto const drawn = pair->sign(crypto::schnorr, message_hash);
-    auto const recoverable = pair->sign(crypto::ecdsa_sha256_recoverable, digest);
-    auto const ethereum = pair->sign(crypto::ecdsa_keccak256_recoverable, message_hash);
-    auto const hedged = pair->sign(crypto::ecdsa_sha256, digest, extra_entropy);
+    crypto::signing_schemes::prehashed const digest{message_hash};
+    auto const schnorr = pair->sign(crypto::signing_schemes::schnorr, message_hash, extra_entropy);
+    auto const drawn = pair->sign(crypto::signing_schemes::schnorr, message_hash);
+    auto const recoverable = pair->sign(crypto::signing_schemes::ecdsa_sha256_recoverable, digest);
+    auto const ethereum =
+        pair->sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, message_hash);
+    auto const hedged = pair->sign(crypto::signing_schemes::ecdsa_sha256, digest, extra_entropy);
     std::array<std::uint8_t, 32> tweak_bytes{};
     tweak_bytes.fill(0x24);
+    auto const xonly_key = pair->xonly_public_key();
+    auto const xonly_parity = pair->xonly_parity();
     auto const tweaked = pair->tweak_xonly(tweak_bytes);
     return check(schnorr.has_value() && carries_mark<Checker>(schnorr->bytes()),
                  "secp256k1's sign with schnorr") +
@@ -552,6 +663,8 @@ int secp256k1_signing() {
                  "secp256k1's sign with ecdsa_keccak256_recoverable") +
            check(hedged.has_value() && carries_mark<Checker>(hedged->bytes()),
                  "secp256k1's hedged sign with ecdsa_sha256") +
+           check(xonly_key.has_value() && xonly_parity.has_value(),
+                 "secp256k1's xonly_public_key and xonly_parity") +
            check(tweaked.has_value(), "secp256k1's tweak_xonly");
 }
 
@@ -579,28 +692,27 @@ int secp256k1_secret_tweaks() {
 }
 
 /**
- * PKCS#8 on libsecp256k1: the key pair's secret secret, the encoding traced, then the encoding
- * read back with its secret still secret, the decoded key pair's own encoding traced; the
- * re-encoding's comparison is declassified where webcpp branches on it.
+ * Where the secret's characters begin in a secp256k1 PKCS#8's PEM: the BEGIN line's 28, then the
+ * base64 of the 33 bytes before the secret, 44 characters.
+ */
+inline constexpr std::size_t secp256k1_pem_secret_at = 28 + 44;
+
+/**
+ * secp256k1's private formats on libsecp256k1, its value codecs (design R35): the key pair of a
+ * secret key encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
+ * encoding traced; then each read back, the PKCS#8 and the raw secret with their secret bytes
+ * still secret: the layout's verdict and the comparison of the public point are declassified
+ * where the library branches on them, and the decoded key pair's own PKCS#8 is traced. The PEM's
+ * text is traced where the checker's shadow follows a subtraction's carry (codecs' base64 reduces
+ * a secret through one), and its decode is checked to give the key pair back.
  */
 template <class Checker>
-int secp256k1_pkcs8() {
-    namespace secp256k1 = crypto::curves::secp256k1;
-    using backend = crypto::backends::secp256k1;
+int secp256k1_formats() {
     auto const pair = secp256k1_secret_pair<Checker>(0x42);
     if (!pair) {
-        return check(false, "secp256k1's key pair for PKCS#8");
+        return check(false, "secp256k1's key pair for its formats");
     }
-    std::array<std::uint8_t, secp256k1::max_pkcs8_size> encoded{};
-    auto const written = secp256k1::encode_pkcs8(*pair, encoded);
-    int const failures =
-        check(written.has_value() && carries_mark<Checker>(encoded), "secp256k1's encode_pkcs8");
-    auto const decoded = secp256k1::decode_pkcs8<backend>(encoded);
-    std::array<std::uint8_t, secp256k1::max_pkcs8_size> encoded_again{};
-    bool const decoded_traced = decoded.has_value() &&
-                                secp256k1::encode_pkcs8(*decoded, encoded_again).has_value() &&
-                                carries_mark<Checker>(encoded_again);
-    return failures + check(decoded_traced, "secp256k1's decode_pkcs8");
+    return private_formats<Checker>(*pair, secp256k1_pem_secret_at, "secp256k1", "");
 }
 
 /**
@@ -801,7 +913,7 @@ int bearssl_p256_make() {
  * and made low S by `sign` without a branch (`detail::p_curve_high_s_mask`); then made low S and
  * checked low S again as a protocol that requires it does with a signature it has just made.
  * BearSSL's own branches on its verdicts, the scalar's decoding and the nonce's retry, are its
- * function's (bearssl_verdicts.supp); `normalize_low_s` and `is_low_s` branch only on verdicts the
+ * function's (bearssl_verdicts.supp); `low_s` and `is_low_s` branch only on verdicts the
  * library declassifies, a signature being public once it is made (`detail::p_curve_low_s`).
  */
 template <class Checker>
@@ -813,18 +925,19 @@ int bearssl_p256_sign() {
     }
     std::array<std::uint8_t, p256::digest_size> digest{};
     digest.fill(0x17);
-    auto const signature = pair->sign(crypto::ecdsa_sha256, crypto::prehashed{digest});
+    auto const signature = pair->sign(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::signing_schemes::prehashed{digest});
     if (!signature) {
         return check(false, "P-256's sign on BearSSL");
     }
     int const failures =
         check(carries_mark<Checker>(signature->bytes()), "P-256's sign on BearSSL, traced");
-    auto const low = p256::normalize_low_s(*signature);
+    auto const low = signature->low_s();
     // Not const: the mark changes the object in the checker's shadow, so it is read again.
     // NOLINTNEXTLINE(misc-const-correctness): see above
-    bool low_verdict = low.has_value() && p256::is_low_s(*low);
+    bool low_verdict = low.has_value() && low->is_low_s();
     Checker::verdict(low_verdict);
-    return failures + check(low_verdict, "P-256's normalize_low_s and is_low_s");
+    return failures + check(low_verdict, "P-256's low_s and is_low_s");
 }
 
 /**
@@ -851,38 +964,36 @@ int bearssl_p256_ecdh() {
 }
 
 /**
- * P-256's PKCS#8 on BearSSL: a peer's encoding, public, whose scalar's bytes are then marked
- * secret, decoded; the range check's verdict and the re-encoding's comparison of the public
- * point are declassified where the library branches on them, and the decoded key pair's scalar
- * is traced.
+ * Where the scalar's characters begin in a P-256 key pair's PEM: past the label's line, 28
+ * characters, and the base64 of the PKCS#8's 36 public bytes before the scalar, 48; a checker
+ * that reads the first 64 bytes of a span reads the scalar's from there.
+ */
+inline constexpr std::size_t p256_pem_scalar_at = 28 + 48;
+
+/**
+ * P-256's private formats on BearSSL, its value codecs (design R35): the key pair of a secret
+ * scalar encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
+ * encoding traced; then each read back, the PKCS#8 and the raw scalar with their secret bytes still
+ * secret: the range check's verdict, the layout's and the comparison of the public point are
+ * declassified where the library branches on them, and the decoded key pair's own PKCS#8 is
+ * traced. The PEM's text is traced where the checker's shadow follows a subtraction's carry
+ * (codecs' base64 reduces a secret through one), and its decode is checked to give the key pair
+ * back.
  */
 template <class Checker>
-int bearssl_p256_pkcs8() {
-    namespace p256 = crypto::curves::p256;
-    auto const pair = p256_public_pair(0x42);
+int bearssl_p256_formats() {
+    auto const pair = p256_secret_pair<Checker>(0x42);
     if (!pair) {
-        return check(false, "P-256's key pair for PKCS#8 on BearSSL");
+        return check(false, "P-256's key pair for its formats on BearSSL");
     }
-    std::array<std::uint8_t, p256::max_pkcs8_size> encoded{};
-    if (!p256::encode_pkcs8(*pair, encoded)) {
-        return check(false, "P-256's encode_pkcs8 on BearSSL");
-    }
-    Checker::mark_secret(std::span<std::uint8_t>(encoded).subspan(
-        crypto::detail::p256_pkcs8_prefix.size(), p256::secret_key_size));
-    auto const decoded = p256::decode_pkcs8<crypto::backends::bearssl>(encoded);
-    if (!decoded) {
-        return check(false, "P-256's decode_pkcs8 on BearSSL");
-    }
-    auto const kept = decoded->secret();
-    return check(kept.has_value() && carries_mark<Checker>(kept->bytes()),
-                 "P-256's decode_pkcs8 on BearSSL");
+    return private_formats<Checker>(*pair, p256_pem_scalar_at, "P-256", " on BearSSL");
 }
 
 /** Every P-256 path above, on the checker: the number of failed checks. */
 template <class Checker>
 int bearssl_p256_paths() {
     return bearssl_p256_make<Checker>() + bearssl_p256_sign<Checker>() +
-           bearssl_p256_ecdh<Checker>() + bearssl_p256_pkcs8<Checker>();
+           bearssl_p256_ecdh<Checker>() + bearssl_p256_formats<Checker>();
 }
 
 #ifdef WEBCPP_TEST_CRYPTO_PLANTED_SCALAR_CHECK
@@ -931,9 +1042,69 @@ int planted_scalar_check() {
 template <class Checker>
 int secp256k1_paths() {
     return secp256k1_ecdh<Checker>() + secp256k1_signing<Checker>() +
-           secp256k1_secret_tweaks<Checker>() + secp256k1_pkcs8<Checker>() +
+           secp256k1_secret_tweaks<Checker>() + secp256k1_formats<Checker>() +
            secp256k1_ellswift<Checker>() + secp256k1_musig<Checker>() +
            secp256k1_silent_payments<Checker>();
+}
+
+/**
+ * hash's Base58Check, hash::formats::base58_with_checksum (hash's design D4: hash's constant-time
+ * lane is crypto's), as a WIF key is read and written: the secret encode of a 34-byte secret, the
+ * payload of a compressed WIF key (0x80, the key, 0x01); then the secret decode of its text, made
+ * secret, into a codecs::secret_bytes. codecs runs base58's constant-time conversion for a secret
+ * operation, and declassifies the checksum's verdict where it branches on it. Each output carries
+ * the mark where the checker's shadow follows a subtraction's carry (codecs' lookups reduce a
+ * secret through one), then, marked public, equals the plain value: the public encode's text, made
+ * before the mark, and the payload.
+ */
+template <class Checker>
+int base58_with_checksum_path() {
+    namespace codecs = webcpp::codecs;
+    constexpr auto const& format = webcpp::hash::formats::base58_with_checksum;
+    secure::secret<34> payload;
+    std::ranges::fill(payload.writable(), std::uint8_t{0x42});
+    payload.writable().front() = 0x80;
+    payload.writable().back() = 0x01;
+    std::array<std::uint8_t, 34> plain_payload{};
+    std::ranges::copy(payload.bytes(), plain_payload.begin());
+    auto const plain_text = codecs::encode(format, plain_payload);
+    if (!plain_text) {
+        return check(false, "Base58Check's public encode");
+    }
+    auto const traced_and_equal = [](std::span<std::uint8_t const> output,
+                                     std::span<std::uint8_t const> expected, char const* what) {
+        int const untraced =
+            Checker::exact_subtraction ? check(carries_mark<Checker>(output), what) : 0;
+        Checker::mark_public(output);
+        return untraced + check(std::ranges::equal(output, expected), what);
+    };
+    auto const characters = [](std::string_view text) {
+        return std::span<std::uint8_t const>{reinterpret_cast<std::uint8_t const*>(text.data()),
+                                             text.size()};
+    };
+
+    Checker::mark_secret(payload.writable());
+    auto const encoded = codecs::encode(format, payload);
+    if (!encoded) {
+        return check(false, "Base58Check's secret encode");
+    }
+    int const failures = traced_and_equal(
+        characters(encoded->view()), characters(plain_text->view()), "Base58Check's secret encode");
+
+    // The text, a copy marked secret on its own, as a WIF key read from a file is.
+    std::array<std::uint8_t, webcpp::hash::formats::base58_with_checksum_t::maximum_characters>
+        text{};
+    std::ranges::copy(plain_text->view(), text.begin());
+    std::span<std::uint8_t> const text_bytes = std::span{text}.first(plain_text->view().size());
+    Checker::mark_secret(text_bytes);
+    auto const decoded = codecs::decode<codecs::secret_bytes<100>>(
+        format,
+        std::string_view{reinterpret_cast<char const*>(text_bytes.data()), text_bytes.size()});
+    if (!decoded) {
+        return failures + check(false, "Base58Check's secret decode");
+    }
+    return failures +
+           traced_and_equal(decoded->view(), plain_payload, "Base58Check's secret decode");
 }
 
 /** Every path above, on the checker: the number of failed checks. */
@@ -944,7 +1115,8 @@ int common_paths() {
            erase_secret_path<Checker>() + ctaes_block<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<crypto::backends::bearssl>>(
                "BearSSL ChaCha") +
-           sodium_ed25519<Checker>() + sodium_x25519<Checker>() +
+           sodium_ed25519<Checker>() + sodium_ed25519_formats<Checker>() +
+           sodium_x25519<Checker>() + sodium_x25519_formats<Checker>() +
            sodium_x25519_keypair_wipe<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<sodium>>(
                "ChaCha20-Poly1305 on libsodium") +
@@ -964,7 +1136,7 @@ int common_paths() {
                                    crypto::families::box_xchacha20poly1305, sodium>>(
                "box_xchacha20poly1305 on libsodium") +
            sodium_sealed_box<Checker>() + sodium_kx<Checker>() + secp256k1_paths<Checker>() +
-           bearssl_p256_paths<Checker>();
+           bearssl_p256_paths<Checker>() + base58_with_checksum_path<Checker>();
 }
 
 }  // namespace webcpp::test::constant_time

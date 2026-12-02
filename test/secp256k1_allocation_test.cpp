@@ -12,10 +12,12 @@
 // public key and the secret key, the public key's three byte forms, both verifications, Schnorr's
 // with the typed key and with x-only bytes, the made public key, recovery, the DER and
 // low-S functions, the x-only tweak, the tweaks, negations and combination of tweak.hpp, the
-// SPKI and PKCS#8 encoders and decoders of formats.hpp, the ElligatorSwift functions of
+// formats of formats.hpp (DER, both SPKIs, raw(xonly), the x-only key's raw, PKCS#8, through
+// crypto::encode and crypto::decode), the ElligatorSwift functions of
 // ellswift.hpp, the MuSig2 functions of musig.hpp and the silent payments of
 // silent_payments.hpp allocate nothing, each counted alone
-// (decode_pkcs8's key pair takes its one block from the resource it is given); the destructor
+// (a key pair decoded from pkcs8 or raw takes its one block from the default resource, which the
+// test sets to its own); the destructor
 // gives the block back; a refused from_secret allocates nothing. A control proves the counter
 // moves.
 
@@ -25,10 +27,12 @@
 #include <webcpp/crypto/curves/secp256k1/musig.hpp>
 #include <webcpp/crypto/curves/secp256k1/silent_payments.hpp>
 #include <webcpp/crypto/curves/secp256k1/tweak.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
 #include "support/counting.hpp"
+#include "support/default_resource.hpp"
 
 #include <boost/core/lightweight_test.hpp>
 
@@ -203,11 +207,11 @@ int main() {
         BOOST_TEST_EQ(resource.alignment, alignof(std::max_align_t));
         secp::keypair key = std::move(*made);
 
-        crypto::prehashed const digest{message};
-        auto const schnorr = key.sign(crypto::schnorr, message, aux);
-        auto const drawn = key.sign(crypto::schnorr, message);
-        auto const ecdsa = key.sign(crypto::ecdsa_sha256, digest);
-        auto const of_message = key.sign(crypto::ecdsa_sha256, message);
+        crypto::signing_schemes::prehashed const digest{message};
+        auto const schnorr = key.sign(crypto::signing_schemes::schnorr, message, aux);
+        auto const drawn = key.sign(crypto::signing_schemes::schnorr, message);
+        auto const ecdsa = key.sign(crypto::signing_schemes::ecdsa_sha256, digest);
+        auto const of_message = key.sign(crypto::signing_schemes::ecdsa_sha256, message);
         auto const public_key = key.public_key();
         auto const secret_key = key.secret();
         if (!BOOST_TEST(public_key.has_value())) {
@@ -217,21 +221,33 @@ int main() {
         auto const shared = key.agree_hashed(*public_key);
         auto const shared_x = key.agree(*public_key);
         auto const shared_point = key.agree_point(*public_key);
-        auto const hedged = key.sign(crypto::ecdsa_sha256, digest, aux);
-        auto const recoverable = key.sign(crypto::ecdsa_sha256_recoverable, digest);
+        auto const hedged = key.sign(crypto::signing_schemes::ecdsa_sha256, digest, aux);
+        auto const recoverable =
+            key.sign(crypto::signing_schemes::ecdsa_sha256_recoverable, digest);
         auto const uncompressed = public_key->uncompressed();
         auto const compressed = public_key->compressed();
         auto const verifier = secp::public_key::from_bytes(compressed);
         BOOST_TEST(schnorr && ecdsa && secret_key && shared && shared_x && shared_point);
         BOOST_TEST(drawn && of_message && hedged && recoverable && verifier);
-        BOOST_TEST(crypto::verify(crypto::schnorr, *schnorr, message, xonly).has_value());
-        BOOST_TEST(crypto::verify(crypto::schnorr, *drawn, message, *public_key).has_value());
-        BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *ecdsa, digest, *verifier).has_value());
-        BOOST_TEST(
-            crypto::verify(crypto::ecdsa_sha256, *of_message, message, *verifier).has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                  crypto::verification_policies::canonical, *schnorr, message,
+                                  xonly)
+                       .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                  crypto::verification_policies::canonical, *drawn, message,
+                                  *public_key)
+                       .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, *ecdsa, digest,
+                                  *verifier)
+                       .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, *of_message, message,
+                                  *verifier)
+                       .has_value());
         BOOST_TEST_EQ(webcpp::test::allocations(), before);
 
-        // Each of the DER and low-S functions and the x-only tweak, alone: no allocation.
+        // Each of the DER and low-S functions and the x-only key's, alone: no allocation.
         auto const none = [](char const* name, auto&& call) {
             std::size_t const at = webcpp::test::allocations();
             bool const succeeded = static_cast<bool>(call());
@@ -239,25 +255,46 @@ int main() {
                 BOOST_ERROR(name);
             }
         };
-        std::array<std::uint8_t, secp::max_der_size> der{};
+        std::array<std::uint8_t, 72> der{};
         std::size_t der_size = 0;
-        none("to_der", [&] {
-            auto const r = secp::to_der(*ecdsa, der);
+        none("encode of der", [&] {
+            auto const r = crypto::encode(crypto::formats::der, *ecdsa, std::span(der));
             der_size = r ? *r : 0;
             return r;
         });
         auto const encoded = std::span<std::uint8_t const>(der).first(der_size);
-        none("from_der", [&] { return secp::from_der(encoded); });
-        none("normalize_low_s", [&] { return secp::normalize_low_s(*ecdsa); });
-        none("is_low_s", [&] { return secp::is_low_s(*ecdsa); });
-        none("tweak_xonly", [&] { return secp::tweak_xonly(xonly, message); });
+        none("decode of der",
+             [&] { return crypto::decode<secp::ecdsa_signature>(crypto::formats::der, encoded); });
+        none("low_s", [&] { return ecdsa->low_s(); });
+        none("is_low_s", [&] { return ecdsa->is_low_s(); });
+        none("recoverable low_s", [&] { return recoverable->low_s(); });
+        none("recoverable is_low_s", [&] { return recoverable->is_low_s(); });
+        none("xonly_public_key::from_bytes",
+             [&] { return secp::xonly_public_key::from_bytes(xonly.bytes()); });
+        none("xonly_public_key::bytes",
+             [&] { return xonly.bytes() != std::array<std::uint8_t, 32>{}; });
+        none("xonly_public_key <=>", [&] { return (xonly <=> xonly) == 0; });
+        auto const same_xonly = public_key->xonly();
+        none("xonly_public_key ==", [&] { return xonly == same_xonly; });
+        none("xonly_public_key::verify", [&] {
+            return xonly.verify(crypto::signing_schemes::schnorr,
+                                crypto::verification_policies::canonical, *schnorr, message);
+        });
+        auto const tweaked_xonly = xonly.tweak_add(message);
+        none("xonly_public_key::tweak_add", [&] { return xonly.tweak_add(message); });
+        none("xonly_public_key::verify_tweak",
+             [&] { return tweaked_xonly && xonly.verify_tweak(message, *tweaked_xonly); });
+        none("keypair::xonly_public_key", [&] { return key.xonly_public_key(); });
+        none("keypair::xonly_parity", [&] { return key.xonly_parity(); });
         auto const parsed = secp::public_key::from_bytes(uncompressed);
         none("public_key::from_bytes", [&] { return secp::public_key::from_bytes(compressed); });
         none("public_key::compressed", [&] { return parsed->compressed() == compressed; });
         none("public_key::uncompressed", [&] { return parsed->uncompressed() == uncompressed; });
         none("public_key::xonly", [&] { return parsed->xonly() == xonly; });
-        none("recover",
-             [&] { return secp::recover(crypto::ecdsa_sha256_recoverable, *recoverable, digest); });
+        none("recover", [&] {
+            return secp::recover(crypto::signing_schemes::ecdsa_sha256_recoverable,
+                                 crypto::verification_policies::low_s_only, *recoverable, digest);
+        });
         none("public_key <=>", [&] { return (*parsed <=> *parsed) == 0; });
         none("keypair::tweak_xonly", [&] { return key.tweak_xonly(message); });
 
@@ -275,18 +312,29 @@ int main() {
         std::array<secp::public_key, 2> const pair{*parsed, *parsed};
         none("public_key_combine", [&] { return secp::public_key_combine(pair, space); });
 
-        // formats.hpp: both SPKIs and the PKCS#8, written and read.
-        std::array<std::uint8_t, secp::max_pkcs8_size> encoding{};
+        // formats.hpp: both SPKIs, the raw forms and the PKCS#8, written and read.
+        std::array<std::uint8_t, 135> encoding{};
         std::size_t spki_size = 0;
-        none("encode_spki", [&] {
-            auto const r = secp::encode_spki(*parsed, encoding, secp::point_form::uncompressed);
+        none("encode of spki", [&] {
+            auto const r = crypto::encode(crypto::formats::spki, *parsed, std::span(encoding));
             spki_size = r ? *r : 0;
             return r;
         });
-        none("decode_spki", [&] {
-            return secp::decode_spki(std::span<std::uint8_t const>(encoding).first(spki_size));
+        none("decode of spki", [&] {
+            return crypto::decode<secp::public_key>(
+                crypto::formats::spki, std::span<std::uint8_t const>(encoding).first(spki_size));
         });
-        none("encode_pkcs8", [&] { return secp::encode_pkcs8(key, encoding); });
+        none("encode of spki(compressed)", [&] {
+            return crypto::encode(crypto::formats::spki(crypto::formats::compressed), *parsed);
+        });
+        none("encode of raw(xonly)",
+             [&] { return crypto::encode(crypto::formats::raw(crypto::formats::xonly), *parsed); });
+        none("decode of an x-only key's raw", [&] {
+            return crypto::decode<secp::xonly_public_key>(crypto::formats::raw, xonly.bytes());
+        });
+        none("encode of pkcs8", [&] { return crypto::encode(crypto::formats::pkcs8, key); });
+        none("encode of pkcs8 into a span",
+             [&] { return crypto::encode(crypto::formats::pkcs8, key, std::span(encoding)); });
 
         // ellswift.hpp: the encoding of a key and of a key pair, its decoding, and the exchange.
         std::array<std::uint8_t, secp::ellswift_size> noise{};
@@ -320,8 +368,9 @@ int main() {
         if (!BOOST_TEST(signers_key.has_value())) {
             return webcpp::test::exit_status(boost::report_errors());
         }
-        none("aggregate_key::xonly_public_key",
-             [&] { return signers_key->xonly_public_key() != std::array<std::uint8_t, 32>{}; });
+        none("aggregate_key::xonly_public_key", [&] {
+            return signers_key->xonly_public_key().bytes() != std::array<std::uint8_t, 32>{};
+        });
         none("aggregate_key::full_public_key",
              [&] { return signers_key->full_public_key() == signers_key->full_public_key(); });
         none("aggregate_key::tweak_add", [&] { return signers_key->tweak_add(message); });
@@ -388,12 +437,34 @@ int main() {
         BOOST_TEST_EQ(resource.allocated, 1U);
         BOOST_TEST_EQ(resource.deallocated, 0U);
 
-        // decode_pkcs8 makes a key pair: its one block from the resource it is given, nothing
-        // else.
+        // The decode of pkcs8 makes a key pair: its one block from the default resource, nothing
+        // else, as from_secret without a resource takes it.
         counting_resource decoded_resource;
-        none("decode_pkcs8", [&] { return secp::decode_pkcs8(encoding, &decoded_resource); });
-        BOOST_TEST_EQ(decoded_resource.allocated, 1U);
-        BOOST_TEST_EQ(decoded_resource.deallocated, 1U);
+        {
+            webcpp::test::lent_default_resource const lending{decoded_resource};
+            none("decode of pkcs8", [&] {
+                return crypto::decode<secp::keypair>(crypto::formats::pkcs8, std::span(encoding));
+            });
+            none("decode of raw of a key pair",
+                 [&] { return crypto::decode<secp::keypair>(crypto::formats::raw, secret); });
+        }
+        BOOST_TEST_EQ(decoded_resource.allocated, 2U);
+        BOOST_TEST_EQ(decoded_resource.deallocated, 2U);
+        // The decode with a resource takes its block from the one given, none from the default.
+        counting_resource given_resource;
+        {
+            webcpp::test::lent_default_resource const lending{decoded_resource};
+            none("decode of pkcs8 with a resource", [&] {
+                return secp::keypair::decode(crypto::formats::pkcs8, std::span(encoding),
+                                             &given_resource);
+            });
+            none("decode of raw of a key pair with a resource", [&] {
+                return secp::keypair::decode(crypto::formats::raw, secret, &given_resource);
+            });
+        }
+        BOOST_TEST_EQ(decoded_resource.allocated, 2U);
+        BOOST_TEST_EQ(given_resource.allocated, 2U);
+        BOOST_TEST_EQ(given_resource.deallocated, 2U);
     }
     // The destructor gave the block back, once.
     BOOST_TEST_EQ(resource.deallocated, 1U);

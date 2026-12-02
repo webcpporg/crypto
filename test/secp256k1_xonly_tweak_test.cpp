@@ -7,8 +7,8 @@
 // secp256k1's x-only tweak against BIP341's wallet-test-vectors.json, as a domain library
 // would use it: the test computes BIP341's tweak, tagged_hash("TapTweak", internal_key ||
 // merkle_root), with libsecp256k1's tagged hash, and passes it. Every scriptPubKey case's
-// output key through tweak_xonly, and every key-path spending input's key pair tweaked in
-// place through keypair::tweak_xonly, compared through its public key with the vector's
+// output key through xonly_public_key::tweak_add, and every key-path spending input's key pair
+// tweaked in place through keypair::tweak_xonly, compared through its public key with the vector's
 // tweaked secret key and through its BIP340 signature (all-zero aux) of the sighash with the
 // expected witness; then the tweak's refusals.
 
@@ -23,6 +23,7 @@
 
 #include <boost/core/lightweight_test.hpp>
 #include <boost/json.hpp>
+#include <boost/system/result.hpp>
 
 #include <algorithm>
 #include <array>
@@ -78,6 +79,16 @@ std::array<std::uint8_t, 32> tap_tweak(std::span<std::uint8_t const, 32> interna
     return tweak;
 }
 
+// The output key of an internal key's 32 bytes: the typed key, tweaked.
+boost::system::result<secp::tweaked_xonly_key> output_of(
+    std::span<std::uint8_t const, 32> internal_key, std::span<std::uint8_t const, 32> tweak) {
+    auto const typed = secp::xonly_public_key::from_bytes(internal_key);
+    if (!typed) {
+        return typed.error();
+    }
+    return typed->tweak_add(tweak);
+}
+
 int script_pub_keys(json::value const& doc) {
     int cases = 0;
     for (auto const& c : doc.at("scriptPubKey").as_array()) {
@@ -85,15 +96,15 @@ int script_pub_keys(json::value const& doc) {
         auto const internal = fixed<32>(c.at("given").at("internalPubkey"));
         auto const root = hex_or_empty(c.at("intermediary").at("merkleRoot"));
         auto const expected = test::from_hex(str(c.at("intermediary").at("tweakedPubkey")));
-        auto const output = secp::tweak_xonly(internal, tap_tweak(internal, root));
+        auto const output = output_of(internal, tap_tweak(internal, root));
         BOOST_TEST(output.has_value());
-        if (output && !std::ranges::equal(output->key, expected)) {
+        if (output && !std::ranges::equal(output->key.bytes(), expected)) {
             fail("scriptPubKey " + std::to_string(cases) + ": output key differs");
         }
         // The scriptPubKey is OP_1, a 32-byte push, and the output key.
         auto const script = test::from_hex(str(c.at("expected").at("scriptPubKey")));
         BOOST_TEST(output && script.size() == 34 &&
-                   std::ranges::equal(std::span(script).subspan(2), output->key));
+                   std::ranges::equal(std::span(script).subspan(2), output->key.bytes()));
     }
     return cases;
 }
@@ -105,7 +116,7 @@ void check_input(json::value const& input, int index) {
     auto const& intermediary = input.at("intermediary");
     auto key = *secp::keypair::from_secret(fixed<32>(given.at("internalPrivkey")));
     auto const internal = fixed<32>(intermediary.at("internalPubkey"));
-    BOOST_TEST(key.public_key()->xonly() == internal);
+    BOOST_TEST(key.public_key()->xonly().bytes() == internal);
     auto const tweak = tap_tweak(internal, hex_or_empty(given.at("merkleRoot")));
     BOOST_TEST(key.tweak_xonly(tweak).has_value());
 
@@ -114,7 +125,7 @@ void check_input(json::value const& input, int index) {
     auto const reference =
         *secp::keypair::from_secret(fixed<32>(intermediary.at("tweakedPrivkey")));
     BOOST_TEST(*key.public_key() == *reference.public_key());
-    auto const output = secp::tweak_xonly(internal, tweak);
+    auto const output = output_of(internal, tweak);
     BOOST_TEST(output.has_value());
     if (!output) {
         return;
@@ -126,7 +137,7 @@ void check_input(json::value const& input, int index) {
     // bytes (a 65th is the hash type, when it is not SIGHASH_DEFAULT).
     std::array<std::uint8_t, 32> const aux{};
     auto const sighash = fixed<32>(intermediary.at("sigHash"));
-    auto const signature = key.sign(crypto::schnorr, sighash, aux);
+    auto const signature = key.sign(crypto::signing_schemes::schnorr, sighash, aux);
     auto const& expected = input.at("expected");
     auto const& witnesses = expected.at("witness").as_array();
     auto const witness = test::from_hex(str(witnesses.at(0)));
@@ -142,7 +153,9 @@ void check_input(json::value const& input, int index) {
         !std::ranges::equal(signature->bytes(), std::span(witness).first(64))) {
         fail("keyPathSpending input " + std::to_string(index) + ": signature differs");
     }
-    BOOST_TEST(signature && crypto::verify(crypto::schnorr, *signature, sighash, output->key));
+    BOOST_TEST(signature && crypto::verify(crypto::signing_schemes::schnorr,
+                                           crypto::verification_policies::canonical, *signature,
+                                           sighash, output->key));
 }
 
 int key_path_inputs(json::value const& doc) {
@@ -162,14 +175,15 @@ void refusals() {
     auto const internal = key.public_key()->xonly();
     std::array<std::uint8_t, 32> const zero{};
     // A tweak of zero leaves the key as it is.
-    auto const same = secp::tweak_xonly(internal, zero);
+    auto const same = internal.tweak_add(zero);
     BOOST_TEST(same.has_value() && same->key == internal);
     // A tweak not below the group order is refused, by both forms.
     std::array<std::uint8_t, 32> over{};
     over.fill(0xff);
-    BOOST_TEST(secp::tweak_xonly(internal, over).error() == crypto::error::invalid_secret_key);
+    BOOST_TEST(internal.tweak_add(over).error() == crypto::error::invalid_secret_key);
     std::array<std::uint8_t, 32> const not_a_point{};  // x = 0 has no point
-    BOOST_TEST(secp::tweak_xonly(not_a_point, zero).error() == crypto::error::invalid_public_key);
+    BOOST_TEST(secp::xonly_public_key::from_bytes(not_a_point).error() ==
+               crypto::error::invalid_public_key);
     {
         auto refused = *secp::keypair::from_secret(secret);
         BOOST_TEST(refused.tweak_xonly(over).error() == crypto::error::invalid_secret_key);
@@ -185,7 +199,7 @@ void refusals() {
     std::array<std::uint8_t, 32> tweak{};
     tweak.fill(0x22);
     BOOST_TEST(moved.tweak_xonly(tweak).has_value());
-    auto const output = *secp::tweak_xonly(internal, tweak);
+    auto const output = *internal.tweak_add(tweak);
     auto const again = std::move(moved);
     BOOST_TEST(again.public_key()->xonly() == output.key);
 }

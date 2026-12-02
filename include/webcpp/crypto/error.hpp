@@ -98,8 +98,12 @@ enum class error : int {
     /** Padding that cannot be removed, whatever the cause. */
     invalid_padding = 18,
     /**
-     * Hexadecimal, base64, PEM, or a key's DER form that does not decode, or is not the one
-     * encoding the format allows.
+     * A key's `spki` or `pkcs8` that does not decode or is not the one encoding the format allows,
+     * or a PEM whose payload is longer than its inner format's longest encoding.
+     *
+     * A `raw` gives the key's own error (`invalid_public_key`, `invalid_key_size`,
+     * `invalid_secret_key`), a signature's `raw` or `der` `invalid_signature`, and the armor's
+     * faults are codecs' errors.
      */
     invalid_encoding = 19,
     /** A KEM or RSA ciphertext of another size than the key's. */

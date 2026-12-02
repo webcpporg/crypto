@@ -7,8 +7,9 @@
 // WebCrypto, node's `globalThis.crypto.subtle`, as an outside oracle of Ed25519 and X25519 on
 // every backend linked here (libsodium, the default of both on every target), on Emscripten
 // under node. From a fixed seed, 200 Ed25519 cases: a key pair made from a random seed, a random
-// message (the first one empty) and its signature; WebCrypto imports the seed (PKCS #8) and the
-// public key (raw), and the case agrees when WebCrypto's public key and its signature (Ed25519 is
+// message (the first one empty) and its signature; WebCrypto imports the key pair's PKCS #8 and
+// its public key's raw bytes, both as crypto::encode writes them (formats::pkcs8, formats::raw),
+// and the case agrees when WebCrypto's public key and its signature (Ed25519 is
 // deterministic) equal ours and it verifies ours. Then 200 X25519 cases: two random secret keys
 // and their public keys; WebCrypto imports the first secret key (PKCS #8) and the peer's public
 // key (raw), and the case agrees when WebCrypto's public key of the secret key and its derived
@@ -22,7 +23,9 @@
 
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
+#include <webcpp/crypto/curves/ed25519/formats.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -39,6 +42,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace formats = webcpp::crypto::formats;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
 namespace x25519 = webcpp::crypto::curves::x25519;
 
@@ -48,19 +52,16 @@ constexpr std::uint64_t seed = 0x4f7261636c653235ULL;
 
 // Each function returns 0 when every WebCrypto call ran, -1 when one threw (the message goes to
 // the console). The inputs are copied before the first await; the heap is written after the
-// last. A seed of 32 bytes is a private key in PKCS #8 behind RFC 8410's 16-byte prefix, whose
-// OID is 1.3.101.112 for Ed25519 and 1.3.101.110 for X25519; a JWK export of a private key
-// carries its public key, `x`, in base64url.
+// last. An Ed25519 key pair comes as its PKCS #8 of 48 bytes, crypto::encode's; an X25519 secret
+// key of 32 bytes is a private key in PKCS #8 behind RFC 8410's 16-byte prefix, whose OID is
+// 1.3.101.110; a JWK export of a private key carries its public key, `x`, in base64url.
 // clang-format off
-EM_ASYNC_JS(int, subtle_ed25519, (const std::uint8_t* seed, const std::uint8_t* public_key,
+EM_ASYNC_JS(int, subtle_ed25519, (const std::uint8_t* private_der, const std::uint8_t* public_key,
                                   const std::uint8_t* msg, std::size_t msg_size,
                                   const std::uint8_t* sig, std::uint8_t* oracle_public_key,
                                   std::uint8_t* oracle_signature, int* verified), {
     try {
-        const pkcs8 = new Uint8Array(48);
-        pkcs8.set([0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70,
-                   0x04, 0x22, 0x04, 0x20]);
-        pkcs8.set(HEAPU8.slice(seed, seed + 32), 16);
+        const pkcs8 = HEAPU8.slice(private_der, private_der + 48);
         const raw = HEAPU8.slice(public_key, public_key + 32);
         const data = HEAPU8.slice(msg, msg + msg_size);
         const signature = HEAPU8.slice(sig, sig + 64);
@@ -164,13 +165,16 @@ bool ed25519_case(std::mt19937_64& rng, std::size_t index) {
         return false;
     }
     auto const public_key = pair->public_key();
-    auto const signed_message = pair->sign(crypto::eddsa, message);
+    auto const signed_message = pair->sign(crypto::signing_schemes::eddsa, message);
     BOOST_TEST(public_key.has_value());
     BOOST_TEST(signed_message.has_value());
     if (!public_key || !signed_message) {
         return false;
     }
-    BOOST_TEST(crypto::verify(crypto::eddsa, *signed_message, message, *public_key).has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, *signed_message, message,
+                              *public_key)
+                   .has_value());
     // The signature's bytes, as WebCrypto is given them.
     auto signature = signed_message->bytes();
     if (corrupted && index == corrupted_ed25519) {
@@ -180,7 +184,12 @@ bool ed25519_case(std::mt19937_64& rng, std::size_t index) {
     std::array<std::uint8_t, 64> oracle_signature{};
     int verified = 0;
     auto const public_key_bytes = public_key->bytes();
-    int const ran = subtle_ed25519(key_seed.data(), public_key_bytes.data(), message.data(),
+    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
+    auto const raw = crypto::encode(formats::raw, *public_key);
+    if (!BOOST_TEST(pkcs8.has_value() && raw.has_value())) {
+        return false;
+    }
+    int const ran = subtle_ed25519(pkcs8->view().data(), raw->view().data(), message.data(),
                                    message.size(), signature.data(), oracle_public_key.data(),
                                    oracle_signature.data(), &verified);
     BOOST_TEST_EQ(ran, 0);

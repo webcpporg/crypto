@@ -5,14 +5,15 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // On libsodium nothing allocates: from_key, seal and open of the three ChaCha20-Poly1305 AEADs and
-// of the two secret boxes, a failed open included; Ed25519's key pair, signature, strict
-// verification, Ed25519ph and the conversion to X25519; X25519's public key and agreement, a
-// refused one included; crypto_kx's key pairs, from a seed and from an X25519 key pair, and session
-// keys, a refused peer included; RFC 8410's SPKI and PKCS#8 of both curves and their PEM, both
-// ways; the two boxes' from_keys, seal and open, a refused peer key and a failed open included; and
-// the sealed boxes' seal and open, a failed open included, make no call of operator new, nor of the
-// C library's allocator where the target lets a program count it; a control proves the counter
-// moves. Each later family on libsodium adds its calls here.
+// of the two secret boxes, a failed open included; Ed25519's key pair, signature,
+// verification under canonical, Ed25519ph and the conversion to X25519; X25519's public key and
+// agreement, a refused one included; crypto_kx's key pairs, from a seed and from an X25519 key
+// pair, and session keys, a refused peer included; RFC 8410's SPKI and PKCS#8 of both curves and
+// their PEM, both ways, both key pairs' raw too, through crypto::encode and crypto::decode;
+// the two boxes' from_keys, seal and open, a refused peer key and a failed open included; and the
+// sealed boxes' seal and open, a failed open included, make no call of operator new, nor of the C
+// library's allocator where the target lets a program count it; a control proves the counter moves.
+// Each later family on libsodium adds its calls here.
 
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
@@ -20,8 +21,8 @@
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/curves/x25519/formats.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/key_exchange/kx.hpp>
-#include <webcpp/crypto/pem.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
@@ -39,7 +40,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <span>
-#include <string_view>
 #include <utility>
 
 namespace {
@@ -103,8 +103,9 @@ void expect_no_allocation_ed25519() {
     // Strict verification on libsodium, named once: a call's commas would split a macro's
     // argument.
     auto const verify = [](auto const& signature, auto const& message, auto const& public_key) {
-        return crypto::verify<crypto::backends::sodium>(
-            crypto::eddsa, signature, message, public_key, crypto::curves::ed25519::strict);
+        return crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa,
+                                                        crypto::verification_policies::canonical,
+                                                        signature, message, public_key);
     };
     std::array<std::uint8_t, 32> seed{};
     seed.fill(5);
@@ -117,7 +118,7 @@ void expect_no_allocation_ed25519() {
         BOOST_TEST(drawn.has_value());
         auto const public_key = made->public_key();
         BOOST_TEST(public_key.has_value());
-        auto const signature = made->sign(crypto::eddsa, message);
+        auto const signature = made->sign(crypto::signing_schemes::eddsa, message);
         BOOST_TEST(signature.has_value());
         auto const verified = verify(*signature, message, *public_key);
         BOOST_TEST(verified.has_value());
@@ -133,17 +134,21 @@ void expect_no_allocation_ed25519() {
         auto verifier = prehashed_signer::begin();
         BOOST_TEST(verifier.has_value());
         BOOST_TEST(verifier->update(message).has_value());
-        BOOST_TEST(verifier->verify(*streamed_signature, *public_key).has_value());
+        BOOST_TEST(
+            verifier
+                ->verify(crypto::verification_policies::canonical, *streamed_signature, *public_key)
+                .has_value());
         // The same signature under the scheme eddsa_prehashed, from the message's SHA-512.
         webcpp::hash::sha2_512 hasher;
         hasher.update(message.data(), message.size());
         auto const digest = hasher.result();
-        auto const scheme_signature =
-            made->sign(crypto::eddsa_prehashed, crypto::prehashed{digest});
+        auto const scheme_signature = made->sign(crypto::signing_schemes::eddsa_prehashed,
+                                                 crypto::signing_schemes::prehashed{digest});
         BOOST_TEST(scheme_signature.has_value() && *scheme_signature == *streamed_signature);
         BOOST_TEST(crypto::verify<crypto::backends::sodium>(
-                       crypto::eddsa_prehashed, *scheme_signature, crypto::prehashed{digest},
-                       *public_key, crypto::curves::ed25519::strict)
+                       crypto::signing_schemes::eddsa_prehashed,
+                       crypto::verification_policies::canonical, *scheme_signature,
+                       crypto::signing_schemes::prehashed{digest}, *public_key)
                        .has_value());
         auto const converted_pair = made->to_x25519();
         BOOST_TEST(converted_pair.has_value());
@@ -272,41 +277,81 @@ void expect_no_allocation_sealed_box() {
 }
 
 /**
- * Encodes and decodes an Ed25519 key pair's and an X25519 key's SPKI and PKCS#8, armours each as
- * PEM and reads it back, and refuses a PKCS#8 of the other curve: none of it allocates.
+ * Encodes and decodes, through crypto::encode and crypto::decode, an Ed25519 key pair's raw,
+ * PKCS#8 and PEM and its public key's SPKI and PEM: none of it allocates.
  */
 void expect_no_allocation_formats() {
     namespace ed25519 = crypto::curves::ed25519;
-    namespace x25519 = crypto::curves::x25519;
-    namespace pem = crypto::pem;
+    namespace formats = crypto::formats;
     std::array<std::uint8_t, 32> key{};
     key.fill(11);
     std::size_t const before = webcpp::test::allocations();
     {
-        auto const pair = ed25519::basic_keypair<crypto::backends::sodium>::from_secret(key);
+        using keypair = ed25519::basic_keypair<crypto::backends::sodium>;
+        auto const pair = keypair::from_secret(key);
         BOOST_TEST(pair.has_value());
-        std::array<std::uint8_t, ed25519::max_pkcs8_size> pkcs8{};
-        BOOST_TEST(ed25519::encode_pkcs8(*pair, pkcs8).has_value());
-        BOOST_TEST(ed25519::decode_pkcs8<crypto::backends::sodium>(pkcs8).has_value());
-        std::array<std::uint8_t, ed25519::max_spki_size> spki{};
+        auto const ed_pkcs8 = crypto::encode(formats::pkcs8, *pair);
+        BOOST_TEST(ed_pkcs8.has_value() &&
+                   crypto::decode<keypair>(formats::pkcs8, ed_pkcs8->view()).has_value());
+        auto const ed_raw = crypto::encode(formats::raw, *pair);
+        BOOST_TEST(ed_raw.has_value() &&
+                   crypto::decode<keypair>(formats::raw, ed_raw->view()).has_value());
+        auto const ed_text = crypto::encode(formats::pem(formats::pkcs8), *pair);
+        BOOST_TEST(
+            ed_text.has_value() &&
+            crypto::decode<keypair>(formats::pem(formats::pkcs8), ed_text->view()).has_value());
         auto const public_key = pair->public_key();
         BOOST_TEST(public_key.has_value());
-        BOOST_TEST(ed25519::encode_spki<crypto::backends::sodium>(*public_key, spki).has_value());
-        BOOST_TEST(ed25519::decode_spki<crypto::backends::sodium>(spki).has_value());
-        BOOST_TEST(x25519::encode_pkcs8<crypto::backends::sodium>(key, pkcs8).has_value());
-        BOOST_TEST(x25519::decode_pkcs8<crypto::backends::sodium>(pkcs8).has_value());
-        BOOST_TEST(ed25519::decode_pkcs8<crypto::backends::sodium>(pkcs8).error() ==
+        auto const ed_spki = crypto::encode(formats::spki, *public_key);
+        BOOST_TEST(ed_spki.has_value() &&
+                   crypto::decode<ed25519::public_key>(formats::spki, ed_spki->view()).has_value());
+        auto const ed_public_text = crypto::encode(formats::pem(formats::spki), *public_key);
+        BOOST_TEST(
+            ed_public_text.has_value() &&
+            crypto::decode<ed25519::public_key>(formats::pem(formats::spki), ed_public_text->view())
+                .has_value());
+    }
+    BOOST_TEST_EQ(webcpp::test::allocations(), before);
+}
+
+/**
+ * Encodes and decodes, through crypto::encode and crypto::decode, an X25519 key pair's raw, PKCS#8
+ * and PEM and its public key's SPKI and PEM; refuses its PKCS#8 as Ed25519's: none of it
+ * allocates.
+ */
+void expect_no_allocation_x25519_formats() {
+    namespace x25519 = crypto::curves::x25519;
+    namespace formats = crypto::formats;
+    using ed_keypair = crypto::curves::ed25519::basic_keypair<crypto::backends::sodium>;
+    std::array<std::uint8_t, 32> key{};
+    key.fill(11);
+    std::size_t const before = webcpp::test::allocations();
+    {
+        using x_keypair = x25519::basic_keypair<crypto::backends::sodium>;
+        auto const x_pair = x_keypair::from_secret(key);
+        BOOST_TEST(x_pair.has_value());
+        auto const pkcs8 = crypto::encode(formats::pkcs8, *x_pair);
+        BOOST_TEST(pkcs8.has_value() &&
+                   crypto::decode<x_keypair>(formats::pkcs8, pkcs8->view()).has_value());
+        BOOST_TEST(crypto::decode<ed_keypair>(formats::pkcs8, pkcs8->view()).error() ==
                    crypto::error::invalid_encoding);
-        BOOST_TEST(x25519::encode_spki<crypto::backends::sodium>(key, spki).has_value());
-        BOOST_TEST(x25519::decode_spki<crypto::backends::sodium>(spki).has_value());
-        std::array<char, pem::armoured_size(11, ed25519::max_pkcs8_size)> text{};
-        auto const written =
-            pem::armour<crypto::backends::sodium>(pem::private_key_label, pkcs8, text);
-        BOOST_TEST(written.has_value());
-        std::array<std::uint8_t, ed25519::max_pkcs8_size> again{};
-        BOOST_TEST(pem::unarmour<crypto::backends::sodium>(
-                       pem::private_key_label, std::string_view(text.data(), text.size()), again)
-                       .has_value());
+        auto const x_raw = crypto::encode(formats::raw, *x_pair);
+        BOOST_TEST(x_raw.has_value() &&
+                   crypto::decode<x_keypair>(formats::raw, x_raw->view()).has_value());
+        auto const x_text = crypto::encode(formats::pem(formats::pkcs8), *x_pair);
+        BOOST_TEST(
+            x_text.has_value() &&
+            crypto::decode<x_keypair>(formats::pem(formats::pkcs8), x_text->view()).has_value());
+        auto const x_public = x_pair->public_key();
+        BOOST_TEST(x_public.has_value());
+        auto const spki = crypto::encode(formats::spki, *x_public);
+        BOOST_TEST(spki.has_value() &&
+                   crypto::decode<x25519::public_key>(formats::spki, spki->view()).has_value());
+        auto const x_public_text = crypto::encode(formats::pem(formats::spki), *x_public);
+        BOOST_TEST(
+            x_public_text.has_value() &&
+            crypto::decode<x25519::public_key>(formats::pem(formats::spki), x_public_text->view())
+                .has_value());
     }
     BOOST_TEST_EQ(webcpp::test::allocations(), before);
 }
@@ -386,6 +431,7 @@ int main() {
         crypto::families::box_xchacha20poly1305, crypto::backends::sodium>>();
     expect_no_allocation_sealed_box();
     expect_no_allocation_formats();
+    expect_no_allocation_x25519_formats();
     expect_no_allocation_kx();
     return webcpp::test::exit_status(boost::report_errors());
 }

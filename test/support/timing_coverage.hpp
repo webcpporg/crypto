@@ -602,55 +602,49 @@ void cover_async_ed25519(std::string const& backend) {
         return;
     }
     covered("ed25519::async_sign" + on, "crypto::async_sign", [&] {
-        crypto::async_sign(executor, *made, crypto::eddsa, message, keeping);
+        crypto::async_sign(executor, *made, crypto::signing_schemes::eddsa, message, keeping);
         deliver();
     });
     covered("ed25519::async_verify" + on, "crypto::async_verify", [&] {
-        crypto::async_verify<backend_type>(executor, crypto::eddsa, kept, message, *public_key,
-                                           counted);
-        deliver();
-    });
-    covered("ed25519::async_verify with its policy" + on, "crypto::async_verify", [&] {
-        crypto::async_verify<backend_type>(executor, crypto::eddsa, kept, message, *public_key,
-                                           crypto::curves::ed25519::strict, counted);
-        deliver();
-    });
-    covered("ed25519::async_verify with a zero signature" + on, "crypto::async_verify", [&] {
-        crypto::async_verify<backend_type>(executor, crypto::eddsa, zero_signature, message,
+        crypto::async_verify<backend_type>(executor, crypto::signing_schemes::eddsa,
+                                           crypto::verification_policies::canonical, kept, message,
                                            *public_key, counted);
         deliver();
     });
+    covered("ed25519::async_verify with a zero signature" + on, "crypto::async_verify", [&] {
+        crypto::async_verify<backend_type>(executor, crypto::signing_schemes::eddsa,
+                                           crypto::verification_policies::canonical, zero_signature,
+                                           message, *public_key, counted);
+        deliver();
+    });
     covered("ed25519::basic_keypair::async_sign" + on, [&] {
-        made->async_sign(executor, crypto::eddsa, message, counted);
+        made->async_sign(executor, crypto::signing_schemes::eddsa, message, counted);
         deliver();
     });
     covered("ed25519::public_key::async_verify" + on, [&] {
-        public_key->template async_verify<backend_type>(executor, crypto::eddsa, kept, message,
-                                                        counted);
-        deliver();
-    });
-    covered("ed25519::public_key::async_verify with its policy" + on, [&] {
-        public_key->template async_verify<backend_type>(executor, crypto::eddsa, kept, message,
-                                                        crypto::curves::ed25519::strict, counted);
+        public_key->template async_verify<backend_type>(executor, crypto::signing_schemes::eddsa,
+                                                        crypto::verification_policies::canonical,
+                                                        kept, message, counted);
         deliver();
     });
     covered("ed25519::public_key::async_verify with a zero signature" + on, [&] {
-        public_key->template async_verify<backend_type>(executor, crypto::eddsa, zero_signature,
-                                                        message, counted);
+        public_key->template async_verify<backend_type>(executor, crypto::signing_schemes::eddsa,
+                                                        crypto::verification_policies::canonical,
+                                                        zero_signature, message, counted);
         deliver();
     });
     [[maybe_unused]] Keypair const taken(std::move(*made));
     covered("ed25519::async_sign moved from" + on, "crypto::async_sign", [&] {
         // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from key pair's refusal
-        crypto::async_sign(executor, *made, crypto::eddsa, message, counted);
+        crypto::async_sign(executor, *made, crypto::signing_schemes::eddsa, message, counted);
         deliver();
     });
     covered("ed25519::basic_keypair::async_sign moved from" + on, [&] {
         // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from key pair's refusal
-        made->async_sign(executor, crypto::eddsa, message, counted);
+        made->async_sign(executor, crypto::signing_schemes::eddsa, message, counted);
         deliver();
     });
-    BOOST_TEST_EQ(completions, 16);
+    BOOST_TEST_EQ(completions, 14);
 }
 
 /**

@@ -10,7 +10,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: a P-256 key signs with crypto::ecdsa_sha256.}}
+// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: a P-256 key signs with crypto::signing_schemes::ecdsa_sha256.}}
 // clang-format on
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
@@ -25,5 +25,5 @@ int main() {
     scalar.back() = 1;
     auto const key = crypto::curves::p256::keypair::from_secret(scalar);
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    return key && key->sign(crypto::ecdsa_keccak256_recoverable, message) ? 0 : 1;
+    return key && key->sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, message) ? 0 : 1;
 }

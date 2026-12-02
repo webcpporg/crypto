@@ -5,10 +5,13 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Gives the secp256k1 key pair its one allocation from a fixed buffer owned by the program, and
-// counts it. With a null upstream nothing else can allocate, so a program with strict memory
-// limits knows exactly what the library needs and that it never reaches for the heap.
+// counts it, then reads the key pair back from its PKCS#8 into the same buffer, one allocation
+// more. With a null upstream nothing else can allocate, so a program with strict memory limits
+// knows exactly what the library needs and that it never reaches for the heap.
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 
@@ -75,12 +78,27 @@ int main() {
     message.fill(0x17);
     std::array<std::uint8_t, 32> const aux{};
     auto const public_key = key->public_key();
-    auto const signature = key->sign(crypto::schnorr, message, aux);
+    auto const signature = key->sign(crypto::signing_schemes::schnorr, message, aux);
     if (!public_key || !signature ||
-        !crypto::verify(crypto::schnorr, *signature, message, *public_key)) {
+        !crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                        *signature, message, *public_key)) {
         return 1;
     }
     std::printf("allocations in the arena: %zu\n", counting.allocations());
+
+    // The key pair stored as PKCS#8, a secret result wiped when it goes, and read back with its
+    // signing context in the same arena: decode without a resource would take it from
+    // std::pmr::get_default_resource().
+    auto const stored = crypto::encode(crypto::formats::pkcs8, *key);
+    if (!stored) {
+        return 1;
+    }
+    auto const loaded =
+        secp256k1::keypair::decode(crypto::formats::pkcs8, stored->view(), &counting);
+    if (!loaded || loaded->public_key() != public_key) {
+        return 1;
+    }
+    std::printf("allocations in the arena after the PKCS#8 decode: %zu\n", counting.allocations());
     // end::arena[]
     std::printf("signed and verified\n");
     return 0;

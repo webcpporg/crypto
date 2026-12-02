@@ -190,6 +190,33 @@
 #endif
 // clang-format on
 
+namespace webcpp::crypto {
+
+/**
+ The formats of keys and signatures: the namespace in which each format is named, by a tag such
+ as `formats::raw` or `formats::spki`. This header only declares it; the headers that define a
+ format, `<webcpp/crypto/formats.hpp>` and each curve's, put its tag here, and a format is named in
+ this namespace and nowhere else.
+*/
+namespace formats {}
+
+/**
+ The signature schemes: the tags that name one, `signing_schemes::eddsa`, `eddsa_prehashed`,
+ `ecdsa_sha256`, `ecdsa_sha256_recoverable`, `ecdsa_keccak256_recoverable` and `schnorr`, and
+ the marker of a digest, `signing_schemes::prehashed`. They are in this namespace and in `crypto`
+ itself under no name.
+*/
+namespace signing_schemes {}
+
+/**
+ The verification policies, which every `verify`, `async_verify` and `recover` takes after the
+ scheme to say what a signature must be besides valid: `verification_policies::low_s_only`,
+ `any_s` and `canonical`, declared in `<webcpp/crypto/signing.hpp>`; each scheme accepts its own.
+*/
+namespace verification_policies {}
+
+}  // namespace webcpp::crypto
+
 // The backends' tags. webcpp::hash has tags of the same names in webcpp::hash::backends, and a
 // program that uses both libraries (signing.hpp's SHA-256 is webcpp::hash's) sees both:
 // clang-tidy's bugprone-forward-declaration-namespace then takes a tag this translation unit does

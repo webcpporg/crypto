@@ -29,6 +29,14 @@
 // `size` (ed25519's `public_key::size`) and `order` (`p_curve_traits`) are static data members
 // too, listed only because they were also locals.
 //
+// The formats headers, formats.hpp and each curves/<curve>/formats.hpp, are left out, and so is
+// every header that includes one, <webcpp/crypto.hpp> among them, whose other headers are included
+// by name: they include webcpp::codecs' headers, whose templates' locals (`value`, `code`,
+// `label`) are names of this list, and MSVC instantiates a template at the end of the translation
+// unit, after the globals, whatever the order of the includes. codecs' locals are not renamed, and
+// the owner rejected the two-word naming rule for new code; the formats headers' own code is
+// checked by the formats tests.
+//
 // A name that the platform's C library already declares as a global (`encrypt`, <unistd.h>'s)
 // cannot be a program's global there anyway: it is declared on MSVC alone.
 
@@ -85,7 +93,6 @@
 #include <sodium/crypto_secretbox.h>
 #include <sodium/crypto_secretbox_xchacha20poly1305.h>
 #include <sodium/crypto_sign_ed25519.h>
-#include <sodium/utils.h>
 
 #include <algorithm>
 #include <array>
@@ -136,10 +143,40 @@ extern int const encrypt;
 #endif
 // NOLINTEND(readability-redundant-declaration)
 
-#include <webcpp/crypto.hpp>
+// crypto's public headers by name: those <webcpp/crypto.hpp> includes, with every backend linked,
+// but the formats headers, and the headers it leaves out.
 #include <webcpp/crypto/async.hpp>
+#include <webcpp/crypto/backends/bearssl.hpp>
+#include <webcpp/crypto/backends/ctaes.hpp>
 #include <webcpp/crypto/backends/openssl.hpp>
 #include <webcpp/crypto/backends/secp256k1.hpp>
+#include <webcpp/crypto/backends/sodium.hpp>
+#include <webcpp/crypto/ciphers/aead.hpp>
+#include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/aes256_gcm.hpp>
+#include <webcpp/crypto/ciphers/aes_block.hpp>
+#include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
+#include <webcpp/crypto/ciphers/gcm.hpp>
+#include <webcpp/crypto/curves/ed25519.hpp>
+#include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/ellswift.hpp>
+#include <webcpp/crypto/curves/secp256k1/musig.hpp>
+#include <webcpp/crypto/curves/secp256k1/silent_payments.hpp>
+#include <webcpp/crypto/curves/secp256k1/tweak.hpp>
+#include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/factories.hpp>
+#include <webcpp/crypto/key_exchange/kx.hpp>
+#include <webcpp/crypto/keypair.hpp>
+#include <webcpp/crypto/public_key_encryption/box.hpp>
+#include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
+#include <webcpp/crypto/random_device.hpp>
+#include <webcpp/crypto/secret_key_encryption/aead.hpp>
+#include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
+#include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
+#include <webcpp/crypto/signing.hpp>
+#include <webcpp/crypto/supports.hpp>
 
 int main() {
     return 0;

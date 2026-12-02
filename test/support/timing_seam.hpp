@@ -166,7 +166,8 @@ struct named_function {
  *
  * The scope is the component before the identifier, empty when there is none; every component
  * before it is kept too, and each must match (`names_function`). A check named
- * `pem::algorithm::unarmour of a text without lines on sodium` names `pem::algorithm::unarmour`;
+ * `secret_key_encryption::aead::open of a forged text on sodium` names
+ * `secret_key_encryption::aead::open`;
  * `secp256k1::equal(digest` names `secp256k1::equal` with a parameter list that holds `digest`.
  *
  * @param spelled The function as a check spells it.
@@ -266,7 +267,8 @@ inline std::string normalized_function_name(std::string_view entered) {
 
 /**
  * The component that qualifies a name, read back from the `::` before it at `separator`:
- * `algorithm` in `pem::algorithm<sodium>::armour`, its template arguments skipped.
+ * `basic_secretbox` in `secret_key_encryption::basic_secretbox<sodium>::seal`, its template
+ * arguments skipped.
  *
  * @param text A normalized `function_name()`.
  * @param separator The position of the `::` before the name.
@@ -347,7 +349,7 @@ inline bool names_function(std::string_view entered, named_function const& named
     std::string const needle = "::" + named.identifier;
     std::string_view name = text.substr(0, open);
     if (!name.ends_with(needle) && name.ends_with('>')) {
-        // MSVC writes a function template's arguments after its name: armour<struct ...>(.
+        // MSVC writes a function template's arguments after its name: seal<struct ...>(.
         std::size_t depth = 0;
         std::size_t end = name.size();
         while (end > 0) {

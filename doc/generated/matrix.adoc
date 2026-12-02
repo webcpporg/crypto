@@ -84,22 +84,22 @@
 |`+curves::secp256k1::keypair+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
-|`+secp256k1+`, `+secp256k1_generate+`, `+secp256k1_bip340+`, `+secp256k1_xonly_tweak+`, `+secp256k1_ecdh+`, `+secp256k1_recovery+`
+|`+secp256k1+`, `+secp256k1_generate+`, `+secp256k1_bip340+`, `+secp256k1_xonly_tweak+`, `+secp256k1_xonly_key+`, `+secp256k1_ecdh+`, `+secp256k1_recovery+`
 
 |`+crypto::verify+`, `+curves::secp256k1::recover+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
-|`+secp256k1_bip340+`, `+secp256k1_wycheproof+`, `+secp256k1_recovery+`, `+signing_curves+`
+|`+secp256k1_bip340+`, `+secp256k1_xonly_key+`, `+secp256k1_wycheproof+`, `+secp256k1_recovery+`, `+signing_curves+`
 
-|`+curves::secp256k1::to_der+`, `+from_der+`, `+normalize_low_s+`, `+is_low_s+`
+|`+curves::secp256k1::ecdsa_signature::is_low_s+`, `+low_s; recoverable_signature::is_low_s+`, `+low_s+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
 |`+secp256k1_der+`
 
-|`+curves::secp256k1::tweak_xonly+`
+|`+curves::secp256k1::xonly_public_key+`, `+tweaked_xonly_key+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
-|`+secp256k1_xonly_tweak+`
+|`+secp256k1_xonly_key+`, `+secp256k1_xonly_tweak+`
 
 |`+openssl_memory_resource+`, `+backends::openssl::install_memory_functions+`
 |OpenSSL
@@ -151,20 +151,15 @@
 |native, wasip2, wasip3, emscripten
 |`+x25519_sodium+`, `+oracle_25519+`
 
-|`+curves::ed25519::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::public_key::decode+`, `+curves::ed25519::keypair::encode+`, `+curves::ed25519::keypair::decode+`, `+curves::ed25519::signature::encode+`, `+curves::ed25519::signature::decode+`
 |libsodium
 |native, wasip2, wasip3, emscripten
-|`+formats_25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
+|`+formats_ed25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
 
-|`+curves::x25519::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::x25519::public_key::encode+`, `+curves::x25519::public_key::decode+`, `+curves::x25519::keypair::encode+`, `+curves::x25519::keypair::decode+`
 |libsodium
 |native, wasip2, wasip3, emscripten
-|`+formats_25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
-
-|`+pem::armour+`, `+pem::unarmour+`
-|libsodium
-|native, wasip2, wasip3, emscripten
-|`+formats_25519_sodium+`, `+formats_25519_openssl_oracle+`, `+allocation_sodium+`, `+p256_formats_bearssl+`
+|`+formats_x25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
 
 |`+key_exchange::kx_keypair+`
 |libsodium
@@ -241,10 +236,10 @@
 |native, wasip2, wasip3, emscripten
 |`+secp256k1_tweak+`
 
-|`+curves::secp256k1::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::secp256k1::public_key::encode+`, `+curves::secp256k1::public_key::decode+`, `+curves::secp256k1::xonly_public_key::encode+`, `+curves::secp256k1::xonly_public_key::decode+`, `+curves::secp256k1::keypair::encode+`, `+curves::secp256k1::keypair::decode (also with a std::pmr::memory_resource)+`, `+curves::secp256k1::ecdsa_signature::encode+`, `+curves::secp256k1::ecdsa_signature::decode+`, `+curves::secp256k1::recoverable_signature::encode+`, `+curves::secp256k1::recoverable_signature::decode+`, `+curves::secp256k1::schnorr_signature::encode+`, `+curves::secp256k1::schnorr_signature::decode+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
-|`+secp256k1_formats+`, `+secp256k1_formats_openssl+`
+|`+secp256k1_formats+`, `+secp256k1_formats_openssl+`, `+secp256k1_node_oracle+`, `+secp256k1_der+`, `+secp256k1_allocation+`
 
 |`+curves::secp256k1::ellswift_encode+`, `+ellswift_decode+`, `+ellswift_create+`, `+ellswift_xdh+`
 |libsecp256k1
@@ -281,12 +276,12 @@
 |refused at compile time
 |`+p256_on_sodium+`
 
-|`+curves::p256::keypair::sign; crypto::verify+`, `+to_der+`, `+from_der+`, `+normalize_low_s+`, `+is_low_s+`
+|`+curves::p256::keypair::sign; crypto::verify; ecdsa_signature::is_low_s+`, `+low_s+`
 |BearSSL
 |native, wasip2, wasip3, emscripten
 |`+p256_ecdsa_bearssl+`, `+p256_wycheproof_bearssl+`, `+p256_openssl_oracle+`, `+p256_webcrypto_oracle+`, `+allocation_bearssl+`
 
-|`+curves::p256::keypair::sign; crypto::verify+`, `+to_der+`, `+from_der+`, `+normalize_low_s+`, `+is_low_s+`
+|`+curves::p256::keypair::sign; crypto::verify; ecdsa_signature::is_low_s+`, `+low_s+`
 |libsodium
 |refused at compile time
 |`+p256_on_sodium+`
@@ -301,12 +296,12 @@
 |refused at compile time
 |`+p256_on_sodium+`
 
-|`+curves::p256::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::p256::public_key::encode+`, `+curves::p256::public_key::decode+`, `+curves::p256::keypair::encode+`, `+curves::p256::keypair::decode+`, `+curves::p256::ecdsa_signature::encode+`, `+curves::p256::ecdsa_signature::decode+`
 |BearSSL
 |native, wasip2, wasip3, emscripten
 |`+p256_formats_bearssl+`, `+p256_openssl_oracle+`, `+p256_webcrypto_oracle+`, `+allocation_bearssl+`
 
-|`+curves::p256::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::p256::public_key::encode+`, `+curves::p256::public_key::decode+`, `+curves::p256::keypair::encode+`, `+curves::p256::keypair::decode+`, `+curves::p256::ecdsa_signature::encode+`, `+curves::p256::ecdsa_signature::decode+`
 |libsodium
 |refused at compile time
 |`+p256_on_sodium+`
@@ -378,13 +373,13 @@ The same, by target: the backends each operation runs on.
 |libsecp256k1
 |libsecp256k1
 
-|`+curves::secp256k1::to_der+`, `+from_der+`, `+normalize_low_s+`, `+is_low_s+`
+|`+curves::secp256k1::ecdsa_signature::is_low_s+`, `+low_s; recoverable_signature::is_low_s+`, `+low_s+`
 |libsecp256k1
 |libsecp256k1
 |libsecp256k1
 |libsecp256k1
 
-|`+curves::secp256k1::tweak_xonly+`
+|`+curves::secp256k1::xonly_public_key+`, `+tweaked_xonly_key+`
 |libsecp256k1
 |libsecp256k1
 |libsecp256k1
@@ -438,19 +433,13 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 
-|`+curves::ed25519::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::public_key::decode+`, `+curves::ed25519::keypair::encode+`, `+curves::ed25519::keypair::decode+`, `+curves::ed25519::signature::encode+`, `+curves::ed25519::signature::decode+`
 |libsodium
 |libsodium
 |libsodium
 |libsodium
 
-|`+curves::x25519::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
-|libsodium
-|libsodium
-|libsodium
-|libsodium
-
-|`+pem::armour+`, `+pem::unarmour+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::x25519::public_key::encode+`, `+curves::x25519::public_key::decode+`, `+curves::x25519::keypair::encode+`, `+curves::x25519::keypair::decode+`
 |libsodium
 |libsodium
 |libsodium
@@ -528,7 +517,7 @@ The same, by target: the backends each operation runs on.
 |libsecp256k1
 |libsecp256k1
 
-|`+curves::secp256k1::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::secp256k1::public_key::encode+`, `+curves::secp256k1::public_key::decode+`, `+curves::secp256k1::xonly_public_key::encode+`, `+curves::secp256k1::xonly_public_key::decode+`, `+curves::secp256k1::keypair::encode+`, `+curves::secp256k1::keypair::decode (also with a std::pmr::memory_resource)+`, `+curves::secp256k1::ecdsa_signature::encode+`, `+curves::secp256k1::ecdsa_signature::decode+`, `+curves::secp256k1::recoverable_signature::encode+`, `+curves::secp256k1::recoverable_signature::decode+`, `+curves::secp256k1::schnorr_signature::encode+`, `+curves::secp256k1::schnorr_signature::decode+`
 |libsecp256k1
 |libsecp256k1
 |libsecp256k1
@@ -564,7 +553,7 @@ The same, by target: the backends each operation runs on.
 |BearSSL
 |BearSSL
 
-|`+curves::p256::keypair::sign; crypto::verify+`, `+to_der+`, `+from_der+`, `+normalize_low_s+`, `+is_low_s+`
+|`+curves::p256::keypair::sign; crypto::verify; ecdsa_signature::is_low_s+`, `+low_s+`
 |BearSSL
 |BearSSL
 |BearSSL
@@ -576,7 +565,7 @@ The same, by target: the backends each operation runs on.
 |BearSSL
 |BearSSL
 
-|`+curves::p256::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`
+|`+crypto::encode+`, `+crypto::decode+`, `+curves::p256::public_key::encode+`, `+curves::p256::public_key::decode+`, `+curves::p256::keypair::encode+`, `+curves::p256::keypair::decode+`, `+curves::p256::ecdsa_signature::encode+`, `+curves::p256::ecdsa_signature::decode+`
 |BearSSL
 |BearSSL
 |BearSSL

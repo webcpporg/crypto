@@ -62,7 +62,7 @@ int main() {
     auto const xonly = public_key->xonly();
     auto const compressed = public_key->compressed();
     std::printf("key pair made\n");
-    std::printf("x-only public key: %zu bytes\n", xonly.size());
+    std::printf("x-only public key: %zu bytes\n", xonly.bytes().size());
     // The compressed form starts with 0x02 (even y) or 0x03 (odd y).
     bool const prefix_ok = compressed[0] == 0x02 || compressed[0] == 0x03;
     std::printf("compressed public key: %zu bytes, prefix %s\n", compressed.size(),

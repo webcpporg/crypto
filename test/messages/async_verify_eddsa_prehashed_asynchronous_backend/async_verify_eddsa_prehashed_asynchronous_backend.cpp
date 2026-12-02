@@ -4,17 +4,17 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// crypto::async_verify and the public key's own async_verify under crypto::eddsa_prehashed, named
-// with a backend that completes by itself (a stand-in whose detail::asynchronous_backend_v is
-// true), each stop at their first statement after the guard with the refusal that says WebCrypto
-// has no Ed25519ph, and with those two errors alone: neither the synchronous verify nor any engine
-// is reached. Each form names a stand-in of its own, since one refusal of one backend is reported
-// once however many calls reach it.
+// crypto::async_verify and the public key's own async_verify under
+// crypto::signing_schemes::eddsa_prehashed, named with a backend that completes by itself (a
+// stand-in whose detail::asynchronous_backend_v is true), each stop at their first statement after
+// the guard with the refusal that says WebCrypto has no Ed25519ph, and with those two errors alone:
+// neither the synchronous verify nor any engine is reached. Each form names a stand-in of its own,
+// since one refusal of one backend is reported once however many calls reach it.
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/signing.hpp:* 2 {{webcpp::crypto: WebCrypto has no Ed25519ph: crypto::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.}}
+// expected-error@webcpp/crypto/signing.hpp:* 2 {{webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.}}
 // clang-format on
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
@@ -51,12 +51,14 @@ void verified(webcpp::asio::io_context& context,
     namespace crypto = webcpp::crypto;
     crypto::curves::ed25519::signature const signature{};
     std::array<std::uint8_t, 64> const digest{};
-    crypto::async_verify<stand_in_browser>(context.get_executor(), crypto::eddsa_prehashed,
-                                           signature, crypto::prehashed{digest}, public_key,
-                                           [](boost::system::error_code) {});
-    public_key.async_verify<other_stand_in_browser>(context.get_executor(), crypto::eddsa_prehashed,
-                                                    signature, crypto::prehashed{digest},
-                                                    [](boost::system::error_code) {});
+    crypto::async_verify<stand_in_browser>(
+        context.get_executor(), crypto::signing_schemes::eddsa_prehashed,
+        crypto::verification_policies::canonical, signature,
+        crypto::signing_schemes::prehashed{digest}, public_key, [](boost::system::error_code) {});
+    public_key.async_verify<other_stand_in_browser>(
+        context.get_executor(), crypto::signing_schemes::eddsa_prehashed,
+        crypto::verification_policies::canonical, signature,
+        crypto::signing_schemes::prehashed{digest}, [](boost::system::error_code) {});
 }
 
 }  // namespace

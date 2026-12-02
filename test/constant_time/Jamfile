@@ -21,7 +21,9 @@
 # agree_point), the secret key's tweaks, PKCS#8, ElligatorSwift, MuSig2's nonce
 # and partial signature, and silent payments' outputs, label and scan, and
 # BearSSL's P-256: the key pair's making, ECDSA with its low-S normalisation and
-# check, ECDH's x and PKCS#8's decoding. Both checkers run the same paths,
+# check, ECDH's x and PKCS#8's decoding, and hash's Base58Check, the secret
+# encode and decode of a WIF key's payload (hash's design D4: hash has no
+# constant-time lane of its own). Both checkers run the same paths,
 # paths.hpp, memcheck OpenSSL's besides. BearSSL's own branches on a verdict in
 # its ECDSA signing are listed in bearssl_verdicts.supp, as libsodium's are in
 # sodium_verdicts.supp.
@@ -73,7 +75,8 @@ rule clang-on-linux ( properties * )
 # Keccak-256 hashes the public message Ethereum's recoverable ECDSA signs.
 CTGRIND = <library>/third_party//bearssl <library>/webcpp/crypto//openssl
     <library>/third_party//ctaes <library>/third_party//sodium
-    <library>secp256k1_ctgrind <library>/third_party//xkcp <variant>release
+    <library>secp256k1_ctgrind <library>/third_party//xkcp
+    <library>/webcpp/hash//base58_with_checksum <variant>release
     <debug-symbols>on
     <conditional>@linux-only
     <define>WEBCPP_SECURE_CT_VALGRIND <webcpp-drive-timeout>300 ;
@@ -203,6 +206,7 @@ explicit secp256k1_msan ;
 # webcpp::hash's keccak_256 initialises before XKCP writes them.
 MSAN = <library>bearssl_msan <library>ctaes_msan <library>sodium_msan
     <library>secp256k1_msan <library>/third_party//xkcp
+    <library>/webcpp/hash//base58_with_checksum
     <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE <define>WEBCPP_SECURE_CT_MSAN
     <cxxflags>$(MSAN_FLAGS) <linkflags>-fsanitize=memory <variant>release
     <debug-symbols>on <conditional>@clang-on-linux ;
@@ -237,7 +241,8 @@ webcpp.run secp256k1_ctime_msan : $(SECP256K1_CTIME)
     <warnings-as-errors>off <cflags>$(MSAN_FLAGS) <linkflags>-fsanitize=memory
     <variant>release <debug-symbols>on <conditional>@clang-on-linux : native ;
 
-# dudect's statistics on BearSSL, ctaes and constant_time_equal, on libsodium's
+# dudect's statistics on BearSSL, ctaes, constant_time_equal and hash's
+# Base58Check's secret decode of a WIF key, on libsodium's
 # X25519 and Ed25519, and on libsecp256k1's agree, natively and under wasmtime.
 # The programs never set DIT: they measure what a program gets, the library's
 # own guard (webcpp::secure::timing_guard), which sets DIT in each call on
@@ -257,8 +262,12 @@ if [ os.environ RUNNER_ENVIRONMENT ] = github-hosted
 {
     DUDECT += <define>WEBCPP_TEST_DUDECT_UNJUDGED ;
 }
+# On wasip2, hash's Base58Check secret decode (base58_decode) is measured and
+# printed but not judged: an open finding of codecs' secret base58 conversion
+# under wasmtime, which dudect_test.cpp's header describes.
 webcpp.run dudect_bearssl : dudect_test.cpp
-  : <library>/third_party//bearssl <library>/third_party//ctaes $(DUDECT)
+  : <library>/third_party//bearssl <library>/third_party//ctaes
+    <library>/webcpp/hash//base58_with_checksum $(DUDECT)
   : native wasip2 ;
 # On wasip2, X25519's agreement is measured and printed but not judged: an
 # open finding, whose numbers doc/tables/crypto.json holds (the X25519

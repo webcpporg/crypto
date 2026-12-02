@@ -163,21 +163,21 @@ The fix: Name a native backend, such as `+backends::sodium+`, for `+async_seal+`
 
 |`+async_sign_ed25519_prehashed+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::eddsa signs the message itself (RFC 8032's pure Ed25519) and takes no digest; a message's SHA-512 is signed with crypto::eddsa_prehashed (Ed25519ph).+`
+|`+webcpp::crypto: crypto::signing_schemes::eddsa signs the message itself (RFC 8032's pure Ed25519) and takes no digest; a message's SHA-512 is signed with crypto::signing_schemes::eddsa_prehashed (Ed25519ph).+`
 
-The fix: Give `+async_sign+` the message itself with `+crypto::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as the synchronous `+sign+` does; a message's SHA-512 is signed with `+crypto::eddsa_prehashed+` (Ed25519ph), on a native backend.
+The fix: Give `+async_sign+` the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as the synchronous `+sign+` does; a message's SHA-512 is signed with `+crypto::signing_schemes::eddsa_prehashed+` (Ed25519ph), on a native backend.
 
 |`+async_sign_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
 
-The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`: `+async_sign+` under `+crypto::eddsa_prehashed+` runs on a native backend.
+The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`: `+async_sign+` under `+crypto::signing_schemes::eddsa_prehashed+` runs on a native backend.
 
 |`+async_sign_p256_eddsa+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: async_sign: this key pair does not sign with this scheme: an Ed25519 key pair signs with crypto::eddsa or crypto::eddsa_prehashed, a P-256 key pair with crypto::ecdsa_sha256.+`
+|`+webcpp::crypto: async_sign: this key pair does not sign with this scheme: an Ed25519 key pair signs with crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed, a P-256 key pair with crypto::signing_schemes::ecdsa_sha256.+`
 
-The fix: Give `+async_sign+` the key pair's own scheme: `+crypto::ecdsa_sha256+` for a P-256 key pair, `+crypto::eddsa+` or `+crypto::eddsa_prehashed+` for an Ed25519 key pair.
+The fix: Give `+async_sign+` the key pair's own scheme: `+crypto::signing_schemes::ecdsa_sha256+` for a P-256 key pair, `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+` for an Ed25519 key pair.
 
 |`+async_sign_secp256k1+`
 |native, wasip2, wasip3
@@ -193,21 +193,21 @@ The fix: As `+sign_x25519+`: give `+async_sign+` an Ed25519 key pair, which sign
 
 |`+async_verify_eddsa_bytes_key+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: async_verify takes crypto::eddsa or crypto::eddsa_prehashed with a curves::ed25519::public_key or crypto::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
+|`+webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
 
-The fix: Give `+async_verify+` with `+crypto::eddsa+` the public key as a `+curves::ed25519::public_key+`, as `+crypto::verify+` takes it: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+`.
+The fix: Give `+async_verify+` with `+crypto::signing_schemes::eddsa+` the public key as a `+curves::ed25519::public_key+`, as `+crypto::verify+` takes it: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+`.
 
 |`+async_verify_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
 
-The fix: As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::eddsa_prehashed+`, free and member, runs on a native backend.
+The fix: As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::signing_schemes::eddsa_prehashed+`, free and member, runs on a native backend.
 
 |`+async_verify_named_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: async_verify takes crypto::eddsa or crypto::eddsa_prehashed with a curves::ed25519::public_key or crypto::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
+|`+webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
 
-The fix: As `+async_verify_wrong_key+`: naming the backend does not add a scheme; call `+crypto::verify+` for `+crypto::schnorr+` and secp256k1's keys.
+The fix: As `+async_verify_wrong_key+`: naming the backend does not add a scheme; call `+crypto::verify+` for `+crypto::signing_schemes::schnorr+` and secp256k1's keys.
 
 |`+async_verify_p256_bytes_signature+`
 |native, wasip2, wasip3
@@ -215,11 +215,23 @@ The fix: As `+async_verify_wrong_key+`: naming the backend does not add a scheme
 
 The fix: As `+verify_p256_secp256k1_signature+`: make the 64 bytes received into a `+curves::p256::ecdsa_signature+` with `+from_bytes+`, then give it to `+async_verify+`.
 
+|`+async_verify_secp256k1_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
+
+The fix: As `+async_verify_wrong_key+`: call `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key)+` for a secp256k1 key, which the asynchronous family lacks.
+
+|`+async_verify_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify takes a verification policy after the scheme: crypto::signing_schemes::ecdsa_sha256 on a P-256 key takes crypto::verification_policies::low_s_only or any_s.+`
+
+The fix: As `+verify_without_policy+`: `+async_verify(executor, crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key, token)+` for a signature crypto made, `+any_s+` for one a browser's WebCrypto or a passkey made, whose S may be high.
+
 |`+async_verify_wrong_key+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: async_verify takes crypto::eddsa or crypto::eddsa_prehashed with a curves::ed25519::public_key or crypto::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
+|`+webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
 
-The fix: Call `+crypto::verify+` for a key the asynchronous family lacks (secp256k1's, Schnorr's x-only key): `+async_verify+` has a `+curves::ed25519::public_key+` with `+crypto::eddsa+` or `+crypto::eddsa_prehashed+` and a `+curves::p256::basic_public_key+` with `+crypto::ecdsa_sha256+`.
+The fix: Call `+crypto::verify+` for a key the asynchronous family lacks (secp256k1's, Schnorr's x-only key): `+async_verify+` has a `+curves::ed25519::public_key+` with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+` and a `+curves::p256::basic_public_key+` with `+crypto::signing_schemes::ecdsa_sha256+`.
 
 |`+bearssl_not_linked+`
 |native, wasip2
@@ -287,6 +299,24 @@ The fix: Call `+webcpp::secure::constant_time_equal+`, from `+<webcpp/secure/con
 
 The fix: Add `+/third_party//ctaes+`.
 
+|`+decode_bound_differs+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: the decode bound equals max_encoded_size until a change rules otherwise+`
+
+The fix: Make `+max_decode_input_size+` equal to `+max_encoded_size+`, or, where a change rules that the decode accepts a longer form (as PKCS#8 version 2 will), specialize `+detail::bounds_may_differ_v+` for the pair beside its value codec.
+
+|`+decode_bound_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a value codec that decodes states max_decode_input_size, its decode bound+`
+
+The fix: State `+static constexpr std::size_t max_decode_input_size+` in the value codec that decodes: the longest encoded input its `+decode+` accepts, equal to its `+max_encoded_size+` unless a change rules otherwise.
+
+|`+decode_refusal_reason_toy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: an x-only key decodes into curves::secp256k1::xonly_public_key+`
+
+The fix: Decode the x-only form into the type that holds it, as secp256k1's `+curves::secp256k1::xonly_public_key+`; the type this refuses has the form to encode only.
+
 |`+default_openssl_wasm+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: WEBCPP_CRYPTO_DEFAULT_BACKEND_OPENSSL no longer chooses a default. Write the backend in the type where the program wants it, as in ciphers::gcm<ciphers::aes256<backends::openssl>>.+`
@@ -299,11 +329,43 @@ The fix: Remove the define, and name `+gcm<aes256<backends::openssl>>+` where th
 
 The fix: Remove the define, and name `+gcm<aes256<backends::bearssl>>+` where the program wants BearSSL.
 
+|`+der_on_ed25519+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: Ed25519 and BIP340 signatures have no DER form; their 64 bytes are the signature+`
+
+The fix: Encode an Ed25519 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
+
+|`+der_on_recoverable+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a recoverable signature has no DER form+`
+
+The fix: Encode a recoverable signature with `+crypto::formats::raw+`, its 65 bytes, r, s and the recovery id, or its member `+signature.encode(crypto::formats::raw)+`; it has no DER form. A Bitcoin script's DER is that of an `+ecdsa_signature+`: sign with `+crypto::signing_schemes::ecdsa_sha256+` and encode it in `+crypto::formats::der+`.
+
+|`+der_on_schnorr+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: Ed25519 and BIP340 signatures have no DER form; their 64 bytes are the signature+`
+
+The fix: Encode a BIP340 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
+
+|`+der_short_name_removed_p256+`
+|native, wasip2, wasip3
+|`+no member named 'to_der' in namespace 'webcpp::crypto::curves::p256'+`
+
+`+no member named 'from_der' in namespace 'webcpp::crypto::curves::p256'+`
+
+The fix: Write a P-256 signature's DER with `+crypto::encode(crypto::formats::der, signature)+` or its member `+signature.encode(crypto::formats::der)+`, and read it with `+crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)+`; the free `+to_der+` and `+from_der+` are gone, with no alias.
+
 |`+ed25519_default_not_linked+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 The fix: Add `+/webcpp/crypto//ed25519-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+ed25519_formats_header_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: include <webcpp/crypto/curves/ed25519/formats.hpp> to encode or decode this type+`
+
+The fix: Include `+<webcpp/crypto/curves/ed25519/formats.hpp>+`, which registers Ed25519's formats, beside `+<webcpp/crypto/curves/ed25519.hpp>+`.
 
 |`+ed25519_on_bearssl+`
 |native, wasip2, wasip3
@@ -313,9 +375,9 @@ The fix: Leave the backend out, as in `+curves::ed25519::keypair+`, or name `+ba
 
 |`+ed25519_unknown_policy+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: Ed25519's only verification policy is curves::ed25519::strict.+`
+|`+webcpp::crypto: verify: crypto::signing_schemes::eddsa and eddsa_prehashed take crypto::verification_policies::canonical.+`
 
-The fix: Leave the policy out, as in `+crypto::verify(crypto::eddsa, signature, message, public_key)+`, or name `+curves::ed25519::strict+`.
+The fix: Name `+crypto::verification_policies::canonical+` after the scheme, Ed25519's only policy: `+crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)+`.
 
 |`+ed25519ph_sha256+`
 |native, wasip2, wasip3
@@ -346,6 +408,30 @@ The fix: Call `+webcpp::secure::constant_time_equal+`, the same comparison of tw
 |`+no type named 'erase_secret' in namespace 'webcpp::crypto'+`
 
 The fix: Call `+webcpp::secure::erase_secret+`, from `+<webcpp/secure/erase_secret.hpp>+`, the same erasure; `+crypto::erase_secret+` moved to webcpp::secure, with no alias.
+
+|`+format_header_missing_toy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: include <webcpp/crypto/curves/ed25519/formats.hpp> to encode or decode this type+`
+
+The fix: Include the formats header of the type's curve, the one the assertion names, `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, beside the curve's own header, which declares no format.
+
+|`+format_refused_toy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto::detail::format_list<webcpp::crypto::formats::raw_t<webcpp::crypto::formats::default_form_t>, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, webcpp::codecs::over<webcpp::codecs::formats::armor_t, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, std::allocator<unsigned char>>>>': webcpp::crypto: this type has no such format; the formats it has are the format_list named in this assertion+`
+
+The fix: Encode or decode a type in a format of its list, the `+format_list+` the assertion names: another type's format (`+der+` is an ECDSA signature's, `+pkcs8+` a key pair's) does not convert it.
+
+|`+format_without_header+`
+|native, wasip2, wasip3
+|`+no member named 'spki' in namespace 'webcpp::crypto::formats'+`
+
+The fix: Include `+<webcpp/crypto/formats.hpp>+`, or the curve's `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, which includes it: `+crypto::formats+` is declared by `+config.hpp+` and filled by the formats headers alone.
+
+|`+forms_without_default+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a forms_of specialization lists formats::default_form_t, the form of a format named without one+`
+
+The fix: List `+crypto::formats::default_form_t+` in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
 
 |`+gcm_default_openssl_not_linked+`
 |native
@@ -393,6 +479,18 @@ The fix: Name `+crypto::public_key_encryption::box+`, `+box_xchacha20poly1305+` 
 
 The fix: Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
 
+|`+keypair_decode_resource_from_text+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a key pair decodes from bytes: a std::span<std::uint8_t const>, or what converts to one+`
+
+The fix: Give the key pair's decode with a memory resource bytes for `+crypto::formats::raw+` and `+crypto::formats::pkcs8+`, a `+std::span<std::uint8_t const>+` or what converts to one (`+std::array+`, `+std::vector+`, a result's `+view()+`); a PEM text decodes with `+crypto::formats::pem(crypto::formats::pkcs8)+`.
+
+|`+keypair_decode_resource_spki+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this type has no such format; the formats it has are the format_list named in this assertion+`
+
+The fix: Decode a secp256k1 key pair, with or without a memory resource, from one of its formats: `+crypto::formats::raw+`, its secret key, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; an SPKI holds a public key, which `+crypto::curves::secp256k1::public_key::decode(crypto::formats::spki, bytes)+` gives.
+
 |`+kx_default_not_linked+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: crypto_kx's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//kx-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//kx-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
@@ -404,6 +502,12 @@ The fix: Add `+/webcpp/crypto//kx-default+`, which links `+/third_party//sodium+
 |`+no matching function for call to 'scan_outputs'+`
 
 The fix: Return `+std::optional<std::span<std::uint8_t const, 32>>+`, a span over a tweak the lookup keeps, such as a map's entry; never the tweak by value.
+
+|`+low_s_on_ed25519+`
+|native, wasip2, wasip3
+|`+invalid reference to function 'low_s': constraints not satisfied+`
+
+The fix: Only an ECDSA signature has low S: Ed25519 and Schnorr signatures have no `+is_low_s()+` or `+low_s()+`, and need none, for no other S verifies as theirs.
 
 |`+make_removed+`
 |native, wasip2, wasip3
@@ -489,11 +593,35 @@ The fix: Add `+/webcpp/crypto//p256-default+`, which links `+/third_party//bears
 
 The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backends::bearssl+`, and add `+/third_party//bearssl+`.
 
-|`+pem_default_not_linked+`
+|`+pem_decode_from_bytes+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: PEM's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//pem-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//pem-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+|`+webcpp::crypto: a PEM decodes from a text: a std::string_view, or a contiguous range of char+`
 
-The fix: Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium+` on every target.
+The fix: Give a PEM to `+crypto::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
+
+|`+pem_header_removed+`
+|native, wasip2, wasip3
+|`+'webcpp/crypto/pem.hpp' file not found+`
+
+The fix: Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, in `+<webcpp/crypto/formats.hpp>+`, codecs' armor over the key's DER; `+pem.hpp+` is gone, with no header left at its path.
+
+|`+pem_namespace_removed+`
+|native, wasip2, wasip3
+|`+no member named 'pem' in namespace 'webcpp::crypto'+`
+
+The fix: Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, which take the label from the inner format; `+crypto::pem+`, its `+armour+`, `+unarmour+`, labels and `+armoured_size+`, is gone, with no alias.
+
+|`+pem_of_der+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: PEM carries a DER key: pem(formats::spki) or pem(formats::pkcs8)+`
+
+The fix: Armor the DER of a key: `+crypto::formats::pem(crypto::formats::spki)+` for a public key, `+crypto::formats::pem(crypto::formats::pkcs8)+` for a key pair; a signature's DER has no PEM.
+
+|`+pem_of_raw+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: PEM carries a DER key: pem(formats::spki) or pem(formats::pkcs8)+`
+
+The fix: As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; a key's raw bytes have no PEM.
 
 |`+ph_removed+`
 |native, wasip2, wasip3
@@ -501,11 +629,29 @@ The fix: Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium
 
 The fix: Name Ed25519ph's streaming signer `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`, the same `+begin+`, `+update+`, `+sign+` and `+verify+`; `+curves::ed25519::ph+` is gone, with no alias.
 
+|`+pkcs8_on_asynchronous_ed25519+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this key pair's secret lives in WebCrypto: export it with WebCrypto's exportKey, which this backend does not offer synchronously+`
+
+The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
+
+|`+pkcs8_on_asynchronous_p256+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this key pair's secret lives in WebCrypto: export it with WebCrypto's exportKey, which this backend does not offer synchronously+`
+
+The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, BearSSL, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
+
 |`+prehashed_dynamic+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::prehashed takes a digest of a fixed size: a std::array<std::uint8_t, N> or a std::span<std::uint8_t const, N>.+`
+|`+webcpp::crypto: crypto::signing_schemes::prehashed takes a digest of a fixed size: a std::array<std::uint8_t, N> or a std::span<std::uint8_t const, N>.+`
 
-The fix: Give `+crypto::prehashed+` a digest of a fixed size: a `+std::array<std::uint8_t, 32>+`, a `+std::span<std::uint8_t const, 32>+` or a `+boost::hash2::digest<32>+`.
+The fix: Give `+crypto::signing_schemes::prehashed+` a digest of a fixed size: a `+std::array<std::uint8_t, 32>+`, a `+std::span<std::uint8_t const, 32>+` or a `+boost::hash2::digest<32>+`.
+
+|`+prehashed_signer_verify_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: curves::ed25519::prehashed_signer::verify takes a verification policy first: crypto::verification_policies::canonical.+`
+
+The fix: Name the policy first: `+signer.verify(crypto::verification_policies::canonical, signature, public_key)+`, Ed25519ph's only policy.
 
 |`+prevouts_summary_removed+`
 |native, wasip2
@@ -521,11 +667,47 @@ The fix: Name silent_payments::previous_outputs_summary and make_previous_output
 
 The fix: As `+prevouts_summary_removed+`.
 
+|`+raw_on_asynchronous_x25519+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this key pair's secret lives in WebCrypto: export it with WebCrypto's exportKey, which this backend does not offer synchronously+`
+
+The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to read its secret with `+crypto::formats::raw+`, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
+
+|`+recover_any_s+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: curves::secp256k1::recover takes crypto::verification_policies::low_s_only.+`
+
+The fix: Recover under `+crypto::verification_policies::low_s_only+`, its only policy: a signature whose S is high is refused before recovery; made low first, n - s with bit 0 of the recovery id flipped, it keeps its signer.
+
 |`+recover_ecdsa_signature+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: recover takes a curves::secp256k1::recoverable_signature: make one from 65 bytes with curves::secp256k1::recoverable_signature::from_bytes.+`
 
-The fix: Give `+recover+` a `+curves::secp256k1::recoverable_signature+`, which `+sign(crypto::ecdsa_sha256_recoverable, input)+` gives, or made from 65 bytes with `+from_bytes+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
+The fix: Give `+recover+` a `+curves::secp256k1::recoverable_signature+`, which `+sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)+` gives, or made from 65 bytes with `+from_bytes+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
+
+|`+recover_ecdsa_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: curves::secp256k1::recover takes crypto::signing_schemes::ecdsa_sha256_recoverable or crypto::signing_schemes::ecdsa_keccak256_recoverable, then crypto::verification_policies::low_s_only; another scheme's signature verifies with crypto::verify.+`
+
+The fix: Give `+recover+` a recoverable scheme and its policy, `+recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+` of a `+curves::secp256k1::recoverable_signature+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
+
+|`+recover_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: recover takes a verification policy after the scheme: curves::secp256k1::recover takes crypto::verification_policies::low_s_only.+`
+
+The fix: Name the policy after the scheme: `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, its only policy.
+
+|`+refusal_reason_toy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: Ed25519 and BIP340 signatures have no DER form; their 64 bytes are the signature+`
+
+The fix: Encode the signature with `+crypto::formats::raw+`: an Ed25519 or BIP340 signature has no DER form, its 64 bytes are the signature.
+
+|`+scheme_in_crypto_namespace+`
+|native, wasip2, wasip3
+|`+no member named 'ecdsa_sha256' in namespace 'webcpp::crypto'+`
+
+The fix: Name the scheme in `+crypto::signing_schemes+`: `+crypto::signing_schemes::ecdsa_sha256+`; the tags are no longer in `+crypto+`, with no alias.
 
 |`+seal_asynchronous_backend+`
 |native, wasip2, wasip3
@@ -665,105 +847,105 @@ The fix: Call `+async_sign+` on a backend that completes by itself: its synchron
 
 |`+sign_ed25519_ecdsa+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: an Ed25519 key signs with crypto::eddsa or crypto::eddsa_prehashed.+`
+|`+webcpp::crypto: an Ed25519 key signs with crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed.+`
 
-The fix: Sign with `+crypto::eddsa+` or `+crypto::eddsa_prehashed+`, Ed25519's schemes; `+crypto::ecdsa_sha256+` is P-256's and secp256k1's.
+The fix: Sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; `+crypto::signing_schemes::ecdsa_sha256+` is P-256's and secp256k1's.
 
 |`+sign_ed25519_keccak+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: an Ed25519 key signs with crypto::eddsa or crypto::eddsa_prehashed.+`
+|`+webcpp::crypto: an Ed25519 key signs with crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed.+`
 
-The fix: Sign with `+crypto::eddsa+` or `+crypto::eddsa_prehashed+`, Ed25519's schemes; Ethereum's `+crypto::ecdsa_keccak256_recoverable+` is secp256k1's.
+The fix: Sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; Ethereum's `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` is secp256k1's.
 
 |`+sign_ed25519_prehashed+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::eddsa signs the message itself (RFC 8032's pure Ed25519) and takes no digest; a message's SHA-512 is signed with crypto::eddsa_prehashed (Ed25519ph).+`
+|`+webcpp::crypto: crypto::signing_schemes::eddsa signs the message itself (RFC 8032's pure Ed25519) and takes no digest; a message's SHA-512 is signed with crypto::signing_schemes::eddsa_prehashed (Ed25519ph).+`
 
-The fix: Sign the message itself with `+crypto::eddsa+`, RFC 8032's pure Ed25519, which takes no digest; to sign a message's SHA-512, use Ed25519ph, `+crypto::eddsa_prehashed+`, or for a message given in pieces `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+The fix: Sign the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest; to sign a message's SHA-512, use Ed25519ph, `+crypto::signing_schemes::eddsa_prehashed+`, or for a message given in pieces `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
 
 |`+sign_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
 
-The fix: Sign under `+crypto::eddsa_prehashed+` with a key pair of a native backend: WebCrypto has no Ed25519ph; on the browser's backend, sign the message with `+crypto::eddsa+`.
+The fix: Sign under `+crypto::signing_schemes::eddsa_prehashed+` with a key pair of a native backend: WebCrypto has no Ed25519ph; on the browser's backend, sign the message with `+crypto::signing_schemes::eddsa+`.
 
 |`+sign_eddsa_prehashed_digest_32+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::eddsa_prehashed takes a 64-byte digest, SHA-512's: crypto::prehashed{digest} of a std::array<std::uint8_t, 64>.+`
+|`+webcpp::crypto: crypto::signing_schemes::eddsa_prehashed takes a 64-byte digest, SHA-512's: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 64>.+`
 
-The fix: Give `+crypto::eddsa_prehashed+` SHA-512's 64-byte digest, `+crypto::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`: RFC 8032 defines Ed25519ph over SHA-512.
+The fix: Give `+crypto::signing_schemes::eddsa_prehashed+` SHA-512's 64-byte digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`: RFC 8032 defines Ed25519ph over SHA-512.
 
 |`+sign_eddsa_prehashed_message+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::eddsa_prehashed (RFC 8032's Ed25519ph) signs a digest, the message's SHA-512: crypto::prehashed{digest} of a std::array<std::uint8_t, 64>; sign the message itself with crypto::eddsa, or give it in pieces to curves::ed25519::prehashed_signer.+`
+|`+webcpp::crypto: crypto::signing_schemes::eddsa_prehashed (RFC 8032's Ed25519ph) signs a digest, the message's SHA-512: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 64>; sign the message itself with crypto::signing_schemes::eddsa, or give it in pieces to curves::ed25519::prehashed_signer.+`
 
-The fix: Give `+crypto::eddsa_prehashed+` the message's SHA-512 marked as a digest, `+crypto::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`; sign the message itself with `+crypto::eddsa+`, or give it in pieces to `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+The fix: Give `+crypto::signing_schemes::eddsa_prehashed+` the message's SHA-512 marked as a digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`; sign the message itself with `+crypto::signing_schemes::eddsa+`, or give it in pieces to `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
 
 |`+sign_free_ed25519_ecdsa+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: an Ed25519 key signs with crypto::eddsa or crypto::eddsa_prehashed.+`
+|`+webcpp::crypto: an Ed25519 key signs with crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed.+`
 
-The fix: As `+sign_ed25519_ecdsa+`: `+crypto::sign+` calls the key pair's own `+sign+`, so sign with `+crypto::eddsa+` or `+crypto::eddsa_prehashed+`, Ed25519's schemes.
+The fix: As `+sign_ed25519_ecdsa+`: `+crypto::sign+` calls the key pair's own `+sign+`, so sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes.
 
 |`+sign_free_public_key+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: sign: the first argument is a key pair, and the others are its sign's: crypto::sign(key_pair, scheme, input), and on secp256k1 its 32 bytes of extra entropy or auxiliary randomness after the input; a public key verifies, with crypto::verify.+`
 
-The fix: Give `+crypto::sign+` the key pair, whose public key verifies: `+crypto::sign(key_pair, scheme, input)+`, then `+crypto::verify(scheme, signature, input, public_key)+` or `+public_key.verify(scheme, signature, input)+`.
+The fix: Give `+crypto::sign+` the key pair, whose public key verifies: `+crypto::sign(key_pair, scheme, input)+`, then `+crypto::verify(scheme, policy, signature, input, public_key)+` or `+public_key.verify(scheme, policy, signature, input)+`.
 
 |`+sign_keccak_digest_20+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::ecdsa_keccak256_recoverable takes a 32-byte digest, Keccak-256's: crypto::prehashed{digest} of a std::array<std::uint8_t, 32>.+`
+|`+webcpp::crypto: crypto::signing_schemes::ecdsa_keccak256_recoverable takes a 32-byte digest, Keccak-256's: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 32>.+`
 
-The fix: As `+sign_p256_digest_48+`: give `+crypto::ecdsa_keccak256_recoverable+` Keccak-256's 32-byte digest, or the message itself, which it hashes with Keccak-256.
+The fix: As `+sign_p256_digest_48+`: give `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` Keccak-256's 32-byte digest, or the message itself, which it hashes with Keccak-256.
 
 |`+sign_keccak_without_xkcp+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::ecdsa_keccak256_recoverable hashes a message with webcpp::hash's keccak_256, which needs XKCP: add /third_party//xkcp to the program's Jamfile, or sign crypto::prehashed{digest}.+`
+|`+webcpp::crypto: crypto::signing_schemes::ecdsa_keccak256_recoverable hashes a message with webcpp::hash's keccak_256, which needs XKCP: add /third_party//xkcp to the program's Jamfile, or sign crypto::signing_schemes::prehashed{digest}.+`
 
-The fix: Add `+/third_party//xkcp+` to the program's Jamfile, whose Keccak-256 hashes the message, or build the 32-byte digest elsewhere and sign `+crypto::prehashed{digest}+`, which needs no XKCP.
+The fix: Add `+/third_party//xkcp+` to the program's Jamfile, whose Keccak-256 hashes the message, or build the 32-byte digest elsewhere and sign `+crypto::signing_schemes::prehashed{digest}+`, which needs no XKCP.
 
 |`+sign_p256_digest_48+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::ecdsa_sha256 takes a 32-byte digest, SHA-256's: crypto::prehashed{digest} of a std::array<std::uint8_t, 32>.+`
+|`+webcpp::crypto: crypto::signing_schemes::ecdsa_sha256 takes a 32-byte digest, SHA-256's: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 32>.+`
 
-The fix: Give `+crypto::ecdsa_sha256+` SHA-256's 32-byte digest, `+crypto::prehashed{digest}+` of a `+std::array<std::uint8_t, 32>+`, or the message itself, which it hashes.
+The fix: Give `+crypto::signing_schemes::ecdsa_sha256+` SHA-256's 32-byte digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 32>+`, or the message itself, which it hashes.
 
 |`+sign_p256_keccak+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a P-256 key signs with crypto::ecdsa_sha256.+`
+|`+webcpp::crypto: a P-256 key signs with crypto::signing_schemes::ecdsa_sha256.+`
 
-The fix: Sign with `+crypto::ecdsa_sha256+`, P-256's scheme; Ethereum's `+crypto::ecdsa_keccak256_recoverable+` is secp256k1's.
+The fix: Sign with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; Ethereum's `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` is secp256k1's.
 
 |`+sign_p256_schnorr+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a P-256 key signs with crypto::ecdsa_sha256.+`
+|`+webcpp::crypto: a P-256 key signs with crypto::signing_schemes::ecdsa_sha256.+`
 
-The fix: Sign with `+crypto::ecdsa_sha256+`, P-256's scheme; BIP340's `+crypto::schnorr+` is secp256k1's.
+The fix: Sign with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; BIP340's `+crypto::signing_schemes::schnorr+` is secp256k1's.
 
 |`+sign_schnorr_prehashed+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::schnorr (BIP340) signs a message of any length and has no prehash mode: pass the message.+`
+|`+webcpp::crypto: crypto::signing_schemes::schnorr (BIP340) signs a message of any length and has no prehash mode: pass the message.+`
 
-The fix: Sign the message itself with `+crypto::schnorr+`, BIP340's, which has no prehash mode; a taproot sighash, BIP341's tagged hash, is that message.
+The fix: Sign the message itself with `+crypto::signing_schemes::schnorr+`, BIP340's, which has no prehash mode; a taproot sighash, BIP341's tagged hash, is that message.
 
 |`+sign_secp256k1_eddsa+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a secp256k1 key signs with crypto::ecdsa_sha256, crypto::ecdsa_sha256_recoverable, crypto::ecdsa_keccak256_recoverable or crypto::schnorr.+`
+|`+webcpp::crypto: a secp256k1 key signs with crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::signing_schemes::ecdsa_keccak256_recoverable or crypto::signing_schemes::schnorr.+`
 
-The fix: Sign with `+crypto::ecdsa_sha256+`, `+crypto::ecdsa_sha256_recoverable+`, `+crypto::ecdsa_keccak256_recoverable+` or `+crypto::schnorr+`, secp256k1's schemes; `+crypto::eddsa+` is Ed25519's.
+The fix: Sign with `+crypto::signing_schemes::ecdsa_sha256+`, `+crypto::signing_schemes::ecdsa_sha256_recoverable+`, `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` or `+crypto::signing_schemes::schnorr+`, secp256k1's schemes; `+crypto::signing_schemes::eddsa+` is Ed25519's.
 
 |`+sign_secp256k1_not_a_scheme+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a secp256k1 key signs with crypto::ecdsa_sha256, crypto::ecdsa_sha256_recoverable, crypto::ecdsa_keccak256_recoverable or crypto::schnorr.+`
+|`+webcpp::crypto: a secp256k1 key signs with crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::signing_schemes::ecdsa_keccak256_recoverable or crypto::signing_schemes::schnorr.+`
 
-The fix: Name the scheme with its tag: `+crypto::ecdsa_sha256+`, `+crypto::ecdsa_sha256_recoverable+`, `+crypto::ecdsa_keccak256_recoverable+` or `+crypto::schnorr+`.
+The fix: Name the scheme with its tag: `+crypto::signing_schemes::ecdsa_sha256+`, `+crypto::signing_schemes::ecdsa_sha256_recoverable+`, `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` or `+crypto::signing_schemes::schnorr+`.
 
 |`+sign_secp256k1_recoverable_digest_48+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::ecdsa_sha256_recoverable takes a 32-byte digest, SHA-256's: crypto::prehashed{digest} of a std::array<std::uint8_t, 32>.+`
+|`+webcpp::crypto: crypto::signing_schemes::ecdsa_sha256_recoverable takes a 32-byte digest, SHA-256's: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 32>.+`
 
-The fix: As `+sign_p256_digest_48+`: give `+crypto::ecdsa_sha256_recoverable+` SHA-256's 32-byte digest, or the message itself, which it hashes.
+The fix: As `+sign_p256_digest_48+`: give `+crypto::signing_schemes::ecdsa_sha256_recoverable+` SHA-256's 32-byte digest, or the message itself, which it hashes.
 
 |`+sign_x25519+`
 |native, wasip2, wasip3
@@ -791,33 +973,39 @@ The fix: Call `+async_verify+` on a backend that completes by itself: its synchr
 
 |`+verify_ecdsa_bytes_key+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::eddsa and crypto::eddsa_prehashed take a curves::ed25519::public_key, crypto::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::schnorr a curves::secp256k1::public_key or a 32-byte x-only key; a crypto::ecdsa_sha256_recoverable or a crypto::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
+|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::signing_schemes::eddsa and crypto::signing_schemes::eddsa_prehashed take a curves::ed25519::public_key, crypto::signing_schemes::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a curves::secp256k1::xonly_public_key; a crypto::signing_schemes::ecdsa_sha256_recoverable or a crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
 
-The fix: Give `+crypto::ecdsa_sha256+` the public key as a typed object, `+curves::secp256k1::public_key::from_bytes(bytes)+` or `+curves::p256::public_key::from_bytes(bytes)+`: bytes never choose the curve.
+The fix: Give `+crypto::signing_schemes::ecdsa_sha256+` the public key as a typed object, `+curves::secp256k1::public_key::from_bytes(bytes)+` or `+curves::p256::public_key::from_bytes(bytes)+`: bytes never choose the curve.
 
 |`+verify_ed25519_bytes_signature+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: verify: an Ed25519 key verifies a curves::ed25519::signature under crypto::eddsa: make one from 64 bytes with curves::ed25519::signature::from_bytes.+`
+|`+webcpp::crypto: verify: an Ed25519 key verifies a curves::ed25519::signature under crypto::signing_schemes::eddsa: make one from 64 bytes with curves::ed25519::signature::from_bytes.+`
 
 The fix: Make the 64 bytes received into a `+curves::ed25519::signature+` with `+curves::ed25519::signature::from_bytes+`, which checks their size, and verify that.
 
 |`+verify_eddsa_bytes_key+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::eddsa and crypto::eddsa_prehashed take a curves::ed25519::public_key, crypto::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::schnorr a curves::secp256k1::public_key or a 32-byte x-only key; a crypto::ecdsa_sha256_recoverable or a crypto::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
+|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::signing_schemes::eddsa and crypto::signing_schemes::eddsa_prehashed take a curves::ed25519::public_key, crypto::signing_schemes::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a curves::secp256k1::xonly_public_key; a crypto::signing_schemes::ecdsa_sha256_recoverable or a crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
 
-The fix: Give `+crypto::eddsa+` (or `+crypto::eddsa_prehashed+`) the public key as a `+curves::ed25519::public_key+`: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+` for a key received as bytes.
+The fix: Give `+crypto::signing_schemes::eddsa+` (or `+crypto::signing_schemes::eddsa_prehashed+`) the public key as a `+curves::ed25519::public_key+`: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+` for a key received as bytes.
+
+|`+verify_eddsa_low_s_only+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify: crypto::signing_schemes::eddsa and eddsa_prehashed take crypto::verification_policies::canonical.+`
+
+The fix: Verify Ed25519 and Ed25519ph under `+crypto::verification_policies::canonical+`, libsodium's rules, their only policy; `+low_s_only+` and `+any_s+` are ECDSA's.
 
 |`+verify_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
 
-The fix: Verify under `+crypto::eddsa_prehashed+` on a native backend, `+crypto::verify+` and the key's `+verify+` alike: WebCrypto has no Ed25519ph; on the browser's backend, verify a signature of the message with `+crypto::eddsa+`.
+The fix: Verify under `+crypto::signing_schemes::eddsa_prehashed+` on a native backend, `+crypto::verify+` and the key's `+verify+` alike: WebCrypto has no Ed25519ph; on the browser's backend, verify a signature of the message with `+crypto::signing_schemes::eddsa+`.
 
 |`+verify_eddsa_prehashed_message+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::eddsa_prehashed (RFC 8032's Ed25519ph) signs a digest, the message's SHA-512: crypto::prehashed{digest} of a std::array<std::uint8_t, 64>; sign the message itself with crypto::eddsa, or give it in pieces to curves::ed25519::prehashed_signer.+`
+|`+webcpp::crypto: crypto::signing_schemes::eddsa_prehashed (RFC 8032's Ed25519ph) signs a digest, the message's SHA-512: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 64>; sign the message itself with crypto::signing_schemes::eddsa, or give it in pieces to curves::ed25519::prehashed_signer.+`
 
-The fix: As `+sign_eddsa_prehashed_message+`: verify under `+crypto::eddsa_prehashed+` the marker of the message's SHA-512, or the message itself under `+crypto::eddsa+`.
+The fix: As `+sign_eddsa_prehashed_message+`: verify under `+crypto::signing_schemes::eddsa_prehashed+` the marker of the message's SHA-512, or the message itself under `+crypto::signing_schemes::eddsa+`.
 
 |`+verify_free_asynchronous_backend+`
 |native, wasip2, wasip3
@@ -827,39 +1015,45 @@ The fix: As `+verify_asynchronous_backend+`.
 
 |`+verify_free_secp256k1_recoverable+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::eddsa and crypto::eddsa_prehashed take a curves::ed25519::public_key, crypto::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::schnorr a curves::secp256k1::public_key or a 32-byte x-only key; a crypto::ecdsa_sha256_recoverable or a crypto::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
+|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::signing_schemes::eddsa and crypto::signing_schemes::eddsa_prehashed take a curves::ed25519::public_key, crypto::signing_schemes::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a curves::secp256k1::xonly_public_key; a crypto::signing_schemes::ecdsa_sha256_recoverable or a crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
 
-The fix: As `+verify_member_secp256k1_recoverable+`: give a recoverable signature to `+curves::secp256k1::recover+`, which gives the signer's key; `+crypto::verify+` takes `+crypto::ecdsa_sha256+` and `+crypto::schnorr+` with a secp256k1 key.
+The fix: As `+verify_member_secp256k1_recoverable+`: give a recoverable signature to `+curves::secp256k1::recover+`, which gives the signer's key; `+crypto::verify+` takes `+crypto::signing_schemes::ecdsa_sha256+` and `+crypto::signing_schemes::schnorr+` with a secp256k1 key.
 
 |`+verify_keccak_recoverable+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::eddsa and crypto::eddsa_prehashed take a curves::ed25519::public_key, crypto::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::schnorr a curves::secp256k1::public_key or a 32-byte x-only key; a crypto::ecdsa_sha256_recoverable or a crypto::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
+|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::signing_schemes::eddsa and crypto::signing_schemes::eddsa_prehashed take a curves::ed25519::public_key, crypto::signing_schemes::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a curves::secp256k1::xonly_public_key; a crypto::signing_schemes::ecdsa_sha256_recoverable or a crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
 
-The fix: Give the signature to `+curves::secp256k1::recover(crypto::ecdsa_keccak256_recoverable, signature, input)+`, which gives the signer's key, and compare that key, or its address, with the one expected: Ethereum's recoverable ECDSA has no `+verify+`.
+The fix: Give the signature to `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, which gives the signer's key, and compare that key, or its address, with the one expected: Ethereum's recoverable ECDSA has no `+verify+`.
 
 |`+verify_member_ed25519_ecdsa+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: an Ed25519 public key verifies crypto::eddsa or crypto::eddsa_prehashed.+`
+|`+webcpp::crypto: an Ed25519 public key verifies crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed.+`
 
-The fix: Verify with `+crypto::eddsa+` or `+crypto::eddsa_prehashed+`, Ed25519's schemes; `+crypto::ecdsa_sha256+` is P-256's and secp256k1's, whose keys are `+curves::p256::basic_public_key+` and `+curves::secp256k1::public_key+`.
+The fix: Verify with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; `+crypto::signing_schemes::ecdsa_sha256+` is P-256's and secp256k1's, whose keys are `+curves::p256::basic_public_key+` and `+curves::secp256k1::public_key+`.
 
 |`+verify_member_eddsa_prehashed+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: crypto::eddsa signs the message itself (RFC 8032's pure Ed25519) and takes no digest; a message's SHA-512 is signed with crypto::eddsa_prehashed (Ed25519ph).+`
+|`+webcpp::crypto: crypto::signing_schemes::eddsa signs the message itself (RFC 8032's pure Ed25519) and takes no digest; a message's SHA-512 is signed with crypto::signing_schemes::eddsa_prehashed (Ed25519ph).+`
 
-The fix: Verify the message itself with `+crypto::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as `+crypto::verify+` does; a signature of a message's SHA-512 is Ed25519ph's, verified with `+crypto::eddsa_prehashed+`, or for a message given in pieces with `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+The fix: Verify the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as `+crypto::verify+` does; a signature of a message's SHA-512 is Ed25519ph's, verified with `+crypto::signing_schemes::eddsa_prehashed+`, or for a message given in pieces with `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
 
 |`+verify_member_p256_eddsa+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a P-256 public key verifies crypto::ecdsa_sha256.+`
+|`+webcpp::crypto: a P-256 public key verifies crypto::signing_schemes::ecdsa_sha256.+`
 
-The fix: Verify with `+crypto::ecdsa_sha256+`, P-256's scheme; `+crypto::eddsa+` is Ed25519's, whose key is a `+curves::ed25519::public_key+`.
+The fix: Verify with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; `+crypto::signing_schemes::eddsa+` is Ed25519's, whose key is a `+curves::ed25519::public_key+`.
 
 |`+verify_member_secp256k1_recoverable+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a secp256k1 public key verifies crypto::ecdsa_sha256 or crypto::schnorr; a crypto::ecdsa_sha256_recoverable or a crypto::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
+|`+webcpp::crypto: a secp256k1 public key verifies crypto::signing_schemes::ecdsa_sha256 or crypto::signing_schemes::schnorr; a crypto::signing_schemes::ecdsa_sha256_recoverable or a crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
 
-The fix: Give a recoverable signature to `+curves::secp256k1::recover(crypto::ecdsa_sha256_recoverable, signature, input)+`, which gives the signer's key; a public key verifies `+crypto::ecdsa_sha256+` and `+crypto::schnorr+`.
+The fix: Give a recoverable signature to `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, which gives the signer's key; a public key verifies `+crypto::signing_schemes::ecdsa_sha256+` and `+crypto::signing_schemes::schnorr+`.
+
+|`+verify_p256_canonical+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify: crypto::signing_schemes::ecdsa_sha256 on a P-256 key takes crypto::verification_policies::low_s_only or any_s.+`
+
+The fix: Verify P-256's ECDSA under `+crypto::verification_policies::low_s_only+`, for a signature crypto made, or `+any_s+`, for one a browser's WebCrypto or a passkey made, whose S may be high; `+canonical+` is Ed25519's and BIP340's.
 
 |`+verify_p256_secp256k1_signature+`
 |native, wasip2, wasip3
@@ -867,11 +1061,41 @@ The fix: Give a recoverable signature to `+curves::secp256k1::recover(crypto::ec
 
 The fix: Give a P-256 key a `+curves::p256::ecdsa_signature+`, made from the 64 bytes received with `+curves::p256::ecdsa_signature::from_bytes+`; a secp256k1 signature verifies with a `+curves::secp256k1::public_key+`.
 
+|`+verify_schnorr_any_s+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify: crypto::signing_schemes::schnorr takes crypto::verification_policies::canonical.+`
+
+The fix: Verify BIP340 under `+crypto::verification_policies::canonical+`, its only policy; `+low_s_only+` and `+any_s+` are ECDSA's.
+
 |`+verify_schnorr_as_ecdsa+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: verify: a secp256k1 key verifies a curves::secp256k1::ecdsa_signature under crypto::ecdsa_sha256: make one from 64 bytes with curves::secp256k1::ecdsa_signature::from_bytes.+`
+|`+webcpp::crypto: verify: a secp256k1 key verifies a curves::secp256k1::ecdsa_signature under crypto::signing_schemes::ecdsa_sha256: make one from 64 bytes with curves::secp256k1::ecdsa_signature::from_bytes.+`
 
-The fix: Verify a BIP340 signature with `+crypto::schnorr+`, its scheme; `+crypto::ecdsa_sha256+` takes a `+curves::secp256k1::ecdsa_signature+`, which `+sign(crypto::ecdsa_sha256, input)+` gives.
+The fix: Verify a BIP340 signature with `+crypto::signing_schemes::schnorr+`, its scheme; `+crypto::signing_schemes::ecdsa_sha256+` takes a `+curves::secp256k1::ecdsa_signature+`, which `+sign(crypto::signing_schemes::ecdsa_sha256, input)+` gives.
+
+|`+verify_schnorr_span_removed+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify: this public key does not go with this scheme: crypto::signing_schemes::eddsa and crypto::signing_schemes::eddsa_prehashed take a curves::ed25519::public_key, crypto::signing_schemes::ecdsa_sha256 a curves::p256::basic_public_key or a curves::secp256k1::public_key, crypto::signing_schemes::schnorr a curves::secp256k1::public_key or a curves::secp256k1::xonly_public_key; a crypto::signing_schemes::ecdsa_sha256_recoverable or a crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
+
+The fix: Make the 32 bytes into a typed key first, `+curves::secp256k1::xonly_public_key::from_bytes(bytes)+`, and give it to `+crypto::verify+`: the overload over a 32-byte span is removed, verification is typed.
+
+|`+verify_secp256k1_any_s+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify: crypto::signing_schemes::ecdsa_sha256 on a secp256k1 key takes crypto::verification_policies::low_s_only.+`
+
+The fix: Verify secp256k1's ECDSA under `+crypto::verification_policies::low_s_only+`, its only policy, as libsecp256k1 and Bitcoin's rule; a signature whose S is high is made low with `+signature.low_s()+` first.
+
+|`+verify_without_policy+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify takes a verification policy after the scheme: crypto::signing_schemes::eddsa takes crypto::verification_policies::canonical.+`
+
+The fix: Name the verification policy after the scheme: `+crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)+`; each scheme takes its own, `+canonical+` for Ed25519 and BIP340, `+low_s_only+` for secp256k1's ECDSA and `+recover+`, `+low_s_only+` or `+any_s+` for P-256's ECDSA.
+
+|`+verify_xonly_any_s+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: verify: crypto::signing_schemes::schnorr takes crypto::verification_policies::canonical.+`
+
+The fix: Verify BIP340 against the x-only key under `+crypto::verification_policies::canonical+`, its only policy, member and free; `+low_s_only+` and `+any_s+` are ECDSA's.
 
 |`+wipe_removed+`
 |native, wasip2, wasip3
@@ -905,6 +1129,12 @@ The fix: Name a backend that has X25519 as well, as libsodium, the default of cr
 
 The fix: Add `+/webcpp/crypto//x25519-default+`, which links `+/third_party//sodium+` on every target.
 
+|`+x25519_formats_header_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: include <webcpp/crypto/curves/x25519/formats.hpp> to encode or decode this type+`
+
+The fix: Include `+<webcpp/crypto/curves/x25519/formats.hpp>+`, which registers X25519's formats, beside `+<webcpp/crypto/curves/x25519.hpp>+`.
+
 |`+x25519_free_functions_removed+`
 |native, wasip2, wasip3
 |`+no member named 'agree' in namespace 'webcpp::crypto::curves::x25519'+`
@@ -912,6 +1142,18 @@ The fix: Add `+/webcpp/crypto//x25519-default+`, which links `+/third_party//sod
 `+no matching conversion for functional-style cast+`
 
 The fix: Make the key pair with `+curves::x25519::keypair::from_secret(secret)+`, then call its `+public_key()+`, and its `+agree+` with the peer's `+curves::x25519::public_key+` from `+from_bytes+`; the free functions over bytes are gone, with no alias. The `+x25519::public_key(secret)+` half pins clang's generic "no matching conversion for functional-style cast", since `+public_key+` now names the type.
+
+|`+xonly_default_constructed+`
+|native, wasip2, wasip3
+|`+no matching constructor for initialization of 'webcpp::crypto::curves::secp256k1::xonly_public_key'+`
+
+The fix: Make the x-only key with a value: `+curves::secp256k1::xonly_public_key::from_bytes(bytes)+`, a public key's `+xonly()+`, a key pair's `+xonly_public_key()+` or MuSig2's `+aggregate_key::xonly_public_key()+`; it is never unset, since libsecp256k1 aborts on an unset key.
+
+|`+xonly_into_public_key+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: an x-only key decodes into curves::secp256k1::xonly_public_key+`
+
+The fix: A 32-byte x-only key decodes into `+crypto::curves::secp256k1::xonly_public_key+`: `+crypto::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)+`, or its member `+xonly_public_key::decode+`; `+raw(crypto::formats::xonly)+` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `+public_key+` with `+crypto::formats::raw+`.
 |===
 
 At build and link time, from the fixtures of the user's Jamfiles, each built on a scratch superproject: the texts the build's output contains, per target and linker, as each fixture checks them.
@@ -1017,19 +1259,19 @@ On each target, the build's output contains:
 +
 * native, macOS:
 ** `+Undefined symbols for architecture+`
-** `+_webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
+** `+_webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
 * native, Linux:
-** `+webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
-** `pass:[undefined reference to &#96;webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link']`
+** `+webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
+** `pass:[undefined reference to &#96;webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link']`
 * wasip2:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
 * wasip3:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
 * emscripten:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
 ** `pass:[em++: error:]`
 
 `+canary_other_commit+`:: A BearSSL of another commit than the headers'. The fix: Build the library at the commit of webcpp's submodule, or link it through b2.
@@ -1073,19 +1315,19 @@ On each target, the build's output contains:
 +
 * native, macOS:
 ** `+Undefined symbols for architecture+`
-** `+_webcpp_crypto_bearssl_32381d6_sysrng__add_third_party_bearssl_to_your_link+`
+** `+_webcpp_crypto_bearssl_ae63032_sysrng__add_third_party_bearssl_to_your_link+`
 * native, Linux:
-** `+webcpp_crypto_bearssl_32381d6_sysrng__add_third_party_bearssl_to_your_link+`
-** `pass:[undefined reference to &#96;webcpp_crypto_bearssl_32381d6_sysrng__add_third_party_bearssl_to_your_link']`
+** `+webcpp_crypto_bearssl_ae63032_sysrng__add_third_party_bearssl_to_your_link+`
+** `pass:[undefined reference to &#96;webcpp_crypto_bearssl_ae63032_sysrng__add_third_party_bearssl_to_your_link']`
 * wasip2:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_sysrng__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_sysrng__add_third_party_bearssl_to_your_link+`
 * wasip3:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_sysrng__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_sysrng__add_third_party_bearssl_to_your_link+`
 * emscripten:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_sysrng__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_sysrng__add_third_party_bearssl_to_your_link+`
 ** `pass:[em++: error:]`
 
 `+canary_secp256k1_missing+`:: libsecp256k1's headers used without its library. The fix: Link `+/third_party//secp256k1+`.
@@ -1185,19 +1427,19 @@ On each target, the build's output contains:
 +
 * native, macOS:
 ** `+Undefined symbols for architecture+`
-** `+_webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
+** `+_webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
 * native, Linux:
-** `+webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
-** `pass:[undefined reference to &#96;webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link']`
+** `+webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
+** `pass:[undefined reference to &#96;webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link']`
 * wasip2:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
 * wasip3:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
 * emscripten:
 ** `+wasm-ld: error:+`
-** `+undefined symbol: webcpp_crypto_bearssl_32381d6_getentropy__add_third_party_bearssl_to_your_link+`
+** `+undefined symbol: webcpp_crypto_bearssl_ae63032_getentropy__add_third_party_bearssl_to_your_link+`
 ** `pass:[em++: error:]`
 
 `+chacha_default_not_linked_on_emscripten+`:: A program for Emscripten that calls the three ChaCha20-Poly1305 AEADs on their default, libsodium, and links none. The fix: As `+chacha_default_not_linked+`.
@@ -1328,7 +1570,7 @@ On each target, the build's output contains:
 * emscripten:
 ** `+webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
-`+ed25519_unknown_policy_on_emscripten+`:: A program for Emscripten that names a policy of its own in Ed25519's `+crypto::verify+`. The fix: As `+ed25519_unknown_policy+`.
+`+ed25519_unknown_policy_on_emscripten+`:: A program for Emscripten that names a policy of its own after the scheme in Ed25519's `+crypto::verify+`. The fix: As `+ed25519_unknown_policy+`.
 +
 Its Jamfile:
 +
@@ -1340,7 +1582,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/ed25519_unknown_polic
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: Ed25519's only verification policy is curves::ed25519::strict.+`
+** `+webcpp::crypto: verify: crypto::signing_schemes::eddsa and eddsa_prehashed take crypto::verification_policies::canonical.+`
 
 `+ed25519ph_sha256_on_emscripten+`:: A program for Emscripten that names SHA-256 in Ed25519ph's streaming signer, `+curves::ed25519::prehashed_signer+`, which RFC 8032 defines over SHA-512. The fix: As `+ed25519ph_sha256+`.
 +
@@ -1502,20 +1744,6 @@ On each target, the build's output contains:
 * emscripten:
 ** `+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).+`
 
-`+pem_default_not_linked_on_emscripten+`:: A program for Emscripten that armours DER as PEM on its default, libsodium, and links none. The fix: As `+pem_default_not_linked+`.
-+
-Its Jamfile:
-+
-[listing]
-----
-include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/pem_default_not_linked_on_emscripten/Jamfile[tag=jamfile]
-----
-+
-On each target, the build's output contains:
-+
-* emscripten:
-** `+webcpp::crypto: PEM's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//pem-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//pem-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
-
 `+sodium_not_linked_on_emscripten+`:: A program for Emscripten that names libsodium and links none. The fix: Add `+/third_party//sodium+` to the program's sources.
 +
 Its Jamfile:
@@ -1554,6 +1782,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name one of the three ChaCha20-Poly1305 families; AES-GCM is `+ciphers::gcm+`, as in `+aes256_gcm+`, and a secret box `+secret_key_encryption::basic_secretbox+`, as in `+secret_key_encryption::secretbox<>+`.
 
+|`+aead_template_removed+`
+|the compile
+|Name `+ciphers::basic_chacha20_poly1305<Family, Backend>+`, or its aliases `+chacha20_poly1305+`, `+chacha20_poly1305_original+` and `+xchacha20_poly1305+`: the template is named for its algorithm, with no alias.
+
+|`+aead_template_removed_call+`
+|the compile
+|As `+aead_template_removed+`: name `+ciphers::basic_chacha20_poly1305+`.
+
 |`+aes_block_default_not_linked+`
 |the compile
 |Natively the block cipher's default is OpenSSL: add `+/webcpp/crypto//aes_block-default+`, which links `+/webcpp/crypto//openssl+` there, or name ctaes in the type, as in `+aes256<backends::ctaes>+`.
@@ -1561,6 +1797,34 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+aes_on_bearssl+`
 |the compile
 |Name `+ciphers::aes256<backends::ctaes>+`, include `+<webcpp/crypto/backends/ctaes.hpp>+` and add `+/third_party//ctaes+`.
+
+|`+agree_asynchronous_backend+`
+|the compile
+|Call `+async_agree+` on a backend that completes by itself: its synchronous forms cannot wait for it.
+
+|`+agree_ed25519+`
+|the compile
+|Convert the Ed25519 key pair with `+to_x25519()+` and agree with the X25519 key pair it gives, and the peer's key converted with `+public_key.to_x25519()+`: an Ed25519 key pair signs and does not agree.
+
+|`+agree_free_wrong_peer+`
+|the compile
+|Give `+agree+` the peer's typed public key of the key pair's own curve and backend: `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256, `+curves::secp256k1::public_key::from_bytes(bytes)+` for secp256k1.
+
+|`+async_agree_ed25519+`
+|the compile
+|As `+agree_ed25519+`: give `+async_agree+` the X25519 key pair that the Ed25519 key pair's `+to_x25519()+` gives, and the peer's converted key.
+
+|`+async_agree_secp256k1+`
+|the compile
+|Call the key pair's own `+agree+`: secp256k1 is not in WebCrypto, so only X25519's and P-256's key pairs have `+async_agree+`.
+
+|`+async_agree_wrong_peer+`
+|the compile
+|As `+agree_free_wrong_peer+`: give `+async_agree+` the peer's typed public key of the key pair's own curve and backend, `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256.
+
+|`+async_from_key_secretbox_async_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the secret box's `+async_from_key+`: WebCrypto has no secret box.
 
 |`+async_from_key_xchacha+`
 |the compile
@@ -1570,17 +1834,89 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Call the synchronous `+from_secret+`: secp256k1 is not in WebCrypto, so only Ed25519's, X25519's and P-256's key pairs have `+async_from_secret+`.
 
+|`+async_member_without_async_hpp+`
+|the compile
+|Include `+<webcpp/crypto/async.hpp>+`, which defines the asynchronous members, and add `+<library>/webcpp/asio//asio+` to the program's Jamfile.
+
+|`+async_open_box_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the crypto_box: WebCrypto has no crypto_box, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.
+
 |`+async_open_xchacha+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for `+async_open+`, or open with AES-GCM on the browser's backend: WebCrypto has no XChaCha20-Poly1305.
+
+|`+async_seal_box_associated_data+`
+|the compile
+|Call the box form, `+secret_key_encryption::async_seal(executor, box, nonce, data, token)+`, or the box's own `+async_seal(executor, nonce, data, token)+`: a secret box or a crypto_box takes no associated data.
+
+|`+async_seal_box_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the secret box: WebCrypto has no secret box, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.
+
+|`+async_seal_member_asynchronous_backend+`
+|the compile
+|As `+async_seal_xchacha+`: name a native backend, such as `+backends::sodium+`, for XChaCha20-Poly1305's `+async_seal+`.
+
+|`+async_seal_removed+`
+|the compile
+|Call crypto::secret_key_encryption::aead::async_seal and async_open. clang's suggestion, `+secret_key_encryption::async_seal+` and `+async_open+`, is the box form, which takes no associated data and is wrong for an AES-GCM or ChaCha20-Poly1305 user.
+
+|`+async_seal_removed_declaration+`
+|the compile
+|As `+async_seal_removed+`: call crypto::secret_key_encryption::aead::async_seal and async_open, in <webcpp/crypto/async.hpp>.
 
 |`+async_seal_xchacha+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for `+async_seal+`, or seal with AES-GCM on the browser's backend: WebCrypto has no XChaCha20-Poly1305.
 
+|`+async_sign_ed25519_prehashed+`
+|the compile
+|Give `+async_sign+` the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as the synchronous `+sign+` does; a message's SHA-512 is signed with `+crypto::signing_schemes::eddsa_prehashed+` (Ed25519ph), on a native backend.
+
+|`+async_sign_ed25519ph_on_async_backend+`
+|the compile
+|As `+sign_eddsa_prehashed_asynchronous_backend+`: `+async_sign+` under `+crypto::signing_schemes::eddsa_prehashed+` runs on a native backend.
+
+|`+async_sign_p256_eddsa+`
+|the compile
+|Give `+async_sign+` the key pair's own scheme: `+crypto::signing_schemes::ecdsa_sha256+` for a P-256 key pair, `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+` for an Ed25519 key pair.
+
 |`+async_sign_secp256k1+`
 |the compile
 |Call the key pair's own signing function: secp256k1 is not in WebCrypto, so only Ed25519's and P-256's key pairs have `+async_sign+`.
+
+|`+async_sign_x25519+`
+|the compile
+|As `+sign_x25519+`: give `+async_sign+` an Ed25519 key pair, which signs; an X25519 key pair agrees, with `+async_agree+`.
+
+|`+async_verify_ed25519ph_on_async_backend+`
+|the compile
+|As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::signing_schemes::eddsa_prehashed+`, free and member, runs on a native backend.
+
+|`+async_verify_eddsa_bytes_key+`
+|the compile
+|Give `+async_verify+` with `+crypto::signing_schemes::eddsa+` the public key as a `+curves::ed25519::public_key+`, as `+crypto::verify+` takes it: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+`.
+
+|`+async_verify_named_backend+`
+|the compile
+|As `+async_verify_wrong_key+`: naming the backend does not add a scheme; call `+crypto::verify+` for `+crypto::signing_schemes::schnorr+` and secp256k1's keys.
+
+|`+async_verify_p256_bytes_signature+`
+|the compile
+|As `+verify_p256_secp256k1_signature+`: make the 64 bytes received into a `+curves::p256::ecdsa_signature+` with `+from_bytes+`, then give it to `+async_verify+`.
+
+|`+async_verify_secp256k1_without_policy+`
+|the compile
+|As `+async_verify_wrong_key+`: call `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key)+` for a secp256k1 key, which the asynchronous family lacks.
+
+|`+async_verify_without_policy+`
+|the compile
+|As `+verify_without_policy+`: `+async_verify(executor, crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only, signature, input, public_key, token)+` for a signature crypto made, `+any_s+` for one a browser's WebCrypto or a passkey made, whose S may be high.
+
+|`+async_verify_wrong_key+`
+|the compile
+|Call `+crypto::verify+` for a key the asynchronous family lacks (secp256k1's, Schnorr's x-only key): `+async_verify+` has a `+curves::ed25519::public_key+` with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+` and a `+curves::p256::basic_public_key+` with `+crypto::signing_schemes::ecdsa_sha256+`.
 
 |`+bearssl_not_linked+`
 |the compile
@@ -1646,9 +1982,25 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name a backend of `+webcpp::crypto::backends+` that has the family, as `+backends::bearssl+`, or leave the backend out for the family's default: `+chacha20_poly1305<>+`.
 
+|`+constant_time_equal_moved+`
+|the compile
+|Call `+webcpp::secure::constant_time_equal+`, from `+<webcpp/secure/constant_time_equal.hpp>+`, the same comparison in constant time; `+crypto::constant_time_equal+` moved to webcpp::secure, with no alias.
+
 |`+ctaes_not_linked+`
 |the compile
 |Add `+/third_party//ctaes+`.
+
+|`+decode_bound_differs+`
+|the compile
+|Make `+max_decode_input_size+` equal to `+max_encoded_size+`, or, where a change rules that the decode accepts a longer form (as PKCS#8 version 2 will), specialize `+detail::bounds_may_differ_v+` for the pair beside its value codec.
+
+|`+decode_bound_missing+`
+|the compile
+|State `+static constexpr std::size_t max_decode_input_size+` in the value codec that decodes: the longest encoded input its `+decode+` accepts, equal to its `+max_encoded_size+` unless a change rules otherwise.
+
+|`+decode_refusal_reason_toy+`
+|the compile
+|Decode the x-only form into the type that holds it, as secp256k1's `+curves::secp256k1::xonly_public_key+`; the type this refuses has the form to encode only.
 
 |`+default_openssl_wasm+`
 |the compile
@@ -1658,9 +2010,29 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Remove the define, and name `+gcm<aes256<backends::bearssl>>+` where the program wants BearSSL.
 
+|`+der_on_ed25519+`
+|the compile
+|Encode an Ed25519 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
+
+|`+der_on_recoverable+`
+|the compile
+|Encode a recoverable signature with `+crypto::formats::raw+`, its 65 bytes, r, s and the recovery id, or its member `+signature.encode(crypto::formats::raw)+`; it has no DER form. A Bitcoin script's DER is that of an `+ecdsa_signature+`: sign with `+crypto::signing_schemes::ecdsa_sha256+` and encode it in `+crypto::formats::der+`.
+
+|`+der_on_schnorr+`
+|the compile
+|Encode a BIP340 signature with `+crypto::formats::raw+`, or its member `+signature.encode(crypto::formats::raw)+`: its 64 bytes are the signature, and it has no DER form.
+
+|`+der_short_name_removed_p256+`
+|the compile
+|Write a P-256 signature's DER with `+crypto::encode(crypto::formats::der, signature)+` or its member `+signature.encode(crypto::formats::der)+`, and read it with `+crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)+`; the free `+to_der+` and `+from_der+` are gone, with no alias.
+
 |`+ed25519_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//ed25519-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+ed25519_formats_header_missing+`
+|the compile
+|Include `+<webcpp/crypto/curves/ed25519/formats.hpp>+`, which registers Ed25519's formats, beside `+<webcpp/crypto/curves/ed25519.hpp>+`.
 
 |`+ed25519_on_bearssl+`
 |the compile
@@ -1668,7 +2040,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+ed25519_unknown_policy+`
 |the compile
-|Leave the policy out, as in `+crypto::verify(crypto::eddsa, signature, message, public_key)+`, or name `+curves::ed25519::strict+`.
+|Name `+crypto::verification_policies::canonical+` after the scheme, Ed25519's only policy: `+crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)+`.
 
 |`+ed25519ph_sha256+`
 |the compile
@@ -1677,6 +2049,34 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+ellswift_other_backend+`
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::ellswift_decode(encoded_key)+`.
+
+|`+equal_header_removed+`
+|the compile
+|Include `+<webcpp/secure/constant_time_equal.hpp>+`, the header of `+secure::constant_time_equal+`; `+equal.hpp+` is gone, with no header left at its path.
+
+|`+equal_removed+`
+|the compile
+|Call `+webcpp::secure::constant_time_equal+`, the same comparison of two byte sequences in constant time; `+crypto::equal+` is gone, with no alias.
+
+|`+erase_secret_moved+`
+|the compile
+|Call `+webcpp::secure::erase_secret+`, from `+<webcpp/secure/erase_secret.hpp>+`, the same erasure; `+crypto::erase_secret+` moved to webcpp::secure, with no alias.
+
+|`+format_header_missing_toy+`
+|the compile
+|Include the formats header of the type's curve, the one the assertion names, `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, beside the curve's own header, which declares no format.
+
+|`+format_refused_toy+`
+|the compile
+|Encode or decode a type in a format of its list, the `+format_list+` the assertion names: another type's format (`+der+` is an ECDSA signature's, `+pkcs8+` a key pair's) does not convert it.
+
+|`+format_without_header+`
+|the compile
+|Include `+<webcpp/crypto/formats.hpp>+`, or the curve's `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, which includes it: `+crypto::formats+` is declared by `+config.hpp+` and filled by the formats headers alone.
+
+|`+forms_without_default+`
+|the compile
+|List `+crypto::formats::default_form_t+` in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
 
 |`+gcm_default_openssl_not_linked+`
 |the compile
@@ -1690,6 +2090,30 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Call the synchronous operation the message names, or build with threads: natively without `+WEBCPP_CRYPTO_NO_THREADS+`, on Emscripten with `+-pthread+`; WASI has none.
 
+|`+heavy_without_threads_first+`
+|the compile
+|As `+heavy_without_threads+`.
+
+|`+hybrid_header_removed+`
+|the compile
+|Include `+<webcpp/crypto/public_key_encryption/box.hpp>+` for `+box+` and `+box_xchacha20poly1305+`, `+<webcpp/crypto/public_key_encryption/sealed_box.hpp>+` for `+sealed_box+`, `+<webcpp/crypto/key_exchange/kx.hpp>+` for `+kx_keypair+`; the old directory is kept free for post-quantum hybrids.
+
+|`+hybrid_names_removed+`
+|the compile
+|Name `+crypto::public_key_encryption::box+`, `+box_xchacha20poly1305+` and `+sealed_box+`, and `+crypto::key_exchange::kx_keypair+` and `+session_keys+`; `+crypto::hybrid+` and the names in `+curves::x25519+` are gone, with no alias.
+
+|`+iv_size_removed+`
+|the compile
+|Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
+
+|`+keypair_decode_resource_from_text+`
+|the compile
+|Give the key pair's decode with a memory resource bytes for `+crypto::formats::raw+` and `+crypto::formats::pkcs8+`, a `+std::span<std::uint8_t const>+` or what converts to one (`+std::array+`, `+std::vector+`, a result's `+view()+`); a PEM text decodes with `+crypto::formats::pem(crypto::formats::pkcs8)+`.
+
+|`+keypair_decode_resource_spki+`
+|the compile
+|Decode a secp256k1 key pair, with or without a memory resource, from one of its formats: `+crypto::formats::raw+`, its secret key, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; an SPKI holds a public key, which `+crypto::curves::secp256k1::public_key::decode(crypto::formats::spki, bytes)+` gives.
+
 |`+kx_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//kx-default+`, which links `+/third_party//sodium+` on every target.
@@ -1697,6 +2121,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+label_lookup_by_value+`
 |the compile
 |Return `+std::optional<std::span<std::uint8_t const, 32>>+`, a span over a tweak the lookup keeps, such as a map's entry; never the tweak by value.
+
+|`+low_s_on_ed25519+`
+|the compile
+|Only an ECDSA signature has low S: Ed25519 and Schnorr signatures have no `+is_low_s()+` or `+low_s()+`, and need none, for no other S verifies as theirs.
+
+|`+make_removed+`
+|the compile
+|Call the factory named by its input, member or free: `+from_secret+` for a key pair, `+from_bytes+` for a public key, `+from_key+` for a cipher (`+crypto::from_secret<K>(bytes)+`, `+K::from_secret(bytes)+`); `+make+` is gone, with no alias.
 
 |`+memory_missing_definition_from_key+`
 |the link
@@ -1714,9 +2146,21 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Pass the nonce with std::move, once: a secret nonce signs one message.
 
+|`+musig_nonce_gen_removed+`
+|the compile
+|Call musig::generate_nonce: crypto spells out the names libsecp256k1 abbreviates.
+
+|`+musig_nonce_gen_removed_call+`
+|the compile
+|As `+musig_nonce_gen_removed+`.
+
 |`+musig_other_backend+`
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::musig::parse_public_nonce(encoded_nonce)+`.
+
+|`+open_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for ChaCha20-Poly1305: WebCrypto has no ChaCha20-Poly1305, so neither its `+open+` nor its `+async_open+` completes on the browser's backend; there, use AES-GCM.
 
 |`+openssl_memory_not_linked+`
 |the compile
@@ -1738,9 +2182,105 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Leave the backend out, as in `+curves::p256::keypair+`, or name `+backends::bearssl+`, and add `+/third_party//bearssl+`.
 
-|`+pem_default_not_linked+`
+|`+pem_decode_from_bytes+`
 |the compile
-|Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium+` on every target.
+|Give a PEM to `+crypto::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
+
+|`+pem_header_removed+`
+|the compile
+|Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, in `+<webcpp/crypto/formats.hpp>+`, codecs' armor over the key's DER; `+pem.hpp+` is gone, with no header left at its path.
+
+|`+pem_namespace_removed+`
+|the compile
+|Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, which take the label from the inner format; `+crypto::pem+`, its `+armour+`, `+unarmour+`, labels and `+armoured_size+`, is gone, with no alias.
+
+|`+pem_of_der+`
+|the compile
+|Armor the DER of a key: `+crypto::formats::pem(crypto::formats::spki)+` for a public key, `+crypto::formats::pem(crypto::formats::pkcs8)+` for a key pair; a signature's DER has no PEM.
+
+|`+pem_of_raw+`
+|the compile
+|As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; a key's raw bytes have no PEM.
+
+|`+ph_removed+`
+|the compile
+|Name Ed25519ph's streaming signer `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`, the same `+begin+`, `+update+`, `+sign+` and `+verify+`; `+curves::ed25519::ph+` is gone, with no alias.
+
+|`+pkcs8_on_asynchronous_ed25519+`
+|the compile
+|Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
+
+|`+pkcs8_on_asynchronous_p256+`
+|the compile
+|Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, BearSSL, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
+
+|`+prehashed_dynamic+`
+|the compile
+|Give `+crypto::signing_schemes::prehashed+` a digest of a fixed size: a `+std::array<std::uint8_t, 32>+`, a `+std::span<std::uint8_t const, 32>+` or a `+boost::hash2::digest<32>+`.
+
+|`+prehashed_signer_verify_without_policy+`
+|the compile
+|Name the policy first: `+signer.verify(crypto::verification_policies::canonical, signature, public_key)+`, Ed25519ph's only policy.
+
+|`+prevouts_summary_removed+`
+|the compile
+|Name silent_payments::previous_outputs_summary and make_previous_outputs_summary: crypto spells out libsecp256k1's prevouts.
+
+|`+prevouts_summary_removed_call+`
+|the compile
+|As `+prevouts_summary_removed+`.
+
+|`+raw_on_asynchronous_x25519+`
+|the compile
+|Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to read its secret with `+crypto::formats::raw+`, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
+
+|`+recover_any_s+`
+|the compile
+|Recover under `+crypto::verification_policies::low_s_only+`, its only policy: a signature whose S is high is refused before recovery; made low first, n - s with bit 0 of the recovery id flipped, it keeps its signer.
+
+|`+recover_ecdsa_signature+`
+|the compile
+|Give `+recover+` a `+curves::secp256k1::recoverable_signature+`, which `+sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)+` gives, or made from 65 bytes with `+from_bytes+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
+
+|`+recover_ecdsa_without_policy+`
+|the compile
+|Give `+recover+` a recoverable scheme and its policy, `+recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+` of a `+curves::secp256k1::recoverable_signature+`; an ECDSA signature without its recovery id verifies with `+crypto::verify+` and the signer's public key.
+
+|`+recover_without_policy+`
+|the compile
+|Name the policy after the scheme: `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, its only policy.
+
+|`+refusal_reason_toy+`
+|the compile
+|Encode the signature with `+crypto::formats::raw+`: an Ed25519 or BIP340 signature has no DER form, its 64 bytes are the signature.
+
+|`+scheme_in_crypto_namespace+`
+|the compile
+|Name the scheme in `+crypto::signing_schemes+`: `+crypto::signing_schemes::ecdsa_sha256+`; the tags are no longer in `+crypto+`, with no alias.
+
+|`+seal_asynchronous_backend+`
+|the compile
+|Call `+async_seal+` on a backend that completes by itself: its synchronous forms cannot wait for it.
+
+|`+seal_box_associated_data+`
+|the compile
+|Call the box form, `+secret_key_encryption::seal(box, nonce, data)+` or the box's own `+seal(nonce, data)+`: a secret box or a crypto_box takes no associated data; authenticate it with an AEAD, as `+ciphers::xchacha20_poly1305<>+`.
+
+|`+seal_box_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the crypto_box: WebCrypto has no crypto_box, so neither its `+seal+` nor its `+async_seal+` completes on the browser's backend.
+
+|`+seal_removed+`
+|the compile
+|Call crypto::secret_key_encryption::aead::seal and open, in <webcpp/crypto/secret_key_encryption/aead.hpp>, which every AEAD's header includes.
+
+|`+seal_removed_call+`
+|the compile
+|As `+seal_removed+`: call crypto::secret_key_encryption::aead::seal and open, which the cipher's header brings.
+
+|`+seal_secretbox_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for the secret box: WebCrypto has no secret box, so neither its `+seal+` nor its `+async_seal+` completes on the browser's backend; there, use AES-GCM.
 
 |`+secp256k1_not_linked+`
 |the compile
@@ -1750,13 +2290,109 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::keypair+`.
 
+|`+secp256k1_tweak_names_removed+`
+|the compile
+|Call public_key_tweak_add, public_key_tweak_mul, public_key_negate, public_key_combine, secret_key_tweak_add, secret_key_tweak_mul and secret_key_negate: crypto spells out the names libsecp256k1 abbreviates.
+
+|`+secp256k1_tweak_names_removed_call+`
+|the compile
+|As `+secp256k1_tweak_names_removed+`.
+
+|`+secret_moved+`
+|the compile
+|Name `+webcpp::secure::secret<N>+`, from `+<webcpp/secure/secret.hpp>+`, the type every secret crypto returns; `+crypto::secret+` moved to webcpp::secure, with no alias.
+
+|`+secretbox_header_removed+`
+|the compile
+|Include `+<webcpp/crypto/secret_key_encryption/secretbox.hpp>+`, the secret boxes' header; `+ciphers/secretbox.hpp+` is gone, with no header left at its path.
+
+|`+secretbox_not_a_family+`
+|the compile
+|Name `+families::secretbox_xsalsa20poly1305+` or `+families::secretbox_xchacha20poly1305+`, or use `+secret_key_encryption::secretbox<>+` or `+secret_key_encryption::secretbox_xchacha20poly1305<>+`; an AEAD is `+ciphers::basic_chacha20_poly1305+`, as in `+ciphers::xchacha20_poly1305<>+`.
+
+|`+secretbox_removed+`
+|the compile
+|Name `+crypto::secret_key_encryption::secretbox+` and `+secretbox_xchacha20poly1305+`, the secret boxes' namespace; `+ciphers::secretbox+` is gone, with no alias.
+
+|`+secretbox_removed_call+`
+|the compile
+|As `+secretbox_removed+`: name `+crypto::secret_key_encryption::secretbox<>+` and `+secretbox_xchacha20poly1305<>+`, the names clang offers.
+
+|`+sign_asynchronous_backend+`
+|the compile
+|Call `+async_sign+` on a backend that completes by itself: its synchronous forms cannot wait for it.
+
+|`+sign_ed25519_ecdsa+`
+|the compile
+|Sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; `+crypto::signing_schemes::ecdsa_sha256+` is P-256's and secp256k1's.
+
+|`+sign_ed25519_keccak+`
+|the compile
+|Sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; Ethereum's `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` is secp256k1's.
+
+|`+sign_ed25519_prehashed+`
+|the compile
+|Sign the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest; to sign a message's SHA-512, use Ed25519ph, `+crypto::signing_schemes::eddsa_prehashed+`, or for a message given in pieces `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+
+|`+sign_eddsa_prehashed_asynchronous_backend+`
+|the compile
+|Sign under `+crypto::signing_schemes::eddsa_prehashed+` with a key pair of a native backend: WebCrypto has no Ed25519ph; on the browser's backend, sign the message with `+crypto::signing_schemes::eddsa+`.
+
+|`+sign_eddsa_prehashed_digest_32+`
+|the compile
+|Give `+crypto::signing_schemes::eddsa_prehashed+` SHA-512's 64-byte digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`: RFC 8032 defines Ed25519ph over SHA-512.
+
 |`+sign_eddsa_prehashed_message+`
 |the compile
-|Give `+crypto::eddsa_prehashed+` the message's SHA-512 marked as a digest, `+crypto::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`; sign the message itself with `+crypto::eddsa+`, or give it in pieces to `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+|Give `+crypto::signing_schemes::eddsa_prehashed+` the message's SHA-512 marked as a digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 64>+`; sign the message itself with `+crypto::signing_schemes::eddsa+`, or give it in pieces to `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+
+|`+sign_free_ed25519_ecdsa+`
+|the compile
+|As `+sign_ed25519_ecdsa+`: `+crypto::sign+` calls the key pair's own `+sign+`, so sign with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes.
+
+|`+sign_free_public_key+`
+|the compile
+|Give `+crypto::sign+` the key pair, whose public key verifies: `+crypto::sign(key_pair, scheme, input)+`, then `+crypto::verify(scheme, policy, signature, input, public_key)+` or `+public_key.verify(scheme, policy, signature, input)+`.
+
+|`+sign_keccak_digest_20+`
+|the compile
+|As `+sign_p256_digest_48+`: give `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` Keccak-256's 32-byte digest, or the message itself, which it hashes with Keccak-256.
 
 |`+sign_keccak_without_xkcp+`
 |the compile
-|Add `+/third_party//xkcp+` to the program's Jamfile, whose Keccak-256 hashes the message, or build the 32-byte digest elsewhere and sign `+crypto::prehashed{digest}+`, which needs no XKCP.
+|Add `+/third_party//xkcp+` to the program's Jamfile, whose Keccak-256 hashes the message, or build the 32-byte digest elsewhere and sign `+crypto::signing_schemes::prehashed{digest}+`, which needs no XKCP.
+
+|`+sign_p256_digest_48+`
+|the compile
+|Give `+crypto::signing_schemes::ecdsa_sha256+` SHA-256's 32-byte digest, `+crypto::signing_schemes::prehashed{digest}+` of a `+std::array<std::uint8_t, 32>+`, or the message itself, which it hashes.
+
+|`+sign_p256_keccak+`
+|the compile
+|Sign with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; Ethereum's `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` is secp256k1's.
+
+|`+sign_p256_schnorr+`
+|the compile
+|Sign with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; BIP340's `+crypto::signing_schemes::schnorr+` is secp256k1's.
+
+|`+sign_schnorr_prehashed+`
+|the compile
+|Sign the message itself with `+crypto::signing_schemes::schnorr+`, BIP340's, which has no prehash mode; a taproot sighash, BIP341's tagged hash, is that message.
+
+|`+sign_secp256k1_eddsa+`
+|the compile
+|Sign with `+crypto::signing_schemes::ecdsa_sha256+`, `+crypto::signing_schemes::ecdsa_sha256_recoverable+`, `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` or `+crypto::signing_schemes::schnorr+`, secp256k1's schemes; `+crypto::signing_schemes::eddsa+` is Ed25519's.
+
+|`+sign_secp256k1_not_a_scheme+`
+|the compile
+|Name the scheme with its tag: `+crypto::signing_schemes::ecdsa_sha256+`, `+crypto::signing_schemes::ecdsa_sha256_recoverable+`, `+crypto::signing_schemes::ecdsa_keccak256_recoverable+` or `+crypto::signing_schemes::schnorr+`.
+
+|`+sign_secp256k1_recoverable_digest_48+`
+|the compile
+|As `+sign_p256_digest_48+`: give `+crypto::signing_schemes::ecdsa_sha256_recoverable+` SHA-256's 32-byte digest, or the message itself, which it hashes.
+
+|`+sign_x25519+`
+|the compile
+|Sign with an Ed25519 key pair, a `+crypto::signing_keypair+`: an X25519 key pair agrees and does not sign. One Ed25519 key pair can do both: `+to_x25519()+` gives the X25519 key pair that agrees.
 
 |`+silent_payments_other_backend+`
 |the compile
@@ -1766,9 +2402,125 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Add `+/third_party//sodium+`.
 
+|`+verify_asynchronous_backend+`
+|the compile
+|Call `+async_verify+` on a backend that completes by itself: its synchronous forms cannot wait for it.
+
+|`+verify_ecdsa_bytes_key+`
+|the compile
+|Give `+crypto::signing_schemes::ecdsa_sha256+` the public key as a typed object, `+curves::secp256k1::public_key::from_bytes(bytes)+` or `+curves::p256::public_key::from_bytes(bytes)+`: bytes never choose the curve.
+
+|`+verify_ed25519_bytes_signature+`
+|the compile
+|Make the 64 bytes received into a `+curves::ed25519::signature+` with `+curves::ed25519::signature::from_bytes+`, which checks their size, and verify that.
+
+|`+verify_ed25519ph_on_async_backend+`
+|the compile
+|Verify under `+crypto::signing_schemes::eddsa_prehashed+` on a native backend, `+crypto::verify+` and the key's `+verify+` alike: WebCrypto has no Ed25519ph; on the browser's backend, verify a signature of the message with `+crypto::signing_schemes::eddsa+`.
+
+|`+verify_eddsa_bytes_key+`
+|the compile
+|Give `+crypto::signing_schemes::eddsa+` (or `+crypto::signing_schemes::eddsa_prehashed+`) the public key as a `+curves::ed25519::public_key+`: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+` for a key received as bytes.
+
+|`+verify_eddsa_low_s_only+`
+|the compile
+|Verify Ed25519 and Ed25519ph under `+crypto::verification_policies::canonical+`, libsodium's rules, their only policy; `+low_s_only+` and `+any_s+` are ECDSA's.
+
+|`+verify_eddsa_prehashed_message+`
+|the compile
+|As `+sign_eddsa_prehashed_message+`: verify under `+crypto::signing_schemes::eddsa_prehashed+` the marker of the message's SHA-512, or the message itself under `+crypto::signing_schemes::eddsa+`.
+
+|`+verify_free_asynchronous_backend+`
+|the compile
+|As `+verify_asynchronous_backend+`.
+
+|`+verify_free_secp256k1_recoverable+`
+|the compile
+|As `+verify_member_secp256k1_recoverable+`: give a recoverable signature to `+curves::secp256k1::recover+`, which gives the signer's key; `+crypto::verify+` takes `+crypto::signing_schemes::ecdsa_sha256+` and `+crypto::signing_schemes::schnorr+` with a secp256k1 key.
+
+|`+verify_keccak_recoverable+`
+|the compile
+|Give the signature to `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_keccak256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, which gives the signer's key, and compare that key, or its address, with the one expected: Ethereum's recoverable ECDSA has no `+verify+`.
+
+|`+verify_member_ed25519_ecdsa+`
+|the compile
+|Verify with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+`, Ed25519's schemes; `+crypto::signing_schemes::ecdsa_sha256+` is P-256's and secp256k1's, whose keys are `+curves::p256::basic_public_key+` and `+curves::secp256k1::public_key+`.
+
+|`+verify_member_eddsa_prehashed+`
+|the compile
+|Verify the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as `+crypto::verify+` does; a signature of a message's SHA-512 is Ed25519ph's, verified with `+crypto::signing_schemes::eddsa_prehashed+`, or for a message given in pieces with `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`.
+
+|`+verify_member_p256_eddsa+`
+|the compile
+|Verify with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; `+crypto::signing_schemes::eddsa+` is Ed25519's, whose key is a `+curves::ed25519::public_key+`.
+
+|`+verify_member_secp256k1_recoverable+`
+|the compile
+|Give a recoverable signature to `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, which gives the signer's key; a public key verifies `+crypto::signing_schemes::ecdsa_sha256+` and `+crypto::signing_schemes::schnorr+`.
+
+|`+verify_p256_canonical+`
+|the compile
+|Verify P-256's ECDSA under `+crypto::verification_policies::low_s_only+`, for a signature crypto made, or `+any_s+`, for one a browser's WebCrypto or a passkey made, whose S may be high; `+canonical+` is Ed25519's and BIP340's.
+
+|`+verify_p256_secp256k1_signature+`
+|the compile
+|Give a P-256 key a `+curves::p256::ecdsa_signature+`, made from the 64 bytes received with `+curves::p256::ecdsa_signature::from_bytes+`; a secp256k1 signature verifies with a `+curves::secp256k1::public_key+`.
+
+|`+verify_schnorr_any_s+`
+|the compile
+|Verify BIP340 under `+crypto::verification_policies::canonical+`, its only policy; `+low_s_only+` and `+any_s+` are ECDSA's.
+
+|`+verify_schnorr_as_ecdsa+`
+|the compile
+|Verify a BIP340 signature with `+crypto::signing_schemes::schnorr+`, its scheme; `+crypto::signing_schemes::ecdsa_sha256+` takes a `+curves::secp256k1::ecdsa_signature+`, which `+sign(crypto::signing_schemes::ecdsa_sha256, input)+` gives.
+
+|`+verify_schnorr_span_removed+`
+|the compile
+|Make the 32 bytes into a typed key first, `+curves::secp256k1::xonly_public_key::from_bytes(bytes)+`, and give it to `+crypto::verify+`: the overload over a 32-byte span is removed, verification is typed.
+
+|`+verify_secp256k1_any_s+`
+|the compile
+|Verify secp256k1's ECDSA under `+crypto::verification_policies::low_s_only+`, its only policy, as libsecp256k1 and Bitcoin's rule; a signature whose S is high is made low with `+signature.low_s()+` first.
+
+|`+verify_without_policy+`
+|the compile
+|Name the verification policy after the scheme: `+crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)+`; each scheme takes its own, `+canonical+` for Ed25519 and BIP340, `+low_s_only+` for secp256k1's ECDSA and `+recover+`, `+low_s_only+` or `+any_s+` for P-256's ECDSA.
+
+|`+verify_xonly_any_s+`
+|the compile
+|Verify BIP340 against the x-only key under `+crypto::verification_policies::canonical+`, its only policy, member and free; `+low_s_only+` and `+any_s+` are ECDSA's.
+
+|`+wipe_removed+`
+|the compile
+|Call `+webcpp::secure::erase_secret+`, which zeroes a contiguous range the program owns (a `+std::string&+`, a `+std::span<std::byte>+`) with stores the optimiser keeps; `+crypto::wipe+` is gone, with no alias.
+
+|`+x25519_asynchronous_backend+`
+|the compile
+|Call `+async_from_secret+`, `+async_generate+` or `+async_agree+` on a backend that completes by itself: an X25519 key pair's synchronous forms cannot wait for it.
+
+|`+x25519_constructions_other_backend+`
+|the compile
+|Name a backend that has X25519 as well, as libsodium, the default of crypto_kx, the boxes and the sealed box on every target: each takes an X25519 key pair of its own backend.
+
 |`+x25519_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//x25519-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+x25519_formats_header_missing+`
+|the compile
+|Include `+<webcpp/crypto/curves/x25519/formats.hpp>+`, which registers X25519's formats, beside `+<webcpp/crypto/curves/x25519.hpp>+`.
+
+|`+x25519_free_functions_removed+`
+|the compile
+|Make the key pair with `+curves::x25519::keypair::from_secret(secret)+`, then call its `+public_key()+`, and its `+agree+` with the peer's `+curves::x25519::public_key+` from `+from_bytes+`; the free functions over bytes are gone, with no alias. The `+x25519::public_key(secret)+` half pins clang's generic "no matching conversion for functional-style cast", since `+public_key+` now names the type.
+
+|`+xonly_default_constructed+`
+|the compile
+|Make the x-only key with a value: `+curves::secp256k1::xonly_public_key::from_bytes(bytes)+`, a public key's `+xonly()+`, a key pair's `+xonly_public_key()+` or MuSig2's `+aggregate_key::xonly_public_key()+`; it is never unset, since libsecp256k1 aborts on an unset key.
+
+|`+xonly_into_public_key+`
+|the compile
+|A 32-byte x-only key decodes into `+crypto::curves::secp256k1::xonly_public_key+`: `+crypto::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)+`, or its member `+xonly_public_key::decode+`; `+raw(crypto::formats::xonly)+` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `+public_key+` with `+crypto::formats::raw+`.
 |===
 
 Elsewhere than MSVC these mistakes build, and nothing stops them; the fixtures record it:

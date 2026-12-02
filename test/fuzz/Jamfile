@@ -1,0 +1,161 @@
+# Copyright (c) 2026 WebCpp.org
+#
+# Distributed under the Boost Software License, Version 1.0. (See
+# accompanying file LICENSE_1_0.txt or copy at
+# https://www.boost.org/LICENSE_1_0.txt)
+
+# Fuzzing (design R33, the spec's "Formats: every decoder is fuzzed"): the own
+# lane fuzz, on webcpp::codecs' model (its test/fuzz/), one target per decoder,
+# each <name>_fuzz.cpp a libFuzzer target whose checks are target.hpp's: no
+# crash, no heap, what decodes encodes back to the input (a PEM to its lines
+# ended by line feeds), and, for a secret format, every buffer of crypto's
+# wiped. The tests' toy PEM and hash's Base58Check (hash's design D4: hash has
+# no fuzz lane of its own) come first; each curve adds one target per decoder,
+# its corpus, its line below and its name to the lane.
+project : requirements <library>/webcpp/crypto//crypto ;
+
+import webcpp regex ;
+
+webcpp.targets native wasip2 wasip3 emscripten ;
+
+webcpp.original node ;
+
+# libFuzzer is clang's, and the lane runs it on Linux: elsewhere, and with
+# GCC, the targets are not built. codecs' test/fuzz/Jamfile rule, copied.
+rule clang-on-linux ( properties * )
+{
+    if ! <target-os>linux in $(properties) || ! <toolset>clang in $(properties)
+    {
+        return <build>no ;
+    }
+}
+
+# libFuzzer with AddressSanitizer and UndefinedBehaviorSanitizer, which stops
+# at its first report (it would otherwise print and go on, and libFuzzer exit
+# 0). 240 s for the driver: 60 of fuzzing, the corpus's copy, the start and a
+# crash's report.
+FUZZ_FLAGS = -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=all ;
+FUZZ = <cxxflags>$(FUZZ_FLAGS) <linkflags>$(FUZZ_FLAGS) <variant>release
+    <debug-symbols>on <conditional>@clang-on-linux <webcpp-drive-timeout>240 ;
+
+# The corpora, one directory a target, one input a file, as is, with no end of
+# line added (crypto's targets do not stream, so no input holds a split seed).
+# Read by the replays at run time from the directory
+# WEBCPP_TEST_CRYPTO_FUZZ_CORPUS names, with forward slashes and quoted whole
+# as codecs' corpus is, so that a path with a space or a backslash survives;
+# webcpp.data gives WASI the directory.
+path-constant FUZZ_CORPUS : corpus ;
+.corpus = [ regex.replace $(FUZZ_CORPUS) "\\\\" "/" ] ;
+
+# Each target is replayed on every lane, with exceptions on and off, over its
+# corpus and 4096 inputs of a fixed xorshift stream: the assertions run
+# everywhere with no fuzzing engine (support/fuzz_replay_main.cpp, which
+# counts the heap through support/counting.hpp). libFuzzer runs it natively on
+# Linux for 60 s from a copy of its corpus (fuzz.mjs), with the heap counted
+# by the sanitizer's hooks (libfuzzer_hooks.cpp). Every program records
+# secure's wipes (support/wipe_record.hpp, through fuzz_wipes.cpp), which a
+# secret format's target reads. requirements go to the three programs.
+rule crypto-fuzz ( name : requirements * )
+{
+    local replay = $(name)_fuzz.cpp ../support/fuzz_replay_main.cpp fuzz_wipes.cpp ;
+    local inputs = [ glob corpus/$(name)/* ] ;
+    local data = <define>"\"WEBCPP_TEST_CRYPTO_FUZZ_CORPUS=\\\"$(.corpus)/$(name)\\\"\""
+        [ webcpp.data $(FUZZ_CORPUS)/$(name) ] <dependency>$(inputs)
+        <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
+    webcpp.run $(name)_replay : $(replay) : $(data) $(requirements) ;
+    webcpp.run $(name)_replay_no_exceptions : $(replay)
+      : $(data) $(requirements) <exception-handling>off ;
+    webcpp.drive $(name)_fuzz : $(name)_fuzz.cpp libfuzzer_hooks.cpp fuzz_wipes.cpp
+      : $(FUZZ) $(requirements) <define>WEBCPP_SECURE_TEST_WIPE_RECORD : fuzz.mjs
+      : --corpus $(FUZZ_CORPUS)/$(name) --seconds 60 : native ;
+}
+
+# The tests' toy public key in pem(spki) (support/formats_toy.hpp): the texts
+# of formats_pem_test.cpp, one a file: the key's PEM, with CRLF lines and
+# without its final line feed, a certificate's label, explanatory text before
+# BEGIN, an RSA key's PEM, whose payload passes the decode bound, an armor of
+# no bytes, the toy key pair's PEM and its "version 2" and one byte longer, an
+# empty text and a BEGIN line alone.
+crypto-fuzz toy_pem_spki ;
+
+# hash's Base58Check, hash::formats::base58_with_checksum: the 22 addresses and
+# 16 WIF keys of Bitcoin Core's key_io_valid.json, one a file, in the file's
+# order (key_io_valid_00 to key_io_valid_37).
+crypto-fuzz base58_with_checksum : <library>/webcpp/hash//base58_with_checksum ;
+
+# Ed25519's decoders (curves/ed25519/formats.hpp), on libsodium, each seeded
+# with RFC 8410's key pair (sections 10.1 and 10.3), Wycheproof's EdDSA public
+# keys and the formats test's refusals, one a file: raw, a public key's 32
+# bytes, a key pair's seed and a signature's 64 bytes, one target for the
+# three; spki; pkcs8, its version 2 (30 51, 83 bytes, and RFC 8410's with an
+# attribute) among them; pem(spki) and pem(pkcs8), with CRLF lines, without the
+# final line feed and with explanatory text before BEGIN.
+crypto-fuzz ed25519_raw : <library>/third_party//sodium ;
+crypto-fuzz ed25519_spki : <library>/third_party//sodium ;
+crypto-fuzz ed25519_pkcs8 : <library>/third_party//sodium ;
+crypto-fuzz ed25519_pem_spki : <library>/third_party//sodium ;
+crypto-fuzz ed25519_pem_pkcs8 : <library>/third_party//sodium ;
+
+# X25519's decoders (curves/x25519/formats.hpp), on libsodium, each seeded with
+# RFC 7748 section 6.1's Alice, Wycheproof's x25519_asn_test.json and
+# x25519_pem_test.json (the first case, another curve's SPKI, a PKCS#8 without
+# its inner OCTET STRING) and the formats test's refusals, one a file: raw, a
+# public key's 32 bytes and a key pair's secret key, one target for the two;
+# spki; pkcs8, its version 2 (30 51, 83 bytes) among them; pem(spki) and
+# pem(pkcs8), with CRLF lines, without the final line feed and with
+# explanatory text before BEGIN.
+crypto-fuzz x25519_raw : <library>/third_party//sodium ;
+crypto-fuzz x25519_spki : <library>/third_party//sodium ;
+crypto-fuzz x25519_pkcs8 : <library>/third_party//sodium ;
+crypto-fuzz x25519_pem_spki : <library>/third_party//sodium ;
+crypto-fuzz x25519_pem_pkcs8 : <library>/third_party//sodium ;
+
+# P-256's decoders (curves/p256/formats.hpp), on BearSSL, each seeded with RFC
+# 6979 section A.2.5's key and signatures, Wycheproof's
+# ecdh_secp256r1_ecpoint_test.json (compressed points, the 7 that are no
+# point's among them), ecdh_secp256r1_test.json and ecdh_secp256r1_pem_test.json
+# (SPKIs and PEMs, a compressed one and explicit parameters among them) and
+# ecdsa_secp256r1_sha256_test.json (DER, BER's and needless zeros among them),
+# and the formats test's refusals, one a file: raw, a public key's point in
+# both forms and a key pair's scalar, one target for the two; spki in both
+# forms; pkcs8, the 150 bytes with [0] parameters and the 67 without the public
+# key among them; der, a signature's strict DER and its raw 64 bytes; pem(spki)
+# and pem(pkcs8), with CRLF lines, without the final line feed and with
+# explanatory text before BEGIN, an RSA key's PEM among them.
+crypto-fuzz p256_raw : <library>/third_party//bearssl ;
+crypto-fuzz p256_spki : <library>/third_party//bearssl ;
+crypto-fuzz p256_pkcs8 : <library>/third_party//bearssl ;
+crypto-fuzz p256_der : <library>/third_party//bearssl ;
+crypto-fuzz p256_pem_spki : <library>/third_party//bearssl ;
+crypto-fuzz p256_pem_pkcs8 : <library>/third_party//bearssl ;
+
+# secp256k1's decoders (curves/secp256k1/formats.hpp), on libsecp256k1, each
+# seeded with the generator's key (secret 1), BIP340's row 0's x-only key,
+# Wycheproof's ecdh_secp256k1_test.json (an SPKI),
+# ecdsa_secp256k1_sha256_test.json (a key's point, SPKI and PEM) and
+# ecdsa_secp256k1_sha256_bitcoin_test.json (DER, BER's among them), and the
+# formats test's refusals, one a file: raw, a public key's point in both forms
+# and a key pair's secret, one target for the two; the x-only key's raw
+# (secp256k1_xonly_raw); spki in both forms; pkcs8, the compressed public key,
+# the one without it and [0] parameters among them; der, a signature's strict
+# DER and the three signatures' raw; pem(spki) and pem(pkcs8), with CRLF
+# lines, without the final line feed and with explanatory text before BEGIN,
+# an RSA key's PEM among them. A key pair's signing context comes from the
+# default memory resource, which the key pair targets set to blocks of their
+# own (secp256k1_resource.hpp), so that nothing is on the heap.
+crypto-fuzz secp256k1_raw : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_xonly_raw : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_spki : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_pkcs8 : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_der : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_pem_spki : <library>/third_party//secp256k1 ;
+crypto-fuzz secp256k1_pem_pkcs8 : <library>/third_party//secp256k1 ;
+
+webcpp.lane fuzz : toy_pem_spki_fuzz base58_with_checksum_fuzz ed25519_raw_fuzz
+    ed25519_spki_fuzz ed25519_pkcs8_fuzz ed25519_pem_spki_fuzz ed25519_pem_pkcs8_fuzz
+    x25519_raw_fuzz x25519_spki_fuzz x25519_pkcs8_fuzz x25519_pem_spki_fuzz
+    x25519_pem_pkcs8_fuzz p256_raw_fuzz p256_spki_fuzz p256_pkcs8_fuzz p256_der_fuzz
+    p256_pem_spki_fuzz p256_pem_pkcs8_fuzz secp256k1_raw_fuzz secp256k1_xonly_raw_fuzz
+    secp256k1_spki_fuzz secp256k1_pkcs8_fuzz secp256k1_der_fuzz secp256k1_pem_spki_fuzz
+    secp256k1_pem_pkcs8_fuzz
+  : native ;

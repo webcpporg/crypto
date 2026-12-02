@@ -40,8 +40,8 @@ those of crypto's operations among them (`sign`, `box`, `box2`, `box7`,
 `box8`, `box_easy`, `box_easy2`, `box_seal`, `secretbox`, `secretbox2`,
 `secretbox7`, `secretbox8`, `secretbox_easy`, `secretbox_easy2`, `xchacha20`,
 `aead_chacha20poly1305`, `aead_chacha20poly13052`, `aead_xchacha20poly1305`,
-`kx`, `scalarmult`, `ed25519_convert`, and `codecs`, the base64 functions
-PEM's engine calls), compared with its `.exp`. The own lane `constant-time`
+`kx`, `scalarmult`, `ed25519_convert`, and `codecs`, libsodium's own
+hexadecimal and base64 functions), compared with its `.exp`. The own lane `constant-time`
 checks constant time (<<crypto-backends-constant-time>>): natively, Valgrind
 and clang's MemorySanitizer on Linux and dudect's statistics on Linux and
 macOS, and dudect's under wasmtime on wasip2. On a runner GitHub hosts, each
@@ -49,7 +49,25 @@ macOS, and dudect's under wasmtime on wasip2. On a runner GitHub hosts, each
 two fresh processes, failing when two of the three values exceed 10
 (<<crypto-backends-constant-time>> says why); the
 native lane's command with `libs/crypto/test/constant_time//constant-time` in
-place of the two directories.
+place of the two directories. Its paths include webcpp::hash's Base58Check, the
+secret encode and decode of a WIF key's payload, which hash leaves to crypto's
+lane; on wasip2 dudect prints that decode's |t| without judging it, an open
+finding of codecs' secret base58 conversion under wasmtime, as X25519's
+agreement is there (<<crypto-backends-constant-time>>).
+
+The own lane `fuzz` runs libFuzzer natively on Linux, with clang,
+AddressSanitizer and UndefinedBehaviorSanitizer, for 60 seconds a target from a
+copy of its corpus, with a fixed seed: one target per decoder of the key
+formats (<<crypto-key-formats>>), the tests' own toy type in `pem(spki)` among
+them, and one for webcpp::hash's Base58Check, which hash leaves to crypto's
+lane. Each target checks that nothing crashes, that its decode and the encode
+of what decoded allocate nothing, that what decodes encodes back to the input
+(a PEM to its lines ended by line feeds, with a final one), and, for a secret
+format, that every buffer of crypto's is wiped. Each target is also replayed on
+every lane, as an ordinary test with exceptions on and off, over its corpus and
+4096 inputs drawn from a fixed stream (`<target>_replay`); a finding prints the
+input in base64, which the replay takes into its corpus. The native lane's
+command with `libs/crypto/test/fuzz//fuzz` in place of the two directories.
 
 What the tests check:
 

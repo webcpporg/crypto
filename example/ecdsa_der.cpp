@@ -10,7 +10,9 @@
 // refuse the high-S twin.
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 
@@ -95,26 +97,29 @@ int main() {
         reinterpret_cast<std::uint8_t const*>(preimage.data()), preimage.size()));
     auto const sighash = sha256(first);
     // A digest the library computed is marked as one; ECDSA over SHA-256 signs it as given.
-    auto const signature = key->sign(crypto::ecdsa_sha256, crypto::prehashed{sighash});
+    auto const signature = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                     crypto::signing_schemes::prehashed{sighash});
     if (!signature) {
         return 1;
     }
-    std::array<std::uint8_t, secp256k1::max_der_size> der{};
-    auto const der_size = secp256k1::to_der(*signature, der);
-    if (!der_size) {
+    // Its strict DER for the wire, at most 72 bytes, in a result that holds them.
+    auto const der = crypto::encode(crypto::formats::der, *signature);
+    if (!der) {
         return 1;
     }
-    print("der", std::span<std::uint8_t const>(der).first(*der_size));
+    print("der", der->view());
     // end::sign[]
 
-    auto const parsed = secp256k1::from_der(std::span<std::uint8_t const>(der).first(*der_size));
+    auto const parsed =
+        crypto::decode<secp256k1::ecdsa_signature>(crypto::formats::der, der->view());
     if (!parsed || *parsed != *signature) {
         return 1;
     }
     std::printf("strict der round trip ok\n");
-    if (!secp256k1::is_low_s(*signature) ||
-        !crypto::verify(crypto::ecdsa_sha256, *signature, crypto::prehashed{sighash},
-                        *public_key)) {
+    if (!signature->is_low_s() ||
+        !crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                        crypto::verification_policies::low_s_only, *signature,
+                        crypto::signing_schemes::prehashed{sighash}, *public_key)) {
         return 1;
     }
     std::printf("verified\n");
@@ -129,17 +134,19 @@ int main() {
         return 1;
     }
     auto const& high = *received;
-    auto const refused =
-        crypto::verify(crypto::ecdsa_sha256, high, crypto::prehashed{sighash}, *public_key);
+    auto const refused = crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                        crypto::verification_policies::low_s_only, high,
+                                        crypto::signing_schemes::prehashed{sighash}, *public_key);
     if (refused || refused.error() != crypto::error::invalid_signature) {
         return 1;
     }
     std::printf("high-S refused: invalid_signature\n");
     // A signature from elsewhere can be brought to the low-S form before it is checked.
-    auto const normalized = secp256k1::normalize_low_s(high);
-    if (secp256k1::is_low_s(high) || !normalized || *normalized != *signature ||
-        !crypto::verify(crypto::ecdsa_sha256, *normalized, crypto::prehashed{sighash},
-                        *public_key)) {
+    auto const normalized = high.low_s();
+    if (high.is_low_s() || !normalized || *normalized != *signature ||
+        !crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                        crypto::verification_policies::low_s_only, *normalized,
+                        crypto::signing_schemes::prehashed{sighash}, *public_key)) {
         return 1;
     }
     std::printf("normalized to low-S: verified\n");

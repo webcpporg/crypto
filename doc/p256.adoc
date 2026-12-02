@@ -32,25 +32,27 @@ The constant-time lane runs its key pair's making, signing, ECDH and PKCS#8's
 decoding under memcheck and MemorySanitizer, and times its signing and its ECDH
 with dudect (<<crypto-backends-constant-time>>). On 2026-11-21, in an arm64
 Linux container (Valgrind 3.22, clang 18), both checkers found upstream
-BearSSL's signing branching on its nonce's bit length; webcpp's BearSSL carries
-a one-commit fix (<<crypto-backends-bearssl-fix>>), and under it they find
-nothing. Its programs' sizes and its
-three operations' times are in <<crypto-backends-sizes>> and
-<<crypto-performance>>.
+BearSSL's signing branching on its nonce's bit length; webcpp's BearSSL is
+pinned at the fix submitted upstream (<<crypto-backends-bearssl-fix>>), and
+under it they find nothing. Its
+programs' sizes and its three operations' times are in
+<<crypto-backends-sizes>> and <<crypto-performance>>.
 
 Two implementations outside webcpp check it, on 200 cases each from a seed the
 test prints. OpenSSL, natively and on WASI (`p256_openssl_oracle`): it signs
 the same digest with RFC 6979's nonce, which its `nonce-type` parameter selects
 (link:https://docs.openssl.org/3.5/man7/EVP_SIGNATURE-ECDSA/[OpenSSL's
 EVP_SIGNATURE-ECDSA]), and gives the same signature; each side verifies the
-other's; its ECDH gives the same x; its SPKI and its PKCS#8 are the bytes the
-encoders write, and it reads theirs as the same key. node's WebCrypto, on
+other's; its ECDH gives the same x; its compressed point, its SPKI in both point
+forms, its PKCS#8 and their PEM are the bytes crypto's formats write, and it
+reads crypto's as the same key; and it decompresses Wycheproof's compressed
+points as crypto does, refusing the same ones. node's WebCrypto, on
 Emscripten (`p256_webcrypto_oracle`, the ECDSA and ECDH that Trystero's peers
 run): it verifies the signatures of `sign`, which are low S, its own
-signatures verify with `crypto::verify`, whatever their S, its `deriveBits` gives
+signatures verify with `crypto::verify` under `any_s`, whatever their S, its `deriveBits` gives
 the bytes of `agree`, and its `exportKey` of the keys it imported gives the
-bytes of `encode_spki`, of `encode_pkcs8` and of `uncompressed()`, byte for
-byte.
+bytes of `crypto::encode` in `formats::spki`, `formats::pkcs8` and
+`formats::raw`, byte for byte, which `crypto::decode` reads back.
 `p256_webcrypto_oracle_corrupted` flips one bit of one signature and of one
 shared x, and passes only when WebCrypto disagrees on exactly those two.
 
@@ -77,11 +79,15 @@ A `public_key` is a point that the type guarantees valid, kept as SEC 1's
 (link:https://www.secg.org/sec1-v2.pdf[SEC 1, section 2.3.3]), the bytes
 WebCrypto's `exportKey("raw")` writes and `importKey("raw")` reads
 (link:https://www.w3.org/TR/WebCryptoAPI/[W3C]). `public_key::from_bytes(bytes)`
-makes one from those 65 bytes, `public_key::from_coordinates(x, y)` from the two
-coordinates, as a JSON Web Key carries them, and `uncompressed()` writes the
-65 bytes back; the key pair's `public_key()` gives its own. A point refused is
-`invalid_public_key`: another size, another first byte, a coordinate not below
-the field prime p, a point off the curve. A `public_key` holds nothing secret
+makes one from those 65 bytes or from the *compressed* form, 33 bytes: 02 or 03
+by y's parity, then x (link:https://www.secg.org/sec1-v2.pdf[SEC 1, section
+2.3.4]); `public_key::from_coordinates(x, y)` makes one from the two
+coordinates, as a JSON Web Key carries them; `uncompressed()` and
+`compressed()` write the 65 and the 33 bytes back; the key pair's
+`public_key()` gives its own. A point refused is `invalid_public_key`: another
+size, a first byte that is not its size's (the hybrid 06 and 07 included), a
+coordinate not below the field prime p, an x that is no point's, a point off
+the curve. A `public_key` holds nothing secret
 and is copied freely.
 
 Each operation has its four forms, the member and its free form, synchronous
@@ -109,16 +115,16 @@ asynchronous form needs `<webcpp/crypto/async.hpp>` and
 `crypto::async_generate<keypair>(executor, token)`
 
 | Sign
-| `key_pair.sign(crypto::ecdsa_sha256, input)` +
-`crypto::sign(key_pair, crypto::ecdsa_sha256, input)`
-| `key_pair.async_sign(executor, crypto::ecdsa_sha256, input, token)` +
-`crypto::async_sign(executor, key_pair, crypto::ecdsa_sha256, input, token)`
+| `key_pair.sign(crypto::signing_schemes::ecdsa_sha256, input)` +
+`crypto::sign(key_pair, crypto::signing_schemes::ecdsa_sha256, input)`
+| `key_pair.async_sign(executor, crypto::signing_schemes::ecdsa_sha256, input, token)` +
+`crypto::async_sign(executor, key_pair, crypto::signing_schemes::ecdsa_sha256, input, token)`
 
 | Verify
-| `public_key.verify(crypto::ecdsa_sha256, signature, input)` +
-`crypto::verify(crypto::ecdsa_sha256, signature, input, public_key)`
-| `public_key.async_verify(executor, crypto::ecdsa_sha256, signature, input, token)` +
-`crypto::async_verify(executor, crypto::ecdsa_sha256, signature, input, public_key, token)`
+| `public_key.verify(crypto::signing_schemes::ecdsa_sha256, policy, signature, input)` +
+`crypto::verify(crypto::signing_schemes::ecdsa_sha256, policy, signature, input, public_key)`
+| `public_key.async_verify(executor, crypto::signing_schemes::ecdsa_sha256, policy, signature, input, token)` +
+`crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256, policy, signature, input, public_key, token)`
 
 | Agree
 | `key_pair.agree(peer)` +
@@ -163,12 +169,18 @@ keeps the bytes instead may skip the check on some path. The check matters: a
 point off the curve, combined with a secret key, is how invalid-curve attacks
 begin, which is why SEC 1 has a peer's public key validated before it is used
 (link:https://www.secg.org/sec1-v2.pdf[SEC 1, section 3.2.2]).
-* The compressed form, 33 bytes that start with 02 or 03
-(link:https://www.secg.org/sec1-v2.pdf[SEC 1, section 2.3.3]), is refused with
-`invalid_public_key`: BearSSL decodes uncompressed points alone. WebCrypto's
-raw export is uncompressed, so a browser's key arrives in the form
-`from_bytes` takes; a key a tool sends compressed is decompressed by that tool
-first.
+* BearSSL decodes uncompressed points alone: a compressed point's y is
+computed on BearSSL's own internal big integers, its i31 arithmetic, which
+the BearSSL backend calls through their prototypes
+(`detail/bearssl_i31.hpp`, checked against BearSSL's `src/inner.h` by a test),
+by the square root SEC 1 gives for a prime p that is 3 modulo 4, y = (x^3 -
+3x + b)^((p + 1) / 4) mod p. The root is squared and compared with
+x^3 - 3x + b, so an x that is no point's is refused, never given a wrong y; y
+is negated when its parity is not the prefix's; and the point found is then
+checked by BearSSL as every point is. Its inputs are public, a peer's key: the
+arithmetic is not constant time and needs not be. The tests compare it with
+OpenSSL's own decompression and Wycheproof's compressed points, and pin x not
+below p, an x with no point, both parities and each wrong prefix.
 
 [#crypto-p256-ecdsa]
 ==== ECDSA
@@ -176,13 +188,13 @@ first.
 ECDSA signs bytes so that anyone who holds the public key, a browser's
 WebCrypto included, can check who signed them and that nothing changed: a
 handshake, a token, a record a peer sends on. It signs the SHA-256 of a
-message: `keypair::sign(crypto::ecdsa_sha256, message)` hashes the message
+message: `keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)` hashes the message
 inside the call and signs those 32 bytes, as WebCrypto's
 `+sign({name: "ECDSA", hash: "SHA-256"}, ...)+` hashes and signs in one call
 (link:https://www.w3.org/TR/WebCryptoAPI/[W3C]) and passkeys' ES256 does
 (link:https://www.w3.org/TR/webauthn-2/#sctn-alg-identifier[W3C Web
 Authentication]). A digest computed elsewhere is given as
-`+crypto::prehashed{digest}+`, 32 bytes, and signed as given; a message is never
+`+crypto::signing_schemes::prehashed{digest}+`, 32 bytes, and signed as given; a message is never
 read as a digest, whatever its size (<<crypto-curves-signatures>>):
 
 [source,cpp]
@@ -196,13 +208,15 @@ number, a weak generator cannot leak the key, and the same key and digest give
 the same signature. Every verifier accepts it, WebCrypto's and OpenSSL's
 included: a verifier cannot tell how a nonce was made, and the signature is an
 ordinary ECDSA signature (link:https://csrc.nist.gov/pubs/fips/186-5/final[FIPS
-186-5]). `crypto::verify(crypto::ecdsa_sha256, signature, input, public_key)`,
+186-5]). `crypto::verify(crypto::signing_schemes::ecdsa_sha256, policy, signature, input, public_key)`,
 the input the message or the marked digest, succeeds or returns
 `invalid_signature`, also for an r or an s that is 0 or not below the group
-order n, refused before BearSSL sees it.
+order n, refused before BearSSL sees it. The policy, second after the scheme in
+every form, is `crypto::verification_policies::low_s_only` or `any_s` (*Low S*
+below says which); another one, or none, stops the build with these two.
 
-In an event loop, `async_sign(executor, key_pair, crypto::ecdsa_sha256, input,
-token)` and `async_verify(executor, crypto::ecdsa_sha256, signature, input,
+In an event loop, `async_sign(executor, key_pair, crypto::signing_schemes::ecdsa_sha256, input,
+token)` and `async_verify(executor, crypto::signing_schemes::ecdsa_sha256, policy, signature, input,
 public_key, token)` do the same through a completion, with the same inputs
 (<<crypto-async>>).
 
@@ -216,11 +230,13 @@ ES256 carries (link:https://www.rfc-editor.org/rfc/rfc7518#section-3.4[RFC
 7518, section 3.4]). *DER*, 8 to 72 bytes: a SEQUENCE of two INTEGERs, is the
 form of X.509 certificates and OpenSSL
 (link:https://www.rfc-editor.org/rfc/rfc3279#section-2.2.3[RFC 3279, section
-2.2.3]): `to_der(signature, output)` writes it into at least `max_der_size`
-bytes and returns its length, and `from_der(bytes)` reads it back into an
-`ecdsa_signature`, accepting
-strict DER only, the encoding `to_der` writes, and refusing anything else with
-`invalid_signature`.
+2.2.3]): `crypto::encode(crypto::formats::der, signature)`, or the member
+`signature.encode(crypto::formats::der)`, writes it, its exact size, 6 bytes
+and the length of r and of s, known before any write, r or s 0 or not below n
+refused with `invalid_signature`; and
+`crypto::decode<ecdsa_signature>(crypto::formats::der, bytes)` reads it back,
+accepting strict DER only, the encoding encoding it again writes, and refusing
+anything else with `invalid_signature` (<<crypto-p256-formats>>).
 
 include::generated/backends-p256_ecdsa.adoc[]
 
@@ -230,7 +246,8 @@ same digest too: anyone can turn one into the other without the key. That is
 signed the same digest, but a protocol that names a message by its signature's
 bytes sees two names for one message. FIPS 186-5 and WebCrypto accept both forms
 (link:https://csrc.nist.gov/pubs/fips/186-5/final[FIPS 186-5];
-link:https://www.w3.org/TR/WebCryptoAPI/[W3C]), and so does `crypto::verify`.
+link:https://www.w3.org/TR/WebCryptoAPI/[W3C]), and so does `crypto::verify`
+under `crypto::verification_policies::any_s`.
 `sign` gives the *low-S* form, s at most (n - 1) / 2: RFC 6979's S is replaced
 by n - s when it is high, without a branch on the secret, as libsecp256k1 signs.
 Some protocols accept only the low-S form: Bitcoin's
@@ -239,15 +256,20 @@ and Trystero's, which normalizes what it signs and refuses a high S in what it
 reads
 (link:https://github.com/dmotz/trystero/blob/0.27.0/packages/core/src/crypto.ts[Trystero
 0.27.0]). What such a protocol sends, `sign` already gives; what it receives, it
-checks with `is_low_s(signature)`, true exactly when r is between 1 and n - 1
-and s between 1 and (n - 1) / 2, before the signature is verified.
-`normalize_low_s(signature)` returns the low-S form of a signature made
+verifies under `crypto::verification_policies::low_s_only`, which refuses a high
+S with `invalid_signature` before BearSSL is called. So the policy says whose
+signature it is: `low_s_only` for a signature crypto made, or a peer of a
+protocol that requires low S; `any_s` for one a browser's WebCrypto or a passkey
+made, whose S may be high. `signature.is_low_s()`, true exactly when r is between
+1 and n - 1 and s between 1 and (n - 1) / 2, tells a program which form it holds.
+`signature.low_s()` returns the low-S form of a signature made
 elsewhere, such as WebCrypto's, whose S may be high, and the same signature when
-S is already low. Neither calls BearSSL: both are arithmetic on public bytes.
+S is already low. Neither calls BearSSL: both members are arithmetic on public bytes.
 
 *Example.* RFC 6979's key signs "sample", whose signature in the RFC has a
-high S: `sign` gives its low-S form. Its DER, the signature verified with the
-message and with its digest marked as one, and another message refused:
+high S: `sign` gives its low-S form. Its DER, the signature verified under
+`low_s_only` with the message and with its digest marked as one, and another
+message refused:
 
 [source,cpp]
 ----
@@ -261,16 +283,17 @@ include::{examples}/p256_sign.expected[]
 
 *Pitfalls.*
 
-* A protocol that requires low S and forgets `is_low_s` accepts both forms of
-every signature it receives: `crypto::verify` accepts a high S, as WebCrypto
-does. Tests with webcpp on both sides pass every time, `sign` giving the low
-form; a program sees it at the first peer whose S is high, which a WebCrypto
-peer's is about one signature in two. Check every signature such a protocol
-receives.
-* `is_low_s` does not verify: a forged signature can have a low S. Check low
-S, then verify, and accept the signature only when both succeed.
-* A 32-byte message is a message: `sign(crypto::ecdsa_sha256, message)`
-hashes it, and only `+crypto::prehashed{digest}+` is signed as given. A digest
+* A protocol that requires low S and verifies under `any_s` accepts both forms
+of every signature it receives, as WebCrypto does. Tests with webcpp on both
+sides pass every time, `sign` giving the low form; a program sees it at the
+first peer whose S is high, which a WebCrypto peer's is about one signature in
+two. Such a protocol verifies under `low_s_only`.
+* The opposite: a program that verifies a browser's or a passkey's signatures
+under `low_s_only` refuses about one in two of them. Their policy is `any_s`.
+* `is_low_s()` does not verify: a forged signature can have a low S. Verifying
+under `low_s_only` checks both.
+* A 32-byte message is a message: `sign(crypto::signing_schemes::ecdsa_sha256, message)`
+hashes it, and only `+crypto::signing_schemes::prehashed{digest}+` is signed as given. A digest
 of another hash than SHA-256, marked as one, signs, and no WebCrypto peer
 verifies it, since WebCrypto's ECDSA with SHA-256 hashes what it verifies with
 SHA-256 itself; a marked digest of another size than 32 bytes does not
@@ -278,8 +301,8 @@ compile.
 * A passkey's ES256 is ECDSA on P-256 with SHA-256, and its assertion's
 signature arrives in DER
 (link:https://www.w3.org/TR/webauthn-2/#sctn-signature-attestation-types[W3C
-Web Authentication, section 6.5.5]): `from_der`, then
-`+crypto::verify(crypto::ecdsa_sha256, ...)+` of what the authenticator signed,
+Web Authentication, section 6.5.5]): `crypto::decode` of `formats::der`, then
+`+crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s, ...)+` of what the authenticator signed,
 which it hashes with SHA-256. Reading the COSE key and building
 those signed bytes are WebAuthn's, and stay outside crypto.
 
@@ -391,58 +414,73 @@ and optionally the curve and the public key
 WebCrypto's `exportKey("spki")` and `exportKey("pkcs8")` produce and its
 `importKey` reads (link:https://www.w3.org/TR/WebCryptoAPI/[W3C]).
 
-On P-256 each has one layout, fixed bytes around the key's own:
+`<webcpp/crypto/curves/p256/formats.hpp>` registers P-256's formats into
+webcpp::codecs, for `crypto::encode(format, value)`,
+`crypto::decode<T>(format, input)` and the types' members `encode` and
+`decode` (<<crypto-key-formats>>). On P-256 each has one layout, fixed bytes
+around the key's own:
 
-* `encode_spki(public_key, output)` writes 91 bytes: 26 that name
-id-ecPublicKey and secp256r1 and open the BIT STRING, then the 65-byte
-uncompressed point. That is the SPKI WebCrypto exports, the named curve and the
-uncompressed form
+* `formats::spki` writes 91 bytes: 26 that name id-ecPublicKey and secp256r1
+and open the BIT STRING, then the 65-byte uncompressed point. That is the SPKI
+WebCrypto exports, the named curve and the uncompressed form
 (link:https://www.w3.org/TR/WebCryptoAPI/#ecdsa-operations-export-key[W3C,
-ECDSA's export]); `decode_spki(bytes)` reads it back into a `public_key`, its
-point checked as `public_key::from_bytes` checks it.
-* `encode_pkcs8(keypair, output)` writes 138 bytes: version 0, the same
-algorithm, and an ECPrivateKey of version 1 with the scalar and the
-uncompressed public key, without the curve inside it. That is the form OpenSSL
-writes for a key in its default uncompressed form
+ECDSA's export]). `formats::spki(formats::compressed)` writes 59 bytes, the same
+AlgorithmIdentifier around the compressed point, as OpenSSL writes a key whose
+point is compressed. Decoding, `formats::spki` reads either, each named form its
+own alone, the point checked as `public_key::from_bytes` checks it.
+* `formats::raw` is the point itself, 65 bytes, or 33 with
+`formats::compressed`: `uncompressed()`, `compressed()` and `from_bytes` under
+the format's name, with the errors of `from_bytes`.
+* `formats::pkcs8` writes 138 bytes: version 0, the same algorithm, and an
+ECPrivateKey of version 1 with the scalar and the uncompressed public key,
+without the curve inside it. That is the form OpenSSL writes for a key in its
+default uncompressed form
 (link:https://docs.openssl.org/master/man7/EVP_PKEY-EC/[OpenSSL's EVP_PKEY-EC]),
 and BearSSL's own encoder, `br_encode_ec_pkcs8_der`, writes the same bytes,
-which the tests compare; `decode_pkcs8(bytes)` reads it into a key pair, made
-as `keypair::from_secret` makes one.
+which the tests compare; decoded, it is a key pair made as
+`keypair::from_secret` makes one. A key pair's `formats::raw` is its scalar,
+`secret()` and `from_secret` under the format's name. Both are secret: their
+results are `codecs::secret_bytes<N>`, wiped when they go.
+* A signature's `formats::raw` is its 64 bytes, r then s, and `formats::der`
+its strict DER (<<crypto-p256-ecdsa>>).
 
-`max_spki_size` and `max_pkcs8_size`, 91 and 138, size the caller's buffers.
-The encoders copy what the key and the key pair hold, call no BearSSL code,
-and refuse a short buffer with `invalid_input_size` and a moved-from key pair
-with `invalid_state`, writing nothing then.
+`crypto::formats::max_encoded_size<Format, T>` sizes a caller's buffer: 65 and
+33, 91 and 59, 32, 138, 64 and 72. The encoders of the public formats copy
+what the key holds and call no BearSSL code; every encoder refuses a moved-from
+key pair with `invalid_state` and a buffer shorter than the exact encoding with
+`codecs::error::output_too_small`, writing nothing then.
 
 The decoders are strict (design D30): they accept exactly the bytes the
 encoders write, and refuse anything else with `invalid_encoding`. The point
 must be on the curve, the scalar between 1 and n - 1, and the public key inside
-a PKCS#8 the scalar's own: `decode_pkcs8` makes the key pair and compares its
-point with the one the file carries. Refused, too: another curve, a compressed
-point (BearSSL decodes uncompressed points alone), explicit curve parameters in
-place of the curve's name, a PKCS#8 without its public key, a length in BER's
+a PKCS#8 the scalar's own: the decoder makes the key pair and compares its
+point with the one the file carries. Refused, too: another curve, explicit
+curve parameters in place of the curve's name, a PKCS#8 without its public key
+or with the curve inside its ECPrivateKey, a hybrid point, a length in BER's
 long form where DER has the short one, a byte left over. Against Wycheproof's
 612 P-256 ECDH cases whose peer key is an SPKI, the 330 valid ones decode and
-agree on the shared x, the 52 invalid ones are refused, and the 230 acceptable
-ones are refused, each for a form the rule refuses: a compressed point (1),
-ASN.1 that is not the one DER encoding (222), or explicit parameters (7)
-(link:https://github.com/C2SP/wycheproof[Wycheproof]).
+agree on the shared x, the 52 invalid ones are refused, the one acceptable case
+whose point is compressed decodes and agrees, and the other 229 acceptable ones
+are refused, each for a form the rule refuses: ASN.1 that is not the one DER
+encoding (222), or explicit parameters (7)
+(link:https://github.com/C2SP/wycheproof[Wycheproof]); the same 612 keys as PEM
+give the same verdicts.
 
 PEM is the DER as base64 text between `-----BEGIN PUBLIC KEY-----` or
 `-----BEGIN PRIVATE KEY-----` and its `-----END` line
-(link:https://www.rfc-editor.org/rfc/rfc7468[RFC 7468]). `pem::armour` and
-`pem::unarmour` (`<webcpp/crypto/pem.hpp>`, <<crypto-key-formats>>) write and
-read it around these functions' bytes, with the labels `pem::public_key_label`
-and `pem::private_key_label`, as strictly as the decoders read DER. PEM runs on
-libsodium, whose base64 takes a time that does not depend on the bytes: a
-program that writes or reads PEM links `/webcpp/crypto//pem-default` beside
-`/webcpp/crypto//p256-default`.
+(link:https://www.rfc-editor.org/rfc/rfc7468[RFC 7468]):
+`formats::pem(formats::spki)`, 178 characters (134 compressed), and
+`formats::pem(formats::pkcs8)`, 241, through codecs' armor, decoded in place
+with no heap. It reads PEM as Windows and OpenSSL's tools write it, with CRLF
+lines or without its final line feed, and refuses text before BEGIN with
+`codecs::error::invalid_prefix`, and a payload longer than the format's DER, an
+RSA key's SPKI labelled `PUBLIC KEY` among them, with `invalid_encoding`.
 
 include::generated/backends-p256_formats.adoc[]
 
 *Example.* RFC 6979's key: its public key written as PEM SPKI, printed and read
-back; its key pair written as PEM PKCS#8, kept in a `secure::secret<N>` and never
-printed, and read back:
+back; its compressed point, printed and read back with `formats::raw`; its key
+pair written as PEM PKCS#8, a secret text never printed, and read back:
 
 [source,cpp]
 ----
@@ -459,12 +497,12 @@ include::{examples}/p256_key_formats.expected[]
 * The W3C text says a PKCS#8 that WebCrypto exports also carries the curve
 inside its ECPrivateKey, as `[0] parameters`
 (link:https://www.w3.org/TR/WebCryptoAPI/#ecdsa-operations-export-key[W3C,
-ECDSA's export]): 150 bytes, which `decode_pkcs8` refuses like any other
+ECDSA's export]): 150 bytes, which `formats::pkcs8` refuses like any other
 encoding than its own. node's WebCrypto does not: its `exportKey("pkcs8")`
-writes the 138 bytes `encode_pkcs8` writes, which `p256_webcrypto_oracle`
+writes the 138 bytes `formats::pkcs8` writes, which `p256_webcrypto_oracle`
 compares byte for byte, and so does OpenSSL's PrivateKeyInfo encoder; a
 WebCrypto that followed the text would write the 150. WebCrypto's
-`importKey("pkcs8")` reads the 138 bytes `encode_pkcs8` writes, the parameters
+`importKey("pkcs8")` reads the 138 bytes `formats::pkcs8` writes, the parameters
 being optional there
 (link:https://www.w3.org/TR/WebCryptoAPI/#ecdsa-operations-import-key[W3C,
 ECDSA's import]), and OpenSSL's `openssl pkey` rewrites a 150-byte file into
@@ -472,14 +510,15 @@ the 138-byte form, PKCS#8 being what it writes by default
 (link:https://docs.openssl.org/master/man1/openssl-pkey/[OpenSSL's pkey]).
 * `-----BEGIN EC PRIVATE KEY-----`, what `openssl ec` writes, is not PKCS#8: it
 is RFC 5915's ECPrivateKey alone, with the curve's parameters
-(link:https://www.rfc-editor.org/rfc/rfc5915[RFC 5915]), and `pem::unarmour`
-refuses its label. `openssl pkey` turns it into a PKCS#8
+(link:https://www.rfc-editor.org/rfc/rfc5915[RFC 5915]), and
+`formats::pem(formats::pkcs8)` refuses its label. `openssl pkey` turns it into a PKCS#8
 (link:https://docs.openssl.org/master/man1/openssl-pkey/[OpenSSL's pkey]).
 * A lenient parser lets a file say two things at once: RFC 5915 makes the
 public key optional inside ECPrivateKey, so a PKCS#8 can carry a public key
 that is not its scalar's, and a program that shows or checks that key, rather
-than the one the scalar gives, trusts the wrong key. `decode_pkcs8` refuses
+than the one the scalar gives, trusts the wrong key. `formats::pkcs8` refuses
 such a file.
 * The PKCS#8, as DER or as PEM, is the secret key in clear: base64 is an
-encoding, not encryption. Keep it in a `secure::secret<N>`, as the example does, and
-seal it before it is written anywhere (<<crypto-wallets>>).
+encoding, not encryption. Keep it in the secret result `crypto::encode` gives,
+as the example does, and seal it before it is written anywhere
+(<<crypto-wallets>>).

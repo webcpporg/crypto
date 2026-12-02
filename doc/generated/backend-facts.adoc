@@ -54,7 +54,7 @@ The library behind each, and what it costs a program:
 |Backend |Library |Licence |Its own API, reachable |Allocation
 
 |BearSSL
-|BearSSL, upstream commit 7bea48e5 and one fix of webcpp's, commit 32381d6e of the mirror webcpporg/bearssl's branch webcpp, built from source
+|BearSSL at webcpporg/bearssl commit ae63032d, upstream commit 7bea48e5 plus exactly the ECDSA nonce fix submitted upstream, until upstream applies it, built from source
 |MIT
 |`+<bearssl.h>+`, all of it
 |none: the key schedule and GCM's state live inside the object
@@ -75,7 +75,7 @@ The library behind each, and what it costs a program:
 |libsecp256k1 v0.8.0, built from source with every module on
 |MIT
 |`+<secp256k1.h>+` and its modules
-|`+keypair::from_secret+` allocates the signing context, once, in the `+std::pmr::memory_resource+` it is given; nothing else allocates
+|`+keypair::from_secret+` allocates the signing context, once, in the `+std::pmr::memory_resource+` it is given, and so does a key pair's decode, `+keypair::decode(format, input, memory_resource)+` in the resource it is given; nothing else allocates
 
 |libsodium
 |libsodium 1.0.22, built from source

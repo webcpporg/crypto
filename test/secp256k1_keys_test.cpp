@@ -9,11 +9,14 @@
 // public key is the one made from either of its forms; every
 // length but 33 and 65, every prefix but 02, 03 and 04 (X9.62's hybrid 06 and 07 with a valid
 // point, which libsecp256k1 alone takes, among them), an x not below the field's prime and an
-// x with no y are invalid_public_key to public_key::from_bytes; keys order as their compressed
-// bytes.
+// x with no y are invalid_public_key to public_key::from_bytes and to the raw format's decode;
+// the multiples go through crypto::formats::raw in each form (uncompressed by default, compressed,
+// x-only to encode) both ways; keys order as their compressed bytes.
 
 #include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/test/exit_status.hpp>
 
 #include "support/hex.hpp"
@@ -36,6 +39,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace formats = webcpp::crypto::formats;
 namespace secp = webcpp::crypto::curves::secp256k1;
 namespace test = webcpp::test;
 
@@ -50,7 +54,7 @@ static_assert(std::is_same_v<decltype(std::declval<secp::public_key const&>().co
 static_assert(std::is_same_v<decltype(std::declval<secp::public_key const&>().uncompressed()),
                              std::array<std::uint8_t, 65>>);
 static_assert(std::is_same_v<decltype(std::declval<secp::public_key const&>().xonly()),
-                             std::array<std::uint8_t, 32>>);
+                             secp::xonly_public_key>);
 static_assert(std::is_same_v<
               decltype(secp::public_key::from_bytes(std::declval<std::span<std::uint8_t const>>())),
               boost::system::result<secp::public_key>>);
@@ -77,6 +81,28 @@ void refused(std::string const& label, std::span<std::uint8_t const> encoded) {
         !BOOST_TEST(parsed.error() == crypto::error::invalid_public_key)) {
         BOOST_ERROR(label.c_str());
     }
+    auto const decoded = crypto::decode<secp::public_key>(formats::raw, encoded);
+    if (!BOOST_TEST(decoded.has_error()) ||
+        !BOOST_TEST(decoded.error() == crypto::error::invalid_public_key)) {
+        BOOST_ERROR(label.c_str());
+    }
+}
+
+// A key through crypto::formats::raw: the uncompressed point by default, the compressed one and
+// the x-only key named, and the default form's decode of both points back to the key.
+void through_raw(secp::public_key const& key, std::span<std::uint8_t const> compressed) {
+    auto const uncompressed = key.uncompressed();
+    auto const by_default = crypto::encode(formats::raw, key);
+    BOOST_TEST(by_default.has_value() && std::ranges::equal(by_default->view(), uncompressed));
+    auto const named = crypto::encode(formats::raw(formats::compressed), key);
+    BOOST_TEST(named.has_value() && std::ranges::equal(named->view(), compressed));
+    auto const xonly = crypto::encode(formats::raw(formats::xonly), key);
+    BOOST_TEST(xonly.has_value() && std::ranges::equal(xonly->view(), compressed.subspan(1)));
+    for (std::span<std::uint8_t const> const point :
+         {compressed, std::span<std::uint8_t const>(uncompressed)}) {
+        auto const decoded = crypto::decode<secp::public_key>(formats::raw, point);
+        BOOST_TEST(decoded.has_value() && *decoded == key);
+    }
 }
 
 // The key pair of a multiple's secret gives its key, which is the one made from its bytes, gives
@@ -100,13 +126,14 @@ void generator_multiple(std::size_t i) {
     BOOST_TEST_EQ(uncompressed[0], 0x04);
     BOOST_TEST(std::ranges::equal(std::span(uncompressed).subspan(1, 32),
                                   std::span(expected).subspan(1, 32)));
-    BOOST_TEST(std::ranges::equal(parsed->xonly(), std::span(expected).subspan(1, 32)));
+    BOOST_TEST(std::ranges::equal(parsed->xonly().bytes(), std::span(expected).subspan(1, 32)));
     auto const again = secp::public_key::from_bytes(uncompressed);
     if (BOOST_TEST(again.has_value())) {
         BOOST_TEST(*again == *parsed);
         BOOST_TEST(std::ranges::equal(again->compressed(), expected));
         BOOST_TEST(std::ranges::equal(again->uncompressed(), uncompressed));
     }
+    through_raw(*parsed, expected);
 }
 
 // 1G, 2G and 3G.

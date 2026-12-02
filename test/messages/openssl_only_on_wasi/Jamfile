@@ -8,5 +8,6 @@ project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp ;
 
+# Not on MSVC: the refusal is WASI's alone; a native program takes OpenSSL.
 webcpp.compile-diagnostic openssl_only_on_wasi : openssl_only_on_wasi.cpp
   : <define>WEBCPP_CRYPTO_HAS_OPENSSL=1 : wasip2 wasip3 ;

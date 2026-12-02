@@ -5,12 +5,12 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Tweaks an internal key as Bitcoin's Taproot does for a key-path-only output (BIP341): the
-// tweak is a tagged hash of the internal key, and the output key commits to it. The same tweak
-// applied to the key pair lets the owner sign for the output key, so spending needs no script.
+// tweak is a tagged hash of the internal key, and the output key commits to it, which anyone
+// holding the internal key checks. The same tweak applied to the key pair lets the owner sign for
+// the output key, so spending needs no script.
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/signing.hpp>
-#include <webcpp/secure/constant_time_equal.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 
 #include <boost/hash2/sha2.hpp>
@@ -65,21 +65,24 @@ int main() {
     if (!key) {
         return 1;
     }
-    auto const internal_public = key->public_key();
-    if (!internal_public) {
+    auto const internal_key = key->xonly_public_key();
+    if (!internal_key) {
         return 1;
     }
-    auto const internal_key = internal_public->xonly();
 
     // tag::tweak[]
     // The tweak is the domain library's business; the library only applies it.
-    auto const tweak = tagged_hash("TapTweak", internal_key);
-    auto const output = secp256k1::tweak_xonly(internal_key, tweak);
+    auto const tweak = tagged_hash("TapTweak", internal_key->bytes());
+    auto const output = internal_key->tweak_add(tweak);
     if (!output) {
         return 1;
     }
-    print("output key", output->key);
+    print("output key", output->key.bytes());
     std::printf("parity %d\n", output->parity);
+    // Anyone with the internal key checks that the output key commits to it.
+    if (!internal_key->verify_tweak(tweak, *output)) {
+        return 1;
+    }
     // end::tweak[]
 
     // tag::spend[]
@@ -87,16 +90,18 @@ int main() {
     if (!key->tweak_xonly(tweak)) {
         return 1;
     }
-    auto const tweaked_public = key->public_key();
-    if (!tweaked_public || !secure::constant_time_equal(tweaked_public->xonly(), output->key)) {
+    auto const tweaked_key = key->xonly_public_key();
+    if (!tweaked_key || *tweaked_key != output->key) {
         return 1;
     }
     std::printf("key pair tweaked: same output key\n");
 
     std::array<std::uint8_t, 32> const message{};
     std::array<std::uint8_t, 32> const aux{};
-    auto const signature = key->sign(crypto::schnorr, message, aux);
-    if (!signature || !crypto::verify(crypto::schnorr, *signature, message, output->key)) {
+    auto const signature = key->sign(crypto::signing_schemes::schnorr, message, aux);
+    if (!signature ||
+        !crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                        *signature, message, output->key)) {
         return 1;
     }
     std::printf("key-path signature verified\n");

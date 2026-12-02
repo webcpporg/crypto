@@ -117,9 +117,11 @@ int main() {
     if (!device.fill(aux)) {
         return 1;
     }
-    auto const signature = payment_key->sign(crypto::schnorr, message, aux);
+    auto const signature = payment_key->sign(crypto::signing_schemes::schnorr, message, aux);
     auto const xonly = watched->xonly();
-    if (!signature || !crypto::verify(crypto::schnorr, *signature, message, xonly)) {
+    if (!signature ||
+        !crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                        *signature, message, xonly)) {
         return 1;
     }
     std::printf("signature verifies under the tweaked public key\n");

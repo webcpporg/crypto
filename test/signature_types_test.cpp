@@ -98,47 +98,65 @@ static_assert(!has_recovery_id<secp256k1::schnorr_signature>);
 
 using crypto::detail::signature_of_t;
 
-static_assert(
-    std::is_same_v<signature_of_t<ed25519::keypair, crypto::eddsa_t>, ed25519::signature>);
-static_assert(
-    std::is_same_v<signature_of_t<ed25519::public_key, crypto::eddsa_t>, ed25519::signature>);
-static_assert(
-    std::is_same_v<signature_of_t<p256::keypair, crypto::ecdsa_sha256_t>, p256::ecdsa_signature>);
-static_assert(std::is_same_v<signature_of_t<p256::public_key, crypto::ecdsa_sha256_t>,
+static_assert(std::is_same_v<signature_of_t<ed25519::keypair, crypto::signing_schemes::eddsa_t>,
+                             ed25519::signature>);
+static_assert(std::is_same_v<signature_of_t<ed25519::public_key, crypto::signing_schemes::eddsa_t>,
+                             ed25519::signature>);
+static_assert(std::is_same_v<signature_of_t<p256::keypair, crypto::signing_schemes::ecdsa_sha256_t>,
                              p256::ecdsa_signature>);
-static_assert(std::is_same_v<signature_of_t<secp256k1::keypair, crypto::ecdsa_sha256_t>,
-                             secp256k1::ecdsa_signature>);
-static_assert(std::is_same_v<signature_of_t<secp256k1::keypair, crypto::ecdsa_sha256_recoverable_t>,
-                             secp256k1::recoverable_signature>);
 static_assert(
-    std::is_same_v<signature_of_t<secp256k1::keypair, crypto::ecdsa_keccak256_recoverable_t>,
-                   secp256k1::recoverable_signature>);
-static_assert(std::is_same_v<signature_of_t<secp256k1::keypair, crypto::schnorr_t>,
+    std::is_same_v<signature_of_t<p256::public_key, crypto::signing_schemes::ecdsa_sha256_t>,
+                   p256::ecdsa_signature>);
+static_assert(
+    std::is_same_v<signature_of_t<secp256k1::keypair, crypto::signing_schemes::ecdsa_sha256_t>,
+                   secp256k1::ecdsa_signature>);
+static_assert(std::is_same_v<signature_of_t<secp256k1::keypair,
+                                            crypto::signing_schemes::ecdsa_sha256_recoverable_t>,
+                             secp256k1::recoverable_signature>);
+static_assert(std::is_same_v<signature_of_t<secp256k1::keypair,
+                                            crypto::signing_schemes::ecdsa_keccak256_recoverable_t>,
+                             secp256k1::recoverable_signature>);
+static_assert(std::is_same_v<signature_of_t<secp256k1::keypair, crypto::signing_schemes::schnorr_t>,
                              secp256k1::schnorr_signature>);
-static_assert(std::is_same_v<signature_of_t<secp256k1::public_key, crypto::ecdsa_sha256_t>,
-                             secp256k1::ecdsa_signature>);
-static_assert(std::is_same_v<signature_of_t<secp256k1::public_key, crypto::schnorr_t>,
-                             secp256k1::schnorr_signature>);
-static_assert(std::is_same_v<signature_of_t<std::array<std::uint8_t, 32>, crypto::schnorr_t>,
-                             secp256k1::schnorr_signature>);
-static_assert(std::is_same_v<signature_of_t<std::span<std::uint8_t const, 32>, crypto::schnorr_t>,
-                             secp256k1::schnorr_signature>);
+static_assert(
+    std::is_same_v<signature_of_t<secp256k1::public_key, crypto::signing_schemes::ecdsa_sha256_t>,
+                   secp256k1::ecdsa_signature>);
+static_assert(
+    std::is_same_v<signature_of_t<secp256k1::public_key, crypto::signing_schemes::schnorr_t>,
+                   secp256k1::schnorr_signature>);
+static_assert(
+    std::is_same_v<signature_of_t<secp256k1::xonly_public_key, crypto::signing_schemes::schnorr_t>,
+                   secp256k1::schnorr_signature>);
+// Bytes are no key: 32 of them have no signature type of their own (design D12).
+static_assert(
+    std::is_same_v<signature_of_t<std::array<std::uint8_t, 32>, crypto::signing_schemes::schnorr_t>,
+                   void>);
 
 // A pair that neither signs nor verifies has none.
-static_assert(std::is_same_v<signature_of_t<p256::keypair, crypto::schnorr_t>, void>);
-static_assert(std::is_same_v<signature_of_t<ed25519::keypair, crypto::ecdsa_sha256_t>, void>);
-static_assert(std::is_same_v<signature_of_t<p256::keypair, crypto::eddsa_t>, void>);
+static_assert(
+    std::is_same_v<signature_of_t<p256::keypair, crypto::signing_schemes::schnorr_t>, void>);
 static_assert(std::is_same_v<
-              signature_of_t<secp256k1::public_key, crypto::ecdsa_sha256_recoverable_t>, void>);
+              signature_of_t<ed25519::keypair, crypto::signing_schemes::ecdsa_sha256_t>, void>);
+static_assert(
+    std::is_same_v<signature_of_t<p256::keypair, crypto::signing_schemes::eddsa_t>, void>);
+static_assert(std::is_same_v<signature_of_t<secp256k1::public_key,
+                                            crypto::signing_schemes::ecdsa_sha256_recoverable_t>,
+                             void>);
+static_assert(std::is_same_v<signature_of_t<secp256k1::public_key,
+                                            crypto::signing_schemes::ecdsa_keccak256_recoverable_t>,
+                             void>);
 static_assert(std::is_same_v<
-              signature_of_t<secp256k1::public_key, crypto::ecdsa_keccak256_recoverable_t>, void>);
+              signature_of_t<p256::keypair, crypto::signing_schemes::ecdsa_keccak256_recoverable_t>,
+              void>);
+static_assert(std::is_same_v<signature_of_t<ed25519::keypair,
+                                            crypto::signing_schemes::ecdsa_keccak256_recoverable_t>,
+                             void>);
 static_assert(
-    std::is_same_v<signature_of_t<p256::keypair, crypto::ecdsa_keccak256_recoverable_t>, void>);
+    std::is_same_v<signature_of_t<std::array<std::uint8_t, 32>, crypto::signing_schemes::eddsa_t>,
+                   void>);
 static_assert(
-    std::is_same_v<signature_of_t<ed25519::keypair, crypto::ecdsa_keccak256_recoverable_t>, void>);
-static_assert(std::is_same_v<signature_of_t<std::array<std::uint8_t, 32>, crypto::eddsa_t>, void>);
-static_assert(
-    std::is_same_v<signature_of_t<std::array<std::uint8_t, 33>, crypto::schnorr_t>, void>);
+    std::is_same_v<signature_of_t<std::array<std::uint8_t, 33>, crypto::signing_schemes::schnorr_t>,
+                   void>);
 
 // Bytes 1, 2, ..., count.
 std::vector<std::uint8_t> counting_bytes(std::size_t count) {

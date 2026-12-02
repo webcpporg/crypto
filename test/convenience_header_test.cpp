@@ -36,10 +36,15 @@ static_assert(std::is_same_v<webcpp::crypto::curves::p256::keypair::backend_type
 static_assert(webcpp::crypto::supports_v<webcpp::crypto::curves::p256::keypair,
                                          webcpp::crypto::backends::bearssl>);
 // curves/p256/formats.hpp is included with it.
-static_assert(webcpp::crypto::curves::p256::max_pkcs8_size == 138);
+static_assert(webcpp::crypto::detail::p256_pkcs8_size == 138);
+// formats.hpp is included: PEM is crypto::formats::pem, codecs' armor over a DER format, the
+// label taken from the inner format (the old crypto::pem is gone: the message tests
+// pem_header_removed and pem_namespace_removed).
+static_assert(std::is_same_v<decltype(webcpp::crypto::formats::pem(webcpp::crypto::formats::pkcs8)),
+                             webcpp::crypto::formats::pem_t<webcpp::crypto::formats::pkcs8_t>>);
 // signing.hpp is included: the scheme tags and the concepts.
-static_assert(
-    std::is_same_v<decltype(webcpp::crypto::ecdsa_sha256), webcpp::crypto::ecdsa_sha256_t const>);
+static_assert(std::is_same_v<decltype(webcpp::crypto::signing_schemes::ecdsa_sha256),
+                             webcpp::crypto::signing_schemes::ecdsa_sha256_t const>);
 
 int main() {
     std::array<std::uint8_t, 16> const zero{};

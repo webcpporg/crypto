@@ -15,7 +15,8 @@ Jamfile column, the table of Ed25519's edge cases, a family's measured constant 
 lane note of one checker beside that checker alone, a comparison table's columns, its measured
 cells and its refusal of a fact without a source, the decision table's link to its example,
 llms.txt's entry of a function, every backend's facts and own suite, every API page's default per
-target),
+target, the formats table's list read from formats.hpp, a format missing from either list, its
+columns and its PEM sizes),
 and the capability table's: its checks of
 crypto.json's families, the refusals and cells of include/webcpp/crypto/detail/capabilities.hpp, the
 cells test/capabilities_test.cpp asserts, and the comparison --check makes; and the size matrix's:
@@ -227,7 +228,8 @@ def test_a_qualified_function_is_read_in_its_class(scratch: Path) -> None:
 
 def test_an_index_entry_names_a_qualified_function_bare(scratch: Path) -> None:
     # llms.txt lists a class's functions under the class: `signer::sign` is read in its class
-    # and written `sign`, as every other entry is.
+    # and written `sign`, as every other entry is, unless another function of the operation has
+    # that bare name: then it is written whole.
     written(scratch, 'include/webcpp/crypto/two.hpp', (
         'namespace webcpp::crypto {\n'
         'class key {\npublic:\n    /** Signs a message. */\n    int sign(int message);\n};\n'
@@ -238,24 +240,29 @@ def test_an_index_entry_names_a_qualified_function_bare(scratch: Path) -> None:
     assert entry == '  - sign: Signs the message given in pieces.', entry
     entry = generate.llms_entry(scratch, operation, 'sign')
     assert entry == '  - sign: Signs a message.', entry
+    # Two functions of one bare name in the operation: each line names its class.
+    listed: generate.Data = {**operation, 'functions': ['signer::sign', 'sign']}
+    entry = generate.llms_entry(scratch, listed, 'signer::sign')
+    assert entry == '  - signer::sign: Signs the message given in pieces.', entry
 
 
 def test_the_edge_cases_table_has_a_row_per_case_and_a_column_per_verdict(_: Path) -> None:
     data = {'backends': {'sodium': {'title': 'libsodium'}}}
     cases = {'source': {'repository': 'novifinancial/ed25519-speccheck', 'commit': '65519336',
                         'file': 'cases.json'},
-             'backends': {'sodium': {'raw': ['reject', 'accept'], 'strict': ['reject', 'accept']}},
+             'backends': {'sodium': {'raw': ['reject', 'accept'],
+                                     'canonical': ['reject', 'accept']}},
              'outside': {'webcrypto-node': {'node': '26.13.0', 'openssl': '4.1.0',
                                             'verdicts': ['accept', 'accept']}},
              'cases': ['`S` = 0', '`A` non-canonical']}
     page = generate.ed25519_cases_page(data, cases)
-    header = ('|Case |What it tests |libsodium, raw |libsodium, strict '
+    header = ('|Case |What it tests |libsodium, raw |libsodium, canonical '
               '|WebCrypto in node 26.13.0 (OpenSSL 4.1.0), outside view')
     assert header in page, page
     assert '\n|0\n|`+S+` = 0\n|reject\n|reject\n|accept\n' in page, page
     assert '\n|1\n|`+A+` non-canonical\n|accept\n|accept\n|accept\n' in page, page
-    for broken in ({'raw': ['reject'], 'strict': ['reject', 'accept']},
-                   {'raw': ['reject', 'maybe'], 'strict': ['reject', 'accept']}):
+    for broken in ({'raw': ['reject'], 'canonical': ['reject', 'accept']},
+                   {'raw': ['reject', 'maybe'], 'canonical': ['reject', 'accept']}):
         try:
             generate.ed25519_cases_page(data, {**cases, 'backends': {'sodium': broken}})
         except generate.Fault:
@@ -268,7 +275,7 @@ def test_an_edge_cases_key_the_generator_does_not_know_is_a_fault(_: Path) -> No
     # A backend misnamed, an outside view without a title, or one whose node or OpenSSL is not
     # recorded would leave the page silently short of a row or of its provenance.
     data = {'backends': {'sodium': {'title': 'libsodium'}}}
-    row = {'raw': ['reject'], 'strict': ['reject']}
+    row = {'raw': ['reject'], 'canonical': ['reject']}
     view = {'node': '26.13.0', 'openssl': '4.1.0', 'verdicts': ['reject']}
     for backends, outside in (({'libsodium': row}, {'webcrypto-node': view}),
                               ({'sodium': row}, {'webcrypto-deno': view}),
@@ -397,6 +404,107 @@ def a_fault(data: generate.Data, declared: dict[str, list[str]], wanted: str) ->
         assert wanted in str(fault), fault
     else:
         raise AssertionError(f'no fault saying {wanted}')
+
+
+def test_a_without_b2_text_names_every_c_file_of_the_backend(_: Path) -> None:
+    sources = ['canary_bearssl.c', 'second_bearssl.c', 'canary_sodium.c']
+
+    def refused(data: generate.Data, wanted: str) -> None:
+        try:
+            generate.check_backend_sources(data, sources)
+        except generate.Fault as fault:
+            assert wanted in str(fault), fault
+        else:
+            raise AssertionError(f'no fault saying {wanted}')
+
+    data = small_table()
+    data['backends']['bearssl']['without_b2'] = 'link BearSSL built with src/canary_bearssl.c'
+    data['backends']['sodium']['without_b2'] = 'link libsodium built with src/canary_sodium.c'
+    refused(data, 'the backend bearssl\'s without_b2 names no src/second_bearssl.c')
+    data['backends']['bearssl']['without_b2'] = ('link BearSSL built with src/canary_bearssl.c '
+                                                 'and src/second_bearssl.c')
+    data['fixes'] = {'canary_without': 'Compile `src/canary_bearssl.c` with the library.'}
+    refused(data, 'the fix canary_without names src/canary_bearssl.c and not '
+                  'src/second_bearssl.c')
+    data['fixes'] = {'canary_without': ('Compile `src/canary_bearssl.c` and '
+                                        '`src/second_bearssl.c` with the library.')}
+    generate.check_backend_sources(data, sources)
+
+
+def a_library_fault(check, library: Path, wanted: str) -> None:
+    """Checks that `check(library)` is a fault whose text holds `wanted`."""
+    try:
+        check(library)
+    except generate.Fault as fault:
+        assert wanted in str(fault), fault
+    else:
+        raise AssertionError(f'no fault: {wanted}')
+
+
+def test_a_message_test_without_its_msvc_twin_is_refused(scratch: Path) -> None:
+    diagnostic = 'import webcpp ;\nwebcpp.compile-diagnostic {0} : {0}.cpp : : native ;\n'
+    written(scratch, 'test/messages/a/Jamfile', diagnostic.format('a'))
+    written(scratch, 'test/messages/b/Jamfile', diagnostic.format('b'))
+    written(scratch, 'test/messages/c/Jamfile', 'webcpp.compile c : c.cpp : : native ;\n')
+    written(scratch, 'test/msvc/a/Jamfile', 'webcpp.compile-fail a : app.cpp : : native ;\n')
+    # b has no twin, c is no message test.
+    a_library_fault(generate.check_msvc_twins, scratch, 'the message test b has no MSVC twin')
+    written(scratch, 'test/msvc/b_msvc/Jamfile',
+            'webcpp.link-fail b_msvc : app.cpp : : native ;\n')
+    generate.check_msvc_twins(scratch)
+    written(scratch, 'test/messages/d/Jamfile', '# Not on MSVC: WebAssembly alone.\n' +
+            diagnostic.format('d'))
+    generate.check_msvc_twins(scratch)
+    written(scratch, 'test/messages/e/Jamfile', '# Not on MSVC:\n' + diagnostic.format('e'))
+    a_library_fault(generate.check_msvc_twins, scratch, 'the message test e has no MSVC twin')
+
+
+def test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts(
+        scratch: Path) -> None:
+    long_name = 'async_verify_eddsa_prehashed_asynchronous_backend'
+    diagnostic = 'webcpp.compile-diagnostic {0} : {0}.cpp : : native ;\n'
+    written(scratch, f'test/messages/{long_name}/Jamfile', diagnostic.format(long_name))
+    twin = written(scratch, f'test/msvc/{long_name}/Jamfile',
+                   f'webcpp.compile-fail {long_name} : app.cpp : : native ;\n')
+    # 261 characters on the CI's checkout, before the room for a property directory.
+    assert generate.msvc_object_path_size(long_name, long_name) - generate.MSVC_PATH_ROOM == 261
+    a_library_fault(generate.check_msvc_twins, scratch, 'past Windows')
+    twin.unlink()
+    twin.parent.rmdir()
+    short = 'async_verify_ed25519ph_on_async_backend'
+    written(scratch, f'test/msvc/{short}/Jamfile',
+            f'webcpp.compile-fail {short} : app.cpp : : native ;\n')
+    a_library_fault(generate.check_msvc_twins, scratch, f'the message test {long_name} has no')
+    written(scratch, f'test/messages/{long_name}/Jamfile',
+            f'# MSVC twin: {short}\n' + diagnostic.format(long_name))
+    generate.check_msvc_twins(scratch)
+    assert generate.declared_twins(scratch) == {short: long_name}
+    written(scratch, f'test/messages/{long_name}/Jamfile',
+            '# MSVC twin: gone\n' + diagnostic.format(long_name))
+    a_library_fault(generate.check_msvc_twins, scratch, 'the MSVC twin gone it names')
+
+
+def test_user_globals_includes_the_umbrella_but_its_formats_headers(scratch: Path) -> None:
+    for header in ('formats.hpp', 'curves/p256/formats.hpp', 'curves/p256.hpp', 'signing.hpp',
+                   'async.hpp'):
+        written(scratch, f'include/webcpp/crypto/{header}', '')
+    written(scratch, 'include/webcpp/crypto.hpp',
+            '#include <webcpp/crypto/curves/p256.hpp>\n#include <webcpp/crypto/formats.hpp>\n'
+            '#include <webcpp/crypto/curves/p256/formats.hpp>\n'
+            '#include <webcpp/crypto/signing.hpp>\n')
+    test = 'test/user_globals_test.cpp'
+    written(scratch, test, '#include <webcpp/crypto/async.hpp>\n'
+            '#include <webcpp/crypto/curves/p256.hpp>\n#include <webcpp/crypto/signing.hpp>\n')
+    generate.check_user_globals(scratch)
+    written(scratch, test, '#include <webcpp/crypto/curves/p256.hpp>\n')
+    a_library_fault(generate.check_user_globals, scratch,
+                    '<webcpp/crypto/signing.hpp>, which <webcpp/crypto.hpp> includes')
+    written(scratch, test, '#include <webcpp/crypto/curves/p256.hpp>\n'
+            '#include <webcpp/crypto/signing.hpp>\n#include <webcpp/crypto/formats.hpp>\n')
+    a_library_fault(generate.check_user_globals, scratch, 'is a formats header')
+    written(scratch, test, '#include <webcpp/crypto/curves/p256.hpp>\n'
+            '#include <webcpp/crypto/signing.hpp>\n#include <webcpp/crypto/gone.hpp>\n')
+    a_library_fault(generate.check_user_globals, scratch, 'is no header of include/')
 
 
 def test_a_backend_without_a_family_is_refused_naming_those_that_have_it(_: Path) -> None:
@@ -1100,6 +1208,148 @@ def test_the_decision_table_s_row_links_its_example(scratch: Path) -> None:
     assert '\n|<<crypto-chacha>>\n' in page, page
 
 
+def test_an_example_s_description_holding_a_tag_directive_is_a_fault(scratch: Path) -> None:
+    licence = '// Copyright\n' * 6
+    source = written(scratch, 'example/app.cpp',
+                     licence + '// Does a thing. tag::program[]\n#include <a>\n')
+    try:
+        generate.first_comment(source)
+    except generate.Fault as fault:
+        assert 'app.cpp' in str(fault), fault
+        assert 'tag::' in str(fault), fault
+    else:
+        raise AssertionError('a description with a tag directive was read')
+    ended = written(scratch, 'example/ended.cpp', licence + '// Does a thing. end::program[]\n')
+    try:
+        generate.first_comment(ended)
+    except generate.Fault as fault:
+        assert 'ended.cpp' in str(fault), fault
+    else:
+        raise AssertionError('a description with an end directive was read')
+    kept_apart = written(scratch, 'example/ok.cpp',
+                         licence + '// Does a thing.\n//\n// tag::program[]\n#include <a>\n')
+    assert generate.first_comment(kept_apart) == 'Does a thing.', generate.first_comment(kept_apart)
+
+
+# The library's list as formats.hpp declares it, the shape the reader takes.
+ALL_FORMATS_TEXT = (
+    'template <class... Formats>\nstruct format_list {};\n\n'
+    '/** The library\'s one list of formats. */\nusing all_formats =\n'
+    '    format_list<formats::raw_t<>, formats::spki_t<>, formats::pkcs8_t, formats::der_t,\n'
+    '                formats::pem_t<formats::spki_t<>>, formats::pem_t<formats::pkcs8_t>>;\n')
+COMPILED = ['raw', 'spki', 'pkcs8', 'der', 'pem(spki)', 'pem(pkcs8)']
+
+
+def small_formats() -> generate.Data:
+    """crypto.json's formats section for two types: an Ed25519 public key and a P-256 ECDSA
+    signature."""
+    return {'list': list(COMPILED), 'forms': ['compressed', 'uncompressed', 'xonly'],
+            'types': [{'type': 'ed25519::public_key',
+                       'pairs': {'raw': {'size': 32}, 'spki': {'size': 44}, 'pem(spki)': {}}},
+                      {'type': 'p256::basic_public_key<B>',
+                       'pairs': {'raw': {'size': 65}, 'raw(compressed)': {'size': 33},
+                                 'spki': {'size': 91}, 'spki(compressed)': {'size': 59},
+                                 'pem(spki)': {}, 'pem(spki(compressed))': {}}},
+                      {'type': 'p256::basic_keypair<B>',
+                       'pairs': {'raw': {'size': 32, 'secret': True},
+                                 'pkcs8': {'size': 138, 'secret': True},
+                                 'pem(pkcs8)': {'secret': True}}},
+                      {'type': 'secp256k1::public_key',
+                       'pairs': {'raw(xonly)': {'size': 32, 'encode_only': True}}},
+                      {'type': 'p256::ecdsa_signature',
+                       'pairs': {'raw': {'size': 64}, 'der': {'size': '8 to 72'}}}]}
+
+
+def test_the_compiled_list_is_read_from_formats_hpp(scratch: Path) -> None:
+    header = written(scratch, 'include/webcpp/crypto/formats.hpp', ALL_FORMATS_TEXT)
+    assert generate.compiled_formats(header) == COMPILED, generate.compiled_formats(header)
+    unknown = written(scratch, 'other.hpp', ALL_FORMATS_TEXT.replace('formats::der_t',
+                                                                       'formats::jwk<int>'))
+    try:
+        generate.compiled_formats(unknown)
+    except generate.Fault as fault:
+        assert 'formats::jwk<int>' in str(fault), fault
+    else:
+        raise AssertionError('a format the reader cannot name was read')
+    none = written(scratch, 'none.hpp', 'struct format_list {};\n')
+    try:
+        generate.compiled_formats(none)
+    except generate.Fault as fault:
+        assert 'all_formats' in str(fault), fault
+    else:
+        raise AssertionError('a header without the list was read')
+
+
+def test_a_format_missing_from_the_compiled_list_fails_with_its_name(_: Path) -> None:
+    # crypto.json's list is detail::all_formats's: a format the header lists and crypto.json
+    # does not is named, as is one crypto.json lists and the header does not, and a pair of a
+    # format or a point form the list does not hold.
+    data = small_formats()
+    data['list'].remove('der')
+    try:
+        generate.formats_page({'formats': data}, COMPILED)
+    except generate.Fault as fault:
+        assert 'der' in str(fault) and 'all_formats' in str(fault), fault
+    else:
+        raise AssertionError('a crypto.json without der was read against a list that has it')
+    data = small_formats()
+    data['list'].append('jwk')
+    try:
+        generate.formats_page({'formats': data}, COMPILED)
+    except generate.Fault as fault:
+        assert 'jwk' in str(fault), fault
+    else:
+        raise AssertionError('a format the compiled list does not hold was read')
+    data = small_formats()
+    data['list'] = ['spki'] + [name for name in COMPILED if name != 'spki']
+    try:
+        generate.formats_page({'formats': data}, COMPILED)
+    except generate.Fault as fault:
+        assert 'order' in str(fault), fault
+    else:
+        raise AssertionError('a list in another order was read')
+    for spelling in ('jwk', 'raw(hybrid)', 'der(compressed)', 'pem(der)'):
+        data = small_formats()
+        data['types'][0]['pairs'][spelling] = {'size': 1}
+        try:
+            generate.formats_page({'formats': data}, COMPILED)
+        except generate.Fault as fault:
+            assert spelling in str(fault) and 'ed25519::public_key' in str(fault), fault
+        else:
+            raise AssertionError(f'the pair {spelling} was read')
+
+
+def test_the_formats_table_has_a_row_per_type_and_the_pem_sizes_of_rfc_7468(_: Path) -> None:
+    page = generate.formats_page({'formats': small_formats()}, COMPILED)
+    lines = page.splitlines()
+    # A column per format, each PEM beside its inner format.
+    assert '|Type |raw |spki |pem(spki) |pkcs8 |pem(pkcs8) |der' in lines, page
+    rows = page.split('\n\n')
+    ed25519 = next(row for row in rows if 'ed25519::public_key' in row)
+    # RFC 7468: 44 bytes are 60 characters on one line, 27 before and 25 after: 113.
+    assert ed25519.splitlines()[1:] == ['|32', '|44', '|113', '|-', '|-', '|-'], ed25519
+    p256 = next(row for row in rows if 'p256::basic_public_key' in row)
+    # 91 bytes are 124 characters in 2 lines: 178; 59 are 80 in 2: 134.
+    assert p256.splitlines()[1:4] == ['|65; `+compressed+` 33', '|91; `+compressed+` 59',
+                                     '|178; `+compressed+` 134'], p256
+    keypair = next(row for row in rows if 'p256::basic_keypair' in row)
+    # 138 bytes are 184 characters in 3 lines, 28 before and 26 after: 241.
+    assert keypair.splitlines()[1:] == ['|32, secret', '|-', '|-', '|138, secret',
+                                        '|241, secret', '|-'], keypair
+    xonly = next(row for row in rows if 'secp256k1::public_key' in row)
+    assert xonly.splitlines()[1] == '|`+xonly+` 32 (encode only)', xonly
+    signature = next(row for row in rows if 'ecdsa_signature' in row)
+    assert signature.splitlines()[-2:] == ['|8 to 72', '|==='], signature
+    data = small_formats()
+    del data['types'][0]['pairs']['spki']
+    try:
+        generate.formats_page({'formats': data}, COMPILED)
+    except generate.Fault as fault:
+        assert 'pem(spki)' in str(fault) and 'ed25519::public_key' in str(fault), fault
+    else:
+        raise AssertionError('a PEM without its inner pair was given a size')
+
+
 def test_llms_lists_a_function_with_its_use_case_and_backends(scratch: Path) -> None:
     written(scratch, 'include/webcpp/crypto/ciphers/x.hpp',
             '/** Seals data in place. */\nint seal(int);\n')
@@ -1211,6 +1461,27 @@ def test_a_use_case_listing_an_unknown_operation_is_a_fault(scratch: Path) -> No
         raise AssertionError('a use case naming an unknown operation was accepted')
 
 
+def test_a_function_is_read_in_the_header_the_operation_maps_it_to(scratch: Path) -> None:
+    written(scratch, 'include/webcpp/crypto/own.hpp', (
+        'namespace webcpp::crypto {\n/** Its own. */\nint low_s();\n}\n'))
+    written(scratch, 'include/webcpp/crypto/detail/sig.hpp', (
+        'namespace webcpp::crypto::detail {\n'
+        'class basic_signature {\npublic:\n/** Whether it is low. */\nbool is_low_s() const;\n};\n'
+        '}\n'))
+    operation = {'id': 'e', 'header': '<webcpp/crypto/own.hpp>', 'free': True,
+                 'function_headers': {
+                     'basic_signature::is_low_s': '<webcpp/crypto/detail/sig.hpp>'}}
+    brief = generate.declared_brief(scratch, operation, 'basic_signature::is_low_s')
+    assert brief == 'Whether it is low.', brief
+    try:
+        generate.declared_brief(scratch, dict(operation, function_headers={}),
+                                'basic_signature::is_low_s')
+    except generate.Fault as fault:
+        assert 'basic_signature::is_low_s' in str(fault), fault
+    else:
+        raise AssertionError('a member no header of the operation declares was given a brief')
+
+
 def test_an_overload_is_read_in_the_declaration_that_holds_its_text(scratch: Path) -> None:
     written(scratch, 'include/webcpp/crypto/over.hpp', (
         'namespace webcpp::crypto {\n'
@@ -1228,6 +1499,25 @@ def test_an_overload_is_read_in_the_declaration_that_holds_its_text(scratch: Pat
         assert 'p384::basic_public_key' in str(fault), fault
     else:
         raise AssertionError('an overload no declaration holds was given a brief')
+
+
+def test_a_function_listed_with_a_text_is_its_overload_of_its_own_line(scratch: Path) -> None:
+    # A member with two overloads gets a line each: `class::name(text)` is the declaration that
+    # holds text, its line named as listed; the plain name is the first declaration.
+    written(scratch, 'include/webcpp/crypto/pair.hpp', (
+        'class basic_keypair {\npublic:\n'
+        '    /** Decodes a key pair. */\n    static auto decode(int format, int input);\n'
+        '    /** Decodes a key pair into a resource. */\n'
+        '    static auto decode(int format, int input, std::pmr::memory_resource* resource);\n'
+        '};\n'))
+    operation = {'id': 'pair', 'header': '<webcpp/crypto/pair.hpp>',
+                 'functions': ['basic_keypair::decode',
+                               'basic_keypair::decode(std::pmr::memory_resource)']}
+    lines = [generate.llms_entry(scratch, operation, function)
+             for function in operation['functions']]
+    assert lines == ['  - basic_keypair::decode: Decodes a key pair.',
+                     '  - basic_keypair::decode(std::pmr::memory_resource): Decodes a key pair '
+                     'into a resource.'], lines
 
 
 def test_a_measurement_not_built_at_release_is_refused(scratch: Path) -> None:
@@ -1334,6 +1624,25 @@ def test_a_finding_of_one_checker_marks_that_checker_alone(_: Path) -> None:
                            'DIT set'), text
 
 
+def test_a_finding_of_some_checkers_marks_those_checkers_alone(_: Path) -> None:
+    data = two_ciphers()
+    data['checkers'] = {'memcheck': 'memcheck (Linux)', 'msan': 'MemorySanitizer',
+                        'dudect': 'dudect'}
+    for backend in data['backends'].values():
+        backend.update({'library': 'l', 'constant_time': 'by design', 'constant_time_sources': []})
+    entry = data['families'][0]['backends']['sodium']
+    entry['lane']['native'] = ['memcheck', 'msan', 'dudect']
+    entry['constant_time'] = {'native': 'a branch on the nonce\'s length'}
+    entry['constant_time_checker'] = {'native': ['memcheck', 'msan']}
+    page = generate.constant_time_page(data)
+    assert ('|memcheck (Linux): ChaCha20-Poly1305 (measured differently, below); '
+            'MemorySanitizer: ChaCha20-Poly1305 (measured differently, below); dudect: '
+            'ChaCha20-Poly1305\n') in page, page
+    text = generate.lane_text(data, data['families'][0], generate.cite)
+    assert text.startswith('libsodium: native, dudect, nothing found, and memcheck (Linux) and '
+                           'MemorySanitizer: a branch on the nonce\'s length; wasip2'), text
+
+
 def test_a_finding_s_checker_must_measure_it_there(_: Path) -> None:
     data = small_table()
     data['checkers'] = {'memcheck': 'memcheck (Linux)', 'dudect': 'dudect'}
@@ -1341,6 +1650,10 @@ def test_a_finding_s_checker_must_measure_it_there(_: Path) -> None:
     entry['lane'] = {'native': ['memcheck', 'dudect']}
     entry['constant_time'] = {'native': 'nothing found with DIT set'}
     entry['constant_time_checker'] = {'native': 'msan'}
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'names msan as the checker of its finding for sodium on native, which its lane '
+            'does not run there')
+    entry['constant_time_checker'] = {'native': ['memcheck', 'msan']}
     a_fault(data, {'ed25519': EVERY_TARGET},
             'names msan as the checker of its finding for sodium on native, which its lane '
             'does not run there')
@@ -1557,6 +1870,10 @@ CASES: list[Callable[[Path], None]] = [
     test_a_world_fact_without_a_source_is_refused_naming_the_row,
     test_the_check_fails_after_a_measurement_changes,
     test_the_decision_table_s_row_links_its_example,
+    test_an_example_s_description_holding_a_tag_directive_is_a_fault,
+    test_the_compiled_list_is_read_from_formats_hpp,
+    test_a_format_missing_from_the_compiled_list_fails_with_its_name,
+    test_the_formats_table_has_a_row_per_type_and_the_pem_sizes_of_rfc_7468,
     test_llms_lists_a_function_with_its_use_case_and_backends,
     test_every_backend_s_facts_and_design_are_written_with_its_own_suite,
     test_the_namespaces_and_backends_come_from_the_data,
@@ -1566,6 +1883,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_use_case_that_lists_its_operations_joins_those_alone,
     test_a_use_case_listing_an_unknown_operation_is_a_fault,
     test_an_overload_is_read_in_the_declaration_that_holds_its_text,
+    test_a_function_listed_with_a_text_is_its_overload_of_its_own_line,
     test_a_measurement_not_built_at_release_is_refused,
     test_a_speed_cell_names_each_operation_and_refuses_an_unknown_backend,
     test_a_measured_cell_escapes_the_bars_of_its_finding,
@@ -1574,12 +1892,17 @@ CASES: list[Callable[[Path], None]] = [
     test_a_note_on_one_family_of_a_cell_names_that_family,
     test_a_lane_entry_the_family_does_not_claim_is_a_fault,
     test_a_finding_of_one_checker_marks_that_checker_alone,
+    test_a_finding_of_some_checkers_marks_those_checkers_alone,
     test_a_finding_s_checker_must_measure_it_there,
     test_a_lane_note_of_one_checker_is_written_beside_that_checker_alone,
     test_a_lane_note_of_a_checker_the_lane_does_not_run_is_a_fault,
     test_llms_gives_no_default_where_the_family_has_none,
     test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it,
     test_a_namespace_table_is_split_into_its_parts,
+    test_a_without_b2_text_names_every_c_file_of_the_backend,
+    test_a_message_test_without_its_msvc_twin_is_refused,
+    test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts,
+    test_user_globals_includes_the_umbrella_but_its_formats_headers,
 ]
 
 

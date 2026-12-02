@@ -10,7 +10,7 @@
 // crypto's guards by their file in the spellings of clang, GCC and MSVC; where the CPU has DIT, a
 // guard sets it for its scope and clears it after when it was clear, leaves it set when it was set,
 // and nests. Built with WEBCPP_TEST_TIMING_THREADS (timing_threads, native, with threads), a guard
-// on one thread leaves another's DIT clear. P-256's normalize_low_s and is_low_s, which call no
+// on one thread leaves another's DIT clear. P-256's low_s and is_low_s, which call no
 // backend, enter no guard of crypto's: this program links none, and curves/p256.hpp needs none to
 // declare them; secure's erase_secret, which only stores zeroes, enters no guard at all.
 
@@ -285,11 +285,12 @@ void p256_low_s_unguarded() {
     if (!BOOST_TEST(sample.has_value()) || !BOOST_TEST(test.has_value())) {
         return;
     }
-    webcpp::test::uncovered("p256::normalize_low_s", [&sample] {
-        auto const normalized = p256::normalize_low_s(*sample);
+    webcpp::test::uncovered("p256::ecdsa_signature::low_s", [&sample] {
+        auto const normalized = sample->low_s();
         BOOST_TEST(normalized.has_value() && normalized->bytes() == data::rfc6979_sample_low_s);
     });
-    webcpp::test::uncovered("p256::is_low_s", [&test] { BOOST_TEST(p256::is_low_s(*test)); });
+    webcpp::test::uncovered("p256::ecdsa_signature::is_low_s",
+                            [&test] { BOOST_TEST(test->is_low_s()); });
 }
 
 // secure's erase_secret, which crypto's code calls to wipe, calls no backend: it stores zeroes, and

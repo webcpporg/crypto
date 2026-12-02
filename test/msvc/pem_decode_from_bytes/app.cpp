@@ -1,0 +1,23 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+// A PEM decoded from bytes does not compile on MSVC. The text is checked on clang, in
+// test/messages/pem_decode_from_bytes.
+#include "../../support/formats_toy.hpp"
+
+#include <webcpp/crypto/formats.hpp>
+
+#include <array>
+#include <cstdint>
+#include <span>
+
+int main() {
+    namespace crypto = webcpp::crypto;
+    std::array<std::uint8_t, 4> const bytes{};
+    auto const decoded = crypto::decode<crypto::test::toy_key>(
+        crypto::formats::pem(crypto::formats::spki), std::span<std::uint8_t const>(bytes));
+    return decoded ? 0 : 1;
+}

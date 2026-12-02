@@ -6,8 +6,8 @@
 
 // dudect.hpp's statistics, its class-blind preparation, its argument parser and its lines, on
 // synthetic data and without timing anything: the largest |t| with its cropping and the classes'
-// counts and means there, the A/A control's preparation, `--case`, and the exact text of a case
-// line, its evidence and its addresses, which the CI's judge reads.
+// counts and means there, the A/A control's preparation and that of two fixed inputs, `--case`, and
+// the exact text of a case line, its evidence and its addresses, which the CI's judge reads.
 
 #include "dudect.hpp"
 
@@ -97,6 +97,31 @@ void choose_control() {
     std::array<std::uint8_t, 24> input{};
     test::choose(1, plain, fixed, input);
     BOOST_TEST(input != fixed);
+}
+
+/**
+ * choose_between writes the first input for class 0 and the second for class 1, after the draws
+ * choose makes.
+ */
+void choose_between() {
+    std::array<std::uint8_t, 24> first{};
+    std::array<std::uint8_t, 24> second{};
+    for (std::size_t i = 0; i < first.size(); ++i) {
+        first[i] = static_cast<std::uint8_t>(0xA0U + i);
+        second[i] = static_cast<std::uint8_t>(0x30U + i);
+    }
+    for (int which = 0; which < 2; ++which) {
+        // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp): reproducible
+        std::mt19937_64 between(7);
+        // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp): reproducible
+        std::mt19937_64 plain(7);
+        std::array<std::uint8_t, 24> input{};
+        test::choose_between(which, between, first, second, input);
+        BOOST_TEST(input == (which == 0 ? first : second));
+        std::array<std::uint8_t, 24> ignored{};
+        test::choose(which, plain, first, ignored);
+        BOOST_TEST_EQ(between(), plain());
+    }
 }
 
 /** `--case` selects one case; no argument selects every one; an unknown name none. */
@@ -221,6 +246,7 @@ void report_case_format() {
 int main() {
     largest_t_whole_set();
     choose_control();
+    choose_between();
     select_case();
     printed_boundary();
     cpuinfo();

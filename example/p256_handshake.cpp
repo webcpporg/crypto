@@ -155,17 +155,18 @@ struct peer {
     // requires.
     [[nodiscard]] boost::system::result<p256::ecdsa_signature> sign(
         std::span<std::uint8_t const, p256::digest_size> digest) const {
-        return identity.sign(crypto::ecdsa_sha256, crypto::prehashed{digest});
+        return identity.sign(crypto::signing_schemes::ecdsa_sha256,
+                             crypto::signing_schemes::prehashed{digest});
     }
 
     // end::sign[]
 
     // tag::receive[]
     // Checks the other peer's signature of the transcript, its bytes as they arrive, made into a
-    // p256::ecdsa_signature (64 bytes, r then s): low S first, as the protocol requires
-    // (crypto::verify accepts both forms, as WebCrypto does), then the signature itself, with the
-    // identity key the peer sent, made into a public_key. A real protocol also checks that this
-    // identity is the one it expects.
+    // p256::ecdsa_signature (64 bytes, r then s): low S first, as the protocol requires, so that
+    // the verdict names it, then the signature itself under low_s_only, the policy of a protocol
+    // whose peers sign low S, with the identity key the peer sent, made into a public_key. A real
+    // protocol also checks that this identity is the one it expects.
     static verdict check(hello const& other,
                          std::span<std::uint8_t const, p256::digest_size> digest,
                          std::span<std::uint8_t const> received_signature) {
@@ -177,11 +178,12 @@ struct peer {
         if (!signature) {
             return verdict::bad_signature;
         }
-        if (!p256::is_low_s(*signature)) {
+        if (!signature->is_low_s()) {
             return verdict::high_s;
         }
-        if (!crypto::verify(crypto::ecdsa_sha256, *signature, crypto::prehashed{digest},
-                            *identity_key)) {
+        if (!crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                            crypto::verification_policies::low_s_only, *signature,
+                            crypto::signing_schemes::prehashed{digest}, *identity_key)) {
             return verdict::bad_signature;
         }
         return verdict::ok;
@@ -268,19 +270,21 @@ int main() {
     std::printf("tampered: %s\n", text_of(peer::check(*alice_hello, *digest, tampered)));
 
     // The same digest signed by another implementation in the high-S form: refused by the
-    // protocol's rule before it is verified, though crypto::verify alone accepts it.
+    // protocol's rule before it is verified, though crypto::verify under any_s, WebCrypto's policy,
+    // accepts it.
     auto const high = high_s_form(*alice_signature);
     auto const alice_identity = p256::public_key::from_bytes(alice_hello->identity);
     if (!high || !alice_identity) {
         std::printf("failed\n");
         return 1;
     }
-    bool const verifies_alone =
-        crypto::verify(crypto::ecdsa_sha256, *high, crypto::prehashed{*digest}, *alice_identity)
+    bool const verifies_any_s =
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
+                       *high, crypto::signing_schemes::prehashed{*digest}, *alice_identity)
             .has_value();
-    std::printf("high S: %s; crypto::verify alone: %s\n",
+    std::printf("high S: %s; crypto::verify under any_s: %s\n",
                 text_of(peer::check(*alice_hello, *digest, high->bytes())),
-                verifies_alone ? "verified" : "refused");
+                verifies_any_s ? "verified" : "refused");
 
     auto const alice_key = alice->session_key(*bob_hello, *digest);
     auto const bob_key = bob->session_key(*alice_hello, *digest);

@@ -625,7 +625,7 @@ struct ed25519_state<families::ed25519, backends::sodium> {
     std::array<unsigned char, crypto_sign_ed25519_SECRETKEYBYTES> secret_key{};
 };
 
-/** Ed25519 on libsodium: strict verification, `crypto_sign_ed25519_verify_detached`. */
+/** Ed25519 on libsodium: the policy `canonical`, `crypto_sign_ed25519_verify_detached`. */
 template <>
 struct ed25519_engine<families::ed25519, backends::sodium> {
     /** The key pair's state. */
@@ -683,7 +683,7 @@ struct ed25519_engine<families::ed25519, backends::sodium> {
     }
 
     /**
-     * Verifies a signature, `crypto_sign_ed25519_verify_detached`: the policy `strict`.
+     * Verifies a signature, `crypto_sign_ed25519_verify_detached`: the policy `canonical`.
      *
      * @return Nothing; `invalid_signature`; `backend_failure`.
      */
@@ -795,7 +795,8 @@ struct ed25519ph_engine<tags::ed25519ph, backends::sodium> {
     }
 
     /**
-     * Verifies a signature of the message, `crypto_sign_ed25519ph_final_verify`, strict.
+     * Verifies a signature of the message, `crypto_sign_ed25519ph_final_verify`, the policy
+     * `canonical`.
      *
      * @return Nothing; `invalid_signature`.
      */
@@ -833,7 +834,7 @@ struct ed25519ph_engine<tags::ed25519ph, backends::sodium> {
     }
 
     /**
-     * Verifies Ed25519ph's signature of a message's SHA-512, strictly: libsodium's internal
+     * Verifies Ed25519ph's signature of a message's SHA-512, `canonical`: libsodium's internal
      * `_crypto_sign_ed25519_verify_detached` with `prehashed` 1, the call
      * `crypto_sign_ed25519ph_final_verify` makes with its state's digest (ruling P27; RFC 8032's
      * Ed25519ph vectors guard this dependency on libsodium's internals).
@@ -1171,6 +1172,10 @@ struct sodium_rfc8410 {
     /**
      * Copies the key out of an encoding whose prefix is the format's.
      *
+     * Whether the prefix is the format's is public, since it is reported: marked so for the
+     * constant-time checks, for an encoding read from a secret text (a PKCS#8's PEM), whose
+     * prefix carries the text's secrecy through its base64.
+     *
      * @param prefix_bytes The format's prefix.
      * @param der_bytes The prefix's size and 32 bytes.
      * @param key_bytes 32 bytes, written only when the prefix is the format's.
@@ -1182,7 +1187,12 @@ struct sodium_rfc8410 {
         std::span<std::uint8_t const, PrefixSize + 32> der_bytes,
         std::span<std::uint8_t, 32> key_bytes) noexcept {
         read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
-        if (!secure::constant_time_equal(der_bytes.template first<PrefixSize>(), prefix_bytes)) {
+        // Not const: the branch reads it again after the mark (secure::declassify's tip).
+        // NOLINTNEXTLINE(misc-const-correctness): see above
+        bool prefix_matches =
+            secure::constant_time_equal(der_bytes.template first<PrefixSize>(), prefix_bytes);
+        secure::declassify(prefix_matches);
+        if (!prefix_matches) {
             return error::invalid_encoding;
         }
         std::ranges::copy(der_bytes.template last<32>(), key_bytes.begin());
@@ -1294,85 +1304,6 @@ struct x25519_formats_engine<families::x25519, backends::sodium> {
 
 #endif  // X25519's formats on libsodium
 
-// PEM's base64 on libsodium, for a program that includes pem.hpp, before this header or after
-// it, as Ed25519's above.
-#if defined(WEBCPP_CRYPTO_PEM_HPP) && defined(WEBCPP_CRYPTO_HAS_SODIUM) && \
-    !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_PEM)
-/** Defined once libsodium's PEM engine is. */
-#define WEBCPP_CRYPTO_BACKENDS_SODIUM_PEM
-
-#include <sodium/utils.h>
-
-#include <algorithm>
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <span>
-#include <string_view>
-
-namespace webcpp::crypto::detail {
-
-/**
- * PEM's base64 on libsodium: `sodium_bin2base64` and `sodium_base642bin` with the original
- * alphabet and padding (`sodium_base64_VARIANT_ORIGINAL`), whose time does not depend on the
- * bytes, a private key's in a PKCS#8.
- */
-template <>
-struct pem_engine<families::pem, backends::sodium> {
-    /**
-     * Initialises libsodium.
-     *
-     * @return Nothing; `backend_failure`.
-     */
-    [[nodiscard]] static boost::system::result<void> ready() noexcept { return sodium_ready(); }
-
-    /**
-     * The base64 of at most 48 bytes, with padding.
-     *
-     * @param input_bytes 1 to 48 bytes.
-     * @param output_characters Exactly the base64's characters, four per three bytes begun.
-     */
-    static void encode(std::span<std::uint8_t const> input_bytes,
-                       std::span<char> output_characters) noexcept {
-        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
-        // libsodium ends the text with a NUL, which `output_characters` does not hold.
-        // NOLINTNEXTLINE(readability-math-missing-parentheses,bugprone-signed-bitwise): its macro
-        std::array<char, sodium_base64_ENCODED_LEN(48, sodium_base64_VARIANT_ORIGINAL)>
-            base64_text{};
-        static_cast<void>(sodium_bin2base64(base64_text.data(), base64_text.size(),
-                                            input_bytes.data(), input_bytes.size(),
-                                            sodium_base64_VARIANT_ORIGINAL));
-        std::ranges::copy(std::span<char const>(base64_text).first(output_characters.size()),
-                          output_characters.begin());
-        secure::erase_secret(base64_text);
-    }
-
-    /**
-     * The bytes of at most 64 characters of base64 with padding.
-     *
-     * @param base64_text 1 to 64 characters.
-     * @param output_bytes 48 bytes, of which the decoded are written.
-     * @return The bytes' count; `invalid_encoding` for a character outside the alphabet, padding
-     * missing or misplaced, or characters left over.
-     */
-    [[nodiscard]] static boost::system::result<std::size_t> decode(
-        std::string_view base64_text, std::span<std::uint8_t, 48> output_bytes) noexcept {
-        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
-        std::size_t written_count = 0;
-        char const* parse_end = nullptr;
-        if (sodium_base642bin(output_bytes.data(), output_bytes.size(), base64_text.data(),
-                              base64_text.size(), nullptr, &written_count, &parse_end,
-                              sodium_base64_VARIANT_ORIGINAL) != 0 ||
-            parse_end != base64_text.data() + base64_text.size()) {
-            return error::invalid_encoding;
-        }
-        return written_count;
-    }
-};
-
-}  // namespace webcpp::crypto::detail
-
-#endif  // PEM on libsodium
 // crypto_kx on libsodium, for a program that includes key_exchange/kx.hpp, before this header or
 // after it, as the boxes above: kx.hpp defines WEBCPP_CRYPTO_DETAIL_KX_DECLARED once its
 // declarations are.

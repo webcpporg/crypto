@@ -33,16 +33,16 @@ constexpr std::size_t key_size_of() {
  * `from_key`, a key pair's `from_secret`, `crypto_kx`'s `derive_from_seed`), or, for one made of
  * an X25519 key pair and a peer's public key (a box, `from_keys`), from the key pair of that key
  * as its secret and that key as the peer's, or, for one keyed by no key of its own (Ed25519ph's
- * signer), begins it, or, for sealed boxes, seals an empty message to that key as a public key,
- * or, for PEM, armours that key as a public key's DER: a cell the capability table marks present
- * whose engine is missing fails to compile here. The type names its family and its algorithm as the
- * table does, and `supports_v` says that the backend has it.
+ * signer), begins it, or, for sealed boxes, seals an empty message to that key as a public key:
+ * a cell the capability table marks present whose engine is missing fails to compile here. The type
+ * names its family and its algorithm as the table does, and `supports_v` says that the backend has
+ * it.
  *
  * @tparam Algorithm The type a program names, on `Backend`.
  * @tparam Family Its family's tag.
  * @tparam Name Its algorithm's tag.
  * @tparam Backend Its backend.
- * @return Whether the factory, `begin`, `seal` or `armour` succeeded.
+ * @return Whether the factory, `begin` or `seal` succeeded.
  */
 template <class Algorithm, class Family, class Name, class Backend>
 [[nodiscard]] bool made() {
@@ -59,10 +59,12 @@ template <class Algorithm, class Family, class Name, class Backend>
         return Algorithm::from_secret(key_bytes).has_value();
     } else if constexpr (requires { Algorithm::derive_from_seed(key_bytes); }) {
         return Algorithm::derive_from_seed(key_bytes).has_value();
-    } else if constexpr (requires {
-                             typename Algorithm::keypair_type;
-                             Algorithm::key_size;
-                         }) {
+    } else {
+        static_assert(
+            requires {
+                typename Algorithm::keypair_type;
+                Algorithm::key_size;
+            }, "an algorithm of the capability table that this helper does not know how to make");
         // A box, made of an X25519 key pair and a peer's public key, or a sealed box, sealing to
         // a public key: both of that key, the key pair's secret and the peer's public key.
         auto const peer_key = Algorithm::public_key_type::from_bytes(key_bytes);
@@ -76,9 +78,6 @@ template <class Algorithm, class Family, class Name, class Backend>
             auto const own_keypair = Algorithm::keypair_type::from_secret(key_bytes);
             return own_keypair && Algorithm::from_keys(*own_keypair, *peer_key).has_value();
         }
-    } else {
-        std::array<char, 128> text{};
-        return Algorithm::armour("PUBLIC KEY", key_bytes, text).has_value();
     }
 }
 

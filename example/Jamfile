@@ -63,8 +63,8 @@ webcpp.example ecdh_x_coordinate.cpp : <library>/third_party//secp256k1 ;
 webcpp.example recover_signer.cpp : <library>/third_party//secp256k1 ;
 
 # Ethereum's personal_sign: EIP-191's digest built over webcpp::hash's
-# Keccak-256, signed with crypto::ecdsa_keccak256_recoverable, r, s and v
-# printed, and the signer's address recovered (web3.js's documented vector).
+# Keccak-256, signed with signing_schemes::ecdsa_keccak256_recoverable, r, s and
+# v printed, and the signer's address recovered (web3.js's documented vector).
 webcpp.example ethereum_personal_sign.cpp
   : <library>/third_party//secp256k1 <library>/third_party//xkcp ;
 
@@ -72,11 +72,11 @@ webcpp.example ethereum_personal_sign.cpp
 # and a signature of the tweaked key pair verified under the tweaked public key.
 webcpp.example key_tweak.cpp : <library>/third_party//secp256k1 ;
 
-# A server's secp256k1 key in files OpenSSL reads: its public key as PEM SPKI
-# for a configuration file, its key pair as PEM PKCS#8, each read back; PEM on
-# its default, libsodium.
-webcpp.example secp256k1_key_formats.cpp : <library>/third_party//secp256k1
-  <library>/webcpp/crypto//pem-default ;
+# A server's secp256k1 key in files OpenSSL reads: its public key as PEM SPKI,
+# uncompressed, for a configuration file, a compressed one read back too, its
+# x-only key, its key pair as PEM PKCS#8, each read back; PEM through codecs'
+# armor.
+webcpp.example secp256k1_key_formats.cpp : <library>/third_party//secp256k1 ;
 
 # Two peers send their keys as ElligatorSwift encodings, 64 bytes that look
 # random, and agree on BIP 324's shared secret.
@@ -107,11 +107,21 @@ webcpp.example wallet_key.cpp : <library>/third_party//secp256k1 <library>/webcp
 webcpp.example ecdsa_der.cpp : <library>/third_party//secp256k1 ;
 
 # A Bitcoin legacy or segwit v0 sighash: SHA-256d computed with webcpp::hash,
-# signed as crypto::prehashed under crypto::ecdsa_sha256, verified, as DER.
+# signed as signing_schemes::prehashed under signing_schemes::ecdsa_sha256,
+# verified, as DER.
 webcpp.example bitcoin_sighash.cpp : <library>/third_party//secp256k1 ;
 
 # BIP341 key-path tweak of an internal key and a signature under the output key.
 webcpp.example taproot_tweak.cpp : <library>/third_party//secp256k1 ;
+
+# A device's P-256 public key uploaded as PEM, stored as the one SPKI, its
+# signatures verified under any_s, high S too.
+webcpp.example uploaded_key.cpp : <library>/webcpp/crypto//p256-default ;
+
+# A WIF key read into a key pair and written back, and its address, over
+# webcpp::hash's Base58Check.
+webcpp.example wallet_wif.cpp : <library>/third_party//secp256k1
+  <library>/webcpp/hash//base58_with_checksum ;
 
 # The key pair's one allocation counted in the program's own arena.
 webcpp.example arena_signer.cpp : <library>/third_party//secp256k1 ;
@@ -141,10 +151,8 @@ webcpp.example p256_sign.cpp : <library>/webcpp/crypto//p256-default ;
 # shared x coordinate, then HKDF-SHA-256 derives a key from it.
 webcpp.example p256_ecdh.cpp : <library>/webcpp/crypto//p256-default ;
 # The guide's P-256 key formats program: RFC 6979's key written as PEM SPKI,
-# printed, and as PEM PKCS#8, kept secret, each read back; PEM on its default,
-# libsodium.
-webcpp.example p256_key_formats.cpp : <library>/webcpp/crypto//p256-default
-  <library>/webcpp/crypto//pem-default ;
+# printed, its compressed point, and as PEM PKCS#8, kept secret, each read back.
+webcpp.example p256_key_formats.cpp : <library>/webcpp/crypto//p256-default ;
 # The guide's signed handshake on P-256 (doc/p2p.adoc): two peers' identities
 # kept as scalars, the handshake's SHA-256 signed low S and checked low S first,
 # a signature not normalized refused, and the session key from ECDH's x
@@ -157,10 +165,11 @@ webcpp.example p256_handshake.cpp : <library>/webcpp/crypto//p256-default ;
 webcpp.example x25519_agree.cpp : <library>/webcpp/crypto//x25519-default ;
 
 # The guide's key formats program: RFC 8410's Ed25519 key pair read from PEM,
-# its public key written as PEM and a signature; an X25519 public key's SPKI;
-# and the RFC's PKCS#8 version 2 refused, on the families' defaults.
+# its public key written as PEM and a signature; an X25519 public key's PEM,
+# by its member encode; and the RFC's PKCS#8 version 2 refused, on the
+# families' defaults.
 webcpp.example key_formats.cpp : <library>/webcpp/crypto//ed25519-default
-  <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//pem-default ;
+  <library>/webcpp/crypto//x25519-default ;
 
 # The guide's crypto_kx program: libsodium's kx test's client and server
 # compute their session keys, the client seals a message the server opens on

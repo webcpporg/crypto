@@ -62,10 +62,14 @@ is BearSSL's `br_ecdsa_i31_sign_raw` and `br_ecdsa_i31_vrfy_raw` on every
 target, over the curve code chosen.
 
 [#crypto-backends-bearssl-fix]
-webcpp's BearSSL is upstream's commit `7bea48e` with one fix of webcpp's, on
-the branch `webcpp` of its mirror
-(link:https://github.com/webcpporg/bearssl/commit/32381d6e787a32cbb7a687246349200d78b8ff7c[webcpporg/bearssl
-32381d6]). Upstream's ECDSA signing reads RFC 6979's nonce through
+webcpp's BearSSL is `ae63032` of its fork's branch
+`upstream/ecdsa-bits2int-constant-time`
+(link:https://github.com/webcpporg/bearssl/commit/ae63032d9f30bf53674db5445875adf71b8626b7[webcpporg/bearssl
+ae63032]): upstream's commit `7bea48e` and exactly one patch, the fix below,
+which the owner submits upstream. webcpp never modifies third-party code: a
+defect found in a dependency is reported to the owner, who submits the fix
+upstream, and the pin returns to upstream once upstream applies it
+(CODING-GUIDELINES.md chapter 5, rule 1). Upstream's ECDSA signing reads RFC 6979's nonce through
 `br_ecdsa_i31_bits2int`
 (link:https://www.bearssl.org/gitweb/?p=BearSSL;a=blob;f=src/ec/ecdsa_i31_bits.c;hb=7bea48e5e850ab4cafbe68d3765cdaba13a86d6f#l44[ecdsa_i31_bits.c,
 lines 44 and 45]): `br_i31_decode` writes the nonce's actual bit length into
@@ -74,14 +78,17 @@ store over the words that length needs, 8 rather than 9 for a P-256 nonce
 below 2^248^, one signature in about 256. A signature's time then tells whether
 its nonce is short, the leak a lattice turns into the key from enough timed
 signatures
-(link:https://minerva.crocs.fi.muni.cz/[Minerva, CVE-2019-15809]).
-The fix sets the header back to the order's length before the shift, which
-then runs over every word: the words above the nonce are zero, so the nonce is
-unchanged. The constant-time lane below found the leak on 2026-11-21 under
-memcheck and MemorySanitizer; dudect, which would see one measurement in about
-256 differ by a few instructions, did not. The 15-bit copy, which webcpp does
-not call, has the same fix. Each move of BearSSL's pin carries the commit
-until upstream has it.
+(link:https://minerva.crocs.fi.muni.cz/[Minerva, CVE-2019-15809]). The 15-bit
+copy, `br_ecdsa_i15_bits2int`, which webcpp does not call, has the same leak.
+The patch sets the header, before the shift, to the larger of the decoded bit
+length and the order's, both public, so the shift runs over the same words for
+every nonce: the words above the nonce are zero, and the nonce is unchanged,
+P-521's 66-byte nonce included, whose decoded length exceeds the order's. It
+changes `br_ecdsa_i31_bits2int` and `br_ecdsa_i15_bits2int` alone. The
+constant-time lane found the leak on 2026-11-21 under memcheck and
+MemorySanitizer; dudect, which would see one measurement in about 256 differ
+by a few instructions, did not. At the pin both checkers find nothing in
+P-256's `sign` (<<crypto-backends-constant-time>>).
 
 A program has one copy of each library: libsecp256k1's tables and OpenSSL's
 state are global symbols, so webcpp's build is never linked with another copy.
@@ -137,9 +144,10 @@ ElligatorSwift's `ellswift_create` and `ellswift_xdh`, MuSig2's
 `generate_nonce` and `partial_sign`, and silent payments' `create_outputs`,
 `create_label` and
 `scan_outputs`, with the wipe of their workspaces; and BearSSL's P-256: the key
-pair's making, `sign` of a digest (`crypto::prehashed`), which makes its
-signature low S without a branch, then `normalize_low_s` and `is_low_s` on the
-fresh signature, `agree` and `decode_pkcs8`. Both checkers run the same paths,
+pair's making, `sign` of a digest (`crypto::signing_schemes::prehashed`), which makes its
+signature low S without a branch, then `low_s()` and `is_low_s()` of the
+fresh signature, `agree`, and its private formats, `pkcs8`, `raw` and
+`pem(pkcs8)` both ways. Both checkers run the same paths,
 written once (`paths.hpp`), memcheck OpenSSL's besides. Each check is shown to
 fail on a planted branch on a key byte, and on a copy of P-256's range check of
 a scalar that returns at the first byte that differs, and each path's output is
@@ -176,10 +184,12 @@ measured again in the final quiet pass.
 memcheck and MemorySanitizer last ran the lane on 2026-11-22 with the command
 the CI runs it with, in an arm64 Linux container (Ubuntu 24.04, the image
 `linux-lint:arm64` of webcpp's Linux lint, Valgrind 3.22, clang 18), on an
-Apple M5 Max. Every path above passed under both, P-256's with webcpp's fix to
-BearSSL (<<crypto-backends-bearssl-fix>>) and its signing with its low-S step:
-neither found anything there. The run before the fix, without it, both
-reported the nonce's leak. Each planted program failed where it must, and the
+Apple M5 Max, while webcpp's BearSSL carried a fix of its own on its mirror's
+`webcpp` branch, replaced on 2026-12-02 by the same fix submitted upstream
+(<<crypto-backends-bearssl-fix>>). Every path above passed under both, P-256's
+signing with its low-S step included, and again on 2026-12-02 at the pin
+`ae63032`. The run of 2026-11-21 on upstream's BearSSL, without the fix,
+reported the nonce's leak under both. Each planted program failed where it must, and the
 lane's dudect programs passed there too, with `dudect_planted` at 34.89 on the
 2026-11-21 run.
 
@@ -217,7 +227,7 @@ check of a scalar and its low-S test, and each verdict of libsecp256k1's that
 webcpp reads), so that the checkers report every other branch. A signature is
 public once it is made, but one fresh from `sign` is computed from the scalar:
 the low-S step of `sign` selects n - s by a mask, without a branch and without
-marking anything public, and `normalize_low_s` and `is_low_s` mark their verdict
+marking anything public, and `low_s()` and `is_low_s()` of a signature mark their verdict
 public, so that a program that checks its own signatures under a checker sees no
 report. libsecp256k1 marks its own public values (a nonce's retry, a verdict, a
 public key it loads) when its context is made with

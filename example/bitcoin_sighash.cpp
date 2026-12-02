@@ -9,10 +9,12 @@
 // SHA-256, verified, and written as strict DER for the witness. Crypto computes no sighash: the
 // serialization and its hash are the protocol's, a domain library's work; the sighash is the
 // SHA-256 of a SHA-256, so the second hash is the scheme's own and the digest is honest under
-// crypto::ecdsa_sha256. A taproot sighash, BIP341's tagged hash, is the message of
-// crypto::schnorr instead (musig_taproot.cpp, taproot_tweak.cpp).
+// crypto::signing_schemes::ecdsa_sha256. A taproot sighash, BIP341's tagged hash, is the message of
+// crypto::signing_schemes::schnorr instead (musig_taproot.cpp, taproot_tweak.cpp).
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/hash/algorithms.hpp>
 #include <webcpp/secure/erase_secret.hpp>
@@ -74,20 +76,22 @@ int main() {
 
     // tag::sign[]
     // The sighash is a SHA-256 digest: marked as one, ECDSA over SHA-256 signs it as given.
-    auto const signature = key->sign(crypto::ecdsa_sha256, crypto::prehashed{sighash});
-    if (!signature || !crypto::verify(crypto::ecdsa_sha256, *signature, crypto::prehashed{sighash},
-                                      *public_key)) {
+    auto const signature = key->sign(crypto::signing_schemes::ecdsa_sha256,
+                                     crypto::signing_schemes::prehashed{sighash});
+    if (!signature || !crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::verification_policies::low_s_only, *signature,
+                                      crypto::signing_schemes::prehashed{sighash}, *public_key)) {
         return 1;
     }
     // end::sign[]
-    std::array<std::uint8_t, secp256k1::max_der_size> der{};
-    auto const der_size = secp256k1::to_der(*signature, der);
-    if (!der_size) {
+    // Its strict DER, as a script carries it: the signature's member of crypto::encode.
+    auto const der = signature->encode(crypto::formats::der);
+    if (!der) {
         return 1;
     }
-    print("der    ", std::span<std::uint8_t const>(der).first(*der_size));
+    print("der    ", der->view());
     // end::sighash[]
-    std::printf("verified, low S: %s\n", secp256k1::is_low_s(*signature) ? "yes" : "no");
+    std::printf("verified, low S: %s\n", signature->is_low_s() ? "yes" : "no");
     return 0;
 }
 

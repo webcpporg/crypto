@@ -10,7 +10,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: crypto::ecdsa_sha256 takes a 32-byte digest, SHA-256's: crypto::prehashed{digest} of a std::array<std::uint8_t, 32>.}}
+// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: crypto::signing_schemes::ecdsa_sha256 takes a 32-byte digest, SHA-256's: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, 32>.}}
 // clang-format on
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
@@ -24,7 +24,8 @@ int main() {
     std::array<std::uint8_t, 32> scalar{};
     scalar.back() = 1;
     auto const key = crypto::curves::p256::keypair::from_secret(scalar);
-    return key && key->sign(crypto::ecdsa_sha256, crypto::prehashed{std::array<std::uint8_t, 48>{}})
+    return key && key->sign(crypto::signing_schemes::ecdsa_sha256,
+                            crypto::signing_schemes::prehashed{std::array<std::uint8_t, 48>{}})
                ? 0
                : 1;
 }

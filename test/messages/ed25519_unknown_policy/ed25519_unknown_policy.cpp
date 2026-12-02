@@ -4,13 +4,14 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// A program that names a policy of its own in Ed25519's crypto::verify, on its default backend
-// linked, stops where it calls it, with the one policy there is.
+// A program that names a policy of its own in Ed25519's crypto::verify, in the policy's place after
+// the scheme, on its default backend linked, stops where it calls it, with the one policy Ed25519
+// takes.
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/curves/ed25519.hpp:* {{webcpp::crypto: Ed25519's only verification policy is curves::ed25519::strict.}}
+// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: verify: crypto::signing_schemes::eddsa and eddsa_prehashed take crypto::verification_policies::canonical.}}
 // clang-format on
 
 #include <webcpp/crypto/curves/ed25519.hpp>
@@ -32,8 +33,8 @@ int main() {
         webcpp::crypto::curves::ed25519::public_key::from_bytes(std::array<std::uint8_t, 32>{});
     webcpp::crypto::curves::ed25519::signature const signature{};
     return public_key &&
-                   webcpp::crypto::verify(webcpp::crypto::eddsa, signature,
-                                          std::span<std::uint8_t const>{}, *public_key, lenient{})
+                   webcpp::crypto::verify(webcpp::crypto::signing_schemes::eddsa, lenient{},
+                                          signature, std::span<std::uint8_t const>{}, *public_key)
                ? 0
                : 1;
 }

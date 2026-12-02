@@ -5,8 +5,9 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // secp256k1 against Wycheproof (spec 8.1): the Bitcoin ECDSA vectors through
-// crypto::verify(crypto::ecdsa_sha256, ...), the message hashed inside, each verdict the same as
-// for its SHA-256 given as crypto::prehashed. The ECDH vectors are secp256k1_ecdh_test.cpp's.
+// crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only,
+// ...), the message hashed inside, each verdict the same as for its SHA-256 given as
+// crypto::signing_schemes::prehashed. The ECDH vectors are secp256k1_ecdh_test.cpp's.
 
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -88,9 +89,12 @@ void ecdsa_bitcoin() {
                                                                       compact.data(), &parsed),
                           1);
             auto const signature = secp::ecdsa_signature::from_bytes(compact).value();
-            auto const result = crypto::verify(crypto::ecdsa_sha256, signature, message, *key);
-            auto const of_digest =
-                crypto::verify(crypto::ecdsa_sha256, signature, crypto::prehashed{hash}, *key);
+            auto const result =
+                crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                               crypto::verification_policies::low_s_only, signature, message, *key);
+            auto const of_digest = crypto::verify(
+                crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::low_s_only,
+                signature, crypto::signing_schemes::prehashed{hash}, *key);
             BOOST_TEST_EQ(result.has_value(), of_digest.has_value());
             auto const verdict = str(t.at("result"));
             if (verdict == "valid") {

@@ -8,5 +8,8 @@ project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp ;
 
+# Not on MSVC: the refusal is WebAssembly's alone (the AES block cipher's
+# default there is OpenSSL's, not linked); a native program has another
+# default.
 webcpp.compile-diagnostic aes_block_default_not_linked_wasm : aes_block_default_not_linked_wasm.cpp
   : <library>/webcpp/crypto//openssl : wasip2 wasip3 ;

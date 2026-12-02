@@ -11,7 +11,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: crypto::prehashed takes a digest of a fixed size: a std::array<std::uint8_t, N> or a std::span<std::uint8_t const, N>.}}
+// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: crypto::signing_schemes::prehashed takes a digest of a fixed size: a std::array<std::uint8_t, N> or a std::span<std::uint8_t const, N>.}}
 // clang-format on
 #include <webcpp/crypto/signing.hpp>
 
@@ -23,7 +23,7 @@ int main() {
     namespace crypto = webcpp::crypto;
     std::array<std::uint8_t, 32> const bytes{};
     // The marker of a fixed-size span compiles.
-    crypto::prehashed const fixed{std::span<std::uint8_t const, 32>(bytes)};
-    crypto::prehashed const dynamic{std::span<std::uint8_t const>(bytes)};
+    crypto::signing_schemes::prehashed const fixed{std::span<std::uint8_t const, 32>(bytes)};
+    crypto::signing_schemes::prehashed const dynamic{std::span<std::uint8_t const>(bytes)};
     return static_cast<int>(fixed.digest.size() + dynamic.digest.size());
 }

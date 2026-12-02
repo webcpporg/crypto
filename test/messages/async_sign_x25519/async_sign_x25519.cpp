@@ -32,7 +32,7 @@ int main() {
         return 1;
     }
     webcpp::asio::io_context context;
-    crypto::async_sign(context.get_executor(), *key, crypto::eddsa, message,
+    crypto::async_sign(context.get_executor(), *key, crypto::signing_schemes::eddsa, message,
                        [](boost::system::error_code, crypto::curves::ed25519::signature) {});
     return 0;
 }

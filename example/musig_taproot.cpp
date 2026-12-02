@@ -88,7 +88,7 @@ int main() {
 
     // BIP 341's tweak of a key-path-only output, the tagged hash of the internal key, applied
     // as an x-only tweak before any nonce is made: the output key is the key on the chain.
-    auto const tweak = tagged_hash("TapTweak", internal_key);
+    auto const tweak = tagged_hash("TapTweak", internal_key.bytes());
     if (!wallet_key->tweak_xonly_add(tweak)) {
         return 1;
     }
@@ -137,11 +137,15 @@ int main() {
     // path, and not under the internal key.
     std::array<musig::partial_signature, 2> const parts{*phone_part, *laptop_part};
     auto const signature = musig::partial_signature_aggregate(*signing_session, parts, space);
-    if (!signature || !crypto::verify(crypto::schnorr, *signature, message, output_key)) {
+    if (!signature ||
+        !crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                        *signature, message, output_key)) {
         return 1;
     }
     std::printf("the signature verifies under the output key\n");
-    auto const under_internal = crypto::verify(crypto::schnorr, *signature, message, internal_key);
+    auto const under_internal =
+        crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical,
+                       *signature, message, internal_key);
     if (under_internal) {
         return 1;
     }

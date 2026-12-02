@@ -112,8 +112,8 @@ template <class Curve>
  * of (n - 1) / 2 - s over every byte, the same arithmetic as `p_curve_scalar_valid`'s. The
  * verdict alone is declassified: a signature is public once it is made, but a constant-time
  * checker (memcheck, MemorySanitizer) still holds secret one computed from the secret scalar where
- * `normalize_low_s` or `is_low_s` branches on this verdict; `sign` itself normalizes without a
- * branch, with `p_curve_high_s_mask`.
+ * `is_low_s()` or `low_s()` of the signature branches on this verdict; `sign` itself normalizes
+ * without a branch, with `p_curve_high_s_mask`.
  *
  * @tparam Curve The curve's family tag.
  * @param s_bytes The signature's s, big-endian.

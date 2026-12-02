@@ -115,10 +115,11 @@ who can change the download, a compromised mirror, a network in the middle,
 could ship code that the program then runs.
 
 *The idea.* The publisher signs each update with ECDSA over SHA-256,
-`crypto::ecdsa_sha256`, which hashes the update inside the call; the program
+`crypto::signing_schemes::ecdsa_sha256`, which hashes the update inside the call; the program
 ships with the publisher's public key and accepts an update only when
-its signature verifies. Only the publisher's secret key can produce a signature
-the program accepts.
+its signature verifies, under `crypto::verification_policies::low_s_only`, the
+policy secp256k1's ECDSA takes (<<crypto-curves-policies>>). Only the
+publisher's secret key can produce a signature the program accepts.
 
 [source,cpp]
 ----
@@ -140,3 +141,45 @@ include::{examples}/signed_update.cpp[tag=program]
 *Mistakes to avoid.* Verify the bytes that will run, not a copy of them. Keep
 the publisher's secret key off the build machines that anyone can reach. Never
 fall back on an unsigned update when verification fails.
+
+[#crypto-everyday-uploaded-key]
+=== A public key a browser uploads
+
+*The problem.* A web app lets a user register a device: the browser makes a
+P-256 key pair with WebCrypto, keeps its secret, and uploads the public key; the
+server stores it and later checks what the device signs.
+
+*The idea.* The browser exports the key with `exportKey("spki")`, or as PEM
+text, and the server reads it with
+`crypto::decode<curves::p256::public_key>(crypto::formats::pem(crypto::formats::spki), text)`,
+or `crypto::formats::spki` for the bytes, which checks that it is P-256's SPKI
+and a point of the curve; it stores the bytes `crypto::encode` writes back, the
+one encoding (<<crypto-key-formats>>, <<crypto-p256-formats>>). Nothing of it
+allocates.
+
+[source,cpp]
+----
+include::{examples}/uploaded_key.cpp[tag=register,indent=0]
+----
+
+The device signs what the server asks it to; WebCrypto's ECDSA signatures may be
+high S, so the server verifies under `crypto::verification_policies::any_s`,
+which takes either form (<<crypto-p256-ecdsa>>):
+
+[source,cpp]
+----
+include::{examples}/uploaded_key.cpp[tag=verify,indent=0]
+----
+
+[listing]
+----
+include::{examples}/uploaded_key.expected[]
+----
+
+*Mistakes to avoid.* Storing what the browser sent rather than what
+`crypto::encode` writes back: a key uploaded as a compressed SPKI, 59 bytes,
+and the same key uncompressed, 91, compare unequal as bytes, though both decode
+to the one key; the strict decode refuses every other second encoding.
+Reading an SPKI as another algorithm's key: the decode of the type the program
+expects refuses another curve. Treating a decoded key as a registered one: the
+key proves nothing until the device signs a challenge the server drew.

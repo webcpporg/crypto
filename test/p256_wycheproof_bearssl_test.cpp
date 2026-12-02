@@ -5,16 +5,19 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // P-256 ECDSA on BearSSL against Wycheproof (spec 8.1): the SHA-256 vectors in the raw form,
-// IEEE P1363's r || s, through crypto::verify(ecdsa_sha256, ...), and in DER through from_der
-// then crypto::verify, each case verified from its message and from its digest, with the same
-// verdict. A valid case verifies, an invalid one is refused, and an acceptable one, which neither
-// file has at its pinned commit, fails the test so that it is read. The valid cases whose S is
-// high (is_low_s false) are counted: crypto::verify accepts both forms, as FIPS 186-5 and
-// WebCrypto do (design D36).
+// IEEE P1363's r || s, through crypto::verify(ecdsa_sha256, any_s, ...), and in DER through
+// crypto::decode<p256::ecdsa_signature>(crypto::formats::der, ...) then crypto::verify, each case
+// verified from its message and from its digest, with the same verdict. A valid case verifies, an
+// invalid one is refused, and an acceptable one, which neither file has at its pinned commit, fails
+// the test so that it is read. The valid cases whose S is high (is_low_s false) are counted:
+// crypto::verify under any_s accepts both forms, as FIPS 186-5 and WebCrypto do (design D36, D9);
+// verification_policies_test checks low_s_only's refusals.
 
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/p256/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/hash/digest.hpp>
 #include <webcpp/test/exit_status.hpp>
@@ -87,9 +90,12 @@ struct counts {
 // differ is reported.
 bool verified_both_ways(std::string const& name, json::value const& t, signature const& value,
                         std::span<std::uint8_t const> message, p256::public_key const& key) {
-    bool const verified = crypto::verify(crypto::ecdsa_sha256, value, message, key).has_value();
+    bool const verified = crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                         crypto::verification_policies::any_s, value, message, key)
+                              .has_value();
     bool const verified_digest =
-        crypto::verify(crypto::ecdsa_sha256, value, crypto::prehashed{sha256(message)}, key)
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
+                       value, crypto::signing_schemes::prehashed{sha256(message)}, key)
             .has_value();
     if (verified != verified_digest) {
         report(name, t, "message and digest verified differently");
@@ -120,7 +126,7 @@ counts run(std::string const& name, Decode decode) {
                 ++seen.valid;
                 if (!verified) {
                     report(name, t, "valid signature refused");
-                } else if (!p256::is_low_s(*decoded)) {
+                } else if (!decoded->is_low_s()) {
                     ++seen.valid_high_s;
                 }
             } else if (verdict == "invalid") {
@@ -154,8 +160,9 @@ void p1363() {
 
 void der() {
     auto const seen =
-        run("ecdsa_secp256r1_sha256_test",
-            [](std::vector<std::uint8_t> const& encoded) { return p256::from_der(encoded); });
+        run("ecdsa_secp256r1_sha256_test", [](std::vector<std::uint8_t> const& encoded) {
+            return crypto::decode<signature>(crypto::formats::der, encoded);
+        });
     BOOST_TEST_EQ(seen.total, 484);
     BOOST_TEST_EQ(seen.valid, 174);
     BOOST_TEST_EQ(seen.invalid, 310);

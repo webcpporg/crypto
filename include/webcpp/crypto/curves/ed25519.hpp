@@ -7,11 +7,13 @@
 /**
  Ed25519 signatures (RFC 8032): a key pair made from a 32-byte seed, which `secret()` gives back,
  and its public key, `curves::ed25519::public_key`; signatures, `curves::ed25519::signature` of 64
- bytes, `key.sign(crypto::eddsa, message)`, and their verification,
- `crypto::verify(crypto::eddsa, signature, message, public_key)`, strict on libsodium; Ed25519ph,
- the signature of a message's SHA-512, under the scheme `crypto::eddsa_prehashed` from the digest
- and by `curves::ed25519::prehashed_signer` from the message given in pieces; and the conversion
- of a key pair and of a public key to X25519's typed keys, `to_x25519()`, member and free.
+ bytes, `key.sign(crypto::signing_schemes::eddsa, message)`, and their verification,
+ `crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
+ signature, message, public_key)`, libsodium's rules; Ed25519ph, the signature of a message's
+ SHA-512, under the scheme `crypto::signing_schemes::eddsa_prehashed` from the digest and by
+ `curves::ed25519::prehashed_signer` from the message given in pieces; and the conversion of a key
+ pair and of a public key to X25519's typed keys, `to_x25519()`, member and free. The types'
+ formats, and their members `encode` and `decode`, are `curves/ed25519/formats.hpp`'s.
 
  The family's default backend, libsodium on every target, is included when the program links
  it; a program that uses the family without linking it stops where it calls it, with the
@@ -31,8 +33,10 @@
 #include <webcpp/crypto/curves/x25519.hpp>  // to_x25519()'s keys
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
+#include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -75,7 +79,7 @@ template <class Name, class Backend>
 struct ed25519ph_engine;
 
 /**
- * What reads a key pair's state for its PKCS#8, `curves::ed25519::encode_pkcs8`
+ * What reads a key pair's state for its PKCS#8, the value codec of `formats::pkcs8`
  * (`curves/ed25519/formats.hpp` defines it).
  */
 template <class Backend>
@@ -85,6 +89,8 @@ struct ed25519_keypair_access;
 struct ed25519_signature_tag {
     /** No recovery id. */
     static constexpr bool recoverable = false;
+    /** Not ECDSA: no low S. */
+    static constexpr bool ecdsa = false;
 };
 
 }  // namespace webcpp::crypto::detail
@@ -95,31 +101,15 @@ template <class Hash, class Backend>
 class prehashed_signer;
 
 /**
- * The type of the verification policy `strict`.
- *
- * Its explicit default constructor keeps `{}` from standing for a policy.
- */
-struct strict_t {
-    /** Makes the tag. */
-    explicit strict_t() = default;
-};
-
-/**
- * Ed25519 verification as libsodium does it: `S` below the group order, `A` and `R` canonical,
- * neither of small order (design D31); `crypto::verify`'s policy by default.
- */
-inline constexpr strict_t strict{};
-
-/**
- * An Ed25519 signature (RFC 8032), 64 bytes, R then S: what `sign(crypto::eddsa, ...)`,
- * `sign(crypto::eddsa_prehashed, ...)` and `prehashed_signer::sign` give, and `crypto::verify` of
- * either scheme takes.
+ * An Ed25519 signature (RFC 8032), 64 bytes, R then S: what `sign` gives under
+ * `crypto::signing_schemes::eddsa` or `crypto::signing_schemes::eddsa_prehashed`, as does
+ * `prehashed_signer::sign`, and `crypto::verify` of either scheme takes.
  *
  * One type for the two schemes, which are not interchangeable: RFC 8032 separates their domains,
  * so a signature verifies under the scheme that made it alone, and a protocol says which it uses.
  *
  * `from_bytes` checks the size alone; whether S is below the group order and R canonical is the
- * verification policy's judgment.
+ * verification policy's judgment, `crypto::verification_policies::canonical`'s.
  */
 using signature = detail::basic_signature<detail::ed25519_signature_tag, 64>;
 
@@ -132,7 +122,7 @@ namespace webcpp::crypto::detail {
  * and of `crypto::verify` of `eddsa`, which hold the guard.
  *
  * @tparam Backend The backend.
- * @tparam Policy `curves::ed25519::strict_t`; anything else stops the build.
+ * @tparam Policy `verification_policies::canonical_t`, which its callers have checked.
  * @tparam Input A message; anything else stops the build.
  * @param signature_bytes The signature's 64 bytes.
  * @param message_input The signed bytes.
@@ -143,10 +133,11 @@ template <class Backend, class Policy, class Input>
 [[nodiscard]] boost::system::result<void> ed25519_verify(
     std::span<std::uint8_t const, 64> signature_bytes, Input const& message_input,
     std::span<std::uint8_t const, 32> key_bytes) noexcept {
-    static_assert(std::is_same_v<Policy, curves::ed25519::strict_t>,
-                  "webcpp::crypto: Ed25519's only verification policy is curves::ed25519::strict.");
-    check_input<eddsa_t, Input, Backend>();
-    if constexpr (input_valid_v<eddsa_t, Input, Backend>) {
+    static_assert(
+        std::is_same_v<Policy, verification_policies::canonical_t>,
+        "webcpp::crypto: Ed25519 verifies under crypto::verification_policies::canonical.");
+    check_input<signing_schemes::eddsa_t, Input, Backend>();
+    if constexpr (input_valid_v<signing_schemes::eddsa_t, Input, Backend>) {
         return ed25519_engine<families::ed25519, Backend>::verify(
             key_bytes, message_bytes(message_input), signature_bytes);
     } else {
@@ -160,7 +151,7 @@ template <class Backend, class Policy, class Input>
  * `public_key::verify` and of `crypto::verify` of `eddsa_prehashed`, which hold the guard.
  *
  * @tparam Backend The backend.
- * @tparam Policy `curves::ed25519::strict_t`; anything else stops the build.
+ * @tparam Policy `verification_policies::canonical_t`, which its callers have checked.
  * @tparam Input `prehashed<64>`; anything else stops the build.
  * @param signature_bytes The signature's 64 bytes.
  * @param digest_input The marker of the message's SHA-512.
@@ -171,10 +162,11 @@ template <class Backend, class Policy, class Input>
 [[nodiscard]] boost::system::result<void> ed25519ph_verify(
     std::span<std::uint8_t const, 64> signature_bytes, Input const& digest_input,
     std::span<std::uint8_t const, 32> key_bytes) noexcept {
-    static_assert(std::is_same_v<Policy, curves::ed25519::strict_t>,
-                  "webcpp::crypto: Ed25519's only verification policy is curves::ed25519::strict.");
-    check_input<eddsa_prehashed_t, Input, Backend>();
-    if constexpr (input_valid_v<eddsa_prehashed_t, Input, Backend>) {
+    static_assert(
+        std::is_same_v<Policy, verification_policies::canonical_t>,
+        "webcpp::crypto: Ed25519 verifies under crypto::verification_policies::canonical.");
+    check_input<signing_schemes::eddsa_prehashed_t, Input, Backend>();
+    if constexpr (input_valid_v<signing_schemes::eddsa_prehashed_t, Input, Backend>) {
         return ed25519ph_engine<tags::ed25519ph, Backend>::verify_digest(
             key_bytes, digest_input.digest, signature_bytes);
     } else {
@@ -189,10 +181,10 @@ namespace webcpp::crypto::curves::ed25519 {
 
 /**
  * An Ed25519 public key (RFC 8032): the 32 bytes of the encoded point A, which
- * `crypto::verify(crypto::eddsa, ...)` takes.
+ * `crypto::verify(crypto::signing_schemes::eddsa, ...)` takes.
  *
  * `from_bytes` checks the size alone (design R16): whether the point is canonical and not of small
- * order is the verification policy's judgment (`strict` refuses both), so the type does not
+ * order is the verification policy's judgment (`canonical` refuses both), so the type does not
  * prejudge it, and a key `crypto::verify` refuses may still be made. It holds nothing secret and
  * is copied freely; it is made only by `from_bytes` and by a key pair's `public_key()`.
  */
@@ -226,46 +218,54 @@ public:
     [[nodiscard]] std::array<std::uint8_t, size> bytes() const noexcept { return bytes_; }
 
     /**
-     * Verifies an Ed25519 signature (RFC 8032's pure Ed25519) with this key, under a verification
-     * policy (design D31):
-     * `crypto::verify(crypto::eddsa, signature_value, message_input, key, verify_policy)`, of which
-     * it is the member form, with the same work, results and refusals.
+     * Verifies an Ed25519 signature (RFC 8032's pure Ed25519) with this key under a verification
+     * policy (design D9): `crypto::verify(crypto::signing_schemes::eddsa,
+     * crypto::verification_policies::canonical, ...)`, of which it is the member form, with the
+     * same work, results and refusals.
      *
-     * Ed25519ph's is the overload of `crypto::eddsa_prehashed`.
+     * Ed25519ph's is the overload of `crypto::signing_schemes::eddsa_prehashed`.
      *
      * @tparam Backend The backend; by default the family's.
-     * @tparam Scheme `crypto::eddsa_t`; another scheme stops the build.
+     * @tparam Scheme `crypto::signing_schemes::eddsa_t`; another scheme stops the build.
+     * @tparam Policy `crypto::verification_policies::canonical_t` (libsodium's rules), the only
+     * policy Ed25519 takes; anything else stops the build.
      * @tparam Signature `curves::ed25519::signature`; another type, bytes included, stops the
      * build.
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`; a
-     * `crypto::prehashed` marker, or anything else, stops the build.
-     * @tparam Policy `curves::ed25519::strict_t` (libsodium's rules), the only policy declared;
-     * anything else stops the build.
-     * @param signing_scheme `crypto::eddsa`.
+     * `crypto::signing_schemes::prehashed` marker, or anything else, stops the build.
+     * @param signing_scheme `crypto::signing_schemes::eddsa`.
+     * @param verification_policy `crypto::verification_policies::canonical`.
      * @param signature_value The signature; bytes from a peer are made into one by
      * `curves::ed25519::signature::from_bytes`.
      * @param message_input The signed bytes.
-     * @param verify_policy `curves::ed25519::strict`, the default.
      * @return Nothing; `invalid_signature` for a signature that does not verify, a key that is not
      * canonical or of small order included.
      */
-    template <class Backend = default_backend_t<families::ed25519>, class Scheme, class Signature,
-              class Input, class Policy = strict_t>
-    [[nodiscard]] boost::system::result<void> verify(
-        [[maybe_unused]] Scheme signing_scheme, Signature const& signature_value,
-        Input const& message_input,
-        [[maybe_unused]] Policy verify_policy = Policy{}) const noexcept {
+    template <class Backend = default_backend_t<families::ed25519>, class Scheme, class Policy,
+              class Signature, class Input>
+    [[nodiscard]] boost::system::result<void> verify([[maybe_unused]] Scheme signing_scheme,
+                                                     [[maybe_unused]] Policy verification_policy,
+                                                     Signature const& signature_value,
+                                                     Input const& message_input) const noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(std::is_same_v<Scheme, eddsa_t>,
-                      "webcpp::crypto: an Ed25519 public key verifies crypto::eddsa or "
-                      "crypto::eddsa_prehashed.");
+        static_assert(
+            std::is_same_v<Scheme, signing_schemes::eddsa_t>,
+            "webcpp::crypto: an Ed25519 public key verifies crypto::signing_schemes::eddsa or "
+            "crypto::signing_schemes::eddsa_prehashed.");
         static_assert(!detail::asynchronous_backend_v<Backend>,
                       "webcpp::crypto: verify on this backend completes asynchronously: call "
                       "async_verify.");
-        if constexpr (std::is_same_v<Scheme, eddsa_t> && !detail::asynchronous_backend_v<Backend>) {
-            return detail::ed25519_verify<Backend, Policy>(
-                detail::checked_signature_bytes<signature, eddsa_t>(signature_value), message_input,
-                bytes_);
+        if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t> &&
+                      !detail::asynchronous_backend_v<Backend>) {
+            if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_t, public_key>()) {
+                return detail::ed25519_verify<Backend, Policy>(
+                    detail::checked_signature_bytes<signature, signing_schemes::eddsa_t>(
+                        signature_value),
+                    message_input, bytes_);
+            } else {
+                // Never compiled into a program: check_policy stopped the build.
+                return error::invalid_signature;
+            }
         } else {
             // Never compiled into a program: an assertion above stopped the build.
             return error::invalid_signature;
@@ -274,55 +274,85 @@ public:
 
     /**
      * Verifies an Ed25519ph signature (RFC 8032's Ed25519 over a message's SHA-512) with this key,
-     * under a verification policy, strictly as `crypto::eddsa`'s:
-     * `crypto::verify(crypto::eddsa_prehashed, signature_value, digest_input, key, verify_policy)`,
-     * of which it is the member form, with the same work, results and refusals.
+     * under a verification policy, as `crypto::signing_schemes::eddsa`'s:
+     * `crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+     * crypto::verification_policies::canonical, ...)`, of which it is the member form, with the
+     * same work, results and refusals.
      *
      * It runs on a native backend: on one that completes by itself it stops the build (WebCrypto
      * has no Ed25519ph).
      *
      * @tparam Backend The backend; by default the family's.
+     * @tparam Policy `crypto::verification_policies::canonical_t` (libsodium's rules), the only
+     * policy Ed25519ph takes; anything else stops the build.
      * @tparam Signature `curves::ed25519::signature`; another type, bytes included, stops the
      * build.
-     * @tparam Input `crypto::prehashed<64>`, the message's SHA-512; a message, or a digest of
-     * another size, stops the build.
-     * @tparam Policy `curves::ed25519::strict_t` (libsodium's rules), the only policy declared;
-     * anything else stops the build.
-     * @param signing_scheme `crypto::eddsa_prehashed`.
+     * @tparam Input `crypto::signing_schemes::prehashed<64>`, the message's SHA-512; a message, or
+     * a digest of another size, stops the build.
+     * @param signing_scheme `crypto::signing_schemes::eddsa_prehashed`.
+     * @param verification_policy `crypto::verification_policies::canonical`.
      * @param signature_value The signature; bytes from a peer are made into one by
      * `curves::ed25519::signature::from_bytes`.
-     * @param digest_input `crypto::prehashed{digest}`, the 64 bytes of the message's SHA-512.
-     * @param verify_policy `curves::ed25519::strict`, the default.
+     * @param digest_input `crypto::signing_schemes::prehashed{digest}`, the 64 bytes of the
+     * message's SHA-512.
      * @return Nothing; `invalid_signature` for a signature that does not verify, an `eddsa`
      * signature included, and a key that is not canonical or of small order.
      */
-    template <class Backend = default_backend_t<families::ed25519>, class Signature, class Input,
-              class Policy = strict_t>
+    template <class Backend = default_backend_t<families::ed25519>, class Policy, class Signature,
+              class Input>
     [[nodiscard]] boost::system::result<void> verify(
-        [[maybe_unused]] eddsa_prehashed_t signing_scheme, Signature const& signature_value,
-        Input const& digest_input,
-        [[maybe_unused]] Policy verify_policy = Policy{}) const noexcept {
+        [[maybe_unused]] signing_schemes::eddsa_prehashed_t signing_scheme,
+        [[maybe_unused]] Policy verification_policy, Signature const& signature_value,
+        Input const& digest_input) const noexcept {
         secure::timing_guard const timing_scope;
         if constexpr (detail::asynchronous_backend_v<Backend>) {
             detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
-        }
-        if constexpr (!detail::asynchronous_backend_v<Backend>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::invalid_signature;
+        } else if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_prehashed_t,
+                                                  public_key>()) {
             return detail::ed25519ph_verify<Backend, Policy>(
-                detail::checked_signature_bytes<signature, eddsa_prehashed_t>(signature_value),
+                detail::checked_signature_bytes<signature, signing_schemes::eddsa_prehashed_t>(
+                    signature_value),
                 digest_input, bytes_);
         } else {
-            // Never compiled into a program: the assertion above stopped the build.
+            // Never compiled into a program: check_policy stopped the build.
             return error::invalid_signature;
         }
     }
 
     /**
-     * Verifies an Ed25519 signature with this key, asynchronously, strictly: `verify` run when the
-     * operation is initiated, its result posted to `completion_executor`; the member form of the
-     * free `crypto::async_verify<Backend>`, with the same arguments and this key, which calls it.
+     * Stops the build: a `verify` of the arity before the verification policies,
+     * `key.verify(scheme, signature, input)`, with no policy after the scheme; the message names
+     * the policy of the scheme, `crypto::verification_policies::canonical`.
      *
-     * The message's bytes are the caller's until the completion; the signature and the key are
-     * copied.
+     * @tparam Backend The backend; by default the family's.
+     * @tparam Scheme A scheme tag.
+     * @tparam Signature The signature's type, which is no policy.
+     * @tparam Input The input's type.
+     * @param signing_scheme The scheme.
+     * @param signature_value The signature.
+     * @param signing_input The message or the marker.
+     * @return Never: the call does not compile.
+     */
+    template <class Backend = default_backend_t<families::ed25519>, class Scheme, class Signature,
+              class Input>
+        requires(detail::is_scheme_v<Scheme> && !detail::is_policy_v<Signature>)
+    [[nodiscard]] boost::system::result<void> verify(
+        [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,
+        [[maybe_unused]] Input const& signing_input) const noexcept {
+        detail::refuse_missing_policy<Scheme, public_key>();
+        return error::invalid_signature;
+    }
+
+    /**
+     * Verifies an Ed25519 signature with this key under a verification policy, asynchronously:
+     * `verify` run when the operation is initiated, its result posted to `completion_executor`;
+     * the member form of the free `crypto::async_verify<Backend>`, with the same arguments and
+     * this key, which calls it.
+     *
+     * The policy is a policy tag, checked before anything else but the scheme. The message's bytes
+     * are the caller's until the completion; the signature and the key are copied.
      *
      * Declared here and defined in `<webcpp/crypto/async.hpp>`, which a program includes to call
      * it, with `<library>/webcpp/asio//asio` in its Jamfile; without it, the call is the compiler's
@@ -331,16 +361,21 @@ public:
      * @tparam Backend The backend; by default the asynchronous family's
      * (`default_async_backend_t<families::ed25519>`), as the free form's.
      * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
-     * @tparam Scheme `crypto::eddsa_t`, or `crypto::eddsa_prehashed_t` on a native backend;
-     * another scheme stops the build.
+     * @tparam Scheme `crypto::signing_schemes::eddsa_t`, or
+     * `crypto::signing_schemes::eddsa_prehashed_t` on a native backend; another scheme stops the
+     * build.
+     * @tparam Policy `crypto::verification_policies::canonical_t`, the only policy Ed25519 takes;
+     * anything else stops the build.
      * @tparam Signature `curves::ed25519::signature`; another type, bytes included, stops the
      * build.
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, under
-     * `crypto::eddsa`; `crypto::prehashed<64>` under `crypto::eddsa_prehashed`; anything else stops
-     * the build.
+     * `crypto::signing_schemes::eddsa`; `crypto::signing_schemes::prehashed<64>` under
+     * `crypto::signing_schemes::eddsa_prehashed`; anything else stops the build.
      * @tparam CompletionToken Any completion token for the signature `completion_token` states.
      * @param completion_executor The executor the completion is posted to.
-     * @param signing_scheme `crypto::eddsa` or `crypto::eddsa_prehashed`.
+     * @param signing_scheme `crypto::signing_schemes::eddsa` or
+     * `crypto::signing_schemes::eddsa_prehashed`.
+     * @param verification_policy `crypto::verification_policies::canonical`.
      * @param signature_value The signature.
      * @param message_input The signed bytes, or the marker of their SHA-512, the caller's until the
      * completion.
@@ -349,47 +384,38 @@ public:
      * @return What the completion token's `async_result` gives.
      */
     template <class Backend = default_async_backend_t<families::ed25519>, class Executor,
-              class Scheme, class Signature, class Input, class CompletionToken>
+              class Scheme, class Policy, class Signature, class Input, class CompletionToken>
     auto async_verify(Executor const& completion_executor, Scheme signing_scheme,
-                      Signature const& signature_value, Input const& message_input,
-                      CompletionToken&& completion_token) const;
+                      Policy verification_policy, Signature const& signature_value,
+                      Input const& message_input, CompletionToken&& completion_token) const;
 
     /**
-     * Verifies an Ed25519 signature with this key under the verification policy given,
-     * asynchronously: as the overload without it, with `verify`'s policy before the token.
+     * Stops the build: an `async_verify` of the arity before the verification policies,
+     * `key.async_verify(executor, scheme, signature, input, token)`, with no policy after the
+     * scheme; the message names the policy of the scheme.
      *
-     * The policy is a policy tag, never deduced from another argument, so that a completion token
-     * is never read as one. The message's bytes are the caller's until the completion; the
-     * signature and the key are copied.
-     *
-     * Declared here and defined in `<webcpp/crypto/async.hpp>`, which a program includes to call
-     * it, with `<library>/webcpp/asio//asio` in its Jamfile; without it, the call is the compiler's
-     * "deduced return type used before it is defined".
-     *
-     * @tparam Backend The backend; by default the asynchronous family's
-     * (`default_async_backend_t<families::ed25519>`), as the free form's.
-     * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
-     * @tparam Scheme `crypto::eddsa_t`, or `crypto::eddsa_prehashed_t` on a native backend;
-     * another scheme stops the build.
-     * @tparam Signature `curves::ed25519::signature`; another type, bytes included, stops the
-     * build.
-     * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, under
-     * `crypto::eddsa`; `crypto::prehashed<64>` under `crypto::eddsa_prehashed`.
-     * @tparam CompletionToken Any completion token for the signature `completion_token` states.
-     * @param completion_executor The executor the completion is posted to.
-     * @param signing_scheme `crypto::eddsa` or `crypto::eddsa_prehashed`.
+     * @tparam Backend The backend; by default the asynchronous family's.
+     * @tparam Executor The executor's type.
+     * @tparam Scheme A scheme tag.
+     * @tparam Signature The signature's type, which is no policy.
+     * @tparam Input The input's type.
+     * @tparam CompletionToken The completion token's type.
+     * @param completion_executor The executor.
+     * @param signing_scheme The scheme.
      * @param signature_value The signature.
-     * @param message_input The signed bytes, or the marker of their SHA-512.
-     * @param verify_policy `curves::ed25519::strict`, the only policy declared.
-     * @param completion_token The completion token, of signature `void(boost::system::error_code)`,
-     * as the overload without a policy completes.
-     * @return What the completion token's `async_result` gives.
+     * @param signing_input The message or the marker.
+     * @param completion_token The completion token.
      */
     template <class Backend = default_async_backend_t<families::ed25519>, class Executor,
               class Scheme, class Signature, class Input, class CompletionToken>
-    auto async_verify(Executor const& completion_executor, Scheme signing_scheme,
-                      Signature const& signature_value, Input const& message_input,
-                      strict_t verify_policy, CompletionToken&& completion_token) const;
+        requires(detail::is_scheme_v<Scheme> && !detail::is_policy_v<Signature>)
+    void async_verify([[maybe_unused]] Executor const& completion_executor,
+                      [[maybe_unused]] Scheme signing_scheme,
+                      [[maybe_unused]] Signature const& signature_value,
+                      [[maybe_unused]] Input const& signing_input,
+                      [[maybe_unused]] CompletionToken&& completion_token) const {
+        detail::refuse_missing_policy<Scheme, public_key>();
+    }
 
     /**
      * The X25519 public key of this key (the birational map from edwards25519 to Curve25519), so
@@ -415,6 +441,37 @@ public:
         }
         return x25519::public_key::from_bytes(converted_bytes);
     }
+
+    /**
+     * Encodes the key in `format`, as `crypto::encode(format, key)` does.
+     *
+     * The formats are `formats::raw`, its 32 bytes, `formats::spki`, RFC 8410's 44 bytes, and
+     * `formats::pem(formats::spki)`, their PEM. Defined by
+     * `<webcpp/crypto/curves/ed25519/formats.hpp>`: without it, the call is the compiler's
+     * "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, public_key>());
+
+    /**
+     * Decodes a public key from `input` in `format`, as `crypto::decode<public_key>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/ed25519/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<public_key>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<public_key, Format, Input>());
 
     /**
      * Whether two keys are the same bytes.
@@ -635,23 +692,25 @@ public:
     }
 
     /**
-     * Signs with Ed25519 (RFC 8032): under `crypto::eddsa`, the pure form, a message, the message
-     * itself, of any length, empty included, with no digest taken; under `crypto::eddsa_prehashed`,
-     * Ed25519ph, the 64 bytes of a message's SHA-512, `crypto::prehashed{digest}` (a message given
-     * in pieces is @ref prehashed_signer's).
+     * Signs with Ed25519 (RFC 8032): under `crypto::signing_schemes::eddsa`, the pure form, a
+     * message, the message itself, of any length, empty included, with no digest taken; under
+     * `crypto::signing_schemes::eddsa_prehashed`, Ed25519ph, the 64 bytes of a message's SHA-512,
+     * `crypto::signing_schemes::prehashed{digest}` (a message given in pieces is @ref
+     * prehashed_signer's).
      *
      * The two signatures, of one type, are not interchangeable: each verifies under its own scheme.
      *
-     * `crypto::eddsa_prehashed` runs on a native backend: on one that completes by itself it stops
-     * the build (WebCrypto has no Ed25519ph).
+     * `crypto::signing_schemes::eddsa_prehashed` runs on a native backend: on one that completes by
+     * itself it stops the build (WebCrypto has no Ed25519ph).
      *
-     * @tparam Scheme `crypto::eddsa_t` or `crypto::eddsa_prehashed_t`; another scheme stops the
-     * build.
-     * @tparam Input Under `crypto::eddsa`, a message, bytes that convert to
+     * @tparam Scheme `crypto::signing_schemes::eddsa_t` or
+     * `crypto::signing_schemes::eddsa_prehashed_t`; another scheme stops the build.
+     * @tparam Input Under `crypto::signing_schemes::eddsa`, a message, bytes that convert to
      * `std::span<std::uint8_t const>`, a marker stopping the build; under
-     * `crypto::eddsa_prehashed`, `crypto::prehashed<64>`, a message or a digest of another size
-     * stopping the build.
-     * @param signing_scheme `crypto::eddsa` or `crypto::eddsa_prehashed`.
+     * `crypto::signing_schemes::eddsa_prehashed`, `crypto::signing_schemes::prehashed<64>`, a
+     * message or a digest of another size stopping the build.
+     * @param signing_scheme `crypto::signing_schemes::eddsa` or
+     * `crypto::signing_schemes::eddsa_prehashed`.
      * @param signing_input The message, or the marker of its SHA-512.
      * @return The signature, `curves::ed25519::signature`; `invalid_state` moved from;
      * `backend_failure`.
@@ -660,25 +719,25 @@ public:
     [[nodiscard]] boost::system::result<detail::signature_of_t<basic_keypair, Scheme>> sign(
         [[maybe_unused]] Scheme signing_scheme, Input const& signing_input) const noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (std::is_same_v<Scheme, eddsa_prehashed_t> &&
+        if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t> &&
                       detail::asynchronous_backend_v<Backend>) {
             detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
         }
-        constexpr bool known_scheme =
-            std::is_same_v<Scheme, eddsa_t> || std::is_same_v<Scheme, eddsa_prehashed_t>;
+        constexpr bool known_scheme = std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
+                                      std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>;
         static_assert(known_scheme,
-                      "webcpp::crypto: an Ed25519 key signs with crypto::eddsa or "
-                      "crypto::eddsa_prehashed.");
-        static_assert(
-            !detail::asynchronous_backend_v<Backend> || std::is_same_v<Scheme, eddsa_prehashed_t>,
-            "webcpp::crypto: sign on this backend completes asynchronously: call "
-            "async_sign.");
+                      "webcpp::crypto: an Ed25519 key signs with crypto::signing_schemes::eddsa or "
+                      "crypto::signing_schemes::eddsa_prehashed.");
+        static_assert(!detail::asynchronous_backend_v<Backend> ||
+                          std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>,
+                      "webcpp::crypto: sign on this backend completes asynchronously: call "
+                      "async_sign.");
         if constexpr (known_scheme && !detail::asynchronous_backend_v<Backend>) {
             detail::check_input<Scheme, Input, Backend>();
             if constexpr (!detail::input_valid_v<Scheme, Input, Backend>) {
                 // Never compiled into a program: check_input stopped the build.
                 return error::backend_failure;
-            } else if constexpr (std::is_same_v<Scheme, eddsa_prehashed_t>) {
+            } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
                 return signed_digest(signing_input.digest);
             } else {
                 return signed_message(detail::message_bytes(signing_input));
@@ -694,8 +753,8 @@ public:
      * posted to `completion_executor`; the member form of the free `crypto::async_sign`, with the
      * same arguments and this key pair, which calls it.
      *
-     * `crypto::eddsa_prehashed` runs on a native backend: on one that completes by itself it stops
-     * the build (WebCrypto has no Ed25519ph).
+     * `crypto::signing_schemes::eddsa_prehashed` runs on a native backend: on one that completes by
+     * itself it stops the build (WebCrypto has no Ed25519ph).
      *
      * The scheme and the input are checked as `crypto::can_sign` checks them, before anything
      * else. The key pair and the message's bytes are the caller's until the completion.
@@ -705,14 +764,15 @@ public:
      * "deduced return type used before it is defined".
      *
      * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
-     * @tparam Scheme `crypto::eddsa_t` or `crypto::eddsa_prehashed_t`; another scheme stops the
-     * build.
-     * @tparam Input Under `crypto::eddsa`, a message, bytes that convert to
-     * `std::span<std::uint8_t const>`; under `crypto::eddsa_prehashed`, `crypto::prehashed<64>`;
-     * anything else stops the build.
+     * @tparam Scheme `crypto::signing_schemes::eddsa_t` or
+     * `crypto::signing_schemes::eddsa_prehashed_t`; another scheme stops the build.
+     * @tparam Input Under `crypto::signing_schemes::eddsa`, a message, bytes that convert to
+     * `std::span<std::uint8_t const>`; under `crypto::signing_schemes::eddsa_prehashed`,
+     * `crypto::signing_schemes::prehashed<64>`; anything else stops the build.
      * @tparam CompletionToken Any completion token for the signature `completion_token` states.
      * @param completion_executor The executor the completion is posted to.
-     * @param signing_scheme `crypto::eddsa` or `crypto::eddsa_prehashed`.
+     * @param signing_scheme `crypto::signing_schemes::eddsa` or
+     * `crypto::signing_schemes::eddsa_prehashed`.
      * @param message_input The message, or the marker of its SHA-512.
      * @param completion_token The completion token, of signature
      * `void(boost::system::error_code, curves::ed25519::signature)`; on an error the signature of
@@ -753,6 +813,38 @@ public:
             return converted_type::from_secret(converted_secret.bytes());
         }
     }
+
+    /**
+     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)` does.
+     *
+     * The formats are `formats::raw`, its seed (`secret()` under the format's name),
+     * `formats::pkcs8`, RFC 8410's 48 bytes, and `formats::pem(formats::pkcs8)`, their PEM; each
+     * result is secret. Defined by
+     * `<webcpp/crypto/curves/ed25519/formats.hpp>`: without it, the call is the compiler's
+     * "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key_pair)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_keypair>());
+
+    /**
+     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/ed25519/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_keypair, Format, Input>());
 
 private:
     basic_keypair() noexcept = default;
@@ -796,15 +888,15 @@ using keypair = basic_keypair<>;
 
 /**
  * Ed25519ph (RFC 8032 section 5.1), the Ed25519 signature of a message's SHA-512, the message
- * given in pieces: the streaming form of the scheme `crypto::eddsa_prehashed`, which signs a digest
- * the program has, and gives the same signature.
+ * given in pieces: the streaming form of the scheme `crypto::signing_schemes::eddsa_prehashed`,
+ * which signs a digest the program has, and gives the same signature.
  *
  * A large message need not be held whole: the signer is begun, updated with each piece, then
  * signs with a key pair or verifies with a public key, either of which ends the message. Its
  * state is wiped by every move, by the end of a message and by the destructor.
  *
- * Its signature, a `curves::ed25519::signature`, is not `crypto::eddsa`'s of the same message: a
- * verifier is told which of the two a protocol uses.
+ * Its signature, a `curves::ed25519::signature`, is not `crypto::signing_schemes::eddsa`'s of the
+ * same message: a verifier is told which of the two a protocol uses.
  *
  * @tparam Hash `webcpp::hash::sha2_512`, which RFC 8032 fixes; any other is refused.
  * @tparam Backend The backend; by default the family's (`default_backend_t<families::ed25519>`).
@@ -902,8 +994,9 @@ public:
      *
      * @param key_pair The key pair, of the same backend.
      * @return The signature, `curves::ed25519::signature` (an Ed25519ph signature, which only
-     * Ed25519ph verifies: this signer or `crypto::eddsa_prehashed`); `invalid_state` once the
-     * message is ended, or moved from, or with a moved-from key pair; `backend_failure`.
+     * Ed25519ph verifies: this signer or `crypto::signing_schemes::eddsa_prehashed`);
+     * `invalid_state` once the message is ended, or moved from, or with a moved-from key pair;
+     * `backend_failure`.
      */
     [[nodiscard]] boost::system::result<::webcpp::crypto::curves::ed25519::signature> sign(
         basic_keypair<Backend> const& key_pair) noexcept {
@@ -922,21 +1015,30 @@ public:
     }
 
     /**
-     * Verifies a signature of the message given, which it ends, strictly (design D31).
+     * Verifies a signature of the message given, which it ends, under a verification policy,
+     * `crypto::verification_policies::canonical`, libsodium's rules, the only one Ed25519ph takes
+     * (design D9).
      *
+     * @tparam Policy `crypto::verification_policies::canonical_t`; anything else stops the build.
      * @tparam Signature `curves::ed25519::signature`; another type, bytes included, stops the
      * build.
+     * @param verification_policy `crypto::verification_policies::canonical`.
      * @param signature_value The signature; bytes from a peer are made into one by
      * `curves::ed25519::signature::from_bytes`.
      * @param verifying_key The signer's public key.
      * @return Nothing; `invalid_state` once the message is ended, or moved from;
      * `invalid_signature` for a signature that does not verify.
      */
-    template <class Signature>
+    template <class Policy, class Signature>
     [[nodiscard]] boost::system::result<void> verify(
-        Signature const& signature_value,
+        [[maybe_unused]] Policy verification_policy, Signature const& signature_value,
         ::webcpp::crypto::curves::ed25519::public_key const& verifying_key) noexcept {
         secure::timing_guard const timing_scope;
+        if constexpr (!detail::check_policy<Policy, signing_schemes::eddsa_prehashed_t,
+                                            ::webcpp::crypto::curves::ed25519::public_key>()) {
+            // Never compiled into a program: check_policy stopped the build.
+            return error::invalid_signature;
+        }
         auto const& signature_bytes =
             detail::checked_signature_bytes<::webcpp::crypto::curves::ed25519::signature,
                                             detail::ed25519ph_verifier_t>(signature_value);
@@ -947,6 +1049,28 @@ public:
         auto const verify_result = engine::verify(state_, key_bytes, signature_bytes);
         end();
         return verify_result;
+    }
+
+    /**
+     * Stops the build: a `verify` of the arity before the verification policies,
+     * `signer.verify(signature, public_key)`, with no policy first; the message names
+     * `crypto::verification_policies::canonical`.
+     *
+     * @tparam Signature The signature's type, which is no policy.
+     * @param signature_value The signature.
+     * @param verifying_key The signer's public key.
+     * @return Never: the call does not compile.
+     */
+    template <class Signature>
+        requires(!detail::is_policy_v<Signature>)
+    [[nodiscard]] boost::system::result<void> verify(
+        [[maybe_unused]] Signature const& signature_value,
+        [[maybe_unused]] ::webcpp::crypto::curves::ed25519::public_key const&
+            verifying_key) noexcept {
+        static_assert(detail::refused_v<Signature>,
+                      "webcpp::crypto: curves::ed25519::prehashed_signer::verify takes a "
+                      "verification policy first: crypto::verification_policies::canonical.");
+        return error::invalid_signature;
     }
 
 private:
@@ -967,43 +1091,50 @@ private:
 namespace webcpp::crypto {
 
 /**
- * Verifies an Ed25519 signature (RFC 8032's pure Ed25519) under a verification policy (design
- * D31).
+ * Verifies an Ed25519 signature (RFC 8032's pure Ed25519) under a verification policy (design D9),
+ * `crypto::verification_policies::canonical`: libsodium's rules.
  *
- * The signature comes first, as in every `verify`, and both the signature and the key are typed
- * (design R1, R17): the arguments of the order before it do not compile, and neither do bytes
- * where either goes. The key's own `verify` is its member form, with the same work.
+ * The scheme and the policy come first, then the signature, and both the signature and the key
+ * are typed (design R1, R17, R27): the arguments of another order do not compile, and neither do
+ * bytes where either goes. The key's own `verify` is its member form, with the same work.
  *
  * @tparam Backend The backend; by default the family's.
+ * @tparam Policy `crypto::verification_policies::canonical_t` (libsodium's rules), the only policy
+ * Ed25519 takes; anything else stops the build.
  * @tparam Signature `curves::ed25519::signature`; another type, bytes included, stops the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`; a
- * `crypto::prehashed` marker, or anything else, stops the build.
- * @tparam Policy `curves::ed25519::strict_t` (libsodium's rules), the only policy declared;
- * anything else stops the build.
- * @param signing_scheme `crypto::eddsa`.
+ * `crypto::signing_schemes::prehashed` marker, or anything else, stops the build.
+ * @param signing_scheme `crypto::signing_schemes::eddsa`.
+ * @param verification_policy `crypto::verification_policies::canonical`.
  * @param signature_value The signature; bytes from a peer are made into one by
  * `curves::ed25519::signature::from_bytes`.
  * @param message_input The signed bytes.
  * @param public_key The signer's public key.
- * @param verify_policy `curves::ed25519::strict`, the default.
  * @return Nothing; `invalid_signature` for a signature that does not verify, a key that is not
  * canonical or of small order included.
  */
-template <class Backend = default_backend_t<families::ed25519>, class Signature, class Input,
-          class Policy = curves::ed25519::strict_t>
+template <class Backend = default_backend_t<families::ed25519>, class Policy, class Signature,
+          class Input>
 [[nodiscard]] boost::system::result<void> verify(
-    [[maybe_unused]] eddsa_t signing_scheme, Signature const& signature_value,
-    Input const& message_input, curves::ed25519::public_key const& public_key,
-    [[maybe_unused]] Policy verify_policy = Policy{}) noexcept {
+    [[maybe_unused]] signing_schemes::eddsa_t signing_scheme,
+    [[maybe_unused]] Policy verification_policy, Signature const& signature_value,
+    Input const& message_input, curves::ed25519::public_key const& public_key) noexcept {
     secure::timing_guard const timing_scope;
     static_assert(!detail::asynchronous_backend_v<Backend>,
                   "webcpp::crypto: verify on this backend completes asynchronously: call "
                   "async_verify.");
     if constexpr (!detail::asynchronous_backend_v<Backend>) {
-        auto const key_bytes = public_key.bytes();
-        return detail::ed25519_verify<Backend, Policy>(
-            detail::checked_signature_bytes<curves::ed25519::signature, eddsa_t>(signature_value),
-            message_input, key_bytes);
+        if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_t,
+                                           curves::ed25519::public_key>()) {
+            auto const key_bytes = public_key.bytes();
+            return detail::ed25519_verify<Backend, Policy>(
+                detail::checked_signature_bytes<curves::ed25519::signature,
+                                                signing_schemes::eddsa_t>(signature_value),
+                message_input, key_bytes);
+        } else {
+            // Never compiled into a program: check_policy stopped the build.
+            return error::invalid_signature;
+        }
     } else {
         // Never compiled into a program: the assertion above stopped the build.
         return error::invalid_signature;
@@ -1012,7 +1143,8 @@ template <class Backend = default_backend_t<families::ed25519>, class Signature,
 
 /**
  * Verifies an Ed25519ph signature (RFC 8032's Ed25519 over a message's SHA-512, the digest given
- * as `crypto::prehashed{digest}`) under a verification policy, strictly as `crypto::eddsa`'s.
+ * as `crypto::signing_schemes::prehashed{digest}`) under a verification policy,
+ * `crypto::verification_policies::canonical`, as `crypto::signing_schemes::eddsa`'s.
  *
  * An `eddsa` signature, of the same type, does not verify here, nor this scheme's under `eddsa`:
  * RFC 8032 separates the two. The key's own `verify` is its member form, with the same work. It
@@ -1020,38 +1152,41 @@ template <class Backend = default_backend_t<families::ed25519>, class Signature,
  * Ed25519ph).
  *
  * @tparam Backend The backend; by default the family's.
+ * @tparam Policy `crypto::verification_policies::canonical_t` (libsodium's rules), the only policy
+ * Ed25519ph takes; anything else stops the build.
  * @tparam Signature `curves::ed25519::signature`; another type, bytes included, stops the build.
- * @tparam Input `crypto::prehashed<64>`, the message's SHA-512; a message, or a digest of another
- * size, stops the build.
- * @tparam Policy `curves::ed25519::strict_t` (libsodium's rules), the only policy declared;
- * anything else stops the build.
- * @param signing_scheme `crypto::eddsa_prehashed`.
+ * @tparam Input `crypto::signing_schemes::prehashed<64>`, the message's SHA-512; a message, or a
+ * digest of another size, stops the build.
+ * @param signing_scheme `crypto::signing_schemes::eddsa_prehashed`.
+ * @param verification_policy `crypto::verification_policies::canonical`.
  * @param signature_value The signature; bytes from a peer are made into one by
  * `curves::ed25519::signature::from_bytes`.
- * @param digest_input `crypto::prehashed{digest}`, the 64 bytes of the message's SHA-512.
+ * @param digest_input `crypto::signing_schemes::prehashed{digest}`, the 64 bytes of the message's
+ * SHA-512.
  * @param public_key The signer's public key.
- * @param verify_policy `curves::ed25519::strict`, the default.
  * @return Nothing; `invalid_signature` for a signature that does not verify, a key that is not
  * canonical or of small order included.
  */
-template <class Backend = default_backend_t<families::ed25519>, class Signature, class Input,
-          class Policy = curves::ed25519::strict_t>
+template <class Backend = default_backend_t<families::ed25519>, class Policy, class Signature,
+          class Input>
 [[nodiscard]] boost::system::result<void> verify(
-    [[maybe_unused]] eddsa_prehashed_t signing_scheme, Signature const& signature_value,
-    Input const& digest_input, curves::ed25519::public_key const& public_key,
-    [[maybe_unused]] Policy verify_policy = Policy{}) noexcept {
+    [[maybe_unused]] signing_schemes::eddsa_prehashed_t signing_scheme,
+    [[maybe_unused]] Policy verification_policy, Signature const& signature_value,
+    Input const& digest_input, curves::ed25519::public_key const& public_key) noexcept {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
         detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
-    }
-    if constexpr (!detail::asynchronous_backend_v<Backend>) {
+        // Never compiled into a program: the assertion above stopped the build.
+        return error::invalid_signature;
+    } else if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_prehashed_t,
+                                              curves::ed25519::public_key>()) {
         auto const key_bytes = public_key.bytes();
         return detail::ed25519ph_verify<Backend, Policy>(
-            detail::checked_signature_bytes<curves::ed25519::signature, eddsa_prehashed_t>(
-                signature_value),
+            detail::checked_signature_bytes<curves::ed25519::signature,
+                                            signing_schemes::eddsa_prehashed_t>(signature_value),
             digest_input, key_bytes);
     } else {
-        // Never compiled into a program: the assertion above stopped the build.
+        // Never compiled into a program: check_policy stopped the build.
         return error::invalid_signature;
     }
 }
@@ -1087,7 +1222,8 @@ namespace webcpp::crypto::detail {
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool signs_with_v<curves::ed25519::basic_keypair<Backend>, eddsa_t> = true;
+inline constexpr bool
+    signs_with_v<curves::ed25519::basic_keypair<Backend>, signing_schemes::eddsa_t> = true;
 
 /**
  * An Ed25519 key pair signs with `eddsa_prehashed`, Ed25519ph.
@@ -1095,8 +1231,25 @@ inline constexpr bool signs_with_v<curves::ed25519::basic_keypair<Backend>, edds
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool signs_with_v<curves::ed25519::basic_keypair<Backend>, eddsa_prehashed_t> =
-    true;
+inline constexpr bool
+    signs_with_v<curves::ed25519::basic_keypair<Backend>, signing_schemes::eddsa_prehashed_t> =
+        true;
+
+/** An Ed25519 public key's formats are Ed25519's (`curves/ed25519/formats.hpp`). */
+template <>
+inline constexpr curve_id curve_of_v<curves::ed25519::public_key> = curve_id::ed25519;
+
+/**
+ * An Ed25519 key pair's formats are Ed25519's.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr curve_id curve_of_v<curves::ed25519::basic_keypair<Backend>> = curve_id::ed25519;
+
+/** An Ed25519 signature's formats are Ed25519's. */
+template <>
+inline constexpr curve_id curve_of_v<curves::ed25519::signature> = curve_id::ed25519;
 
 /**
  * An Ed25519 key pair's backend.
@@ -1114,11 +1267,12 @@ struct key_backend<curves::ed25519::basic_keypair<Backend>> {
  * primary `key_backend`'s: the key holds no backend, `crypto::verify` names one.
  */
 template <>
-inline constexpr bool verifies_with_v<curves::ed25519::public_key, eddsa_t> = true;
+inline constexpr bool verifies_with_v<curves::ed25519::public_key, signing_schemes::eddsa_t> = true;
 
 /** An Ed25519 public key verifies `eddsa_prehashed`, Ed25519ph. */
 template <>
-inline constexpr bool verifies_with_v<curves::ed25519::public_key, eddsa_prehashed_t> = true;
+inline constexpr bool
+    verifies_with_v<curves::ed25519::public_key, signing_schemes::eddsa_prehashed_t> = true;
 
 /**
  * An Ed25519 key pair's signature under `eddsa`, `curves::ed25519::signature`.
@@ -1126,7 +1280,7 @@ inline constexpr bool verifies_with_v<curves::ed25519::public_key, eddsa_prehash
  * @tparam Backend The key's backend.
  */
 template <class Backend>
-struct signature_of<curves::ed25519::basic_keypair<Backend>, eddsa_t> {
+struct signature_of<curves::ed25519::basic_keypair<Backend>, signing_schemes::eddsa_t> {
     /** The signature type. */
     using type = curves::ed25519::signature;
 };
@@ -1138,23 +1292,41 @@ struct signature_of<curves::ed25519::basic_keypair<Backend>, eddsa_t> {
  * @tparam Backend The key's backend.
  */
 template <class Backend>
-struct signature_of<curves::ed25519::basic_keypair<Backend>, eddsa_prehashed_t> {
+struct signature_of<curves::ed25519::basic_keypair<Backend>, signing_schemes::eddsa_prehashed_t> {
     /** The signature type. */
     using type = curves::ed25519::signature;
 };
 
 /** An Ed25519 public key's signature under `eddsa`, `curves::ed25519::signature`. */
 template <>
-struct signature_of<curves::ed25519::public_key, eddsa_t> {
+struct signature_of<curves::ed25519::public_key, signing_schemes::eddsa_t> {
     /** The signature type. */
     using type = curves::ed25519::signature;
 };
 
 /** An Ed25519 public key's signature under `eddsa_prehashed`, `curves::ed25519::signature`. */
 template <>
-struct signature_of<curves::ed25519::public_key, eddsa_prehashed_t> {
+struct signature_of<curves::ed25519::public_key, signing_schemes::eddsa_prehashed_t> {
     /** The signature type. */
     using type = curves::ed25519::signature;
+};
+
+/**
+ * `eddsa` on an Ed25519 public key accepts `canonical` alone (design D9): libsodium's rules.
+ */
+template <>
+struct accepted_policies<signing_schemes::eddsa_t, curves::ed25519::public_key> {
+    /** The policies. */
+    using type = policy_list<verification_policies::canonical_t>;
+};
+
+/**
+ * `eddsa_prehashed` on an Ed25519 public key accepts `canonical` alone (design D9), as `eddsa`.
+ */
+template <>
+struct accepted_policies<signing_schemes::eddsa_prehashed_t, curves::ed25519::public_key> {
+    /** The policies. */
+    using type = policy_list<verification_policies::canonical_t>;
 };
 
 /**
@@ -1162,14 +1334,15 @@ struct signature_of<curves::ed25519::public_key, eddsa_prehashed_t> {
  * steps aside.
  */
 template <>
-inline constexpr bool has_verifier_v<eddsa_t, curves::ed25519::public_key> = true;
+inline constexpr bool has_verifier_v<signing_schemes::eddsa_t, curves::ed25519::public_key> = true;
 
 /**
  * `crypto::verify` of `eddsa_prehashed` against an Ed25519 public key is Ed25519ph's, so that the
  * catch-all steps aside.
  */
 template <>
-inline constexpr bool has_verifier_v<eddsa_prehashed_t, curves::ed25519::public_key> = true;
+inline constexpr bool
+    has_verifier_v<signing_schemes::eddsa_prehashed_t, curves::ed25519::public_key> = true;
 
 /**
  * Ed25519's engine on a backend whose header does not specialise it: the family's refusal,

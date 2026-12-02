@@ -73,14 +73,14 @@
 |<<crypto-block,[.keep]`+order_reference.cpp+`>>
 
 |Prove who wrote a message posted to a relay
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::schnorr, message)+`, `+crypto::verify+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::schnorr, message)+`, `+crypto::verify+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
 |<<crypto-p2p-signed,[.keep]`+signed_message.cpp+`>>
 
 |Check a software update or a licence file
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::ecdsa_sha256, message)+`, `+public_key::from_bytes+`, `+crypto::verify+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+public_key::from_bytes+`, `+crypto::verify+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
@@ -102,7 +102,7 @@
 |<<crypto-p2p-nostr-dm,[.keep]`+ecdh_x_coordinate.cpp+`>>
 
 |Find who signed a message or a transaction without being sent their key (Ethereum's signatures)
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::ecdsa_keccak256_recoverable, message)+`, `+recover+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, message)+`, `+recover+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+` +
@@ -116,12 +116,11 @@
 `+/third_party//secp256k1+`
 |<<crypto-secp256k1-tweaks,[.keep]`+key_tweak.cpp+`>>
 
-|Store or exchange a secp256k1 key with OpenSSL or a config file
-|In `+curves::secp256k1+`: `+encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`; `+webcpp::crypto::pem::armour+`, `+unarmour+`
-|libsecp256k1, libsodium for PEM
+|Store or exchange a secp256k1 key with OpenSSL, node or a config file, or publish its x-only key (the point, compressed or not, x-only, SPKI, PKCS#8, as DER or PEM text)
+|In `+curves::secp256k1+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, and `+crypto::formats::compressed+` and `+xonly+`, on secp256k1's keys
+|libsecp256k1
 |`+/webcpp/crypto//crypto+` +
-`+/third_party//secp256k1+` +
-`+/webcpp/crypto//pem-default+`
+`+/third_party//secp256k1+`
 |<<crypto-secp256k1-formats,[.keep]`+secp256k1_key_formats.cpp+`>>
 
 |Make a peer-to-peer connection's key exchange look like random bytes (BIP 324's transport; its packets are a domain library's)
@@ -153,22 +152,30 @@
 `+/webcpp/crypto//gcm-default+`
 |<<crypto-wallets-key,[.keep]`+wallet_key.cpp+`>>
 
+|Read or write a wallet's key as WIF and its address as Base58Check text (a domain library's job)
+|In `+curves::secp256k1+`: `+crypto::decode<keypair>(crypto::formats::raw, bytes)+`, `+keypair.encode(crypto::formats::raw)+`, `+crypto::encode(crypto::formats::raw(crypto::formats::compressed), public_key)+`, with webcpp::hash's `+hash::formats::base58_with_checksum+`
+|libsecp256k1
+|`+/webcpp/crypto//crypto+` +
+`+/third_party//secp256k1+` +
+`+/webcpp/hash//base58_with_checksum+`
+|<<crypto-wallets-wif,[.keep]`+wallet_wif.cpp+`>>
+
 |Sign a Bitcoin SegWit v0 input (a domain library's job)
-|In `+curves::secp256k1+`: `+keypair::sign(crypto::ecdsa_sha256, crypto::prehashed{sighash})+`, `+to_der+`, `+is_low_s+`, `+normalize_low_s+`
+|In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{sighash})+`, `+signature.encode(crypto::formats::der)+`, `+signature.is_low_s()+`, `+signature.low_s()+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
 |<<crypto-wallets-der,[.keep]`+bitcoin_sighash.cpp+`>>
 
 |Derive a Bitcoin Taproot output key and spend by key path (a domain library's job)
-|In `+curves::secp256k1+`: `+tweak_xonly+`, `+keypair::tweak_xonly+`
+|In `+curves::secp256k1+`: `+keypair::xonly_public_key+`, `+xonly_public_key::tweak_add+`, `+xonly_public_key::verify_tweak+`, `+keypair::tweak_xonly+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
 |<<crypto-wallets-taproot,[.keep]`+taproot_tweak.cpp+`>>
 
 |Sign where allocation is restricted to the program's arena
-|In `+curves::secp256k1+`: `+keypair::from_secret(secret, resource)+`
+|In `+curves::secp256k1+`: `+keypair::from_secret(secret, resource)+`, or a stored key's `+keypair::decode(crypto::formats::pkcs8, bytes, resource)+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
@@ -194,7 +201,7 @@
 |<<crypto-overview-hash2,[.keep]`+constant_time_equal_hmac.cpp+`>>
 
 |Sign and verify with Ed25519 (RFC 8032), or with Ed25519ph a message's SHA-512 or a large message in pieces
-|In `+curves::ed25519+`: `+keypair::from_secret+`, `+keypair::generate+`, `+keypair::sign(crypto::eddsa, message)+`, `+keypair::sign(crypto::eddsa_prehashed, crypto::prehashed{digest})+`, `+crypto::verify+`; `+prehashed_signer<webcpp::hash::sha2_512>+`
+|In `+curves::ed25519+`: `+keypair::from_secret+`, `+keypair::generate+`, `+keypair::sign(crypto::signing_schemes::eddsa, message)+`, `+keypair::sign(crypto::signing_schemes::eddsa_prehashed, crypto::signing_schemes::prehashed{digest})+`, `+crypto::verify+`; `+prehashed_signer<webcpp::hash::sha2_512>+`
 |libsodium
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//ed25519-default+`
@@ -215,12 +222,11 @@
 |<<crypto-kx,[.keep]`+kx_session.cpp+`>>
 
 |Export or import an Ed25519 or X25519 key in the standard forms OpenSSL and WebCrypto use: SPKI and PKCS#8 (RFC 8410), as DER or PEM text
-|In `+curves+`: `+ed25519::encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`, the same in `+x25519+`; `+webcpp::crypto::pem::armour+`, `+unarmour+`
+|In `+curves+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, on Ed25519's and X25519's keys
 |libsodium
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//ed25519-default+` +
-`+/webcpp/crypto//x25519-default+` +
-`+/webcpp/crypto//pem-default+`
+`+/webcpp/crypto//x25519-default+`
 |<<crypto-key-formats,[.keep]`+key_formats.cpp+`>>
 
 |Encrypt messages in a chat app, on the web and natively, each with a random nonce
@@ -268,7 +274,7 @@
 |<<crypto-p256-keys,[.keep]`+p256_keys.cpp+`>>
 
 |Sign what a browser's WebCrypto verifies and verify what it signs (ECDSA on P-256 with SHA-256), low S where a protocol requires it, as webcpp::trystero's handshakes
-|In `+curves::p256+`: `+keypair::sign(crypto::ecdsa_sha256, message)+`, `+crypto::verify+`, `+is_low_s+`, `+normalize_low_s+`; `+to_der+`, `+from_der+` for X.509
+|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+crypto::verify+`, `+signature.is_low_s()+`, `+signature.low_s()+`; `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::der+` for X.509
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`
@@ -281,16 +287,22 @@
 `+/webcpp/crypto//p256-default+`
 |<<crypto-p256-ecdh,[.keep]`+p256_ecdh.cpp+`>>
 
-|Export or import a P-256 key in the forms OpenSSL and WebCrypto's spki and pkcs8 use (SPKI, PKCS#8), as DER or PEM text
-|In `+curves::p256+`: `+encode_spki+`, `+decode_spki+`, `+encode_pkcs8+`, `+decode_pkcs8+`; `+webcpp::crypto::pem::armour+`, `+unarmour+`
-|BearSSL, libsodium for PEM
+|Export or import a P-256 key in the forms OpenSSL and WebCrypto's raw, spki and pkcs8 use (the point, compressed or not, SPKI, PKCS#8), as DER or PEM text
+|In `+curves::p256+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, and `+crypto::formats::compressed+`, on P-256's keys
+|BearSSL
 |`+/webcpp/crypto//crypto+` +
-`+/webcpp/crypto//p256-default+` +
-`+/webcpp/crypto//pem-default+`
+`+/webcpp/crypto//p256-default+`
 |<<crypto-p256-formats,[.keep]`+p256_key_formats.cpp+`>>
 
+|Register a public key a browser or a device uploads as PEM, store it as the one SPKI, and verify its signatures, high S too
+|In `+curves::p256+`: `+crypto::decode<public_key>(crypto::formats::pem(crypto::formats::spki), text)+`, `+crypto::encode(crypto::formats::spki, key)+`, `+crypto::verify+` under `+crypto::verification_policies::any_s+`
+|BearSSL
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//p256-default+`
+|<<crypto-everyday-uploaded-key,[.keep]`+uploaded_key.cpp+`>>
+
 |Sign a peer-to-peer handshake a browser's WebCrypto verifies, low S, check the peer's, and derive the session key from ECDH (Trystero's protocol is webcpp::trystero's)
-|In `+curves::p256+`: `+keypair::sign(crypto::ecdsa_sha256, crypto::prehashed{digest})+`, `+is_low_s+`, `+crypto::verify+`, `+keypair::agree+`; `+webcpp::hash::hkdf+` for the key
+|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{digest})+`, `+signature.is_low_s()+`, `+crypto::verify+`, `+keypair::agree+`; `+webcpp::hash::hkdf+` for the key
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`

@@ -12,7 +12,11 @@
 // unmeasured; natively and under wasmtime, where the engine's compiler decides whether BearSSL's
 // 64-bit multiplication stays constant time. ChaCha20-Poly1305's open is measured once more as the
 // program's A/A control (chacha_open_aa), both classes the same nearly right tag, prepared by
-// the same instructions. `--case <name>` measures one case alone.
+// the same instructions. hash's Base58Check's secret decode of a WIF key (case base58_decode,
+// hash's design D4) is measured against its text: two fixed texts of one length, two compressed
+// WIF keys of Bitcoin Core's key_io_valid.json, decoded into a codecs::secret_bytes, codecs'
+// constant-time conversion, with its A/A control (base58_decode_aa); on wasip2 the decode is
+// printed and not judged, an open finding. `--case <name>` measures one case alone.
 
 #include "dudect.hpp"
 
@@ -23,6 +27,7 @@
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/signing.hpp>
+#include <webcpp/hash/base58_with_checksum.hpp>
 #include <webcpp/secure/constant_time_equal.hpp>
 
 #include <algorithm>
@@ -31,6 +36,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 namespace {
@@ -157,8 +163,8 @@ bool measure_p256(test::case_results& results, test::case_selection const& selec
     };
     if (sign) {
         auto const sign_t = test::twice(p256_count, prepare, [&] {
-            static_cast<void>(
-                pair->sign(webcpp::crypto::ecdsa_sha256, webcpp::crypto::prehashed{digest}));
+            static_cast<void>(pair->sign(webcpp::crypto::signing_schemes::ecdsa_sha256,
+                                         webcpp::crypto::signing_schemes::prehashed{digest}));
         });
         results.record("p256_sign", "p256 sign", sign_t, true,
                        {{"digest", digest.data()}, {"scalar", scalar.data()}, {"object", &*pair}});
@@ -168,6 +174,82 @@ bool measure_p256(test::case_results& results, test::case_selection const& selec
             test::twice(p256_count, prepare, [&] { static_cast<void>(pair->agree(*peer_key)); });
         results.record("p256_ecdh_x", "p256 agree", ecdh_t, true,
                        {{"peer", &*peer_key}, {"scalar", scalar.data()}, {"object", &*pair}});
+    }
+    return true;
+}
+
+/**
+ * Times hash's Base58Check's secret decode of a WIF key's text into a codecs::secret_bytes (case
+ * base58_decode), the two classes two fixed texts of one length, both valid: two compressed WIF
+ * keys of Bitcoin Core's key_io_valid.json on the main chain, whose payloads are 34 bytes; and its
+ * A/A control (base58_decode_aa), both classes the first text, prepared by the same instructions.
+ * Both texts are decoded once before any measurement: unless each gives its 34 bytes, the cases
+ * would measure the checksum's failure rather than the secret decode, and the program fails.
+ * @param results Where each case measured is recorded.
+ * @param selection The cases to measure.
+ * @return false when a text does not decode to 34 bytes, which fails the program.
+ */
+bool measure_base58(test::case_results& results, test::case_selection const& selection) {
+    bool const decode = selection.runs("base58_decode");
+    bool const control = selection.runs("base58_decode_aa");
+    if (!decode && !control) {
+        return true;
+    }
+    namespace codecs = webcpp::codecs;
+    // A decode takes under 5 microseconds natively and under wasmtime (a release build on an
+    // Apple M5 Max under load, 2026-12-01): the program's 2,000,000 measurements take about ten
+    // seconds natively and twenty under wasmtime.
+    constexpr std::string_view first_key = "L5nJeqKmpHp4P7F8ZYyjwc5a7P4d8EabuGAzfGJk7yC1BJyzNaEd";
+    constexpr std::string_view second_key = "KwuVvu6hsuEMHrfFWJQV64tRrWX3QzqHH18JuAHYqYV6dqBvNKxd";
+    static_assert(first_key.size() == second_key.size());
+    std::array<std::uint8_t, first_key.size()> first{};
+    std::array<std::uint8_t, second_key.size()> second{};
+    std::ranges::copy(first_key, first.begin());
+    std::ranges::copy(second_key, second.begin());
+    for (std::string_view const key : {first_key, second_key}) {
+        auto const payload = codecs::decode<codecs::secret_bytes<100>>(
+            webcpp::hash::formats::base58_with_checksum, key);
+        if (!payload || payload->size() != 34) {
+            std::printf("a WIF text of the base58 cases does not decode to 34 bytes\n");
+            return false;
+        }
+    }
+    std::array<std::uint8_t, first_key.size()> text{};
+    auto const measure_decode = [&](bool judged_case,
+                                    std::array<std::uint8_t, first_key.size()> const& other) {
+        return test::measure_case(
+            judged_case, count,
+            [&](int which, auto& generator) {
+                test::choose_between(which, generator, first, other, text);
+            },
+            [&] {
+                static_cast<void>(codecs::decode<codecs::secret_bytes<100>>(
+                    webcpp::hash::formats::base58_with_checksum,
+                    std::string_view{reinterpret_cast<char const*>(text.data()), text.size()}));
+            });
+    };
+#ifdef __wasip2__
+    // Under wasmtime the decode is an open finding, measured and printed but left out of the
+    // verdict on wasip2, as X25519's agreement is (dudect_sodium_test.cpp): |t| 15 to 18 there on
+    // an Apple M5 Max (2026-12-01), class 0 about 1.5 ns slower in 5 us, where its A/A control
+    // reads below 3 and the decode below 3 natively, where secure's guard sets DIT; the public
+    // decode of the same texts reads 200 to 340, the checksum alone (hash's double_sha256) below 2
+    // and base58's secret decode with no checksum 8 to 10. Its cause is codecs' secret
+    // conversion without DIT, which the WebAssembly cannot set, X25519's measured cause, not
+    // measured here. Another WASI target is judged; the A/A control is judged everywhere.
+    bool const decode_judged = false;
+    char const* const decode_note = " (wasip2: printed, not judged; an open finding)";
+#else
+    bool const decode_judged = true;
+    char const* const decode_note = "";
+#endif
+    if (decode) {
+        results.record("base58_decode", "base58 decode", measure_decode(decode_judged, second),
+                       decode_judged, {{"text", text.data()}}, decode_note);
+    }
+    if (control) {
+        results.record("base58_decode_aa", "base58 decode A/A", measure_decode(true, first), true,
+                       {{"text", text.data()}});
     }
     return true;
 }
@@ -187,6 +269,8 @@ int main(int argc, char** argv) {
                                                  "chacha_open_aa",
                                                  "p256_sign",
                                                  "p256_ecdh_x",
+                                                 "base58_decode",
+                                                 "base58_decode_aa",
                                              });
     if (!selection) {
         return 2;
@@ -235,6 +319,10 @@ int main(int argc, char** argv) {
     }
 
     if (!measure_p256(results, *selection)) {
+        return 1;
+    }
+
+    if (!measure_base58(results, *selection)) {
         return 1;
     }
 

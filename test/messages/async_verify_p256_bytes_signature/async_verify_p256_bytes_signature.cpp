@@ -42,7 +42,8 @@ int main() {
     std::array<std::uint8_t, 64> const signature{};
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
     webcpp::asio::io_context context;
-    crypto::async_verify(context.get_executor(), crypto::ecdsa_sha256, signature, message,
-                         *public_key, [](boost::system::error_code) {});
+    crypto::async_verify(context.get_executor(), crypto::signing_schemes::ecdsa_sha256,
+                         crypto::verification_policies::low_s_only, signature, message, *public_key,
+                         [](boost::system::error_code) {});
     return 0;
 }

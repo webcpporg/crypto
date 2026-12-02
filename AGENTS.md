@@ -12,9 +12,11 @@ specific to crypto.
 - **webcpp's own library** (`"port-of": null`) over C backends: BearSSL, OpenSSL, ctaes,
   libsecp256k1 and libsodium (the superproject's `/third_party//sodium`, shared with
   webcpp::hash). The algorithms are the backends'; crypto is the interface shaped as Boost.Hash2's.
-  crypto depends on config, hash and secure: the timing guard, `erase_secret`,
+  crypto depends on config, hash, secure and codecs: the timing guard, `erase_secret`,
   `constant_time_equal`, `secret<N>` and `declassify` are webcpp::secure's, with no copy and no
-  alias in crypto.
+  alias in crypto; the key formats are codecs formats, registered through `codecs::value_codec`,
+  and only `include/webcpp/crypto/formats.hpp` and each `curves/<curve>/formats.hpp` include a
+  codecs header (an include boundary).
 - **No oracle.** No original runs beside crypto: the evidence is the published vectors (the GCM
   specification's cases, Wycheproof, FIPS 197, RFC 8439 and RFC 8032, BIP340 and BIP341), the
   backends' own suites in the lane `c-suites`, and the agreement tests, which compare two backends
@@ -66,8 +68,12 @@ specific to crypto.
   form `(q | -q) >> 31`), so the public point and `agree` are checked traced by memcheck alone.
 - A test of a backend is a `.cpp` of its own per backend, never a define that changes the backend
   of one source (spec section 4.3's pitfall).
-- Every C library is upstream code, unchanged except where CODING-GUIDELINES.md chapter 5 rule 1
-  allows a security fix on the mirror's `webcpp` branch (BearSSL: 32381d6, ECDSA's nonce
-  decoding); a moved pin carries that commit. A moved pin is a change of its own (rule 12).
+- Every C library is upstream code (CODING-GUIDELINES.md chapter 5 rule 1): never modify
+  third-party code; a defect found in a dependency is reported to the owner, who submits the fix
+  upstream, and until upstream applies it the pin may point at our fork's branch carrying exactly
+  that patch. BearSSL is ae63032 of webcpporg/bearssl's branch
+  upstream/ecdsa-bits2int-constant-time: upstream 7bea48e and the ECDSA nonce fix submitted
+  upstream (bits2int, a Minerva-class leak); the pin returns to upstream once the patch is
+  applied. A moved pin is a change of its own (rule 12).
 - X25519's constant time on wasip2 is an open finding (the page's constant-time table): do not
   describe it as a pass.

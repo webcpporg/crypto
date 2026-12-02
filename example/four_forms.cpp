@@ -5,10 +5,11 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Makes RFC 6979's P-256 key pair (a published scalar, never a real key), signs "sample" with
-// crypto::ecdsa_sha256 and verifies the signature, each operation in its four forms: the member,
-// its free form, and the asynchronous member and its free form, which complete through an event
-// loop. RFC 6979's nonce makes the four signatures the same bytes, and the four verifications
-// agree.
+// crypto::signing_schemes::ecdsa_sha256 and verifies the signature, each operation in its four
+// forms: the member, its free form, and the asynchronous member and its free form, which complete
+// through an event loop. RFC 6979's nonce makes the four signatures the same bytes, and the four
+// verifications agree.
+//
 // tag::program[]
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
@@ -82,8 +83,8 @@ int main() {
 
     // tag::sign[]
     // Synchronous: the member, and its free form, which calls it.
-    auto const signature = key->sign(crypto::ecdsa_sha256, message);
-    auto const free_signature = crypto::sign(*key, crypto::ecdsa_sha256, message);
+    auto const signature = key->sign(crypto::signing_schemes::ecdsa_sha256, message);
+    auto const free_signature = crypto::sign(*key, crypto::signing_schemes::ecdsa_sha256, message);
 
     // Asynchronous: the member, and its free form, which calls it. Each runs the synchronous
     // member when it is initiated and completes through the loop, never inside the call.
@@ -91,13 +92,13 @@ int main() {
     auto const executor = loop.get_executor();
     p256::ecdsa_signature async_signature;
     p256::ecdsa_signature free_async_signature;
-    key->async_sign(executor, crypto::ecdsa_sha256, message,
+    key->async_sign(executor, crypto::signing_schemes::ecdsa_sha256, message,
                     [&](boost::system::error_code code, p256::ecdsa_signature made) {
                         if (!code) {
                             async_signature = made;
                         }
                     });
-    crypto::async_sign(executor, *key, crypto::ecdsa_sha256, message,
+    crypto::async_sign(executor, *key, crypto::signing_schemes::ecdsa_sha256, message,
                        [&](boost::system::error_code code, p256::ecdsa_signature made) {
                            if (!code) {
                                free_async_signature = made;
@@ -116,16 +117,25 @@ int main() {
 
     // tag::verify[]
     // Synchronous: the public key's member, and its free form, crypto::verify.
-    bool const verified = public_key->verify(crypto::ecdsa_sha256, *signature, message).has_value();
+    bool const verified =
+        public_key
+            ->verify(crypto::signing_schemes::ecdsa_sha256,
+                     crypto::verification_policies::low_s_only, *signature, message)
+            .has_value();
     bool const free_verified =
-        crypto::verify(crypto::ecdsa_sha256, *signature, message, *public_key).has_value();
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                       crypto::verification_policies::low_s_only, *signature, message, *public_key)
+            .has_value();
 
     // Asynchronous: the member and its free form complete with the error code alone.
     bool async_verified = false;
     bool free_async_verified = false;
-    public_key->async_verify(executor, crypto::ecdsa_sha256, *signature, message,
+    public_key->async_verify(executor, crypto::signing_schemes::ecdsa_sha256,
+                             crypto::verification_policies::low_s_only, *signature, message,
                              [&](boost::system::error_code code) { async_verified = !code; });
-    crypto::async_verify(executor, crypto::ecdsa_sha256, *signature, message, *public_key,
+    crypto::async_verify(executor, crypto::signing_schemes::ecdsa_sha256,
+                         crypto::verification_policies::low_s_only, *signature, message,
+                         *public_key,
                          [&](boost::system::error_code code) { free_async_verified = !code; });
     loop.restart();
     loop.run();  // lint-run: the program's event loop

@@ -8,14 +8,16 @@
 // equal and random_device's fill, ChaCha20-Poly1305's from_key, seal, open (good and failed)
 // and move, and P-256's key pair from_secret and generate, public key from_bytes and
 // from_coordinates, sign(ecdsa_sha256, ...) and crypto::verify of a message and of a digest,
-// to_der, from_der, normalize_low_s, is_low_s, agree, encode_spki, decode_spki, encode_pkcs8 and
-// decode_pkcs8 make no call of operator new, nor of the C library's allocator where the target lets
-// a program count it; a control proves the counter moves.
+// low_s, is_low_s, agree, and the formats (the signature's der both ways, the key's spki and its
+// compressed point, the key pair's pkcs8, each encoded into a span and decoded) make no call of
+// operator new, nor of the C library's allocator where the target lets a program count it; a
+// control proves the counter moves.
 
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/p256/formats.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/random_device.hpp>  // lint-world: a test
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/secure/constant_time_equal.hpp>
@@ -39,7 +41,7 @@ namespace {
 
 // P-256's functions, each called once: the key pair's from_secret and generate, the public key's
 // from_bytes and from_coordinates, ECDSA's eight (sign and verify each of a message and of a
-// digest), ECDH's agree and the formats' four.
+// digest), ECDH's agree and the formats' eight.
 void p256_calls() {
     namespace crypto = webcpp::crypto;
     namespace p256 = crypto::curves::p256;
@@ -57,30 +59,43 @@ void p256_calls() {
     if (!BOOST_TEST(pair.has_value())) {
         return;
     }
-    auto const signature = pair->sign(crypto::ecdsa_sha256, crypto::prehashed{digest});
-    auto const of_message = pair->sign(crypto::ecdsa_sha256, digest);
+    auto const signature = pair->sign(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::signing_schemes::prehashed{digest});
+    auto const of_message = pair->sign(crypto::signing_schemes::ecdsa_sha256, digest);
     auto const key = public_key::from_bytes(point);
     if (!BOOST_TEST(signature.has_value()) || !BOOST_TEST(of_message.has_value()) ||
         !BOOST_TEST(key.has_value())) {
         return;
     }
-    BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *signature, crypto::prehashed{digest}, *key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *signature,
+                              crypto::signing_schemes::prehashed{digest}, *key)
                    .has_value());
-    BOOST_TEST(crypto::verify(crypto::ecdsa_sha256, *of_message, digest, *key).has_value());
-    std::array<std::uint8_t, p256::max_der_size> der{};
-    auto const written = p256::to_der(*signature, der);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *of_message, digest, *key)
+                   .has_value());
+    namespace formats = crypto::formats;
+    std::array<std::uint8_t, formats::max_encoded_size<formats::der_t, p256::ecdsa_signature>>
+        der{};
+    auto const written = crypto::encode(formats::der, *signature, std::span(der));
     if (BOOST_TEST(written.has_value())) {
-        BOOST_TEST(p256::from_der(std::span(der).first(*written)).has_value());
+        BOOST_TEST(
+            crypto::decode<p256::ecdsa_signature>(formats::der, std::span(der).first(*written))
+                .has_value());
     }
-    BOOST_TEST(p256::normalize_low_s(*signature).has_value());
-    BOOST_TEST(p256::is_low_s(*signature));
+    BOOST_TEST(signature->low_s().has_value());
+    BOOST_TEST(signature->is_low_s());
     BOOST_TEST(pair->agree(*key).has_value());
-    std::array<std::uint8_t, p256::max_spki_size> spki{};
-    std::array<std::uint8_t, p256::max_pkcs8_size> pkcs8{};
-    BOOST_TEST(p256::encode_spki(*key, spki).has_value());
-    BOOST_TEST(p256::decode_spki<crypto::backends::bearssl>(spki).has_value());
-    BOOST_TEST(p256::encode_pkcs8(*pair, pkcs8).has_value());
-    BOOST_TEST(p256::decode_pkcs8<crypto::backends::bearssl>(pkcs8).has_value());
+    std::array<std::uint8_t, formats::max_encoded_size<formats::spki_t<>, public_key>> spki{};
+    std::array<std::uint8_t, formats::max_encoded_size<formats::pkcs8_t, keypair>> pkcs8{};
+    std::array<std::uint8_t, 33> compressed{};
+    BOOST_TEST(crypto::encode(formats::spki, *key, std::span(spki)).has_value());
+    BOOST_TEST(crypto::decode<public_key>(formats::spki, spki).has_value());
+    BOOST_TEST(
+        crypto::encode(formats::raw(formats::compressed), *key, std::span(compressed)).has_value());
+    BOOST_TEST(crypto::decode<public_key>(formats::raw, compressed).has_value());
+    BOOST_TEST(crypto::encode(formats::pkcs8, *pair, std::span(pkcs8)).has_value());
+    BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, pkcs8).has_value());
 }
 
 }  // namespace

@@ -4,22 +4,25 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// Ed25519ph on libsodium, the scheme crypto::eddsa_prehashed and the streaming signer
-// curves::ed25519::prehashed_signer:
+// Ed25519ph on libsodium, the scheme crypto::signing_schemes::eddsa_prehashed and the streaming
+// signer curves::ed25519::prehashed_signer:
 // - rfc8032_ph: RFC 8032 section 7.3's test, the message "abc" given to the signer in one piece and
 //   in two, signed into the RFC's signature, a curves::ed25519::signature, and verified with
-//   verify(signature, public_key), the signature first, of that type, and the key a
+//   verify(canonical, signature, public_key), the policy first, the signature of that type, and
+//   the key a
 //   curves::ed25519::public_key; the key's bytes, and 63 bytes, refused as a signature by
 //   from_bytes; a signature changed in one bit and a different message refused.
-// - rfc8032_ph_scheme: the same key pair signs crypto::prehashed{sha512("abc")} with
-//   sign(crypto::eddsa_prehashed, ...) into the RFC's signature, which crypto::verify and the
-//   key's verify accept under the scheme; a flipped byte of the signature or of the digest is
-//   invalid_signature.
+// - rfc8032_ph_scheme: the same key pair signs crypto::signing_schemes::prehashed{sha512("abc")}
+// with
+//   sign(crypto::signing_schemes::eddsa_prehashed, ...) into the RFC's signature, which
+//   crypto::verify and the key's verify accept under the scheme; a flipped byte of the signature or
+//   of the digest is invalid_signature.
 // - streaming_equals_scheme: for messages of 0, 1, 64 and 1000 bytes, given whole and in pieces
 //   of 1 and of 7 bytes, the signer's signature is the scheme's of the message's SHA-512, and each
 //   verifies the other's.
-// - not_interchangeable: an Ed25519ph signature does not verify under crypto::eddsa, nor an
-//   Ed25519 one under crypto::eddsa_prehashed.
+// - not_interchangeable: an Ed25519ph signature does not verify under
+// crypto::signing_schemes::eddsa, nor an
+//   Ed25519 one under crypto::signing_schemes::eddsa_prehashed.
 // - typed: the scheme's and the signer's results are curves::ed25519::signature; can_sign takes
 //   a 64-byte marker alone, and only with an Ed25519 key pair.
 // - moved_from: a moved-from key pair signs nothing under the scheme (invalid_state).
@@ -126,22 +129,27 @@ void rfc8032_ph() {
         auto const signature = signing.sign(*key);
         BOOST_TEST(signature && *signature == expected);
         auto verifying = begun(pieces);
-        BOOST_TEST(verifying.verify(expected, public_key).has_value());
+        BOOST_TEST(verifying.verify(crypto::verification_policies::canonical, expected, public_key)
+                       .has_value());
     }
 
     // Changed in one bit, the signature is refused; so is another message.
     auto changed = expected_bytes;
     changed[40] ^= 0x01U;
     auto verifying = begun(two_pieces);
-    BOOST_TEST(
-        verifying.verify(ed25519::signature::from_bytes(changed).value(), public_key).error() ==
-        crypto::error::invalid_signature);
+    BOOST_TEST(verifying
+                   .verify(crypto::verification_policies::canonical,
+                           ed25519::signature::from_bytes(changed).value(), public_key)
+                   .error() == crypto::error::invalid_signature);
     auto other = begun({{0x61, 0x62}});
-    BOOST_TEST(other.verify(expected, public_key).error() == crypto::error::invalid_signature);
+    BOOST_TEST(
+        other.verify(crypto::verification_policies::canonical, expected, public_key).error() ==
+        crypto::error::invalid_signature);
 
     // Ed25519ph's signature is not Ed25519's of the same message.
-    BOOST_TEST(crypto::verify(crypto::eddsa, expected, abc, public_key).error() ==
-               crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, expected, abc, public_key)
+                   .error() == crypto::error::invalid_signature);
 
     // The arguments in the other order, (public_key, signature): the key's 32 bytes are no
     // signature, refused by from_bytes (bytes where the signature goes do not compile); the
@@ -172,7 +180,8 @@ void spent_and_moved() {
     BOOST_TEST(signing.sign(*key).error() == crypto::error::invalid_state);
     auto const public_key = ed25519::public_key::from_bytes(test::from_hex(public_key_hex));
     BOOST_TEST(public_key &&
-               signing.verify(ed25519::signature::from_bytes(test::from_hex(signature_hex)).value(),
+               signing.verify(crypto::verification_policies::canonical,
+                              ed25519::signature::from_bytes(test::from_hex(signature_hex)).value(),
                               *public_key)
                        .error() == crypto::error::invalid_state);
 
@@ -204,38 +213,52 @@ void rfc8032_ph_scheme() {
     auto const expected = rfc_signature();
     std::array<std::uint8_t, 3> const abc{0x61, 0x62, 0x63};
     auto const digest = sha512(abc);
-    crypto::prehashed const marker{digest};
+    crypto::signing_schemes::prehashed const marker{digest};
 
-    auto const signature = key.sign(crypto::eddsa_prehashed, marker);
+    auto const signature = key.sign(crypto::signing_schemes::eddsa_prehashed, marker);
     BOOST_TEST(signature && *signature == expected);
-    auto const signed_free = crypto::sign(key, crypto::eddsa_prehashed, marker);
+    auto const signed_free = crypto::sign(key, crypto::signing_schemes::eddsa_prehashed, marker);
     BOOST_TEST(signed_free && *signed_free == expected);
-    BOOST_TEST(crypto::verify(crypto::eddsa_prehashed, expected, marker, public_key).has_value());
-    BOOST_TEST(public_key.verify(crypto::eddsa_prehashed, expected, marker).has_value());
-    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::eddsa_prehashed, expected, marker,
-                                                        public_key, ed25519::strict)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+                              crypto::verification_policies::canonical, expected, marker,
+                              public_key)
                    .has_value());
     BOOST_TEST(public_key
-                   .verify<crypto::backends::sodium>(crypto::eddsa_prehashed, expected, marker,
-                                                     ed25519::strict)
+                   .verify(crypto::signing_schemes::eddsa_prehashed,
+                           crypto::verification_policies::canonical, expected, marker)
+                   .has_value());
+    BOOST_TEST(crypto::verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa_prehashed,
+                                                        crypto::verification_policies::canonical,
+                                                        expected, marker, public_key)
+                   .has_value());
+    BOOST_TEST(public_key
+                   .verify<crypto::backends::sodium>(crypto::signing_schemes::eddsa_prehashed,
+                                                     crypto::verification_policies::canonical,
+                                                     expected, marker)
                    .has_value());
 
     // A flipped byte of the signature, and of the digest, are refused.
     auto changed_signature = test::from_hex(signature_hex);
     changed_signature[5] ^= 0x01U;
     auto const changed = ed25519::signature::from_bytes(changed_signature).value();
-    BOOST_TEST(crypto::verify(crypto::eddsa_prehashed, changed, marker, public_key).error() ==
-               crypto::error::invalid_signature);
-    BOOST_TEST(public_key.verify(crypto::eddsa_prehashed, changed, marker).error() ==
-               crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+                              crypto::verification_policies::canonical, changed, marker, public_key)
+                   .error() == crypto::error::invalid_signature);
+    BOOST_TEST(public_key
+                   .verify(crypto::signing_schemes::eddsa_prehashed,
+                           crypto::verification_policies::canonical, changed, marker)
+                   .error() == crypto::error::invalid_signature);
     auto changed_digest = digest;
     changed_digest[0] ^= 0x01U;
-    BOOST_TEST(crypto::verify(crypto::eddsa_prehashed, expected, crypto::prehashed{changed_digest},
-                              public_key)
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+                              crypto::verification_policies::canonical, expected,
+                              crypto::signing_schemes::prehashed{changed_digest}, public_key)
                    .error() == crypto::error::invalid_signature);
-    BOOST_TEST(
-        public_key.verify(crypto::eddsa_prehashed, expected, crypto::prehashed{changed_digest})
-            .error() == crypto::error::invalid_signature);
+    BOOST_TEST(public_key
+                   .verify(crypto::signing_schemes::eddsa_prehashed,
+                           crypto::verification_policies::canonical, expected,
+                           crypto::signing_schemes::prehashed{changed_digest})
+                   .error() == crypto::error::invalid_signature);
 }
 
 /** The message in pieces of `piece_size` bytes, the last one shorter. */
@@ -260,7 +283,8 @@ void streaming_equals_scheme() {
             message[index] = static_cast<std::uint8_t>((index * 31U) + 7U);
         }
         auto const digest = sha512(message);
-        auto const scheme_signature = key.sign(crypto::eddsa_prehashed, crypto::prehashed{digest});
+        auto const scheme_signature = key.sign(crypto::signing_schemes::eddsa_prehashed,
+                                               crypto::signing_schemes::prehashed{digest});
         if (!BOOST_TEST(scheme_signature.has_value())) {
             continue;
         }
@@ -274,10 +298,14 @@ void streaming_equals_scheme() {
             auto const streamed = signing.sign(key);
             BOOST_TEST(streamed && *streamed == *scheme_signature);
             auto verifying = begun(pieces);
-            BOOST_TEST(verifying.verify(*scheme_signature, public_key).has_value());
+            BOOST_TEST(
+                verifying
+                    .verify(crypto::verification_policies::canonical, *scheme_signature, public_key)
+                    .has_value());
             if (streamed) {
-                BOOST_TEST(crypto::verify(crypto::eddsa_prehashed, *streamed,
-                                          crypto::prehashed{digest}, public_key)
+                BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+                                          crypto::verification_policies::canonical, *streamed,
+                                          crypto::signing_schemes::prehashed{digest}, public_key)
                                .has_value());
             }
         }
@@ -288,48 +316,63 @@ void not_interchangeable() {
     auto const key = rfc_key();
     auto const public_key = rfc_public_key();
     std::array<std::uint8_t, 3> const abc{0x61, 0x62, 0x63};
-    auto const prehashed_signature_value =
-        key.sign(crypto::eddsa_prehashed, crypto::prehashed{sha512(abc)}).value();
-    BOOST_TEST(crypto::verify(crypto::eddsa, prehashed_signature_value, abc, public_key).error() ==
-               crypto::error::invalid_signature);
-    BOOST_TEST(crypto::verify(crypto::eddsa_prehashed, key.sign(crypto::eddsa, abc).value(),
-                              crypto::prehashed{sha512(abc)}, public_key)
+    auto const prehashed_signature_value = key.sign(crypto::signing_schemes::eddsa_prehashed,
+                                                    crypto::signing_schemes::prehashed{sha512(abc)})
+                                               .value();
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, prehashed_signature_value,
+                              abc, public_key)
+                   .error() == crypto::error::invalid_signature);
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa_prehashed,
+                              crypto::verification_policies::canonical,
+                              key.sign(crypto::signing_schemes::eddsa, abc).value(),
+                              crypto::signing_schemes::prehashed{sha512(abc)}, public_key)
                    .error() == crypto::error::invalid_signature);
 }
 
 void typed() {
     auto const key = rfc_key();
     std::array<std::uint8_t, 64> const digest{};
-    crypto::prehashed const marker{digest};
-    static_assert(std::is_same_v<decltype(key.sign(crypto::eddsa_prehashed, marker)),
-                                 boost::system::result<ed25519::signature>>);
+    crypto::signing_schemes::prehashed const marker{digest};
+    static_assert(
+        std::is_same_v<decltype(key.sign(crypto::signing_schemes::eddsa_prehashed, marker)),
+                       boost::system::result<ed25519::signature>>);
     static_assert(std::is_same_v<decltype(std::declval<signer&>().sign(key)),
                                  boost::system::result<ed25519::signature>>);
     static_assert(
-        std::is_same_v<crypto::detail::signature_of_t<ed25519::keypair, crypto::eddsa_prehashed_t>,
+        std::is_same_v<crypto::detail::signature_of_t<ed25519::keypair,
+                                                      crypto::signing_schemes::eddsa_prehashed_t>,
                        ed25519::signature>);
-    static_assert(std::is_same_v<
-                  crypto::detail::signature_of_t<ed25519::public_key, crypto::eddsa_prehashed_t>,
-                  ed25519::signature>);
     static_assert(
-        crypto::can_sign<ed25519::keypair, crypto::eddsa_prehashed_t, crypto::prehashed<64>>);
-    static_assert(!crypto::can_sign<ed25519::keypair, crypto::eddsa_prehashed_t,
+        std::is_same_v<crypto::detail::signature_of_t<ed25519::public_key,
+                                                      crypto::signing_schemes::eddsa_prehashed_t>,
+                       ed25519::signature>);
+    static_assert(crypto::can_sign<ed25519::keypair, crypto::signing_schemes::eddsa_prehashed_t,
+                                   crypto::signing_schemes::prehashed<64>>);
+    static_assert(!crypto::can_sign<ed25519::keypair, crypto::signing_schemes::eddsa_prehashed_t,
                                     std::span<std::uint8_t const>>);
-    static_assert(!crypto::can_sign<ed25519::keypair, crypto::eddsa_prehashed_t, digest_bytes>);
+    static_assert(!crypto::can_sign<ed25519::keypair, crypto::signing_schemes::eddsa_prehashed_t,
+                                    digest_bytes>);
+    static_assert(!crypto::can_sign<ed25519::keypair, crypto::signing_schemes::eddsa_prehashed_t,
+                                    crypto::signing_schemes::prehashed<32>>);
     static_assert(
-        !crypto::can_sign<ed25519::keypair, crypto::eddsa_prehashed_t, crypto::prehashed<32>>);
-    static_assert(!crypto::can_sign<crypto::curves::p256::keypair, crypto::eddsa_prehashed_t,
-                                    crypto::prehashed<64>>);
-    static_assert(!crypto::can_sign<crypto::curves::secp256k1::keypair, crypto::eddsa_prehashed_t,
-                                    crypto::prehashed<64>>);
-    static_assert(crypto::can_verify<crypto::eddsa_prehashed_t, ed25519::signature,
-                                     crypto::prehashed<64>, ed25519::public_key>);
-    static_assert(!crypto::can_verify<crypto::eddsa_prehashed_t, ed25519::signature, digest_bytes,
-                                      ed25519::public_key>);
-    static_assert(crypto::detail::has_verifier_v<crypto::eddsa_prehashed_t, ed25519::public_key>);
+        !crypto::can_sign<crypto::curves::p256::keypair, crypto::signing_schemes::eddsa_prehashed_t,
+                          crypto::signing_schemes::prehashed<64>>);
+    static_assert(!crypto::can_sign<crypto::curves::secp256k1::keypair,
+                                    crypto::signing_schemes::eddsa_prehashed_t,
+                                    crypto::signing_schemes::prehashed<64>>);
+    static_assert(crypto::can_verify<crypto::signing_schemes::eddsa_prehashed_t,
+                                     crypto::verification_policies::canonical_t, ed25519::signature,
+                                     crypto::signing_schemes::prehashed<64>, ed25519::public_key>);
+    static_assert(!crypto::can_verify<crypto::signing_schemes::eddsa_prehashed_t,
+                                      crypto::verification_policies::canonical_t,
+                                      ed25519::signature, digest_bytes, ed25519::public_key>);
+    static_assert(crypto::detail::has_verifier_v<crypto::signing_schemes::eddsa_prehashed_t,
+                                                 ed25519::public_key>);
     // eddsa still takes no marker.
-    static_assert(!crypto::can_sign<ed25519::keypair, crypto::eddsa_t, crypto::prehashed<64>>);
-    BOOST_TEST(key.sign(crypto::eddsa_prehashed, marker).has_value());
+    static_assert(!crypto::can_sign<ed25519::keypair, crypto::signing_schemes::eddsa_t,
+                                    crypto::signing_schemes::prehashed<64>>);
+    BOOST_TEST(key.sign(crypto::signing_schemes::eddsa_prehashed, marker).has_value());
 }
 
 void moved_from() {
@@ -337,9 +380,13 @@ void moved_from() {
     ed25519::keypair const taken = std::move(key);
     std::array<std::uint8_t, 64> const digest{};
     // NOLINTNEXTLINE(bugprone-use-after-move,clang-analyzer-cplusplus.Move): tested
-    BOOST_TEST(key.sign(crypto::eddsa_prehashed, crypto::prehashed{digest}).error() ==
-               crypto::error::invalid_state);
-    BOOST_TEST(taken.sign(crypto::eddsa_prehashed, crypto::prehashed{digest}).has_value());
+    BOOST_TEST(key.sign(crypto::signing_schemes::eddsa_prehashed,
+                        crypto::signing_schemes::prehashed{digest})
+                   .error() == crypto::error::invalid_state);
+    BOOST_TEST(taken
+                   .sign(crypto::signing_schemes::eddsa_prehashed,
+                         crypto::signing_schemes::prehashed{digest})
+                   .has_value());
 }
 
 }  // namespace

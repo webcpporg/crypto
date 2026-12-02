@@ -6,14 +6,16 @@
 
 /**
  P-256, NIST's curve of FIPS 186-5 (secp256r1): a key pair made from its 32-byte scalar, which
- `secret()` gives back, or drawn from the system's generator, and a public key validated once, as
- SEC 1's uncompressed point;
- ECDSA over SHA-256 with RFC 6979's nonce, `key.sign(crypto::ecdsa_sha256, input)` and
- `crypto::verify(crypto::ecdsa_sha256, signature, input, public_key)`, the input a message, hashed
- inside, or `crypto::prehashed{digest}`, the signature a `curves::p256::ecdsa_signature`: signing
- gives low S, verification accepts high and low S; the signature's DER form, and low S as two
- functions, `normalize_low_s` and `is_low_s`;
- ECDH's `agree`, the shared point's raw x coordinate, as WebCrypto's `deriveBits` gives it.
+ `secret()` gives back, or drawn from the system's generator, and a public key validated once,
+ kept as SEC 1's uncompressed point and made from it or from the compressed point;
+ ECDSA over SHA-256 with RFC 6979's nonce, `key.sign(crypto::signing_schemes::ecdsa_sha256, input)`
+ and `crypto::verify(crypto::signing_schemes::ecdsa_sha256, policy, signature, input, public_key)`,
+ the input a message, hashed inside, or `crypto::signing_schemes::prehashed{digest}`, the
+ signature a `curves::p256::ecdsa_signature`: signing gives low S, verification under
+ `crypto::verification_policies::low_s_only` accepts low S alone and under `any_s` both; low S as
+ the members `is_low_s()` and `low_s()` of the signature; ECDH's `agree`, the shared point's raw x
+ coordinate, as WebCrypto's `deriveBits` gives it. The keys' and the signature's formats (SPKI,
+ PKCS#8, PEM, the signature's DER) are `<webcpp/crypto/curves/p256/formats.hpp>`'s.
 
  The family's default backend, BearSSL on every target, is included when the program links it;
  a program that uses the family without linking it stops where it calls it, with the Jamfile
@@ -28,7 +30,9 @@
 
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
+#include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -60,46 +64,112 @@ inline constexpr std::size_t public_key_size = 65;
 inline constexpr std::size_t digest_size = 32;
 /** The size of a signature, r || s (IEEE P1363, WebCrypto's form). */
 inline constexpr std::size_t signature_size = 64;
-/** The longest strict DER encoding of a signature. */
-inline constexpr std::size_t max_der_size = 72;
 
 }  // namespace webcpp::crypto::curves::p256
 
 namespace webcpp::crypto::detail {
 
+/**
+ * Whether a P-256 ECDSA signature passes the verification policy's check, made on the public
+ * signature before any backend call: r and s in range, 0 < r, s < n, under both policies, and
+ * under `low_s_only` s at most (n - 1) / 2 too (design D9).
+ *
+ * @tparam Policy `verification_policies::low_s_only_t` or `verification_policies::any_s_t`.
+ * @param signature_bytes The signature's 64 bytes, r then s.
+ * @return Whether the backend is to verify it; false is `invalid_signature`.
+ */
+template <class Policy>
+[[nodiscard]] bool p256_policy_admits(
+    std::span<std::uint8_t const, curves::p256::signature_size> signature_bytes) noexcept {
+    if (!p_curve_signature_in_range<families::p256>(signature_bytes)) {
+        return false;
+    }
+    if constexpr (std::is_same_v<Policy, verification_policies::low_s_only_t>) {
+        return p_curve_low_s<families::p256>(
+            signature_bytes.template last<curves::p256::coordinate_size>());
+    } else {
+        static_assert(std::is_same_v<Policy, verification_policies::any_s_t>,
+                      "webcpp::crypto: P-256 verifies under crypto::verification_policies::"
+                      "low_s_only or any_s.");
+        return true;
+    }
+}
+
 /** The tag of `curves::p256::ecdsa_signature`. */
 struct p256_ecdsa_signature_tag {
     /** No recovery id. */
     static constexpr bool recoverable = false;
+    /** ECDSA: `is_low_s()` and `low_s()`. */
+    static constexpr bool ecdsa = true;
+
+    /**
+     * Whether a signature is in its low-S form: 0 < r < n and 0 < s <= (n - 1) / 2. Arithmetic on
+     * public bytes, with no backend; the one predicate `low_s_only` applies as well.
+     *
+     * @param signature_bytes The signature's 64 bytes, r then s.
+     * @return Whether it is low S.
+     */
+    [[nodiscard]] static bool is_low_s(
+        std::span<std::uint8_t const, curves::p256::signature_size> signature_bytes) noexcept {
+        return p256_policy_admits<verification_policies::low_s_only_t>(signature_bytes);
+    }
+
+    /**
+     * The low-S form of a signature: s replaced by n - s when it is above (n - 1) / 2. Arithmetic
+     * on public bytes, with no backend.
+     *
+     * @param signature_bytes The signature's 64 bytes, r then s.
+     * @return The bytes with s at most (n - 1) / 2; `invalid_signature` when r or s is 0 or not
+     * below n.
+     */
+    [[nodiscard]] static boost::system::result<
+        std::array<std::uint8_t, curves::p256::signature_size>>
+    low_s(std::span<std::uint8_t const, curves::p256::signature_size> signature_bytes) noexcept {
+        if (!p_curve_signature_in_range<families::p256>(signature_bytes)) {
+            return error::invalid_signature;
+        }
+        std::array<std::uint8_t, curves::p256::signature_size> low_bytes{};
+        std::ranges::copy(signature_bytes, low_bytes.begin());
+        auto const s_value = signature_bytes.last<curves::p256::coordinate_size>();
+        if (!p_curve_low_s<families::p256>(s_value)) {
+            p_curve_negate_scalar<families::p256>(
+                s_value, std::span(low_bytes).last<curves::p256::coordinate_size>());
+        }
+        return low_bytes;
+    }
 };
 
 /**
- * Verifies an ECDSA signature over SHA-256 with a P-256 point on `Backend`: the work of
- * `basic_public_key::verify` and of `crypto::verify` of `ecdsa_sha256`, which hold the guard.
+ * Verifies an ECDSA signature over SHA-256 with a P-256 point on `Backend` under `Policy`: the
+ * work of `basic_public_key::verify` and of `crypto::verify` of `ecdsa_sha256`, which hold the
+ * guard and have checked the policy.
  *
  * @tparam Backend The key's backend.
- * @tparam Input A message or `crypto::prehashed<32>`; anything else stops the build.
+ * @tparam Policy `verification_policies::low_s_only_t` or `verification_policies::any_s_t`.
+ * @tparam Input A message or `crypto::signing_schemes::prehashed<32>`; anything else stops the
+ * build.
  * @param signature_bytes The signature's 64 bytes, r then s.
  * @param signing_input The signed message, hashed with SHA-256 here, or the marker of its digest.
  * @param point_bytes The public key's point, validated when the key was made.
- * @return Nothing; `invalid_signature` for a signature out of range or that does not verify.
+ * @return Nothing; `invalid_signature` for a signature out of range, a high S under `low_s_only`,
+ * both refused before the backend, and a signature that does not verify.
  */
-template <class Backend, class Input>
+template <class Backend, class Policy, class Input>
 [[nodiscard]] boost::system::result<void> p256_verify(
     std::span<std::uint8_t const, curves::p256::signature_size> signature_bytes,
     Input const& signing_input,
     std::span<std::uint8_t const, curves::p256::public_key_size> point_bytes) noexcept {
-    check_input<ecdsa_sha256_t, Input, Backend>();
-    if constexpr (input_valid_v<ecdsa_sha256_t, Input, Backend>) {
+    check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
+    if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
         using engine = p_curve_engine<families::p256, Backend>;
+        if (!p256_policy_admits<Policy>(signature_bytes)) {
+            return error::invalid_signature;
+        }
         std::array<std::uint8_t, curves::p256::digest_size> digest_bytes{};
         if constexpr (is_prehashed_v<Input>) {
             std::ranges::copy(signing_input.digest, digest_bytes.begin());
         } else {
             digest_bytes = sha256_of(message_bytes(signing_input));
-        }
-        if (!p_curve_signature_in_range<families::p256>(signature_bytes)) {
-            return error::invalid_signature;
         }
         if (!engine::verify(point_bytes, digest_bytes, signature_bytes)) {
             return error::invalid_signature;
@@ -116,11 +186,11 @@ template <class Backend, class Input>
 namespace webcpp::crypto::curves::p256 {
 
 /**
- * A P-256 ECDSA signature, 64 bytes, r then s: what `sign(crypto::ecdsa_sha256, ...)` gives and
- * `crypto::verify(crypto::ecdsa_sha256, ...)` takes.
+ * A P-256 ECDSA signature, 64 bytes, r then s: what `sign` gives under
+ * `crypto::signing_schemes::ecdsa_sha256` and `crypto::verify` of that scheme takes.
  *
  * Each of r and s is 32 bytes big-endian (IEEE P1363, WebCrypto's form). `from_bytes` checks the
- * size alone; whether r and s are in range, and s low, is verification's and `normalize_low_s`'s
+ * size alone; whether r and s are in range, and s low, is verification's and `low_s()`'s
  * judgment.
  */
 using ecdsa_signature = detail::basic_signature<detail::p256_ecdsa_signature_tag, signature_size>;
@@ -148,26 +218,44 @@ public:
     using name_type = families::p256;
     /** The backend. */
     using backend_type = Backend;
-    /** The size of the encoded point. */
+    /** The size of the encoded point, uncompressed. */
     static constexpr std::size_t public_key_size = p256::public_key_size;
     /** The size of a coordinate. */
     static constexpr std::size_t coordinate_size = p256::coordinate_size;
 
     /**
      * Makes a public key from SEC 1's uncompressed point, as WebCrypto's `exportKey("raw")`
-     * writes it.
+     * writes it, or from its compressed point, on every backend.
      *
-     * @param uncompressed_point 65 bytes: 04, x, y.
-     * @return The public key; `invalid_public_key` for another size, another first byte (the
-     * compressed form included), a coordinate not below p or a point off the curve.
+     * A compressed point's y is computed by the backend, a square root modulo p on public data
+     * (BearSSL's internal big integers, since BearSSL decodes uncompressed points alone), and the
+     * point is then checked as an uncompressed one is.
+     *
+     * @param encoded_point 65 bytes, 04, x, y; or 33 bytes, 02 or 03 by y's parity, then x.
+     * @return The public key; `invalid_public_key` for another size, a first byte that is not its
+     * size's (the hybrid forms 06 and 07 included), a coordinate not below p, an x that is no
+     * point's, or a point off the curve.
      */
     [[nodiscard]] static boost::system::result<basic_public_key> from_bytes(
-        std::span<std::uint8_t const> uncompressed_point) noexcept {
+        std::span<std::uint8_t const> encoded_point) noexcept {
         secure::timing_guard const timing_scope;
-        if (uncompressed_point.size() != public_key_size || uncompressed_point[0] != 0x04) {
+        if (encoded_point.size() == 1 + coordinate_size) {
+            if (encoded_point[0] != 0x02 && encoded_point[0] != 0x03) {
+                return error::invalid_public_key;
+            }
+            std::array<std::uint8_t, public_key_size> point_bytes{0x04};
+            auto const x_coordinate = encoded_point.subspan(1).template first<coordinate_size>();
+            std::ranges::copy(x_coordinate, point_bytes.begin() + 1);
+            if (!engine::decompress(encoded_point[0], x_coordinate,
+                                    std::span(point_bytes).template last<coordinate_size>())) {
+                return error::invalid_public_key;
+            }
+            return checked(point_bytes);
+        }
+        if (encoded_point.size() != public_key_size || encoded_point[0] != 0x04) {
             return error::invalid_public_key;
         }
-        return checked(uncompressed_point.template first<public_key_size>());
+        return checked(encoded_point.template first<public_key_size>());
     }
 
     /**
@@ -198,41 +286,103 @@ public:
     }
 
     /**
-     * Verifies an ECDSA signature over SHA-256 with this key:
-     * `crypto::verify(crypto::ecdsa_sha256, signature_value, signing_input, key)`, of which it is
-     * the member form, with the same work, results and refusals.
+     * The compressed point, as OpenSSL's `POINT_CONVERSION_COMPRESSED` writes it: copied from the
+     * point the key holds, with no backend call.
      *
-     * A high S and a low S are both accepted, as FIPS 186-5 and WebCrypto accept them; a protocol
-     * that requires low S checks `curves::p256::is_low_s` too.
+     * @return 33 bytes: 02 when y is even, 03 when it is odd, then x.
+     */
+    [[nodiscard]] std::array<std::uint8_t, 1 + coordinate_size> compressed() const noexcept {
+        std::array<std::uint8_t, 1 + coordinate_size> compressed_point{};
+        compressed_point[0] = static_cast<std::uint8_t>(0x02U | (point_.back() & 1U));
+        std::ranges::copy(std::span<std::uint8_t const>(point_).subspan(1, coordinate_size),
+                          compressed_point.begin() + 1);
+        return compressed_point;
+    }
+
+    /**
+     * Encodes the key in `format`, as `crypto::encode(format, key)` does.
      *
-     * @tparam Scheme `crypto::ecdsa_sha256_t`; another scheme stops the build.
+     * The formats are `formats::raw`, the uncompressed point, 65 bytes (`raw(formats::compressed)`
+     * 33), `formats::spki`, RFC 5480's 91 bytes (`spki(formats::compressed)` 59), and
+     * `formats::pem(formats::spki)`, their PEM. Defined by
+     * `<webcpp/crypto/curves/p256/formats.hpp>`: without it, the call is the compiler's "deduced
+     * return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_public_key>());
+
+    /**
+     * Decodes a public key from `input` in `format`, as `crypto::decode<basic_public_key>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/p256/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<basic_public_key>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_public_key, Format, Input>());
+
+    /**
+     * Verifies an ECDSA signature over SHA-256 with this key under a verification policy:
+     * `crypto::verify(crypto::signing_schemes::ecdsa_sha256, verification_policy, signature_value,
+     * signing_input, key)`, of which it is the member form, with the same work, results and
+     * refusals.
+     *
+     * Under `crypto::verification_policies::low_s_only` a high S is refused before any backend
+     * call, as a signature crypto made is checked; under `any_s` a high S and a low S are both
+     * accepted, as FIPS 186-5 and WebCrypto accept them, for a signature a browser or a passkey
+     * made.
+     *
+     * @tparam Scheme `crypto::signing_schemes::ecdsa_sha256_t`; another scheme stops the build.
+     * @tparam Policy `crypto::verification_policies::low_s_only_t` or `any_s_t`; anything else
+     * stops the build.
      * @tparam Signature `curves::p256::ecdsa_signature`; another type, bytes included, stops the
      * build.
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
-     * empty included, or `crypto::prehashed<32>`; anything else stops the build.
-     * @param signing_scheme `crypto::ecdsa_sha256`.
+     * empty included, or `crypto::signing_schemes::prehashed<32>`; anything else stops the build.
+     * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
+     * @param verification_policy `crypto::verification_policies::low_s_only` or `any_s`.
      * @param signature_value The signature, r then s (IEEE P1363, WebCrypto's form); bytes from a
      * peer are made into one by `curves::p256::ecdsa_signature::from_bytes`.
      * @param signing_input The signed message, hashed with SHA-256 inside the call; or
-     * `crypto::prehashed{digest}`, its 32-byte SHA-256 digest.
-     * @return Nothing; `invalid_signature` for an r or an s that is 0 or not below n, and a
-     * signature that does not verify.
+     * `crypto::signing_schemes::prehashed{digest}`, its 32-byte SHA-256 digest.
+     * @return Nothing; `invalid_signature` for an r or an s that is 0 or not below n, a high S
+     * under `low_s_only`, and a signature that does not verify.
      */
-    template <class Scheme, class Signature, class Input>
+    template <class Scheme, class Policy, class Signature, class Input>
     [[nodiscard]] boost::system::result<void> verify([[maybe_unused]] Scheme signing_scheme,
+                                                     [[maybe_unused]] Policy verification_policy,
                                                      Signature const& signature_value,
                                                      Input const& signing_input) const noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(std::is_same_v<Scheme, ecdsa_sha256_t>,
-                      "webcpp::crypto: a P-256 public key verifies crypto::ecdsa_sha256.");
+        static_assert(
+            std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>,
+            "webcpp::crypto: a P-256 public key verifies crypto::signing_schemes::ecdsa_sha256.");
         static_assert(!detail::asynchronous_backend_v<Backend>,
                       "webcpp::crypto: verify on this backend completes asynchronously: call "
                       "async_verify.");
-        if constexpr (std::is_same_v<Scheme, ecdsa_sha256_t> &&
+        if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> &&
                       !detail::asynchronous_backend_v<Backend>) {
-            return detail::p256_verify<Backend>(
-                detail::checked_signature_bytes<ecdsa_signature, ecdsa_sha256_t>(signature_value),
-                signing_input, point_);
+            if constexpr (detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
+                                               basic_public_key>()) {
+                return detail::p256_verify<Backend, Policy>(
+                    detail::checked_signature_bytes<ecdsa_signature,
+                                                    signing_schemes::ecdsa_sha256_t>(
+                        signature_value),
+                    signing_input, point_);
+            } else {
+                // Never compiled into a program: check_policy stopped the build.
+                return error::invalid_signature;
+            }
         } else {
             // Never compiled into a program: an assertion above stopped the build.
             return error::invalid_signature;
@@ -240,37 +390,94 @@ public:
     }
 
     /**
-     * Verifies an ECDSA signature over SHA-256 with this key, asynchronously: `verify` run when the
-     * operation is initiated, its result posted to `completion_executor`; the member form of the
-     * free `crypto::async_verify`, with the same arguments and this key, which calls it.
+     * Stops the build: a `verify` of the arity before the verification policies,
+     * `key.verify(scheme, signature, input)`, with no policy after the scheme; the message names
+     * the policies `crypto::signing_schemes::ecdsa_sha256` takes on a P-256 key.
+     *
+     * @tparam Scheme A scheme tag.
+     * @tparam Signature The signature's type, which is no policy.
+     * @tparam Input The input's type.
+     * @param signing_scheme The scheme.
+     * @param signature_value The signature.
+     * @param signing_input The message or the marker.
+     * @return Never: the call does not compile.
+     */
+    template <class Scheme, class Signature, class Input>
+        requires(detail::is_scheme_v<Scheme> && !detail::is_policy_v<Signature>)
+    [[nodiscard]] boost::system::result<void> verify(
+        [[maybe_unused]] Scheme signing_scheme, [[maybe_unused]] Signature const& signature_value,
+        [[maybe_unused]] Input const& signing_input) const noexcept {
+        detail::refuse_missing_policy<Scheme, basic_public_key>();
+        return error::invalid_signature;
+    }
+
+    /**
+     * Verifies an ECDSA signature over SHA-256 with this key under a verification policy,
+     * asynchronously: `verify` run when the operation is initiated, its result posted to
+     * `completion_executor`; the member form of the free `crypto::async_verify`, with the same
+     * arguments and this key, which calls it.
      *
      * The key and the bytes the input views are the caller's until the completion; the signature
-     * is copied.
+     * is copied. On a backend that completes by itself, crypto applies the policy before the engine
+     * is called, as `verify` does: a high S under `low_s_only` completes with `invalid_signature`
+     * and the engine is never called.
      *
      * Declared here and defined in `<webcpp/crypto/async.hpp>`, which a program includes to call
      * it, with `<library>/webcpp/asio//asio` in its Jamfile; without it, the call is the compiler's
      * "deduced return type used before it is defined".
      *
      * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
-     * @tparam Scheme `crypto::ecdsa_sha256_t`; another scheme stops the build.
+     * @tparam Scheme `crypto::signing_schemes::ecdsa_sha256_t`; another scheme stops the build.
+     * @tparam Policy `crypto::verification_policies::low_s_only_t` or `any_s_t`; anything else
+     * stops the build.
      * @tparam Signature `curves::p256::ecdsa_signature`; another type, bytes included, stops the
      * build.
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
-     * empty included, or `crypto::prehashed<32>`; anything else stops the build.
+     * empty included, or `crypto::signing_schemes::prehashed<32>`; anything else stops the build.
      * @tparam CompletionToken Any completion token for the signature `completion_token` states.
      * @param completion_executor The executor the completion is posted to.
-     * @param signing_scheme `crypto::ecdsa_sha256`.
+     * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
+     * @param verification_policy `crypto::verification_policies::low_s_only` or `any_s`.
      * @param signature_value The signature, r then s (IEEE P1363, WebCrypto's form).
-     * @param signing_input The signed message, or `crypto::prehashed{digest}`, its 32-byte SHA-256
-     * digest.
+     * @param signing_input The signed message, or `crypto::signing_schemes::prehashed{digest}`, its
+     * 32-byte SHA-256 digest.
      * @param completion_token The completion token, of signature `void(boost::system::error_code)`:
-     * `invalid_signature` for an r or an s that is 0 or not below n, and one that does not verify.
+     * `invalid_signature` for an r or an s that is 0 or not below n, a high S under `low_s_only`,
+     * and one that does not verify.
      * @return What the completion token's `async_result` gives.
      */
-    template <class Executor, class Scheme, class Signature, class Input, class CompletionToken>
+    template <class Executor, class Scheme, class Policy, class Signature, class Input,
+              class CompletionToken>
     auto async_verify(Executor const& completion_executor, Scheme signing_scheme,
-                      Signature const& signature_value, Input const& signing_input,
-                      CompletionToken&& completion_token) const;
+                      Policy verification_policy, Signature const& signature_value,
+                      Input const& signing_input, CompletionToken&& completion_token) const;
+
+    /**
+     * Stops the build: an `async_verify` of the arity before the verification policies,
+     * `key.async_verify(executor, scheme, signature, input, token)`, with no policy after the
+     * scheme; the message names the policies `crypto::signing_schemes::ecdsa_sha256` takes on a
+     * P-256 key.
+     *
+     * @tparam Executor The executor's type.
+     * @tparam Scheme A scheme tag.
+     * @tparam Signature The signature's type, which is no policy.
+     * @tparam Input The input's type.
+     * @tparam CompletionToken The completion token's type.
+     * @param completion_executor The executor.
+     * @param signing_scheme The scheme.
+     * @param signature_value The signature.
+     * @param signing_input The message or the marker.
+     * @param completion_token The completion token.
+     */
+    template <class Executor, class Scheme, class Signature, class Input, class CompletionToken>
+        requires(detail::is_scheme_v<Scheme> && !detail::is_policy_v<Signature>)
+    void async_verify([[maybe_unused]] Executor const& completion_executor,
+                      [[maybe_unused]] Scheme signing_scheme,
+                      [[maybe_unused]] Signature const& signature_value,
+                      [[maybe_unused]] Input const& signing_input,
+                      [[maybe_unused]] CompletionToken&& completion_token) const {
+        detail::refuse_missing_policy<Scheme, basic_public_key>();
+    }
 
     /**
      * Whether two keys are the same point.
@@ -508,13 +715,13 @@ public:
      * drawn: the same key and input give the same signature), S always low, at most (n - 1) / 2,
      * as libsecp256k1 signs: the signature is normalized after it is made.
      *
-     * @tparam Scheme `crypto::ecdsa_sha256_t`; another scheme stops the build.
+     * @tparam Scheme `crypto::signing_schemes::ecdsa_sha256_t`; another scheme stops the build.
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
-     * empty included, or `crypto::prehashed<32>`; anything else stops the build.
-     * @param signing_scheme `crypto::ecdsa_sha256`.
+     * empty included, or `crypto::signing_schemes::prehashed<32>`; anything else stops the build.
+     * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
      * @param signing_input The message, hashed with SHA-256 inside the call, as WebCrypto's ECDSA
-     * with SHA-256 hashes it; or `crypto::prehashed{digest}`, its 32-byte SHA-256 digest, signed as
-     * given.
+     * with SHA-256 hashes it; or `crypto::signing_schemes::prehashed{digest}`, its 32-byte SHA-256
+     * digest, signed as given.
      * @return The signature, `curves::p256::ecdsa_signature`, r then s (IEEE P1363, WebCrypto's
      * form); `invalid_state` moved from; `backend_failure`, which a valid key pair cannot cause.
      */
@@ -522,12 +729,13 @@ public:
     [[nodiscard]] boost::system::result<detail::signature_of_t<basic_keypair, Scheme>> sign(
         [[maybe_unused]] Scheme signing_scheme, Input const& signing_input) const noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(std::is_same_v<Scheme, ecdsa_sha256_t>,
-                      "webcpp::crypto: a P-256 key signs with crypto::ecdsa_sha256.");
+        static_assert(
+            std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>,
+            "webcpp::crypto: a P-256 key signs with crypto::signing_schemes::ecdsa_sha256.");
         static_assert(!detail::asynchronous_backend_v<Backend>,
                       "webcpp::crypto: sign on this backend completes asynchronously: call "
                       "async_sign.");
-        if constexpr (std::is_same_v<Scheme, ecdsa_sha256_t> &&
+        if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> &&
                       !detail::asynchronous_backend_v<Backend>) {
             detail::check_input<Scheme, Input, Backend>();
             if constexpr (detail::input_valid_v<Scheme, Input, Backend>) {
@@ -559,13 +767,14 @@ public:
      * "deduced return type used before it is defined".
      *
      * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
-     * @tparam Scheme `crypto::ecdsa_sha256_t`; another scheme stops the build.
+     * @tparam Scheme `crypto::signing_schemes::ecdsa_sha256_t`; another scheme stops the build.
      * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
-     * empty included, or `crypto::prehashed<32>`; anything else stops the build.
+     * empty included, or `crypto::signing_schemes::prehashed<32>`; anything else stops the build.
      * @tparam CompletionToken Any completion token for the signature `completion_token` states.
      * @param completion_executor The executor the completion is posted to.
-     * @param signing_scheme `crypto::ecdsa_sha256`.
-     * @param signing_input The message, hashed with SHA-256, or `crypto::prehashed{digest}`.
+     * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
+     * @param signing_input The message, hashed with SHA-256, or
+     * `crypto::signing_schemes::prehashed{digest}`.
      * @param completion_token The completion token, of signature
      * `void(boost::system::error_code, curves::p256::ecdsa_signature)`: r then s, S low; on an
      * error the signature of zeros (`invalid_state`, `backend_failure`).
@@ -634,6 +843,38 @@ public:
     auto async_agree(Executor const& completion_executor, basic_public_key<Backend> const& peer_key,
                      CompletionToken&& completion_token) const;
 
+    /**
+     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)` does.
+     *
+     * The formats are `formats::raw`, its secret scalar (`secret()` under the format's name),
+     * `formats::pkcs8`, RFC 5208's 138 bytes around RFC 5915's ECPrivateKey, and
+     * `formats::pem(formats::pkcs8)`, their PEM; each result is secret. Defined by
+     * `<webcpp/crypto/curves/p256/formats.hpp>`: without it, the call is the compiler's "deduced
+     * return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, key_pair)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_keypair>());
+
+    /**
+     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>` does.
+     *
+     * Defined by `<webcpp/crypto/curves/p256/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes, or a text for a PEM.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_keypair, Format, Input>());
+
 private:
     basic_keypair() noexcept = default;
 
@@ -672,136 +913,44 @@ private:
 /** The key pair on the default backend. */
 using keypair = basic_keypair<>;
 
-/**
- * Encodes a signature as strict DER, the ECDSA-Sig-Value SEQUENCE of two INTEGERs that X.509
- * and OpenSSL carry.
- *
- * @tparam Backend The backend that encodes; by default the family's.
- * @param signature_value The signature.
- * @param der_output At least `max_der_size` bytes, whatever this signature's length; nothing is
- * written on an error.
- * @return The number of bytes written, 8 to `max_der_size`; `invalid_input_size` when
- * `der_output` is shorter than `max_der_size`; `invalid_signature` when r or s is 0 or not below
- * n.
- */
-template <class Backend = default_backend_t<families::p256>>
-[[nodiscard]] boost::system::result<std::size_t> to_der(
-    ecdsa_signature const& signature_value, std::span<std::uint8_t> der_output) noexcept {
-    secure::timing_guard const timing_scope;
-    using engine = detail::p_curve_engine<families::p256, Backend>;
-    if (der_output.size() < max_der_size) {
-        return error::invalid_input_size;
-    }
-    std::span<std::uint8_t const, signature_size> const signature_bytes(signature_value.bytes());
-    if (!detail::p_curve_signature_in_range<families::p256>(signature_bytes)) {
-        return error::invalid_signature;
-    }
-    std::array<std::uint8_t, max_der_size> der_bytes{};
-    std::size_t const der_length = engine::to_der(signature_bytes, der_bytes);
-    std::ranges::copy(std::span<std::uint8_t const>(der_bytes).first(der_length),
-                      der_output.begin());
-    return der_length;
-}
-
-/**
- * Decodes a strict DER signature to its raw form: only the encoding `to_der` writes is accepted.
- *
- * @tparam Backend The backend that decodes; by default the family's.
- * @param der_signature The encoding, exactly: nothing may follow it.
- * @return The signature, r then s; `invalid_signature` for anything that is not strict DER (a
- * needless zero byte, a long length where a short one holds it, a negative integer, bytes after
- * it, nothing), and for an r or an s that is 0 or not below n.
- */
-template <class Backend = default_backend_t<families::p256>>
-[[nodiscard]] boost::system::result<ecdsa_signature> from_der(
-    std::span<std::uint8_t const> der_signature) noexcept {
-    secure::timing_guard const timing_scope;
-    using engine = detail::p_curve_engine<families::p256, Backend>;
-    if (der_signature.empty()) {
-        return error::invalid_signature;
-    }
-    std::array<std::uint8_t, signature_size> signature_bytes{};
-    if (!engine::from_der(der_signature, signature_bytes) ||
-        !detail::p_curve_signature_in_range<families::p256>(signature_bytes)) {
-        return error::invalid_signature;
-    }
-    return detail::signature_access::of<ecdsa_signature>(signature_bytes);
-}
-
-/**
- * The low-S form of a signature: s replaced by n - s when s is above (n - 1) / 2, returned
- * unchanged otherwise.
- *
- * Both forms verify with `crypto::verify`; `sign` gives the low form already, so this is for a
- * signature made elsewhere, such as WebCrypto's, whose S may be high. Arithmetic on public bytes,
- * with no backend.
- *
- * @param signature_value The signature.
- * @return The signature with s at most (n - 1) / 2; `invalid_signature` when r or s is 0 or not
- * below n.
- */
-[[nodiscard]] inline boost::system::result<ecdsa_signature> normalize_low_s(
-    ecdsa_signature const& signature_value) noexcept {
-    std::span<std::uint8_t const, signature_size> const signature_bytes(signature_value.bytes());
-    if (!detail::p_curve_signature_in_range<families::p256>(signature_bytes)) {
-        return error::invalid_signature;
-    }
-    std::array<std::uint8_t, signature_size> normalized_signature = signature_value.bytes();
-    auto const s_value = signature_bytes.last<coordinate_size>();
-    if (!detail::p_curve_low_s<families::p256>(s_value)) {
-        detail::p_curve_negate_scalar<families::p256>(
-            s_value, std::span(normalized_signature).last<coordinate_size>());
-    }
-    return detail::signature_access::of<ecdsa_signature>(normalized_signature);
-}
-
-/**
- * Whether a signature is in its low-S form, as a protocol that requires low S checks what it
- * receives before `crypto::verify`, which accepts both forms; `sign` gives the low form.
- *
- * Arithmetic on public bytes, with no backend; it does not verify the signature.
- *
- * @param signature_value The signature.
- * @return True exactly when 0 < r < n and 0 < s <= (n - 1) / 2.
- */
-[[nodiscard]] inline bool is_low_s(ecdsa_signature const& signature_value) noexcept {
-    std::span<std::uint8_t const, signature_size> const signature_bytes(signature_value.bytes());
-    return detail::p_curve_signature_in_range<families::p256>(signature_bytes) &&
-           detail::p_curve_low_s<families::p256>(signature_bytes.last<coordinate_size>());
-}
-
 }  // namespace webcpp::crypto::curves::p256
 
 namespace webcpp::crypto {
 
 /**
- * Verifies an ECDSA signature over SHA-256 with a P-256 public key.
+ * Verifies an ECDSA signature over SHA-256 with a P-256 public key under a verification policy.
  *
- * The key's own `verify` is its member form, with the same work. A high S and a low S are both
- * accepted, as FIPS 186-5 and WebCrypto accept them (WebCrypto's own signatures may be high); a
- * protocol that requires low S checks `curves::p256::is_low_s` too.
+ * The key's own `verify` is its member form, with the same work. Under
+ * `crypto::verification_policies::low_s_only` a high S is refused before any backend call: the
+ * policy of a signature crypto made, whose S is low. Under `any_s` a high S and a low S are both
+ * accepted, as FIPS 186-5 and WebCrypto accept them: the policy of a signature a browser's
+ * WebCrypto or a passkey made, whose S may be high.
  *
  * @tparam Backend The key's backend, which verifies: deduced from the key, or named first, as on
  * every curve, when it is the key's (another backend matches no overload).
+ * @tparam Policy `crypto::verification_policies::low_s_only_t` or `any_s_t`; anything else stops
+ * the build.
  * @tparam Signature `curves::p256::ecdsa_signature`; another type, a signature of another curve
  * or bytes, stops the build.
  * @tparam Input A message, bytes that convert to `std::span<std::uint8_t const>`, of any size,
- * empty included, or `crypto::prehashed<32>`; anything else stops the build.
- * @param signing_scheme `crypto::ecdsa_sha256`.
+ * empty included, or `crypto::signing_schemes::prehashed<32>`; anything else stops the build.
+ * @param signing_scheme `crypto::signing_schemes::ecdsa_sha256`.
+ * @param verification_policy `crypto::verification_policies::low_s_only` or `any_s`.
  * @param signature_value The signature, r then s (IEEE P1363, WebCrypto's form); bytes from a
  * peer are made into one by `curves::p256::ecdsa_signature::from_bytes`, and DER by
- * `curves::p256::from_der`.
+ * `crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)`.
  * @param signing_input The signed message, hashed with SHA-256 inside the call; or
- * `crypto::prehashed{digest}`, its 32-byte SHA-256 digest.
+ * `crypto::signing_schemes::prehashed{digest}`, its 32-byte SHA-256 digest.
  * @param public_key The signer's public key.
- * @return Nothing; `invalid_signature` for an r or an s that is 0 or not below n, refused before
- * the backend, and a signature that does not verify. A digest whose value modulo n is 0 (32 zero
- * bytes, or n itself), which no SHA-256 of a message gives in practice, is refused too: BearSSL's
- * verification refuses a zero multiplier.
+ * @return Nothing; `invalid_signature` for an r or an s that is 0 or not below n, and a high S
+ * under `low_s_only`, refused before the backend, and a signature that does not verify. A digest
+ * whose value modulo n is 0 (32 zero bytes, or n itself), which no SHA-256 of a message gives in
+ * practice, is refused too: BearSSL's verification refuses a zero multiplier.
  */
-template <class Backend, class Signature, class Input>
+template <class Backend, class Policy, class Signature, class Input>
 [[nodiscard]] boost::system::result<void> verify(
-    [[maybe_unused]] ecdsa_sha256_t signing_scheme, Signature const& signature_value,
+    [[maybe_unused]] signing_schemes::ecdsa_sha256_t signing_scheme,
+    [[maybe_unused]] Policy verification_policy, Signature const& signature_value,
     Input const& signing_input,
     curves::p256::basic_public_key<Backend> const& public_key) noexcept {
     secure::timing_guard const timing_scope;
@@ -809,10 +958,16 @@ template <class Backend, class Signature, class Input>
                   "webcpp::crypto: verify on this backend completes asynchronously: call "
                   "async_verify.");
     if constexpr (!detail::asynchronous_backend_v<Backend>) {
-        return detail::p256_verify<Backend>(
-            detail::checked_signature_bytes<curves::p256::ecdsa_signature, ecdsa_sha256_t>(
-                signature_value),
-            signing_input, detail::p_curve_access::point(public_key));
+        if constexpr (detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
+                                           curves::p256::basic_public_key<Backend>>()) {
+            return detail::p256_verify<Backend, Policy>(
+                detail::checked_signature_bytes<curves::p256::ecdsa_signature,
+                                                signing_schemes::ecdsa_sha256_t>(signature_value),
+                signing_input, detail::p_curve_access::point(public_key));
+        } else {
+            // Never compiled into a program: check_policy stopped the build.
+            return error::invalid_signature;
+        }
     } else {
         // Never compiled into a program: the assertion above stopped the build.
         return error::invalid_signature;
@@ -824,12 +979,33 @@ template <class Backend, class Signature, class Input>
 namespace webcpp::crypto::detail {
 
 /**
+ * A P-256 public key's formats are P-256's (`curves/p256/formats.hpp`).
+ *
+ * @tparam Backend The key's backend.
+ */
+template <class Backend>
+inline constexpr curve_id curve_of_v<curves::p256::basic_public_key<Backend>> = curve_id::p256;
+
+/**
+ * A P-256 key pair's formats are P-256's.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr curve_id curve_of_v<curves::p256::basic_keypair<Backend>> = curve_id::p256;
+
+/** A P-256 ECDSA signature's formats are P-256's. */
+template <>
+inline constexpr curve_id curve_of_v<curves::p256::ecdsa_signature> = curve_id::p256;
+
+/**
  * A P-256 key pair signs with ECDSA over SHA-256.
  *
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool signs_with_v<curves::p256::basic_keypair<Backend>, ecdsa_sha256_t> = true;
+inline constexpr bool
+    signs_with_v<curves::p256::basic_keypair<Backend>, signing_schemes::ecdsa_sha256_t> = true;
 
 /**
  * A P-256 public key verifies ECDSA over SHA-256.
@@ -837,8 +1013,9 @@ inline constexpr bool signs_with_v<curves::p256::basic_keypair<Backend>, ecdsa_s
  * @tparam Backend The public key's backend.
  */
 template <class Backend>
-inline constexpr bool verifies_with_v<curves::p256::basic_public_key<Backend>, ecdsa_sha256_t> =
-    true;
+inline constexpr bool
+    verifies_with_v<curves::p256::basic_public_key<Backend>, signing_schemes::ecdsa_sha256_t> =
+        true;
 
 /**
  * A P-256 key pair's signature under ECDSA over SHA-256, `curves::p256::ecdsa_signature`.
@@ -846,7 +1023,7 @@ inline constexpr bool verifies_with_v<curves::p256::basic_public_key<Backend>, e
  * @tparam Backend The key's backend.
  */
 template <class Backend>
-struct signature_of<curves::p256::basic_keypair<Backend>, ecdsa_sha256_t> {
+struct signature_of<curves::p256::basic_keypair<Backend>, signing_schemes::ecdsa_sha256_t> {
     /** The signature type. */
     using type = curves::p256::ecdsa_signature;
 };
@@ -857,7 +1034,7 @@ struct signature_of<curves::p256::basic_keypair<Backend>, ecdsa_sha256_t> {
  * @tparam Backend The key's backend.
  */
 template <class Backend>
-struct signature_of<curves::p256::basic_public_key<Backend>, ecdsa_sha256_t> {
+struct signature_of<curves::p256::basic_public_key<Backend>, signing_schemes::ecdsa_sha256_t> {
     /** The signature type. */
     using type = curves::p256::ecdsa_signature;
 };
@@ -885,14 +1062,27 @@ struct key_backend<curves::p256::basic_public_key<Backend>> {
 };
 
 /**
+ * ECDSA over SHA-256 on a P-256 public key accepts `low_s_only` and `any_s` (design D9): the
+ * first for a signature crypto made, the second for WebCrypto's and a passkey's, whose S may be
+ * high.
+ *
+ * @tparam Backend The public key's backend.
+ */
+template <class Backend>
+struct accepted_policies<signing_schemes::ecdsa_sha256_t, curves::p256::basic_public_key<Backend>> {
+    /** The policies. */
+    using type = policy_list<verification_policies::low_s_only_t, verification_policies::any_s_t>;
+};
+
+/**
  * `crypto::verify` of ECDSA over SHA-256 against a P-256 public key is P-256's, so that the
  * catch-all steps aside.
  *
  * @tparam Backend The public key's backend.
  */
 template <class Backend>
-inline constexpr bool has_verifier_v<ecdsa_sha256_t, curves::p256::basic_public_key<Backend>> =
-    true;
+inline constexpr bool
+    has_verifier_v<signing_schemes::ecdsa_sha256_t, curves::p256::basic_public_key<Backend>> = true;
 
 /**
  * P-256's engine on a backend whose header does not specialise it: the family's refusal, which
@@ -914,6 +1104,12 @@ struct p_curve_engine<families::p256, Backend> {
     /** Never called; fails closed. */
     template <class... Arguments>
     [[nodiscard]] static bool valid_point(Arguments&&... /*arguments*/) noexcept {
+        return false;
+    }
+
+    /** Never called; fails closed: nothing written. */
+    template <class... Arguments>
+    [[nodiscard]] static bool decompress(Arguments&&... /*arguments*/) noexcept {
         return false;
     }
 

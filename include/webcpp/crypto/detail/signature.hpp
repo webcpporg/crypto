@@ -15,6 +15,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/error.hpp>
 
 #include <boost/system/result.hpp>
@@ -40,7 +41,9 @@ struct signature_access;
  * alone, and by the `sign` of its curve and scheme.
  *
  * @tparam Tag The type's tag, an empty struct with `static constexpr bool recoverable`, true
- * for a signature whose last byte is a recovery id.
+ * for a signature whose last byte is a recovery id, and `static constexpr bool ecdsa`, true for
+ * the tags of the ECDSA signatures, which also have the static functions `is_low_s` and `low_s`
+ * over the signature's bytes that the members of the same names call.
  * @tparam Size The signature's size in bytes.
  */
 template <class Tag, std::size_t Size>
@@ -55,7 +58,7 @@ public:
     /**
      * Makes a signature from its bytes, as a peer sends them. The size alone is checked (design
      * R2): whether the values it holds are in range is verification's judgment, so a signature
-     * `verify` refuses may still be made, normalised and refused with its curve's policy.
+     * `verify` refuses may still be made, normalised and refused under its verification policy.
      *
      * @param signature_bytes `size` bytes.
      * @return The signature; `invalid_signature` for another size.
@@ -90,6 +93,73 @@ public:
     {
         return signature_bytes_[Size - 1];
     }
+
+    /**
+     * Whether the signature is in its low-S form: 0 < r < n and 0 < s <= (n - 1) / 2, n the
+     * group order. A recoverable signature also needs a recovery id of 0 to 3. The verdict is
+     * arithmetic on public bytes; it does not verify the signature. Only an ECDSA signature has
+     * it (another's type has no such member), and a protocol that requires low S checks what it
+     * receives with it before `crypto::verify`, whose policy `low_s_only` refuses a high S too.
+     *
+     * @return Whether the signature is low S; false for an r or an s that is 0 or not below n.
+     */
+    [[nodiscard]] bool is_low_s() const noexcept
+        requires Tag::ecdsa
+    {
+        return Tag::is_low_s(std::span<std::uint8_t const, Size>(signature_bytes_));
+    }
+
+    /**
+     * The signature's low-S form: s replaced by n - s when it is above (n - 1) / 2; a low-S
+     * signature is returned as it is. A recoverable signature's recovery id has its bit 0 flipped
+     * then, so that it recovers the same key. Both forms verify under `any_s`, and
+     * `sign` gives the low form already, so this is for a signature made elsewhere, such as
+     * WebCrypto's. Only an ECDSA signature has it.
+     *
+     * @return The low-S signature; `invalid_signature` when r or s is 0 or not below n, or a
+     * recovery id is above 3.
+     */
+    [[nodiscard]] boost::system::result<basic_signature> low_s() const noexcept
+        requires Tag::ecdsa
+    {
+        auto const low_form = Tag::low_s(std::span<std::uint8_t const, Size>(signature_bytes_));
+        if (low_form.has_error()) {
+            return low_form.error();
+        }
+        basic_signature made_signature;
+        std::ranges::copy(low_form.unsafe_value(), made_signature.signature_bytes_.begin());
+        return made_signature;
+    }
+
+    /**
+     * Encodes the signature in `format`, as `crypto::encode(format, signature)` does.
+     *
+     * The formats are `formats::raw`, its bytes, and, for an ECDSA signature, `formats::der`.
+     * Defined by `<webcpp/crypto/formats.hpp>`, which the curve's formats header includes:
+     * without it, the call is the compiler's "deduced return type used before it is defined".
+     *
+     * @tparam Format The format's type.
+     * @param format The format.
+     * @return What `crypto::encode(format, signature)` returns.
+     */
+    template <class Format>
+    [[nodiscard]] auto encode(Format const& format) const
+        noexcept(detail::encode_is_noexcept<Format, basic_signature>());
+
+    /**
+     * Decodes a signature from `input` in `format`, as `crypto::decode<T>` does.
+     *
+     * Defined by `<webcpp/crypto/formats.hpp>`, as `encode` is.
+     *
+     * @tparam Format The format's type.
+     * @tparam Input The input's type: bytes.
+     * @param format The format.
+     * @param input The encoding.
+     * @return What `crypto::decode<T>(format, input)` returns.
+     */
+    template <class Format, class Input>
+    [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
+        detail::decode_is_noexcept<basic_signature, Format, Input>());
 
     /**
      * Whether two signatures hold the same bytes; a signature is public, so the comparison need

@@ -15,16 +15,17 @@
 // cases that need no secret nonce of the vector's are refused at parsing (a sign_error case that
 // needs one is counted as skipped). tweak: the 5 valid cases verify after their tweaks, the
 // error case's tweak is refused. sig_agg: the 4 valid cases give the vector's signature, which
-// crypto::verify(crypto::schnorr, ...) accepts under the aggregate key, and a partial signature not
-// below the group order is refused. The vectors' secret nonces (sign_verify's and tweak's
-// secnonces, det_sign_vectors.json, nonce_gen_vectors.json) are not reachable through crypto's
-// interface by design: a secret_nonce exists only from generate_nonce, with fresh randomness;
-// libsecp256k1's own tests run them in the c-suites lane. Round trips: 2-of-2 and 3-of-3 over
-// seeded key pairs and messages, plain and with an x-only tweak, each partial signature verified,
-// the aggregate verified with crypto::verify(crypto::schnorr, ...), and a partial signature changed
-// in one bit refused. The nonce: consumed by partial_sign, refused when used again or given to
-// another key pair. The refusals of a moved-from key pair, of sizes and of workspaces; every
-// workspace is zero afterwards.
+// crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...)
+// accepts under the aggregate key, and a partial signature not below the group order is refused.
+// The vectors' secret nonces (sign_verify's and tweak's secnonces, det_sign_vectors.json,
+// nonce_gen_vectors.json) are not reachable through crypto's interface by design: a secret_nonce
+// exists only from generate_nonce, with fresh randomness; libsecp256k1's own tests run them in the
+// c-suites lane. Round trips: 2-of-2 and 3-of-3 over seeded key pairs and messages, plain and with
+// an x-only tweak, each partial signature verified, the aggregate verified with
+// crypto::verify(crypto::signing_schemes::schnorr, crypto::verification_policies::canonical, ...),
+// and a partial signature changed in one bit refused. The nonce: consumed by partial_sign, refused
+// when used again or given to another key pair. The refusals of a moved-from key pair, of sizes and
+// of workspaces; every workspace is zero afterwards.
 
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/curves/secp256k1/musig.hpp>
@@ -233,7 +234,7 @@ void key_agg() {
         auto const signers = keys_at(keys, c.at("key_indices").as_array());
         auto const key = aggregated(signers);
         valid += static_cast<int>(
-            BOOST_TEST(std::ranges::equal(key.xonly_public_key(), hex(c.at("expected")))));
+            BOOST_TEST(std::ranges::equal(key.xonly_public_key().bytes(), hex(c.at("expected")))));
     }
     int refused = 0;
     for (auto const& c : doc.at("error_test_cases").as_array()) {
@@ -510,9 +511,11 @@ void sig_agg() {
             continue;
         }
         BOOST_TEST(std::ranges::equal(signature->bytes(), hex(c.at("expected"))));
-        aggregated_count += static_cast<int>(
-            BOOST_TEST(crypto::verify(crypto::schnorr, *signature, message, key.xonly_public_key())
-                           .has_value()));
+        aggregated_count +=
+            static_cast<int>(BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                                       crypto::verification_policies::canonical,
+                                                       *signature, message, key.xonly_public_key())
+                                            .has_value()));
     }
     int refused = 0;
     for (auto const& c : doc.at("error_test_cases").as_array()) {
@@ -607,13 +610,16 @@ void aggregate_verifies(std::span<musig::partial_signature const> parts,
         musig::partial_signature_aggregate(signing_session, parts, signature_space);
     BOOST_TEST(all_zero(signature_space));
     if (BOOST_TEST(signature.has_value())) {
-        BOOST_TEST(crypto::verify(crypto::schnorr, *signature, message, key.xonly_public_key())
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                  crypto::verification_policies::canonical, *signature, message,
+                                  key.xonly_public_key())
                        .has_value());
         auto other_message = message;
         other_message[0] ^= 0x01U;
-        BOOST_TEST(
-            crypto::verify(crypto::schnorr, *signature, other_message, key.xonly_public_key())
-                .error() == crypto::error::invalid_signature);
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::schnorr,
+                                  crypto::verification_policies::canonical, *signature,
+                                  other_message, key.xonly_public_key())
+                       .error() == crypto::error::invalid_signature);
     }
 }
 
@@ -837,7 +843,7 @@ void aggregate_key_forms() {
     };
     auto key = aggregated(keys);
     auto const full = key.full_public_key().compressed();
-    BOOST_TEST(std::ranges::equal(std::span(full).subspan(1), key.xonly_public_key()));
+    BOOST_TEST(std::ranges::equal(std::span(full).subspan(1), key.xonly_public_key().bytes()));
     scalar tweak_bytes{};
     tweak_bytes[31] = 7;
     auto const before = key.full_public_key();

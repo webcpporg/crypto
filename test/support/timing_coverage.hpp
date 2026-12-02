@@ -611,12 +611,6 @@ void cover_async_ed25519(std::string const& backend) {
                                            *public_key, counted);
         deliver();
     });
-    covered("ed25519::async_verify with its policy" + on, "crypto::async_verify", [&] {
-        crypto::async_verify<backend_type>(executor, crypto::signing_schemes::eddsa,
-                                           crypto::verification_policies::canonical, kept, message,
-                                           *public_key, counted);
-        deliver();
-    });
     covered("ed25519::async_verify with a zero signature" + on, "crypto::async_verify", [&] {
         crypto::async_verify<backend_type>(executor, crypto::signing_schemes::eddsa,
                                            crypto::verification_policies::canonical, zero_signature,
@@ -628,12 +622,6 @@ void cover_async_ed25519(std::string const& backend) {
         deliver();
     });
     covered("ed25519::public_key::async_verify" + on, [&] {
-        public_key->template async_verify<backend_type>(executor, crypto::signing_schemes::eddsa,
-                                                        crypto::verification_policies::canonical,
-                                                        kept, message, counted);
-        deliver();
-    });
-    covered("ed25519::public_key::async_verify with its policy" + on, [&] {
         public_key->template async_verify<backend_type>(executor, crypto::signing_schemes::eddsa,
                                                         crypto::verification_policies::canonical,
                                                         kept, message, counted);
@@ -656,7 +644,7 @@ void cover_async_ed25519(std::string const& backend) {
         made->async_sign(executor, crypto::signing_schemes::eddsa, message, counted);
         deliver();
     });
-    BOOST_TEST_EQ(completions, 16);
+    BOOST_TEST_EQ(completions, 14);
 }
 
 /**

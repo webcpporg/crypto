@@ -691,13 +691,6 @@ void cover_ed25519_prehashed() {
                                          marker, counted);
         deliver();
     });
-    covered("ed25519::public_key::async_verify under eddsa_prehashed with its policy on sodium",
-            [&] {
-                public_key->async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
-                                                 crypto::verification_policies::canonical,
-                                                 *signature, marker, counted);
-                deliver();
-            });
     covered("ed25519 crypto::async_verify under eddsa_prehashed on sodium",
             "crypto::async_verify(eddsa_prehashed_t", [&] {
                 crypto::async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
@@ -705,14 +698,14 @@ void cover_ed25519_prehashed() {
                                              marker, *public_key, counted);
                 deliver();
             });
-    covered("ed25519 crypto::async_verify under eddsa_prehashed with its policy on sodium",
+    covered("ed25519 crypto::async_verify under eddsa_prehashed with a zero signature on sodium",
             "crypto::async_verify(eddsa_prehashed_t", [&] {
                 crypto::async_verify<sodium>(executor, crypto::signing_schemes::eddsa_prehashed,
                                              crypto::verification_policies::canonical,
                                              zero_signature, marker, *public_key, counted);
                 deliver();
             });
-    BOOST_TEST_EQ(completions, 6);
+    BOOST_TEST_EQ(completions, 5);
 
     [[maybe_unused]] keypair const taken(std::move(*made));
     covered("ed25519::basic_keypair::sign under eddsa_prehashed moved from on sodium", [&] {

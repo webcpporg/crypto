@@ -103,10 +103,16 @@ constexpr bytes32 one = [] {
     return value;
 }();
 constexpr bytes32 zero{};
+constexpr bytes32 all_ones = [] {
+    bytes32 value{};
+    value.fill(0xff);
+    return value;
+}();
 
 /**
- * The boundaries of one curve: s at (n - 1) / 2 is low and one above it is not; r and s of 0 and
- * of n are out of range, so that `is_low_s()` is false and `low_s()` is `invalid_signature`.
+ * The boundaries of one curve: s at (n - 1) / 2 is low and one above it is not; r and s of 0, of
+ * n, of n + 1 and of all ones are out of range, so that `is_low_s()` is false and `low_s()` is
+ * `invalid_signature` (a check of `!= n` in place of `< n` fails here).
  */
 template <class Signature>
 void boundaries(bytes32 const& order, bytes32 const& half_order) {
@@ -131,6 +137,10 @@ void boundaries(bytes32 const& order, bytes32 const& half_order) {
              made<Signature>(one, order),
              made<Signature>(zero, zero),
              made<Signature>(order, order),
+             made<Signature>(plus_one(order), one),
+             made<Signature>(one, plus_one(order)),
+             made<Signature>(all_ones, one),
+             made<Signature>(one, all_ones),
          }) {
         BOOST_TEST(!bad.is_low_s());
         BOOST_TEST(bad.low_s().error() == crypto::error::invalid_signature);

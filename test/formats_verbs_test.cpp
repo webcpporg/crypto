@@ -31,9 +31,59 @@
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
+
+namespace webcpp::crypto::test {
+
+/**
+ * A text format of the test's own, not crypto's, whose value codec allocates to decode a toy key:
+ * the toy key's 8 bytes as 16 lower-case hexadecimal digits, read through a `std::string`.
+ */
+struct allocating_text_t {
+    /** The format's name. */
+    static constexpr std::string_view name = "allocating";
+};
+
+/** The allocating text format. */
+inline constexpr allocating_text_t allocating_text{};
+
+}  // namespace webcpp::crypto::test
+
+namespace webcpp::codecs {
+
+/** The allocating text of a toy key: stand_in_text's, whose decode copies the text first. */
+template <>
+struct value_codec<crypto::test::allocating_text_t, crypto::test::toy_key> {
+    static constexpr output_kind output = output_kind::text;
+    static constexpr std::size_t max_encoded_size = 16;
+    static constexpr std::size_t max_decode_input_size = 16;
+
+    static std::size_t encoded_size(crypto::test::allocating_text_t const& /*format*/,
+                                    crypto::test::toy_key const& key) noexcept {
+        return value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key>::encoded_size(
+            crypto::test::stand_in_text, key);
+    }
+
+    [[nodiscard]] static result<std::size_t> encode(
+        crypto::test::allocating_text_t const& /*format*/, crypto::test::toy_key const& key,
+        std::span<char> output_text) noexcept {
+        return value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key>::encode(
+            crypto::test::stand_in_text, key, output_text);
+    }
+
+    // Not noexcept: the copy allocates, and may throw.
+    [[nodiscard]] static result<crypto::test::toy_key> decode(
+        crypto::test::allocating_text_t const& /*format*/, std::string_view input_text) {
+        std::string const copied(input_text);
+        return value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key>::decode(
+            crypto::test::stand_in_text, copied);
+    }
+};
+
+}  // namespace webcpp::codecs
 
 namespace crypto = webcpp::crypto;
 namespace codecs = webcpp::codecs;
@@ -146,6 +196,16 @@ static_assert(noexcept(crypto::decode<toy_keypair>(formats::pem(formats::pkcs8),
                                                    std::declval<std::vector<char> const&>())));
 static_assert(!noexcept(crypto::decode<std::vector<std::uint8_t>>(
     codecs::formats::base64, std::declval<std::string const&>())));
+// The members are as the verb: noexcept(false) on a foreign format whose value codec allocates,
+// noexcept on crypto's.
+static_assert(!noexcept(toy_key::decode(webcpp::crypto::test::allocating_text,
+                                        std::declval<std::string_view>())));
+static_assert(!noexcept(crypto::decode<toy_key>(webcpp::crypto::test::allocating_text,
+                                                std::declval<std::string_view>())));
+static_assert(noexcept(toy_key::decode(formats::raw,
+                                       std::declval<std::span<std::uint8_t const>>())));
+static_assert(noexcept(toy_keypair::decode(formats::pkcs8,
+                                           std::declval<std::span<std::uint8_t const>>())));
 
 /** The toy point's raw(xonly), which only encodes, gives its first 4 bytes. */
 void encode_only_form() {
@@ -282,6 +342,12 @@ void foreign_pairs() {
         crypto::decode<std::vector<std::uint8_t>>(codecs::formats::base64, std::string{"MAow"});
     if (BOOST_TEST(decoded.has_value())) {
         BOOST_TEST(std::ranges::equal(*decoded, bytes));
+    }
+    // A crypto type in a foreign format, through the member, which allocates as its codec does.
+    auto const key = toy_key::decode(webcpp::crypto::test::allocating_text,
+                                     std::string_view{"0001020304050607"});
+    if (BOOST_TEST(key.has_value())) {
+        BOOST_TEST(key->bytes()[7] == 7);
     }
 }
 

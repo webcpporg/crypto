@@ -69,10 +69,14 @@ public:
         return crypto::encode(format, *this);
     }
 
-    /** Decodes a key from `input` in `format`, as `crypto::decode<toy_key>`: the member form. */
+    /**
+     * Decodes a key from `input` in `format`, as `crypto::decode<toy_key>`: the member form,
+     * `noexcept` as the verb is, as a curve's member is.
+     */
     template <class Format, class Input>
-    [[nodiscard]] static codecs::result<toy_key> decode(Format const& format,
-                                                        Input const& input) noexcept {
+    [[nodiscard]] static codecs::result<toy_key> decode(
+        Format const& format,
+        Input const& input) noexcept(detail::decode_is_noexcept<toy_key, Format, Input>()) {
         return crypto::decode<toy_key>(format, input);
     }
 
@@ -134,10 +138,14 @@ public:
         return crypto::encode(format, *this);
     }
 
-    /** Decodes a key pair from `input` in `format`, as `crypto::decode<toy_keypair>`. */
+    /**
+     * Decodes a key pair from `input` in `format`, as `crypto::decode<toy_keypair>`, `noexcept` as
+     * the verb is.
+     */
     template <class Format, class Input>
-    [[nodiscard]] static codecs::result<toy_keypair> decode(Format const& format,
-                                                            Input const& input) noexcept {
+    [[nodiscard]] static codecs::result<toy_keypair> decode(
+        Format const& format,
+        Input const& input) noexcept(detail::decode_is_noexcept<toy_keypair, Format, Input>()) {
         return crypto::decode<toy_keypair>(format, input);
     }
 

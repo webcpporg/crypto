@@ -183,14 +183,17 @@ bool measure_p256(test::case_results& results, test::case_selection const& selec
  * base58_decode), the two classes two fixed texts of one length, both valid: two compressed WIF
  * keys of Bitcoin Core's key_io_valid.json on the main chain, whose payloads are 34 bytes; and its
  * A/A control (base58_decode_aa), both classes the first text, prepared by the same instructions.
+ * Both texts are decoded once before any measurement: unless each gives its 34 bytes, the cases
+ * would measure the checksum's failure rather than the secret decode, and the program fails.
  * @param results Where each case measured is recorded.
  * @param selection The cases to measure.
+ * @return false when a text does not decode to 34 bytes, which fails the program.
  */
-void measure_base58(test::case_results& results, test::case_selection const& selection) {
+bool measure_base58(test::case_results& results, test::case_selection const& selection) {
     bool const decode = selection.runs("base58_decode");
     bool const control = selection.runs("base58_decode_aa");
     if (!decode && !control) {
-        return;
+        return true;
     }
     namespace codecs = webcpp::codecs;
     // A decode takes under 5 microseconds natively and under wasmtime (a release build on an
@@ -203,6 +206,14 @@ void measure_base58(test::case_results& results, test::case_selection const& sel
     std::array<std::uint8_t, second_key.size()> second{};
     std::ranges::copy(first_key, first.begin());
     std::ranges::copy(second_key, second.begin());
+    for (std::string_view const key : {first_key, second_key}) {
+        auto const payload = codecs::decode<codecs::secret_bytes<100>>(
+            webcpp::hash::formats::base58_with_checksum, key);
+        if (!payload || payload->size() != 34) {
+            std::printf("a WIF text of the base58 cases does not decode to 34 bytes\n");
+            return false;
+        }
+    }
     std::array<std::uint8_t, first_key.size()> text{};
     auto const measure_decode = [&](bool judged_case,
                                     std::array<std::uint8_t, first_key.size()> const& other) {
@@ -240,6 +251,7 @@ void measure_base58(test::case_results& results, test::case_selection const& sel
         results.record("base58_decode_aa", "base58 decode A/A", measure_decode(true, first), true,
                        {{"text", text.data()}});
     }
+    return true;
 }
 
 }  // namespace
@@ -310,7 +322,9 @@ int main(int argc, char** argv) {
         return 1;
     }
 
-    measure_base58(results, *selection);
+    if (!measure_base58(results, *selection)) {
+        return 1;
+    }
 
     results.print();
     return test::verdict(results.passes());

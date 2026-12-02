@@ -1723,18 +1723,16 @@ def formats_page(data: Data, compiled: List[str]) -> str:
         ordered = []
         for spelling, pair in entry['pairs'].items():
             match = PAIR.fullmatch(spelling)
-            column = None
-            if match:
-                base, form = match.group('base'), match.group('form')
-                column = f'pem({base})' if match.group('pem') else base
-                if (column not in listed or (form is not None and
-                                             (form not in forms or base not in POINTED))):
-                    column = None
-            if column is None:
+            base = match.group('base') if match else ''
+            form: Optional[str] = match.group('form') if match else None
+            pem = bool(match and match.group('pem'))
+            column = f'pem({base})' if pem else base
+            if (match is None or column not in listed or
+                    (form is not None and (form not in forms or base not in POINTED))):
                 raise Fault(f'crypto.json\'s formats: {kind} has the pair {spelling}, which is no '
                             'format of the list with a point form of its own')
             size = pair.get('size')
-            if match.group('pem'):
+            if pem:
                 inner = entry['pairs'].get(spelling[4:-1], {})
                 if not isinstance(inner.get('size'), int):
                     raise Fault(f'crypto.json\'s formats: {kind} has {spelling} and no size of '

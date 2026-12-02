@@ -270,7 +270,10 @@ signing context, the one allocation of `keypair::from_secret`, from
 *Errors.* A value codec's errors are crypto's, unchanged: `invalid_encoding`
 for bytes no encoder writes, `invalid_public_key`, `invalid_signature`,
 `invalid_key_size`, `invalid_secret_key`, and `invalid_state` for a moved-from
-key pair given to a private format, with nothing written. The armor's faults,
+key pair given to a private format, with nothing written; a key pair's decode
+also gives the errors of its `from_secret`, `entropy_unavailable` and
+`backend_failure` (secp256k1's signing context, P-256's PKCS#8 on BearSSL).
+The armor's faults,
 a short output and an input past a bound codecs checks are codecs' errors, in
 the category `webcpp.codecs`: <<crypto-errors-categories>> lists which category
 each refusal is in.
@@ -321,7 +324,8 @@ The new calls, each checked by the test `formats_before_after`:
 include::{library-root}/test/formats_before_after_test.cpp[tag=after,indent=0]
 ----
 
-The names that went have no alias; each has its replacement:
+The names that went have no alias, and four signatures changed; each has its
+replacement:
 
 [cols="1,1",options="header"]
 |===
@@ -371,6 +375,17 @@ pair's `tweak_xonly` stays
 | secp256k1's `crypto::verify` of a Schnorr signature over a 32-byte span
 | `crypto::verify` with a `secp256k1::xonly_public_key`, made from the 32 bytes
 by `from_bytes` or `crypto::decode`
+
+| secp256k1's `public_key::xonly()`, MuSig2's
+`aggregate_key::xonly_public_key()` and `tweaked_xonly_key::key`, each
+`std::array<std::uint8_t, 32>`
+| the typed `xonly_public_key`, whose `bytes()` gives the 32 bytes
+
+| `crypto::can_verify<Scheme, Signature, Input, PublicKey>`
+| `crypto::can_verify<Scheme, Policy, Signature, Input, PublicKey>`
+
+| Ed25519's `prehashed_signer::verify(signature, key)`
+| `prehashed_signer::verify(verification_policies::canonical, signature, key)`
 |===
 
 One default changed: secp256k1's `spki` writes the uncompressed point, 88 bytes,

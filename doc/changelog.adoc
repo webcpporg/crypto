@@ -16,9 +16,9 @@ of every version are on webcpp's index page.
 === Unreleased
 
 // tag::unreleased[]
-* *Breaking change:* Changed the key formats into codecs formats: `crypto::encode`, `crypto::decode` and members replace encode_spki, to_der and their kin, `formats::max_encoded_size` their sizes, `formats::pem` `crypto::pem` and pem-default.
-* *Breaking change:* Changed the schemes into `crypto::signing_schemes`; every verification and `recover` takes a policy after the scheme, `low_s_only`, `any_s` or `canonical` (Ed25519's former `strict`).
-* *Breaking change:* Changed low S into signatures' `is_low_s()` and `low_s()`, free tweak_xonly and span Schnorr verify into members of `xonly_public_key`, and secp256k1's SPKI default to uncompressed.
+* *Breaking change:* Changed the key formats into codecs formats: `crypto::encode`, `crypto::decode` and members replace encode_spki, to_der and their kin, `formats::max_encoded_size` their sizes, and `formats::pem` replaces `crypto::pem` and pem-default.
+* *Breaking change:* Changed the schemes into `crypto::signing_schemes`; every verification, `recover` and `can_verify` takes a policy after the scheme, `low_s_only`, `any_s` or `canonical` (Ed25519's former `strict`).
+* *Breaking change:* Changed low S into signatures' `is_low_s()` and `low_s()`, free tweak_xonly, span Schnorr verify and `xonly()`'s bytes into the typed `xonly_public_key`, and secp256k1's SPKI default to uncompressed.
 * Added crypto, C-backed primitives on webcpp::secure's guard (DIT on arm64): errors 1 to 20, `+[[nodiscard]]+` results, typed signatures, key pair concepts, factories, WEBCPP_CRYPTO_HAS_THREADS, Asio's asynchronous functions.
 * Added random_device, the AES block ciphers, ciphers::gcm (incremental seal, two-pass open), supports_v, per-target defaults and /webcpp/crypto//<family>-default, refusals naming their Jamfile line.
 * Added backends::bearssl (AES-GCM, ChaCha20-Poly1305, curves::p256: keys, low-S ECDSA, agree; allocating nothing), backends::openssl natively and on WASI, its memory option, and backends::ctaes.

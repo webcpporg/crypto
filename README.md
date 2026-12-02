@@ -16,13 +16,18 @@ MSVC), wasip2, wasip3 and Emscripten.
   `aead::seal` and `aead::open` of every AEAD.
 - `webcpp::crypto::curves::secp256k1`: BIP 340 Schnorr and ECDSA signatures, their verification,
   ECDH, ECDSA's strict DER and low-S forms, and the x-only tweak.
-- `webcpp::crypto::curves::ed25519`: Ed25519 signatures (RFC 8032) with strict verification, the
+- `webcpp::crypto::curves::ed25519`: Ed25519 signatures (RFC 8032) with canonical verification, the
   conversion of a key pair and of a public key to X25519's typed keys, `to_x25519()`, and
   Ed25519ph over SHA-512 for a message given in pieces.
 - `webcpp::crypto::curves::x25519`: X25519 key agreement (RFC 7748), refusing an all-zero shared
   secret, with a peer known by its Ed25519 key once its `to_x25519()` converts it.
-- Ed25519's and X25519's keys in RFC 8410's SPKI and PKCS#8, as OpenSSL and WebCrypto write them,
-  and their PEM text, `crypto::formats::pem`, codecs' armor over the DER, each decoded strictly.
+- `webcpp::crypto::curves::p256`: P-256's ECDSA signatures over SHA-256, low S or any S as the
+  verification policy says, and its ECDH, on BearSSL natively and on WebCrypto in a browser.
+- `webcpp::crypto::formats`: every curve's keys and signatures in their formats, as OpenSSL,
+  WebCrypto and node write them, through `crypto::encode` and `crypto::decode` (codecs' value
+  codecs): a key's raw bytes with its point forms, RFC 5480's and RFC 8410's SPKI, PKCS#8, an ECDSA
+  signature's strict DER, and the PEM of the SPKI and PKCS#8, `formats::pem`, codecs' armor over
+  the DER, each decoded strictly.
 - `webcpp::crypto::public_key_encryption`: NaCl's and libsodium's boxes between two key pairs
   (`box`, `box_xchacha20poly1305`), refusing a peer key of small order, and sealed boxes
   (`sealed_box`), anonymous encryption to a public key.

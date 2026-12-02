@@ -294,6 +294,13 @@
 `+/webcpp/crypto//p256-default+`
 |<<crypto-p256-formats,[.keep]`+p256_key_formats.cpp+`>>
 
+|Register a public key a browser or a device uploads as PEM, store it as the one SPKI, and verify its signatures, high S too
+|In `+curves::p256+`: `+crypto::decode<public_key>(crypto::formats::pem(crypto::formats::spki), text)+`, `+crypto::encode(crypto::formats::spki, key)+`, `+crypto::verify+` under `+crypto::verification_policies::any_s+`
+|BearSSL
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//p256-default+`
+|<<crypto-everyday-uploaded-key,[.keep]`+uploaded_key.cpp+`>>
+
 |Sign a peer-to-peer handshake a browser's WebCrypto verifies, low S, check the peer's, and derive the session key from ECDH (Trystero's protocol is webcpp::trystero's)
 |In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{digest})+`, `+signature.is_low_s()+`, `+crypto::verify+`, `+keypair::agree+`; `+webcpp::hash::hkdf+` for the key
 |BearSSL

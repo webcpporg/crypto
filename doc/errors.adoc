@@ -28,8 +28,9 @@ of 32 bytes.
 |2 |`invalid_nonce_size` |A nonce of a size the algorithm does not accept: a GCM nonce that is
 empty or longer than 128 bytes, another AEAD's or a box's nonce of another size than its own.
 |3 |`invalid_tag_size` |A tag given to `open` or `verify` that is not of 16 bytes.
-|4 |`invalid_input_size` |Data given to a block cipher that is not a whole number of blocks, or the
-incremental open's `decrypt` past the authenticated length and `end_open` short of it.
+|4 |`invalid_input_size` |Data given to a block cipher that is not a whole number of blocks, the
+incremental open's `decrypt` past the authenticated length and `end_open` short of it, or a
+workspace or an output shorter than the function needs (MuSig2, silent payments).
 |5 |`message_too_long` |A message or associated data longer than the algorithm allows.
 |6 |`authentication_failed` |The tag does not match: the message or its associated data changed, or
 the key differs.
@@ -96,6 +97,9 @@ the curve, a compressed x that is no point's or not below p
 |A key pair's `raw` of another size than 32 bytes, or a secret key that is
 zero or not below the order
 |`crypto::error::invalid_key_size`, `invalid_secret_key` |`webcpp.crypto`
+|A key pair's decode whose `from_secret` fails: secp256k1's signing context
+without entropy, a backend's failure (P-256's PKCS#8 on BearSSL)
+|`crypto::error::entropy_unavailable`, `backend_failure` |`webcpp.crypto`
 |A signature's `raw` of another size; a `der` that is not strict DER; a
 signature given to `der` or `low_s()` whose r or s is 0 or not below n
 |`crypto::error::invalid_signature` |`webcpp.crypto`

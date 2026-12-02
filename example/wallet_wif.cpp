@@ -19,6 +19,7 @@
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/hash/algorithms.hpp>
 #include <webcpp/hash/base58_with_checksum.hpp>
+#include <webcpp/secure/constant_time_equal.hpp>
 #include <webcpp/secure/secret.hpp>
 
 #include <algorithm>
@@ -84,7 +85,8 @@ bool writes_back(secp256k1::keypair const& key_pair, std::string_view wif) {
     std::ranges::copy(secret_key->view(), writable.begin() + 1);
     writable.back() = compressed_flag;
     auto const text = codecs::encode(webcpp::hash::formats::base58_with_checksum, payload);
-    return text && std::ranges::equal(text->view(), wif);
+    // The text holds the secret: compared in constant time, as every buffer of the key is held.
+    return text && webcpp::secure::constant_time_equal(text->view(), wif);
 }
 
 // end::write[]

@@ -151,18 +151,35 @@ server stores it and later checks what the device signs.
 
 *The idea.* The browser exports the key with `exportKey("spki")`, or as PEM
 text, and the server reads it with
-`crypto::decode<curves::p256::public_key>(crypto::formats::spki, bytes)`, or
-`crypto::formats::pem(crypto::formats::spki)` for the text, which checks that
-it is P-256's SPKI and a point of the curve; it stores the bytes
-`crypto::encode` writes back, the one encoding, and verifies the device's
-signatures under `crypto::verification_policies::any_s`, since WebCrypto's
-signatures may be high S (<<crypto-key-formats>>, <<crypto-p256-formats>>,
-<<crypto-p256-ecdsa>>). Nothing of it allocates; `p256_key_formats` shows the
-calls.
+`crypto::decode<curves::p256::public_key>(crypto::formats::pem(crypto::formats::spki), text)`,
+or `crypto::formats::spki` for the bytes, which checks that it is P-256's SPKI
+and a point of the curve; it stores the bytes `crypto::encode` writes back, the
+one encoding (<<crypto-key-formats>>, <<crypto-p256-formats>>). Nothing of it
+allocates.
+
+[source,cpp]
+----
+include::{examples}/uploaded_key.cpp[tag=register,indent=0]
+----
+
+The device signs what the server asks it to; WebCrypto's ECDSA signatures may be
+high S, so the server verifies under `crypto::verification_policies::any_s`,
+which takes either form (<<crypto-p256-ecdsa>>):
+
+[source,cpp]
+----
+include::{examples}/uploaded_key.cpp[tag=verify,indent=0]
+----
+
+[listing]
+----
+include::{examples}/uploaded_key.expected[]
+----
 
 *Mistakes to avoid.* Storing what the browser sent rather than what
-`crypto::encode` writes back: two encodings of one key compare unequal. Reading
-an SPKI and using it as another algorithm's key: the decode of the type the
-program expects refuses another curve. Treating a decoded key as a registered
-one: the key proves nothing until the device signs a challenge the server
-drew.
+`crypto::encode` writes back: a key uploaded as a compressed SPKI, 59 bytes,
+and the same key uncompressed, 91, compare unequal as bytes, though both decode
+to the one key; the strict decode refuses every other second encoding.
+Reading an SPKI as another algorithm's key: the decode of the type the program
+expects refuses another curve. Treating a decoded key as a registered one: the
+key proves nothing until the device signs a challenge the server drew.

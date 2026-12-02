@@ -13,7 +13,9 @@
 // `encode_only` having no decode, one marked `secret` giving codecs' secret results, and the size
 // of each binary pair being its max_encoded_size (a range's last number for `der`). The guide's
 // table, doc/generated/formats.adoc, is generate.py's from the same section, which refuses a list
-// that is not formats.hpp's: the table, the list and the types cannot drift apart unseen. The
+// that is not formats.hpp's: the table, the list and the types cannot drift apart unseen. A sample
+// of each type is encoded in each of its pairs, its size the cell's (DER's shortest, r and s of 1,
+// its range's first number; a PEM's RFC 7468's count of its inner pair's). The
 // key pairs are on a synchronous backend (BearSSL, libsodium, libsecp256k1): one whose keys live
 // in WebCrypto has no private format (design D7, formats_asynchronous_test.cpp). It prints each
 // type's pairs as it finds them.
@@ -39,11 +41,13 @@
 #include <boost/json.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <iostream>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -159,7 +163,72 @@ struct found_pair {
     bool decodes = false;
     bool secret = false;
     std::size_t max_encoded_size = 0;
+    std::size_t encoded_size = 0;
 };
+
+/** A format's value, as a program makes it: `pem(inner)` names its label; any other is `{}`. */
+template <class Format>
+struct made {
+    static Format format() { return Format{}; }
+};
+
+/** A PEM, configured with its inner format's label. */
+template <class Inner>
+struct made<formats::pem_t<Inner>> {
+    static formats::pem_t<Inner> format() { return formats::pem(Inner{}); }
+};
+
+/** 32 bytes of one value: a valid secret key on every curve here. */
+std::array<std::uint8_t, 32> filled(std::uint8_t value) {
+    std::array<std::uint8_t, 32> bytes{};
+    bytes.fill(value);
+    return bytes;
+}
+
+/**
+ * A signature of `Size` bytes whose r and s are 1, so that its DER is the shortest, 8 bytes (a
+ * recoverable signature's id 0).
+ */
+template <class Signature>
+Signature shortest_signature() {
+    std::array<std::uint8_t, Signature::size> bytes{};
+    bytes[31] = 1;
+    bytes[63] = 1;
+    return Signature::from_bytes(bytes).value();
+}
+
+/** A key pair of `Keypair` made from 32 bytes. */
+template <class Keypair>
+Keypair key_pair_of() {
+    return Keypair::from_secret(filled(0x11)).value();
+}
+
+/** One value of each type of the table, to encode in each of its formats. */
+template <class Value>
+Value sample() {
+    if constexpr (requires { typename Value::public_key_type; }) {
+        return key_pair_of<Value>();
+    } else if constexpr (std::is_same_v<Value, curves::ed25519::public_key>) {
+        return key_pair_of<curves::ed25519::basic_keypair<crypto::backends::sodium>>()
+            .public_key()
+            .value();
+    } else if constexpr (std::is_same_v<Value, curves::x25519::public_key>) {
+        return key_pair_of<curves::x25519::basic_keypair<crypto::backends::sodium>>()
+            .public_key()
+            .value();
+    } else if constexpr (std::is_same_v<
+                             Value, curves::p256::basic_public_key<crypto::backends::bearssl>>) {
+        return key_pair_of<curves::p256::basic_keypair<crypto::backends::bearssl>>()
+            .public_key()
+            .value();
+    } else if constexpr (std::is_same_v<Value, curves::secp256k1::public_key>) {
+        return key_pair_of<curves::secp256k1::keypair>().public_key().value();
+    } else if constexpr (std::is_same_v<Value, curves::secp256k1::xonly_public_key>) {
+        return key_pair_of<curves::secp256k1::keypair>().xonly_public_key().value();
+    } else {
+        return shortest_signature<Value>();
+    }
+}
 
 /** Whether `Value`'s value codec of `Format` is secret (codecs: false when it says nothing). */
 template <class Format, class Value>
@@ -176,7 +245,7 @@ constexpr bool secret_codec() noexcept {
  * and what an encodable pair states.
  */
 template <class Format, class Value>
-found_pair probe() {
+found_pair probe(Value const& value) {
     constexpr bool encodes = codecs::encodable<Value, Format>;
     constexpr bool decodes = codecs::decodable<Value, Format>;
     static_assert(detail::pair_accepted<false, Format, Value>() == encodes,
@@ -187,16 +256,20 @@ found_pair probe() {
     if constexpr (encodes) {
         pair.secret = secret_codec<Format, Value>();
         pair.max_encoded_size = formats::max_encoded_size<Format, Value>;
+        auto const encoded = crypto::encode(made<Format>::format(), value);
+        BOOST_TEST(encoded.has_value());
+        pair.encoded_size = encoded ? encoded->size() : 0;
     }
     return pair;
 }
 
 /** Each pair `Value` has among `Formats`, in their order. */
 template <class Value, class... Formats>
-void probe_each(detail::format_list<Formats...> /*formats*/, std::vector<found_pair>& found) {
+void probe_each(detail::format_list<Formats...> /*formats*/, Value const& value,
+                std::vector<found_pair>& found) {
     (
-        [&found] {
-            auto pair = probe<Formats, Value>();
+        [&found, &value] {
+            auto pair = probe<Formats, Value>(value);
             if (pair.encodes || pair.decodes) {
                 found.push_back(std::move(pair));
             }
@@ -208,7 +281,8 @@ void probe_each(detail::format_list<Formats...> /*formats*/, std::vector<found_p
 template <class Value, class... Formats>
 std::vector<found_pair> pairs_of(detail::format_list<Formats...> /*all*/) {
     std::vector<found_pair> found;
-    (probe_each<Value>(typename variants_of<Formats>::type{}, found), ...);
+    Value const value = sample<Value>();
+    (probe_each<Value>(typename variants_of<Formats>::type{}, value, found), ...);
     return found;
 }
 
@@ -216,6 +290,33 @@ std::vector<found_pair> pairs_of(detail::format_list<Formats...> /*all*/) {
 template <class... Formats>
 std::vector<std::string> spelled_list(detail::format_list<Formats...> /*all*/) {
     return {spelling<Formats>::text()...};
+}
+
+/** The first number of a size: 8 of "8 to 72", 65 of 65; 0 when it holds none. */
+std::size_t smallest_of(json::value const& size) {
+    if (auto const* number = size.if_int64()) {
+        return static_cast<std::size_t>(*number);
+    }
+    auto const* text = size.if_string();
+    std::size_t value = 0;
+    for (char const digit : text == nullptr ? std::string_view{} : std::string_view(*text)) {
+        if (digit < '0' || digit > '9') {
+            break;
+        }
+        value = (value * 10) + static_cast<std::size_t>(digit - '0');
+    }
+    return value;
+}
+
+/** RFC 7468's characters of the PEM of `der_size` bytes under `label`, lines of 64 ended by LF. */
+std::size_t pem_size(std::size_t der_size, std::string_view label) {
+    std::size_t const characters = 4 * ((der_size + 2) / 3);
+    std::size_t const lines = (characters + 63) / 64;
+    std::string_view const begin = "-----BEGIN ";
+    std::string_view const end = "-----END ";
+    std::string_view const close = "-----\n";
+    return begin.size() + label.size() + close.size() + characters + lines + end.size() +
+           label.size() + close.size();
 }
 
 /** The last number of a size: 72 of "8 to 72", 65 of 65; 0 when it holds none. */
@@ -245,6 +346,30 @@ bool flag(json::object const& entry, std::string_view key) {
     return value != nullptr && value->is_bool() && value->get_bool();
 }
 
+/**
+ * A pair's sizes against its cell: a binary pair's `max_encoded_size` is the cell's (a range's
+ * last number), and so is the sample's encoding, which for `der` is the shortest, the range's
+ * first number; a PEM has no size in crypto.json, generate.py computing RFC 7468's from its inner
+ * pair's, which the sample's encoding must have.
+ */
+void check_size(found_pair const& pair, json::object const& listed, json::object const& pairs) {
+    if (auto const* size = listed.if_contains("size")) {
+        BOOST_TEST_EQ(largest_of(*size), pair.max_encoded_size);
+        BOOST_TEST_EQ(smallest_of(*size), pair.encoded_size);
+        return;
+    }
+    BOOST_TEST(pair.spelling.starts_with("pem(") && pair.spelling.ends_with(")"));
+    std::string const inner = pair.spelling.substr(4, pair.spelling.size() - 5);
+    auto const* inner_value = pairs.if_contains(inner);
+    auto const* inner_pair = inner_value == nullptr ? nullptr : inner_value->if_object();
+    auto const* inner_size = inner_pair == nullptr ? nullptr : inner_pair->if_contains("size");
+    if (!BOOST_TEST(inner_size != nullptr)) {
+        return;
+    }
+    std::string_view const label = inner.starts_with("spki") ? "PUBLIC KEY" : "PRIVATE KEY";
+    BOOST_TEST_EQ(pem_size(smallest_of(*inner_size), label), pair.encoded_size);
+}
+
 /** The pairs `found` against crypto.json's `pairs` of the type `name`: each listed, as it is. */
 void check_found(std::string_view name, std::vector<found_pair> const& found,
                  json::object const& pairs) {
@@ -259,12 +384,7 @@ void check_found(std::string_view name, std::vector<found_pair> const& found,
         BOOST_TEST(pair.encodes);
         BOOST_TEST_EQ(flag(*listed, "encode_only"), !pair.decodes);
         BOOST_TEST_EQ(flag(*listed, "secret"), pair.secret);
-        if (auto const* size = listed->if_contains("size")) {
-            BOOST_TEST_EQ(largest_of(*size), pair.max_encoded_size);
-        } else {
-            // Only a PEM's size is computed, by generate.py, from its inner pair's.
-            BOOST_TEST(pair.spelling.starts_with("pem("));
-        }
+        check_size(pair, *listed, pairs);
     }
 }
 

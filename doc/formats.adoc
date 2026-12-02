@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 [#crypto-key-formats]
-=== Key formats: SPKI, PKCS#8 and PEM
+=== Key formats: raw, SPKI, PKCS#8, DER and PEM
 
 A key leaves a program in a standard form when another program must read it:
 OpenSSL's command line, a browser's WebCrypto, an SSH or TLS tool, a server
@@ -148,14 +148,16 @@ Encoding a form copies or computes bytes from the point the key holds and calls
 no backend. Decoding with the default form accepts what the key's `from_bytes`
 accepts, the 65 or the 33 bytes, in `raw` and in `spki`, so that a stored
 compressed SPKI still decodes; a decode that names a form accepts that form
-alone. A compressed point is decompressed before it is checked: OpenSSL and
-libsecp256k1 do it themselves; BearSSL, which decodes uncompressed points
-alone, does it through its own 31-bit integers, which crypto calls from
-`backends/bearssl.hpp`: y is SEC 1's square root for a prime p = 3 mod 4,
+alone. A compressed point is decompressed before it is checked. libsecp256k1
+decompresses secp256k1's itself. BearSSL, P-256's backend, decodes uncompressed
+points alone, so crypto decompresses P-256's on BearSSL's own 31-bit integers,
+from `backends/bearssl.hpp`: y is SEC 1's square root for a prime p = 3 mod 4,
 `pass:[y = (x^3 - 3x + b)^((p + 1) / 4) mod p]`, checked by squaring it and negated when its
 parity is not the prefix's, on public data only. Then the point is checked as
 `from_bytes` checks it. An x not below p, an x that is no point's, a prefix `02`
-or `03` with 65 bytes and a prefix `04` with 33 are `invalid_public_key`
+or `03` with 65 bytes and a prefix `04` with 33 are `invalid_public_key` in
+`raw`, and `invalid_encoding` in `spki`, whose decoder refuses every input that
+is not the one encoding with that error
 (<<crypto-p256-formats>>, <<crypto-secp256k1-formats>>). Ed25519's and X25519's
 keys have one form, their 32 bytes, and take no modifier.
 
@@ -319,18 +321,61 @@ The new calls, each checked by the test `formats_before_after`:
 include::{library-root}/test/formats_before_after_test.cpp[tag=after,indent=0]
 ----
 
-The names that went have no alias: each curve's `encode_spki`, `decode_spki`,
-`encode_pkcs8`, `decode_pkcs8`, `max_spki_size` and `max_pkcs8_size`,
-secp256k1's `spki_compressed_size` and `spki_uncompressed_size`, P-256's and
-secp256k1's `to_der`, `from_der`, `max_der_size`, `normalize_low_s` and
-`is_low_s`, secp256k1's free `tweak_xonly` and its `verify` of a Schnorr
-signature over a 32-byte span, the header `<webcpp/crypto/pem.hpp>` with
-`crypto::pem`, the family `families::pem` and `/webcpp/crypto//pem-default`.
-The schemes moved to `crypto::signing_schemes`, and every verification takes a
-policy of `crypto::verification_policies` (<<crypto-curves-policies>>). One
-default changed: secp256k1's `spki` writes the uncompressed point, 88 bytes, as
-OpenSSL and node write it, where it wrote the compressed one; the default form
-still reads a compressed SPKI.
+The names that went have no alias; each has its replacement:
+
+[cols="1,1",options="header"]
+|===
+| Removed | Its replacement
+
+| each curve's `encode_spki`, `decode_spki`, `encode_pkcs8`, `decode_pkcs8`
+| `crypto::encode` and `crypto::decode` with `formats::spki` and
+`formats::pkcs8`, or the members
+
+| secp256k1's `decode_pkcs8(bytes, resource)`
+| `keypair::decode(format, input, resource)`, for `raw`, `pkcs8` and
+`pem(pkcs8)`
+
+| P-256's and secp256k1's `to_der`, `from_der`
+| `crypto::encode(formats::der, signature)`,
+`crypto::decode<ecdsa_signature>(formats::der, bytes)`
+
+| `max_spki_size`, `max_pkcs8_size`, `max_der_size`, secp256k1's
+`spki_compressed_size` and `spki_uncompressed_size`
+| `formats::max_encoded_size<Format, T>`, a point form named in `Format`
+(`formats::spki_t<formats::compressed_t>`)
+
+| P-256's and secp256k1's free `normalize_low_s` and `is_low_s`
+| the signature's members `low_s()` and `is_low_s()`
+
+| `<webcpp/crypto/pem.hpp>`, `crypto::pem` (`armour`, `unarmour`,
+`public_key_label`, `private_key_label`, `armoured_size`), `families::pem`
+| `formats::pem(formats::spki)` and `formats::pem(formats::pkcs8)`, codecs'
+armor, the label taken from the inner format
+
+| `/webcpp/crypto//pem-default`
+| nothing: PEM needs no backend, so a Jamfile drops the line
+
+| the scheme tags in `crypto::` (`crypto::eddsa`, ..., `crypto::schnorr`) and
+`crypto::prehashed`
+| the same names in `crypto::signing_schemes`, `signing_schemes::prehashed`
+among them
+
+| Ed25519's `strict_t` and `strict`
+| `verification_policies::canonical`, every verification taking a policy after
+the scheme (<<crypto-curves-policies>>)
+
+| secp256k1's free `tweak_xonly`
+| `xonly_public_key::tweak_add(tweak)`, checked by `verify_tweak`; the key
+pair's `tweak_xonly` stays
+
+| secp256k1's `crypto::verify` of a Schnorr signature over a 32-byte span
+| `crypto::verify` with a `secp256k1::xonly_public_key`, made from the 32 bytes
+by `from_bytes` or `crypto::decode`
+|===
+
+One default changed: secp256k1's `spki` writes the uncompressed point, 88 bytes,
+as OpenSSL and node write it, where it wrote the compressed one; the default
+form still reads a compressed SPKI.
 
 [#crypto-key-formats-curves]
 ==== Each curve's layouts
@@ -444,17 +489,20 @@ checked against the seed's: its decode bound,
 `formats::max_decode_input_size`, becomes 83 for those two types, the encoder
 keeps writing version 1, and no call changes.
 
-*Pitfalls.*
+[#crypto-key-formats-pitfalls]
+==== Pitfalls
 
 * A PKCS#8, as DER or as PEM, is the secret key: kept in the secret result
 `crypto::encode` gives, or decoded in place as the example does, it is wiped
 when it goes; written to a file or a database, it is sealed first, as any
 secret at rest (<<crypto-wallets>>). A secret result's `clone()` is a second
 copy to look after.
-* Decoding an SPKI checks the form, not the key: `crypto::verify` with
-`crypto::signing_schemes::eddsa` refuses a public key that is not a point of the
-curve, and X25519's `agree` one of low order (`weak_public_key`). A key read
-from outside is used through those, which check it.
+* On Ed25519 and X25519, decoding an SPKI checks the form, not the key:
+`crypto::verify` with `crypto::signing_schemes::eddsa` refuses a public key that
+is not a point of the curve, and X25519's `agree` one of low order
+(`weak_public_key`). A key read from outside is used through those, which check
+it. P-256's and secp256k1's SPKI decode checks the point itself, as `from_bytes`
+does.
 * SPKI names the algorithm, the raw 32 bytes do not: an Ed25519 key and an
 X25519 key of the same bytes are different keys, and the identifier keeps a
 program from using one as the other.

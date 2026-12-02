@@ -69,7 +69,9 @@ webcpp::codecs
 Base58Check]); crypto gives the bytes. A WIF key is the version `0x80`, the key
 pair's `formats::raw`, its 32 secret bytes, and `0x01` when its address hashes
 the compressed public key; it is read into codecs' secret result, which holds it
-in place and wipes it, and its 32 bytes become a key pair through
+in place and wipes it, a secret decode that codecs runs in constant time
+(dudect under wasmtime on wasip2 measures it without judging it, an open
+finding: <<crypto-testing>>), and its 32 bytes become a key pair through
 `crypto::decode<curves::secp256k1::keypair>(crypto::formats::raw, bytes)`:
 
 [source,cpp]
@@ -79,8 +81,7 @@ include::{examples}/wallet_wif.cpp[tag=read,indent=0]
 
 Written back, every buffer that holds the key is secret: the key pair's
 `formats::raw` result, the payload, a `secure::secret`, and the text, the result
-of a secret operation, which codecs runs in constant time (under wasmtime on
-wasip2, an open finding: <<crypto-testing>>):
+of a secret operation, which codecs runs in constant time:
 
 [source,cpp]
 ----

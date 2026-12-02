@@ -114,6 +114,10 @@ webcpp.example bitcoin_sighash.cpp : <library>/third_party//secp256k1 ;
 # BIP341 key-path tweak of an internal key and a signature under the output key.
 webcpp.example taproot_tweak.cpp : <library>/third_party//secp256k1 ;
 
+# A device's P-256 public key uploaded as PEM, stored as the one SPKI, its
+# signatures verified under any_s, high S too.
+webcpp.example uploaded_key.cpp : <library>/third_party//bearssl ;
+
 # A WIF key read into a key pair and written back, and its address, over
 # webcpp::hash's Base58Check.
 webcpp.example wallet_wif.cpp : <library>/third_party//secp256k1

@@ -23,7 +23,7 @@
  `codecs::decode<T>` with the same formats: it gets the same bytes and the same values, and
  codecs' generic diagnostic for a pair that does not exist.
 
- @see "Key formats: SPKI, PKCS#8 and PEM", in the guide.
+ @see "Key formats: raw, SPKI, PKCS#8, DER and PEM", in the guide.
 */
 #ifndef WEBCPP_CRYPTO_FORMATS_HPP
 #define WEBCPP_CRYPTO_FORMATS_HPP

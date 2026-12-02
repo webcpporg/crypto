@@ -53,9 +53,10 @@ every `from_key` of the OpenSSL backend, with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESO
 |17 |`invalid_scalar` |A scalar that is not reduced, or zero where zero is refused.
 |18 |`invalid_padding` |Padding that cannot be removed, whatever the cause: one value for every
 cause, so that no padding oracle is built from it.
-|19 |`invalid_encoding` |A key's or a signature's `raw`, `spki`, `pkcs8` or `der` that does not
-decode, or is not the one encoding the format allows, or a PEM whose payload is longer than its inner
-format's longest encoding. The armor's own faults are codecs' (below).
+|19 |`invalid_encoding` |A key's `spki` or `pkcs8` that does not decode, or is not the one encoding
+the format allows, or a PEM whose payload is longer than its inner format's longest encoding. A
+`raw` or a `der` gives the key's or the signature's own error, and the armor's own faults are
+codecs' (below).
 |20 |`invalid_ciphertext_size` |A KEM or RSA ciphertext of another size than the key's.
 |===
 

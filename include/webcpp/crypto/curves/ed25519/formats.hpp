@@ -21,7 +21,7 @@
  them, naming WebCrypto's `exportKey` (design D7). A public key, which names no backend, is
  encoded and decoded on the family's default, libsodium on every target.
 
- @see "Key formats: SPKI, PKCS#8 and PEM", in the guide.
+ @see "Key formats: raw, SPKI, PKCS#8, DER and PEM", in the guide.
 */
 #ifndef WEBCPP_CRYPTO_CURVES_ED25519_FORMATS_HPP
 #define WEBCPP_CRYPTO_CURVES_ED25519_FORMATS_HPP

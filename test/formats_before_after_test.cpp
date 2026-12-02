@@ -26,6 +26,7 @@
 #include <boost/core/lightweight_test.hpp>
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
@@ -49,6 +50,27 @@ std::array<std::uint8_t, 32> filled(std::uint8_t value) {
     return bytes;
 }
 
+/**
+ * The other form of a P-256 signature, r then n - s: what a peer that does not normalize sends half
+ * the time, as WebCrypto may. A signature crypto made is low S, so this one is high S.
+ */
+p256::ecdsa_signature high_s_of(p256::ecdsa_signature const& signature) {
+    // P-256's group order n, big-endian (FIPS 186-5).
+    constexpr std::array<std::uint8_t, 32> order{
+        0xff, 0xff, 0xff, 0xff, 0x00, 0x00, 0x00, 0x00, 0xff, 0xff, 0xff,
+        0xff, 0xff, 0xff, 0xff, 0xff, 0xbc, 0xe6, 0xfa, 0xad, 0xa7, 0x17,
+        0x9e, 0x84, 0xf3, 0xb9, 0xca, 0xc2, 0xfc, 0x63, 0x25, 0x51,
+    };
+    auto bytes = signature.bytes();
+    int borrow = 0;
+    for (std::size_t index = 32; index-- > 0;) {
+        int const difference = int{order[index]} - int{bytes[32 + index]} - borrow;
+        borrow = difference < 0 ? 1 : 0;
+        bytes[32 + index] = static_cast<std::uint8_t>(difference + (borrow * 256));
+    }
+    return p256::ecdsa_signature::from_bytes(bytes).value();
+}
+
 void before_and_after() {
     auto const key = p256::keypair::from_secret(filled(0x11)).value();
     auto const public_key = key.public_key().value();
@@ -56,7 +78,7 @@ void before_and_after() {
     auto const peer = p256::keypair::from_secret(filled(0x22)).value();
     auto const peer_key = peer.public_key().value();
     std::array<std::uint8_t, 5> const message{'h', 'e', 'l', 'l', 'o'};
-    auto const peer_signature = peer.sign(schemes::ecdsa_sha256, message).value();
+    auto const peer_signature = high_s_of(peer.sign(schemes::ecdsa_sha256, message).value());
     auto const private_text = key.encode(formats::pem(formats::pkcs8)).value();
     std::string_view const pem_text = private_text.view();
     auto const writer = secp256k1::keypair::from_secret(filled(0x33)).value();
@@ -114,7 +136,12 @@ void before_and_after() {
                same_read->public_key().value() == public_key);
     BOOST_TEST(signature && der && der->size() >= 8 && der->size() <= 72);
     BOOST_TEST(ok);
-    BOOST_TEST(low && *low == peer_signature);  // crypto signs low S already
+    BOOST_TEST(!peer_signature.is_low_s());
+    BOOST_TEST(low && *low != peer_signature && low->is_low_s());
+    BOOST_TEST(low && crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, *low, message,
+                                     peer_key));
+    BOOST_TEST(!crypto::verify(schemes::ecdsa_sha256, policies::low_s_only, peer_signature, message,
+                               peer_key));
     BOOST_TEST(nostr_key && *nostr_key == internal_key && valid);
     BOOST_TEST(output_key && internal_key.verify_tweak(tap_tweak, *output_key));
     BOOST_TEST(x && x->size() == 44);

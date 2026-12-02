@@ -16,14 +16,14 @@ of every version are on webcpp's index page.
 === Unreleased
 
 // tag::unreleased[]
-* Added crypto, C-backed primitives on webcpp::secure's guard, DIT on arm64 Apple, Linux and Windows: ciphers, curves, randomness, errors 1 to 20, `+[[nodiscard]]+` results, WEBCPP_CRYPTO_HAS_THREADS, asynchronous functions on Asio.
-* Added random_device, pem on libsodium, the AES block cipher ciphers::aes128, aes192 and aes256 with a per-target default, and ciphers::gcm, aes128_gcm and aes256_gcm: incremental seal, two-pass open, failures zeroing data.
-* Added supports_v with its family tags, the capability table per target, default_backend_t and /webcpp/crypto//<family>-default per family and target (secp256k1's modules among them), and refusals naming their Jamfile line.
-* Added backends::bearssl (AES-GCM, ChaCha20-Poly1305, curves::p256: keys, low-S ECDSA, agree, SPKI/PKCS#8; allocating nothing), backends::openssl natively and on WASI (allocating at from_key only, or in openssl_memory_resource with WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE), and backends::ctaes.
-* Added curves::secp256k1: key pairs signing with crypto::ecdsa_sha256 (hedged too), ecdsa_sha256_recoverable, ecdsa_keccak256_recoverable (Ethereum's recoverable ECDSA) and schnorr, agree's three forms, strict DER, low-S, tweaks, SPKI, PKCS#8, PEM, ElligatorSwift, MuSig2, silent payments.
-* Added curves::ed25519 and curves::x25519 on libsodium: strict verification (twelve edge cases), Ed25519ph as crypto::eddsa_prehashed and the streaming prehashed_signer over hash's sha2_512, the conversion, all-zero agreements refused, RFC 8410's SPKI, PKCS#8.
-* Added backends::sodium on /third_party//sodium, shared with webcpp::hash, every backend's link-time canary and C suite, and ciphers::basic_chacha20_poly1305: chacha20_poly1305 (also BearSSL, OpenSSL), the original form, xchacha20_poly1305, failed seals and opens zeroing data.
-* Added secret_key_encryption's secretbox and secretbox_xchacha20poly1305 without associated data, public_key_encryption's box, box_xchacha20poly1305 and sealed_box, key_exchange::kx_keypair on libsodium, on typed X25519 keys.
-* Added the page: chapters per namespace and use case, the memory option's guide, generated tables, Jamfiles, messages, llms.txt, release-built sizes and throughput, X25519 timing findings (wasip2, DIT).
-* Added signing.hpp, keypair.hpp, factories.hpp, secret_key_encryption/aead.hpp: typed signatures, sign(scheme, input), verify; keypair, signing_keypair, agreement_keypair; aead::cipher, authenticated_box; from_secret, from_bytes, from_key; secret<N>, constant_time_equal, erase_secret are webcpp::secure's, no alias.
+* *Breaking change:* Changed the key formats into codecs formats: `crypto::encode`, `crypto::decode` and members with `formats::raw`, `spki`, `pkcs8`, `der`, `pem` replace encode_spki, to_der, their kin and `crypto::pem`.
+* *Breaking change:* Changed the schemes into `crypto::signing_schemes`; every verification and `recover` takes a policy after the scheme, `low_s_only`, `any_s` or `canonical` (Ed25519's former `strict`).
+* *Breaking change:* Changed low S into signatures' `is_low_s()` and `low_s()`, secp256k1's x-only key into `xonly_public_key` (`tweak_add`, `verify_tweak`), and secp256k1's SPKI default to uncompressed.
+* Added crypto, C-backed primitives on webcpp::secure's guard (DIT on arm64): errors 1 to 20, `+[[nodiscard]]+` results, typed signatures, key pair concepts, factories, asynchronous functions on Asio.
+* Added random_device, the AES block ciphers, ciphers::gcm (incremental seal, two-pass open), supports_v, per-target defaults and /webcpp/crypto//<family>-default, refusals naming their Jamfile line.
+* Added backends::bearssl (AES-GCM, ChaCha20-Poly1305, curves::p256: keys, low-S ECDSA, agree; allocating nothing), backends::openssl natively and on WASI, its memory option, and backends::ctaes.
+* Added curves::secp256k1: ECDSA (hedged too), recoverable ECDSA over SHA-256 or Keccak-256, BIP 340 Schnorr, agree's three forms, tweaks, ElligatorSwift, MuSig2, silent payments.
+* Added curves::ed25519 and curves::x25519 on libsodium: canonical verification (twelve edge cases), Ed25519ph and its streaming prehashed_signer, the conversion, all-zero agreements refused.
+* Added backends::sodium (shared with webcpp::hash), every backend's canary and C suite, the ChaCha20-Poly1305 AEADs, secret boxes, boxes, sealed boxes and kx_keypair on typed X25519 keys.
+* Added the page: chapters per namespace and use case, the key formats' table generated from the one list, Jamfiles, messages, llms.txt, release-built sizes and throughput, timing findings.
 // end::unreleased[]

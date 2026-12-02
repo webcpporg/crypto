@@ -240,6 +240,26 @@ crypto-run formats_pem : formats_pem_test.cpp
 # added to a copy of the list, through crypto::encode and crypto::decode with
 # no change to either.
 crypto-run formats_stand_in : formats_stand_in_test.cpp ;
+# The table of the valid pairs (design D4): every format of detail::all_formats
+# with every point form over every type of the table, codecs' concepts and
+# crypto's check agreeing, against doc/tables/crypto.json's formats section,
+# read at run time from the directory WEBCPP_TEST_CRYPTO_TABLES gives (quoted,
+# with forward slashes, preopened on WASI), from which generate.py writes the
+# guide's table.
+path-constant CRYPTO_TEST_TABLES : ../doc/tables ;
+.crypto-tables = [ regex.replace $(CRYPTO_TEST_TABLES) "\\\\" "/" ] ;
+crypto-run formats_table : formats_table_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//secp256k1
+    <library>/third_party//sodium <library>/webcpp//boost_json
+    <define>"\"WEBCPP_TEST_CRYPTO_TABLES=\\\"$(.crypto-tables)\\\"\""
+    [ webcpp.data $(CRYPTO_TEST_TABLES) ]
+    <dependency>../doc/tables/crypto.json ;
+# The guide's "Before and after": the calls that replaced the format functions,
+# crypto::pem, the scheme tags in crypto:: and the free low-S functions, on
+# real keys, each result checked; the guide shows its region `after`.
+crypto-run formats_before_after : formats_before_after_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//secp256k1
+    <library>/third_party//sodium ;
 # The three key pair concepts, keypair, signing_keypair and agreement_keypair:
 # stand-ins that sign, agree, do both, lack a member or sign or agree into
 # another type give each verdict; the four curves' key pairs give D4's table,

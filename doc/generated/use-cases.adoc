@@ -152,6 +152,14 @@
 `+/webcpp/crypto//gcm-default+`
 |<<crypto-wallets-key,[.keep]`+wallet_key.cpp+`>>
 
+|Read or write a wallet's key as WIF and its address as Base58Check text (a domain library's job)
+|In `+curves::secp256k1+`: `+crypto::decode<keypair>(crypto::formats::raw, bytes)+`, `+keypair.encode(crypto::formats::raw)+`, `+crypto::encode(crypto::formats::raw(crypto::formats::compressed), public_key)+`, with webcpp::hash's `+hash::formats::base58_with_checksum+`
+|libsecp256k1
+|`+/webcpp/crypto//crypto+` +
+`+/third_party//secp256k1+` +
+`+/webcpp/hash//base58_with_checksum+`
+|<<crypto-wallets-wif,[.keep]`+wallet_wif.cpp+`>>
+
 |Sign a Bitcoin SegWit v0 input (a domain library's job)
 |In `+curves::secp256k1+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{sighash})+`, `+signature.encode(crypto::formats::der)+`, `+signature.is_low_s()+`, `+signature.low_s()+`
 |libsecp256k1

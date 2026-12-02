@@ -96,7 +96,7 @@ public:
 
     /**
      * Whether the signature is in its low-S form: 0 < r < n and 0 < s <= (n - 1) / 2, n the
-     * group order, and for a recoverable signature a recovery id of 0 to 3. The verdict is
+     * group order. A recoverable signature also needs a recovery id of 0 to 3. The verdict is
      * arithmetic on public bytes; it does not verify the signature. Only an ECDSA signature has
      * it (another's type has no such member), and a protocol that requires low S checks what it
      * receives with it before `crypto::verify`, whose policy `low_s_only` refuses a high S too.
@@ -110,9 +110,9 @@ public:
     }
 
     /**
-     * The signature's low-S form: s replaced by n - s when it is above (n - 1) / 2, and a
-     * recoverable signature's recovery id with its bit 0 flipped then, so that it recovers the
-     * same key; a low-S signature is returned as it is. Both forms verify under `any_s`, and
+     * The signature's low-S form: s replaced by n - s when it is above (n - 1) / 2; a low-S
+     * signature is returned as it is. A recoverable signature's recovery id has its bit 0 flipped
+     * then, so that it recovers the same key. Both forms verify under `any_s`, and
      * `sign` gives the low form already, so this is for a signature made elsewhere, such as
      * WebCrypto's. Only an ECDSA signature has it.
      *

@@ -6,10 +6,14 @@
 
 // An author signs a message with a BIP340 Schnorr signature and a reader verifies it with the
 // author's public key alone. No server vouches for the message: any change to the text breaks
-// the signature, so peers can trust what they receive from untrusted relays.
+// the signature, so peers can trust what they receive from untrusted relays. A Nostr event carries
+// its author's key as the 32 bytes of its x coordinate (NIP-01): the reader makes the typed x-only
+// key of them and verifies under it as well.
 // tag::program[]
 #include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/random_device.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/secure/erase_secret.hpp>
@@ -96,6 +100,20 @@ int main() {
         return 1;
     }
     std::printf("altered message refused: invalid_signature\n");
+
+    // A Nostr event names its author by 32 bytes, the key's x alone: the reader makes the typed
+    // x-only key of them, which checks that they are a point's x, and verifies under it.
+    auto const published =
+        crypto::encode(crypto::formats::raw(crypto::formats::xonly), *public_key);
+    auto const event_key = published ? crypto::decode<secp256k1::xonly_public_key>(
+                                           crypto::formats::raw, published->view())
+                                     : published.error();
+    if (!event_key || !event_key->verify(crypto::signing_schemes::schnorr,
+                                         crypto::verification_policies::canonical, *signature,
+                                         id_of("meet at noon"))) {
+        return 1;
+    }
+    std::printf("verified with the event's 32-byte key\n");
     // end::verify[]
     return 0;
 }

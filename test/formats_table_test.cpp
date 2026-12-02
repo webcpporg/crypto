@@ -1,0 +1,370 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+// The table of the valid pairs (design D4; the spec's scenario "A list in one place"): every format
+// of detail::all_formats, each with every point form it takes, over every type of the table,
+// through codecs' own concepts, codecs::encodable and codecs::decodable, and crypto's check,
+// detail::pair_accepted, which agree on every pair; then against doc/tables/crypto.json's
+// `formats` section, read at run time: its list is all_formats's, in its order, its types are
+// these, in this order, and each type's pairs are exactly the ones it has, a pair marked
+// `encode_only` having no decode, one marked `secret` giving codecs' secret results, and the size
+// of each binary pair being its max_encoded_size (a range's last number for `der`). The guide's
+// table, doc/generated/formats.adoc, is generate.py's from the same section, which refuses a list
+// that is not formats.hpp's: the table, the list and the types cannot drift apart unseen. The
+// key pairs are on a synchronous backend (BearSSL, libsodium, libsecp256k1): one whose keys live
+// in WebCrypto has no private format (design D7, formats_asynchronous_test.cpp). It prints each
+// type's pairs as it finds them.
+
+#include <webcpp/codecs.hpp>
+#include <webcpp/crypto/backends/bearssl.hpp>
+#include <webcpp/crypto/backends/secp256k1.hpp>
+#include <webcpp/crypto/backends/sodium.hpp>
+#include <webcpp/crypto/curves/ed25519.hpp>
+#include <webcpp/crypto/curves/ed25519/formats.hpp>
+#include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/p256/formats.hpp>
+#include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
+#include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/curves/x25519/formats.hpp>
+#include <webcpp/crypto/formats.hpp>
+#include <webcpp/test/exit_status.hpp>
+
+#include "support/test_data.hpp"
+
+#include <boost/core/lightweight_test.hpp>
+#include <boost/json.hpp>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <iostream>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+namespace {
+
+namespace codecs = webcpp::codecs;
+namespace crypto = webcpp::crypto;
+namespace curves = crypto::curves;
+namespace detail = crypto::detail;
+namespace formats = crypto::formats;
+namespace json = boost::json;
+
+/** A point form as a pair's spelling writes it: nothing for the default form. */
+template <class Form>
+constexpr std::string_view form_name = "";
+
+template <>
+constexpr std::string_view form_name<formats::compressed_t> = "compressed";
+
+template <>
+constexpr std::string_view form_name<formats::uncompressed_t> = "uncompressed";
+
+template <>
+constexpr std::string_view form_name<formats::xonly_t> = "xonly";
+
+/** `base`, or `base(form)` for a form that is not the default. */
+std::string with_form(std::string_view base, std::string_view form) {
+    std::string text(base);
+    if (!form.empty()) {
+        text.append("(").append(form).append(")");
+    }
+    return text;
+}
+
+/**
+ * A format as crypto.json spells it: `raw`, `raw(compressed)`, `pkcs8`, `pem(spki(compressed))`.
+ *
+ * @tparam Format The format's type.
+ */
+template <class Format>
+struct spelling;
+
+/** `raw`, with its form. */
+template <class Form>
+struct spelling<formats::raw_t<Form>> {
+    static std::string text() { return with_form("raw", form_name<Form>); }
+};
+
+/** `spki`, with its form. */
+template <class Form>
+struct spelling<formats::spki_t<Form>> {
+    static std::string text() { return with_form("spki", form_name<Form>); }
+};
+
+/** `pkcs8`. */
+template <>
+struct spelling<formats::pkcs8_t> {
+    static std::string text() { return "pkcs8"; }
+};
+
+/** `der`. */
+template <>
+struct spelling<formats::der_t> {
+    static std::string text() { return "der"; }
+};
+
+/** The PEM of its inner format. */
+template <class Inner>
+struct spelling<formats::pem_t<Inner>> {
+    static std::string text() { return "pem(" + spelling<Inner>::text() + ")"; }
+};
+
+/**
+ * The formats a format of the list stands for with every point form: `raw`, `spki` and the PEM of
+ * `spki` with each of the four forms, any other format alone.
+ *
+ * @tparam Format A format of `detail::all_formats`.
+ */
+template <class Format>
+struct variants_of {
+    using type = detail::format_list<Format>;
+};
+
+/** The point forms of design D1, the default first. */
+template <template <class> class Formed>
+using every_form =
+    detail::format_list<Formed<formats::default_form_t>, Formed<formats::compressed_t>,
+                        Formed<formats::uncompressed_t>, Formed<formats::xonly_t>>;
+
+/** `spki` of a form under PEM. */
+template <class Form>
+using pem_spki = formats::pem_t<formats::spki_t<Form>>;
+
+template <>
+struct variants_of<formats::raw_t<>> {
+    using type = every_form<formats::raw_t>;
+};
+
+template <>
+struct variants_of<formats::spki_t<>> {
+    using type = every_form<formats::spki_t>;
+};
+
+template <>
+struct variants_of<formats::pem_t<formats::spki_t<>>> {
+    using type = every_form<pem_spki>;
+};
+
+/** What a type does with one format. */
+struct found_pair {
+    std::string spelling;
+    bool encodes = false;
+    bool decodes = false;
+    bool secret = false;
+    std::size_t max_encoded_size = 0;
+};
+
+/** Whether `Value`'s value codec of `Format` is secret (codecs: false when it says nothing). */
+template <class Format, class Value>
+constexpr bool secret_codec() noexcept {
+    if constexpr (requires { codecs::value_codec<Format, Value>::secret; }) {
+        return codecs::value_codec<Format, Value>::secret;
+    } else {
+        return false;
+    }
+}
+
+/**
+ * `Value` with `Format`: codecs' concepts, crypto's check agreeing with them in each direction,
+ * and what an encodable pair states.
+ */
+template <class Format, class Value>
+found_pair probe() {
+    constexpr bool encodes = codecs::encodable<Value, Format>;
+    constexpr bool decodes = codecs::decodable<Value, Format>;
+    static_assert(detail::pair_accepted<false, Format, Value>() == encodes,
+                  "crypto's check and codecs' encodable disagree on a pair");
+    static_assert(detail::pair_accepted<true, Format, Value>() == decodes,
+                  "crypto's check and codecs' decodable disagree on a pair");
+    found_pair pair{spelling<Format>::text(), encodes, decodes};
+    if constexpr (encodes) {
+        pair.secret = secret_codec<Format, Value>();
+        pair.max_encoded_size = formats::max_encoded_size<Format, Value>;
+    }
+    return pair;
+}
+
+/** Each pair `Value` has among `Formats`, in their order. */
+template <class Value, class... Formats>
+void probe_each(detail::format_list<Formats...> /*formats*/, std::vector<found_pair>& found) {
+    (
+        [&found] {
+            auto pair = probe<Formats, Value>();
+            if (pair.encodes || pair.decodes) {
+                found.push_back(std::move(pair));
+            }
+        }(),
+        ...);
+}
+
+/** Every pair `Value` has: each format of `detail::all_formats` with each of its point forms. */
+template <class Value, class... Formats>
+std::vector<found_pair> pairs_of(detail::format_list<Formats...> /*all*/) {
+    std::vector<found_pair> found;
+    (probe_each<Value>(typename variants_of<Formats>::type{}, found), ...);
+    return found;
+}
+
+/** The spelling of each format of `detail::all_formats`, in its order. */
+template <class... Formats>
+std::vector<std::string> spelled_list(detail::format_list<Formats...> /*all*/) {
+    return {spelling<Formats>::text()...};
+}
+
+/** The last number of a size: 72 of "8 to 72", 65 of 65; 0 when it holds none. */
+std::size_t largest_of(json::value const& size) {
+    if (auto const* number = size.if_int64()) {
+        return static_cast<std::size_t>(*number);
+    }
+    auto const* text = size.if_string();
+    if (text == nullptr) {
+        return 0;
+    }
+    std::string_view const view(*text);
+    auto const last = view.find_last_of(' ');
+    std::size_t value = 0;
+    for (char const digit : view.substr(last == std::string_view::npos ? 0 : last + 1)) {
+        if (digit < '0' || digit > '9') {
+            return 0;
+        }
+        value = (value * 10) + static_cast<std::size_t>(digit - '0');
+    }
+    return value;
+}
+
+/** Whether entry's member key is the JSON true. */
+bool flag(json::object const& entry, std::string_view key) {
+    auto const* value = entry.if_contains(key);
+    return value != nullptr && value->is_bool() && value->get_bool();
+}
+
+/**
+ * `Value`'s pairs against its row of crypto.json, `entry`: the same type name, the same pairs, each
+ * with its direction, its secrecy and, for a binary format, its size.
+ */
+template <class Value>
+void check_type(std::string_view name, json::value const& entry) {
+    auto const found = pairs_of<Value>(detail::all_formats{});
+    std::cout << name << ':';
+    for (auto const& pair : found) {
+        std::cout << ' ' << pair.spelling << (pair.decodes ? "" : " (encode only)")
+                  << (pair.secret ? " (secret)" : "");
+    }
+    std::cout << '\n';
+    auto const* row = entry.if_object();
+    if (!BOOST_TEST(row != nullptr)) {
+        return;
+    }
+    auto const* type = row->if_contains("type");
+    BOOST_TEST(type != nullptr && type->is_string() && type->get_string() == name);
+    auto const* pairs_value = row->if_contains("pairs");
+    auto const* pairs = pairs_value == nullptr ? nullptr : pairs_value->if_object();
+    if (!BOOST_TEST(pairs != nullptr)) {
+        return;
+    }
+    for (auto const& pair : found) {
+        auto const* listed_value = pairs->if_contains(pair.spelling);
+        auto const* listed = listed_value == nullptr ? nullptr : listed_value->if_object();
+        if (!BOOST_TEST(listed != nullptr)) {
+            std::cerr << name << " has " << pair.spelling << ", which crypto.json does not list\n";
+            continue;
+        }
+        BOOST_TEST(pair.encodes);
+        BOOST_TEST_EQ(flag(*listed, "encode_only"), !pair.decodes);
+        BOOST_TEST_EQ(flag(*listed, "secret"), pair.secret);
+        if (auto const* size = listed->if_contains("size")) {
+            BOOST_TEST_EQ(largest_of(*size), pair.max_encoded_size);
+        } else {
+            // Only a PEM's size is computed, by generate.py, from its inner pair's.
+            BOOST_TEST(pair.spelling.starts_with("pem("));
+        }
+    }
+    for (auto const& listed : *pairs) {
+        bool const has = std::ranges::any_of(
+            found, [&listed](found_pair const& pair) { return pair.spelling == listed.key(); });
+        if (!BOOST_TEST(has)) {
+            std::cerr << "crypto.json lists " << std::string_view(listed.key()) << " on " << name
+                      << ", which it does not have\n";
+        }
+    }
+}
+
+/** A type of the table and its row's name. */
+template <class Value>
+struct row {
+    std::string_view name;
+};
+
+/** Every type of the table, in crypto.json's order, against its `types`. */
+template <class... Values>
+void check_types(json::array const& types, row<Values>... rows) {
+    BOOST_TEST_EQ(types.size(), sizeof...(Values));
+    std::size_t index = 0;
+    (
+        [&] {
+            if (index < types.size()) {
+                check_type<Values>(rows.name, types[index]);
+            }
+            ++index;
+        }(),
+        ...);
+}
+
+}  // namespace
+
+int main() {
+    boost::system::error_code error;
+    auto const document =
+        json::parse(webcpp::test::read_file(WEBCPP_TEST_CRYPTO_TABLES "/crypto.json"), error);
+    if (!BOOST_TEST(!error)) {
+        return webcpp::test::exit_status(boost::report_errors());
+    }
+    auto const* section = document.as_object().if_contains("formats");
+    if (!BOOST_TEST(section != nullptr && section->is_object())) {
+        return webcpp::test::exit_status(boost::report_errors());
+    }
+
+    // The list is all_formats's, in its order.
+    std::vector<std::string> listed;
+    if (auto const* list = section->as_object().if_contains("list"); list && list->is_array()) {
+        for (auto const& name : list->get_array()) {
+            listed.emplace_back(name.is_string() ? std::string_view(name.get_string()) : "");
+        }
+    }
+    auto const compiled = spelled_list(detail::all_formats{});
+    BOOST_TEST(listed == compiled);
+    std::cout << "detail::all_formats:";
+    for (auto const& name : compiled) {
+        std::cout << ' ' << name;
+    }
+    std::cout << '\n';
+
+    auto const* types = section->as_object().if_contains("types");
+    if (!BOOST_TEST(types != nullptr && types->is_array())) {
+        return webcpp::test::exit_status(boost::report_errors());
+    }
+    check_types(
+        types->get_array(), row<curves::ed25519::public_key>{"ed25519::public_key"},
+        row<curves::x25519::public_key>{"x25519::public_key"},
+        row<curves::p256::basic_public_key<crypto::backends::bearssl>>{"p256::basic_public_key<B>"},
+        row<curves::secp256k1::public_key>{"secp256k1::public_key"},
+        row<curves::secp256k1::xonly_public_key>{"secp256k1::xonly_public_key"},
+        row<curves::ed25519::basic_keypair<crypto::backends::sodium>>{"ed25519::basic_keypair<B>"},
+        row<curves::x25519::basic_keypair<crypto::backends::sodium>>{"x25519::basic_keypair<B>"},
+        row<curves::p256::basic_keypair<crypto::backends::bearssl>>{"p256::basic_keypair<B>"},
+        row<curves::secp256k1::basic_keypair<crypto::backends::secp256k1>>{
+            "secp256k1::basic_keypair<B>"},
+        row<curves::p256::ecdsa_signature>{"p256::ecdsa_signature"},
+        row<curves::secp256k1::ecdsa_signature>{"secp256k1::ecdsa_signature"},
+        row<curves::secp256k1::recoverable_signature>{"secp256k1::recoverable_signature"},
+        row<curves::secp256k1::schnorr_signature>{"secp256k1::schnorr_signature"},
+        row<curves::ed25519::signature>{"ed25519::signature"});
+    return webcpp::test::exit_status(boost::report_errors());
+}

@@ -197,7 +197,15 @@ never infers its curve from a number of bytes. BIP 340's keys, 32 bytes on the
 wire, are typed too: `crypto::signing_schemes::schnorr` also takes the x-only
 key, `curves::secp256k1::xonly_public_key`, made by its `from_bytes`, which lifts
 the 32 bytes to the point of even y and refuses those that are no point's x, so
-that a key is never unset (design D12).
+that a key is never unset (design D12). It is also a format's value: a Nostr
+event's 32-byte key decodes with
+`crypto::decode<curves::secp256k1::xonly_public_key>(crypto::formats::raw, bytes)`,
+and a `public_key` writes its x-only key with
+`crypto::encode(crypto::formats::raw(crypto::formats::xonly), key)`
+(<<crypto-key-formats-point-forms>>). Its `tweak_add(tweak)` is BIP 341's output
+key and parity, a `tweaked_xonly_key`, and `verify_tweak(tweak, tweaked)` checks
+an output key against its internal key, so that Taproot's arithmetic needs no
+bytes (<<crypto-secp256k1-xonly>>, <<crypto-wallets-taproot>>).
 
 The signature is a type of its curve and scheme, the table's last column, and
 nothing else is taken where one is expected (<<crypto-curves-signature-types>>).
@@ -289,28 +297,29 @@ namespace:
 | `crypto::signing_schemes::eddsa` and `crypto::signing_schemes::eddsa_prehashed`; Ed25519ph's streaming
 `prehashed_signer`
 | `verify` under the scheme that made it, `crypto::signing_schemes::eddsa` or
-`crypto::signing_schemes::eddsa_prehashed`: the two are not interchangeable
+`crypto::signing_schemes::eddsa_prehashed`: the two are not interchangeable;
+`formats::raw`
 
 | `curves::p256::ecdsa_signature`
 | 64, r then s
 | `crypto::signing_schemes::ecdsa_sha256`
-| `verify` under `crypto::signing_schemes::ecdsa_sha256`; P-256's format functions
+| `verify` under `crypto::signing_schemes::ecdsa_sha256`; `formats::raw` and `formats::der`
 
 | `curves::secp256k1::ecdsa_signature`
 | 64, r then s
 | `crypto::signing_schemes::ecdsa_sha256`
-| `verify` under `crypto::signing_schemes::ecdsa_sha256`; secp256k1's format functions
+| `verify` under `crypto::signing_schemes::ecdsa_sha256`; `formats::raw` and `formats::der`
 
 | `curves::secp256k1::recoverable_signature`
 | 65, r, s and the recovery id
 | `crypto::signing_schemes::ecdsa_sha256_recoverable` and
 `crypto::signing_schemes::ecdsa_keccak256_recoverable`
-| `recover` under the scheme that made it
+| `recover` under the scheme that made it; `formats::raw`
 
 | `curves::secp256k1::schnorr_signature`
 | 64
 | `crypto::signing_schemes::schnorr`
-| `verify` under `crypto::signing_schemes::schnorr`
+| `verify` under `crypto::signing_schemes::schnorr`; `formats::raw`
 |===
 
 `sign` returns its scheme's type, and every `verify`, member and free,
@@ -362,7 +371,13 @@ they need the curve's order. DER and the 64-byte form are formats:
 bytes, allocating nothing, and
 `crypto::decode<ecdsa_signature>(crypto::formats::der, der)` reads strict DER
 back into the curve's `ecdsa_signature` (each curve's `formats.hpp`,
-<<crypto-key-formats>>). Low S is a member of each ECDSA signature type (and of
+<<crypto-key-formats>>).
+
+*Low S.* An ECDSA signature (r, s) and (r, n - s) both verify: whoever holds
+one makes the other, a second valid signature of the same message, which a
+protocol that names a message by its signature sees as another message
+(link:https://github.com/bitcoin/bips/blob/master/bip-0146.mediawiki[BIP 146]).
+Low S chooses the one with s at most (n - 1) / 2. Low S is a member of each ECDSA signature type (and of
 secp256k1's `recoverable_signature`), not a function of the namespace:
 `signature.low_s()` returns the low-S form, and `invalid_signature` for an r or
 an s that is 0 or not below n (and, for a recoverable signature, a recovery id

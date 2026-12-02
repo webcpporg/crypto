@@ -83,7 +83,13 @@ changed?
 verifies with the author's public key. A valid signature proves that the holder
 of the secret key signed exactly these bytes. Nostr's events, for one, are
 signed this way, with BIP 340 over the event's SHA-256
-(link:https://github.com/nostr-protocol/nips/blob/master/01.md[NIP-01]).
+(link:https://github.com/nostr-protocol/nips/blob/master/01.md[NIP-01]), and
+name their author by the 32 bytes of the key's x coordinate alone, BIP 340's
+x-only key. The reader makes the typed key of them,
+`crypto::decode<curves::secp256k1::xonly_public_key>(crypto::formats::raw, bytes)`,
+which refuses 32 bytes that are no point's x, and verifies under
+`crypto::verification_policies::canonical`, the policy BIP 340's verification
+takes (<<crypto-secp256k1-xonly>>, <<crypto-curves-policies>>).
 
 [source,cpp]
 ----
@@ -108,7 +114,9 @@ include::{examples}/signed_message.expected[]
 *Mistakes to avoid.* Verify before parsing or acting on a message. A signature
 proves authorship, not secrecy: sign, then encrypt what is private. A public key
 received with the message proves nothing; the reader must already know the
-author's key.
+author's key. Keep the 32 bytes as the typed key from where they arrive: a
+`public_key` and its x-only key differ in the parity of y, and comparing a
+stored key's 33 bytes with an event's 32 compares nothing.
 
 [#crypto-p2p-session]
 === Agreeing on a key in public
@@ -266,14 +274,21 @@ identity, as WebCrypto's ECDSA with SHA-256 signs (<<crypto-p256-ecdsa>>). A
 signature has two forms, s and n - s, and both verify under
 `crypto::verification_policies::any_s`; a protocol that requires one form, low
 S, gets it from `sign`, which signs no other, and its receiver verifies under
-`low_s_only`, which refuses the other form before BearSSL is called; the
-example checks `is_low_s()` first too, so that its verdict names the reason. The session key comes
+`crypto::verification_policies::low_s_only`, which refuses the other form before
+BearSSL is called, as Trystero refuses it; the example checks `is_low_s()` first
+too, so that its verdict names the reason, and a peer that must accept another
+implementation's high S normalizes it with the signature's `low_s()`. The session key comes
 from ECDH's x of the two session key pairs, which is not a key by itself,
 through HKDF (<<crypto-p256-ecdh>>;
 link:https://www.rfc-editor.org/rfc/rfc5869[RFC 5869]). The example builds this
 from the calls of the three P-256 examples; what is signed, when, and the low-S
 rule are a protocol's, and Trystero's protocol is webcpp::trystero's, which
-lives there, not in this library.
+lives there, not in this library. Trystero exchanges its keys as JWK, through
+WebCrypto's `exportKey("jwk")`, and carries a public key on the wire as the text
+of its two coordinates; crypto has no JWK yet (<<crypto-key-formats-jwk>>), so
+webcpp::trystero reads Trystero's shapes with webcpp::document and builds the
+typed keys through the `raw` forms: `p256::keypair::from_secret(d)`, and
+`p256::public_key::from_bytes` of `04`, x and y.
 
 A peer whose identity was kept as its scalar:
 

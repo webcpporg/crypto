@@ -15,7 +15,8 @@ Jamfile column, the table of Ed25519's edge cases, a family's measured constant 
 lane note of one checker beside that checker alone, a comparison table's columns, its measured
 cells and its refusal of a fact without a source, the decision table's link to its example,
 llms.txt's entry of a function, every backend's facts and own suite, every API page's default per
-target),
+target, the formats table's list read from formats.hpp, a format missing from either list, its
+columns and its PEM sizes),
 and the capability table's: its checks of
 crypto.json's families, the refusals and cells of include/webcpp/crypto/detail/capabilities.hpp, the
 cells test/capabilities_test.cpp asserts, and the comparison --check makes; and the size matrix's:
@@ -1154,6 +1155,125 @@ def test_an_example_s_description_holding_a_tag_directive_is_a_fault(scratch: Pa
     assert generate.first_comment(kept_apart) == 'Does a thing.', generate.first_comment(kept_apart)
 
 
+# The library's list as formats.hpp declares it, the shape the reader takes.
+ALL_FORMATS_TEXT = (
+    'template <class... Formats>\nstruct format_list {};\n\n'
+    '/** The library\'s one list of formats. */\nusing all_formats =\n'
+    '    format_list<formats::raw_t<>, formats::spki_t<>, formats::pkcs8_t, formats::der_t,\n'
+    '                formats::pem_t<formats::spki_t<>>, formats::pem_t<formats::pkcs8_t>>;\n')
+COMPILED = ['raw', 'spki', 'pkcs8', 'der', 'pem(spki)', 'pem(pkcs8)']
+
+
+def small_formats() -> generate.Data:
+    """crypto.json's formats section for two types: an Ed25519 public key and a P-256 ECDSA
+    signature."""
+    return {'list': list(COMPILED), 'forms': ['compressed', 'uncompressed', 'xonly'],
+            'types': [{'type': 'ed25519::public_key',
+                       'pairs': {'raw': {'size': 32}, 'spki': {'size': 44}, 'pem(spki)': {}}},
+                      {'type': 'p256::basic_public_key<B>',
+                       'pairs': {'raw': {'size': 65}, 'raw(compressed)': {'size': 33},
+                                 'spki': {'size': 91}, 'spki(compressed)': {'size': 59},
+                                 'pem(spki)': {}, 'pem(spki(compressed))': {}}},
+                      {'type': 'p256::basic_keypair<B>',
+                       'pairs': {'raw': {'size': 32, 'secret': True},
+                                 'pkcs8': {'size': 138, 'secret': True},
+                                 'pem(pkcs8)': {'secret': True}}},
+                      {'type': 'secp256k1::public_key',
+                       'pairs': {'raw(xonly)': {'size': 32, 'encode_only': True}}},
+                      {'type': 'p256::ecdsa_signature',
+                       'pairs': {'raw': {'size': 64}, 'der': {'size': '8 to 72'}}}]}
+
+
+def test_the_compiled_list_is_read_from_formats_hpp(scratch: Path) -> None:
+    header = written(scratch, 'include/webcpp/crypto/formats.hpp', ALL_FORMATS_TEXT)
+    assert generate.compiled_formats(header) == COMPILED, generate.compiled_formats(header)
+    unknown = written(scratch, 'other.hpp', ALL_FORMATS_TEXT.replace('formats::der_t',
+                                                                       'formats::jwk<int>'))
+    try:
+        generate.compiled_formats(unknown)
+    except generate.Fault as fault:
+        assert 'formats::jwk<int>' in str(fault), fault
+    else:
+        raise AssertionError('a format the reader cannot name was read')
+    none = written(scratch, 'none.hpp', 'struct format_list {};\n')
+    try:
+        generate.compiled_formats(none)
+    except generate.Fault as fault:
+        assert 'all_formats' in str(fault), fault
+    else:
+        raise AssertionError('a header without the list was read')
+
+
+def test_a_format_missing_from_the_compiled_list_fails_with_its_name(_: Path) -> None:
+    # crypto.json's list is detail::all_formats's: a format the header lists and crypto.json
+    # does not is named, as is one crypto.json lists and the header does not, and a pair of a
+    # format or a point form the list does not hold.
+    data = small_formats()
+    data['list'].remove('der')
+    try:
+        generate.formats_page({'formats': data}, COMPILED)
+    except generate.Fault as fault:
+        assert 'der' in str(fault) and 'all_formats' in str(fault), fault
+    else:
+        raise AssertionError('a crypto.json without der was read against a list that has it')
+    data = small_formats()
+    data['list'].append('jwk')
+    try:
+        generate.formats_page({'formats': data}, COMPILED)
+    except generate.Fault as fault:
+        assert 'jwk' in str(fault), fault
+    else:
+        raise AssertionError('a format the compiled list does not hold was read')
+    data = small_formats()
+    data['list'] = ['spki'] + [name for name in COMPILED if name != 'spki']
+    try:
+        generate.formats_page({'formats': data}, COMPILED)
+    except generate.Fault as fault:
+        assert 'order' in str(fault), fault
+    else:
+        raise AssertionError('a list in another order was read')
+    for spelling in ('jwk', 'raw(hybrid)', 'der(compressed)', 'pem(der)'):
+        data = small_formats()
+        data['types'][0]['pairs'][spelling] = {'size': 1}
+        try:
+            generate.formats_page({'formats': data}, COMPILED)
+        except generate.Fault as fault:
+            assert spelling in str(fault) and 'ed25519::public_key' in str(fault), fault
+        else:
+            raise AssertionError(f'the pair {spelling} was read')
+
+
+def test_the_formats_table_has_a_row_per_type_and_the_pem_sizes_of_rfc_7468(_: Path) -> None:
+    page = generate.formats_page({'formats': small_formats()}, COMPILED)
+    lines = page.splitlines()
+    # A column per format, each PEM beside its inner format.
+    assert '|Type |raw |spki |pem(spki) |pkcs8 |pem(pkcs8) |der' in lines, page
+    rows = page.split('\n\n')
+    ed25519 = next(row for row in rows if 'ed25519::public_key' in row)
+    # RFC 7468: 44 bytes are 60 characters on one line, 27 before and 25 after: 113.
+    assert ed25519.splitlines()[1:] == ['|32', '|44', '|113', '|-', '|-', '|-'], ed25519
+    p256 = next(row for row in rows if 'p256::basic_public_key' in row)
+    # 91 bytes are 124 characters in 2 lines: 178; 59 are 80 in 2: 134.
+    assert p256.splitlines()[1:4] == ['|65; `+compressed+` 33', '|91; `+compressed+` 59',
+                                     '|178; `+compressed+` 134'], p256
+    keypair = next(row for row in rows if 'p256::basic_keypair' in row)
+    # 138 bytes are 184 characters in 3 lines, 28 before and 26 after: 241.
+    assert keypair.splitlines()[1:] == ['|32, secret', '|-', '|-', '|138, secret',
+                                        '|241, secret', '|-'], keypair
+    xonly = next(row for row in rows if 'secp256k1::public_key' in row)
+    assert xonly.splitlines()[1] == '|`+xonly+` 32 (encode only)', xonly
+    signature = next(row for row in rows if 'ecdsa_signature' in row)
+    assert signature.splitlines()[-2:] == ['|8 to 72', '|==='], signature
+    data = small_formats()
+    del data['types'][0]['pairs']['spki']
+    try:
+        generate.formats_page({'formats': data}, COMPILED)
+    except generate.Fault as fault:
+        assert 'pem(spki)' in str(fault) and 'ed25519::public_key' in str(fault), fault
+    else:
+        raise AssertionError('a PEM without its inner pair was given a size')
+
+
 def test_llms_lists_a_function_with_its_use_case_and_backends(scratch: Path) -> None:
     written(scratch, 'include/webcpp/crypto/ciphers/x.hpp',
             '/** Seals data in place. */\nint seal(int);\n')
@@ -1303,6 +1423,25 @@ def test_an_overload_is_read_in_the_declaration_that_holds_its_text(scratch: Pat
         assert 'p384::basic_public_key' in str(fault), fault
     else:
         raise AssertionError('an overload no declaration holds was given a brief')
+
+
+def test_a_function_listed_with_a_text_is_its_overload_of_its_own_line(scratch: Path) -> None:
+    # A member with two overloads gets a line each: `class::name(text)` is the declaration that
+    # holds text, its line named as listed; the plain name is the first declaration.
+    written(scratch, 'include/webcpp/crypto/pair.hpp', (
+        'class basic_keypair {\npublic:\n'
+        '    /** Decodes a key pair. */\n    static auto decode(int format, int input);\n'
+        '    /** Decodes a key pair into a resource. */\n'
+        '    static auto decode(int format, int input, std::pmr::memory_resource* resource);\n'
+        '};\n'))
+    operation = {'id': 'pair', 'header': '<webcpp/crypto/pair.hpp>',
+                 'functions': ['basic_keypair::decode',
+                               'basic_keypair::decode(std::pmr::memory_resource)']}
+    lines = [generate.llms_entry(scratch, operation, function)
+             for function in operation['functions']]
+    assert lines == ['  - basic_keypair::decode: Decodes a key pair.',
+                     '  - basic_keypair::decode(std::pmr::memory_resource): Decodes a key pair '
+                     'into a resource.'], lines
 
 
 def test_a_measurement_not_built_at_release_is_refused(scratch: Path) -> None:
@@ -1633,6 +1772,9 @@ CASES: list[Callable[[Path], None]] = [
     test_the_check_fails_after_a_measurement_changes,
     test_the_decision_table_s_row_links_its_example,
     test_an_example_s_description_holding_a_tag_directive_is_a_fault,
+    test_the_compiled_list_is_read_from_formats_hpp,
+    test_a_format_missing_from_the_compiled_list_fails_with_its_name,
+    test_the_formats_table_has_a_row_per_type_and_the_pem_sizes_of_rfc_7468,
     test_llms_lists_a_function_with_its_use_case_and_backends,
     test_every_backend_s_facts_and_design_are_written_with_its_own_suite,
     test_the_namespaces_and_backends_come_from_the_data,
@@ -1642,6 +1784,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_use_case_that_lists_its_operations_joins_those_alone,
     test_a_use_case_listing_an_unknown_operation_is_a_fault,
     test_an_overload_is_read_in_the_declaration_that_holds_its_text,
+    test_a_function_listed_with_a_text_is_its_overload_of_its_own_line,
     test_a_measurement_not_built_at_release_is_refused,
     test_a_speed_cell_names_each_operation_and_refuses_an_unknown_backend,
     test_a_measured_cell_escapes_the_bars_of_its_finding,

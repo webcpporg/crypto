@@ -9,8 +9,7 @@
 // verification under canonical, Ed25519ph and the conversion to X25519; X25519's public key and
 // agreement, a refused one included; crypto_kx's key pairs, from a seed and from an X25519 key
 // pair, and session keys, a refused peer included; RFC 8410's SPKI and PKCS#8 of both curves and
-// their PEM, both ways, both key pairs' raw too, through crypto::encode and crypto::decode, and
-// crypto::pem's armour and unarmour;
+// their PEM, both ways, both key pairs' raw too, through crypto::encode and crypto::decode;
 // the two boxes' from_keys, seal and open, a refused peer key and a failed open included; and the
 // sealed boxes' seal and open, a failed open included, make no call of operator new, nor of the C
 // library's allocator where the target lets a program count it; a control proves the counter moves.
@@ -24,7 +23,6 @@
 #include <webcpp/crypto/curves/x25519/formats.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/key_exchange/kx.hpp>
-#include <webcpp/crypto/pem.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
@@ -42,7 +40,6 @@
 #include <cstdio>
 #include <cstdlib>
 #include <span>
-#include <string_view>
 #include <utility>
 
 namespace {
@@ -319,12 +316,11 @@ void expect_no_allocation_formats() {
 
 /**
  * Encodes and decodes, through crypto::encode and crypto::decode, an X25519 key pair's raw, PKCS#8
- * and PEM and its public key's SPKI and PEM; refuses its PKCS#8 as Ed25519's; and armours it with
- * crypto::pem and reads it back: none of it allocates.
+ * and PEM and its public key's SPKI and PEM; refuses its PKCS#8 as Ed25519's: none of it
+ * allocates.
  */
 void expect_no_allocation_x25519_formats() {
     namespace x25519 = crypto::curves::x25519;
-    namespace pem = crypto::pem;
     namespace formats = crypto::formats;
     using ed_keypair = crypto::curves::ed25519::basic_keypair<crypto::backends::sodium>;
     std::array<std::uint8_t, 32> key{};
@@ -356,14 +352,6 @@ void expect_no_allocation_x25519_formats() {
             x_public_text.has_value() &&
             crypto::decode<x25519::public_key>(formats::pem(formats::spki), x_public_text->view())
                 .has_value());
-        std::array<char, pem::armoured_size(11, 48)> text{};
-        auto const written =
-            pem::armour<crypto::backends::sodium>(pem::private_key_label, pkcs8->view(), text);
-        BOOST_TEST(written.has_value());
-        std::array<std::uint8_t, 48> again{};
-        BOOST_TEST(pem::unarmour<crypto::backends::sodium>(
-                       pem::private_key_label, std::string_view(text.data(), text.size()), again)
-                       .has_value());
     }
     BOOST_TEST_EQ(webcpp::test::allocations(), before);
 }

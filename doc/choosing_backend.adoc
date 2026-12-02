@@ -40,8 +40,9 @@ WebAssembly, constant time by design. libsecp256k1 is the only backend of
 secp256k1. The three ChaCha20-Poly1305 AEADs' default is libsodium on every
 target; RFC 8439's form also runs on BearSSL, on every target, and on OpenSSL,
 natively and on WASI, each named in the type. Every other family of this
-version, Ed25519, X25519, `kx`, the secret boxes, the boxes, the sealed box and
-PEM, has libsodium alone, on every target. In {cpp},
+version, Ed25519, X25519, `kx`, the secret boxes, the boxes and the sealed box,
+has libsodium alone, on every target; PEM is codecs' armor, which needs no
+backend. In {cpp},
 `default_backend_t<Family>` names a family's default on the target being
 compiled, and `default_backend` AES-GCM's.
 

@@ -108,16 +108,11 @@ secret key at once; the members are the same calls
 the family's default, libsodium on every target
 (`/webcpp/crypto//x25519-default` links it).
 
-`<webcpp/crypto/pem.hpp>` gives, in `webcpp::crypto::pem`,
-`armour(label, der, out)` and `unarmour(label, text, out)`, with the labels
-`public_key_label` and `private_key_label`, and `armoured_size`, the text's
-size. Each writes into the caller's buffer and returns how many bytes or
-characters it wrote; on a refusal it writes nothing. They run on libsodium
-(`/third_party//sodium`, or the family's alias `/webcpp/crypto//pem-default`),
-whose base64 runs in a time that does not depend on the bytes, those of a
-private key included
-(link:https://doc.libsodium.org/helpers#base64-encoding-decoding[libsodium's documentation]);
-the base64 of `formats::pem` is codecs', constant time on every call.
+PEM is `formats::pem(formats::spki)` or `formats::pem(formats::pkcs8)`, in
+`<webcpp/crypto/formats.hpp>`: codecs' armor over the key's DER, the label,
+`PUBLIC KEY` or `PRIVATE KEY`, taken from the inner format, never from the
+caller. Its base64 is codecs', constant time on every call, a private key's
+included, and needs no backend.
 
 *Strict decoding.* A decoder accepts an input only if encoding what it
 decoded gives the same bytes (design D30): the one form that OpenSSL and
@@ -134,14 +129,11 @@ and a line feed, the last line's end optional; it refuses another label than
 the format's, text before BEGIN or after END (what `openssl pkey -text` prints
 before the key) with `codecs::error::invalid_prefix`, lines of another length
 than 64 and base64 that is not the one encoding of its bytes with codecs'
-errors. `pem::unarmour` is stricter still: it refuses carriage returns and a
-text without its final line feed too, with `invalid_encoding`.
+errors.
 
 include::generated/backends-ed25519_formats.adoc[]
 
 include::generated/backends-x25519_formats.adoc[]
-
-include::generated/backends-pem.adoc[]
 
 *Example.* RFC 8410's own Ed25519 key pair read from PEM with `crypto::decode`,
 its public key written back as PEM with `crypto::encode`, which is the RFC's to

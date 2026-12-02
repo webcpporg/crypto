@@ -7,7 +7,7 @@
 // Every public function that runs libsodium's code enters its own webcpp::secure::timing_guard and
 // leaves the thread's DIT as it found it, on every target, also where DIT does not apply, each with
 // valid input and with input refused before the backend (support/timing_coverage.hpp). One section
-// per part of the library: the ciphers, the boxes, PEM and the curves. A check fails, naming
+// per part of the library: the ciphers, the boxes and the curves. A check fails, naming
 // itself, when its call enters no guard or when the first guard it enters is not the one of the
 // function it names (support/timing_seam.hpp), so that a function that forgot its own guard fails
 // although it calls another guarded function.
@@ -23,7 +23,6 @@
 //   secret_key_encryption::seal and secret_key_encryption::open; the asynchronous async_seal and
 //   async_open, member and free. The sealed box, basic_sealed_box:
 //   seal, open, of a moved-from key pair too.
-// - PEM: algorithm::armour, algorithm::unarmour, and the free armour and unarmour, which forward.
 // - Ed25519, basic_keypair: from_secret, generate, public_key, secret, sign, to_x25519;
 //   public_key: verify, to_x25519; the free crypto::verify, and the free synchronous forms of the
 //   members, crypto::from_secret, crypto::generate, crypto::sign and crypto::to_x25519 (of a key
@@ -64,7 +63,6 @@
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/key_exchange/kx.hpp>
 #include <webcpp/crypto/keypair.hpp>
-#include <webcpp/crypto/pem.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
@@ -85,7 +83,6 @@
 #include <cstdio>
 #include <span>
 #include <string>
-#include <string_view>
 #include <utility>
 
 namespace {
@@ -439,43 +436,6 @@ void cover_boxes() {
         crypto::public_key_encryption::basic_box<crypto::families::box_xchacha20poly1305, sodium>>(
         "box_xchacha20poly1305");
     cover_sealed_box();
-}
-
-// ---------------------------------------------------------------------------------------------
-// PEM.
-// ---------------------------------------------------------------------------------------------
-
-/** `algorithm<sodium>::armour` and `unarmour`, and the free functions, a refusal of each. */
-void cover_pem() {
-    namespace pem = crypto::pem;
-    std::string_view const label = pem::public_key_label;
-    std::array<std::uint8_t, 44> const der = webcpp::test::coverage_key<44>();
-    std::string text(pem::armoured_size(label.size(), der.size()), ' ');
-    std::array<std::uint8_t, der.size()> out{};
-    covered("pem::algorithm::armour on sodium",
-            [&] { BOOST_TEST(pem::algorithm<sodium>::armour(label, der, text).has_value()); });
-    covered("pem::algorithm::unarmour on sodium",
-            [&] { BOOST_TEST(pem::algorithm<sodium>::unarmour(label, text, out).has_value()); });
-    covered("pem::armour on sodium",
-            [&] { BOOST_TEST(pem::armour<sodium>(label, der, text).has_value()); });
-    covered("pem::unarmour on sodium",
-            [&] { BOOST_TEST(pem::unarmour<sodium>(label, text, out).has_value()); });
-    covered("pem::algorithm::armour into a short output on sodium", [&] {
-        BOOST_TEST(pem::algorithm<sodium>::armour(label, der, std::span(text).first(1)).error() ==
-                   crypto::error::invalid_input_size);
-    });
-    covered("pem::algorithm::unarmour of a text without lines on sodium", [&] {
-        BOOST_TEST(pem::algorithm<sodium>::unarmour(label, "PEM", out).error() ==
-                   crypto::error::invalid_encoding);
-    });
-    covered("pem::armour into a short output on sodium", [&] {
-        BOOST_TEST(pem::armour<sodium>(label, der, std::span(text).first(1)).error() ==
-                   crypto::error::invalid_input_size);
-    });
-    covered("pem::unarmour of a text without lines on sodium", [&] {
-        BOOST_TEST(pem::unarmour<sodium>(label, "PEM", out).error() ==
-                   crypto::error::invalid_encoding);
-    });
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1324,7 +1284,6 @@ void cover_curves() {
 int main() {
     cover_ciphers();
     cover_boxes();
-    cover_pem();
     cover_curves();
     return webcpp::test::exit_status(boost::report_errors());
 }

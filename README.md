@@ -22,7 +22,7 @@ MSVC), wasip2, wasip3 and Emscripten.
 - `webcpp::crypto::curves::x25519`: X25519 key agreement (RFC 7748), refusing an all-zero shared
   secret, with a peer known by its Ed25519 key once its `to_x25519()` converts it.
 - Ed25519's and X25519's keys in RFC 8410's SPKI and PKCS#8, as OpenSSL and WebCrypto write them,
-  and `webcpp::crypto::pem` for their PEM text, each decoded strictly.
+  and their PEM text, `crypto::formats::pem`, codecs' armor over the DER, each decoded strictly.
 - `webcpp::crypto::public_key_encryption`: NaCl's and libsodium's boxes between two key pairs
   (`box`, `box_xchacha20poly1305`), refusing a peer key of small order, and sealed boxes
   (`sealed_box`), anonymous encryption to a public key.

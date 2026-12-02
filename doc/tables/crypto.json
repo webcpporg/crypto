@@ -522,18 +522,6 @@
             "backends": {"sodium": {"tests": ["formats_x25519_sodium", "formats_25519_openssl_oracle", "formats_25519_webcrypto_oracle", "allocation_sodium"]}}
         },
         {
-            "id": "pem",
-            "family": "pem",
-            "free": true,
-            "functions": ["armour", "unarmour", "armoured_size"],
-            "namespace": "root",
-            "api": "pem::armour, pem::unarmour",
-            "header": "<webcpp/crypto/pem.hpp>",
-            "what": "PEM (RFC 7468): DER as base64 between `-----BEGIN <label>-----` and `-----END <label>-----`, lines of 64 characters and line feeds, as OpenSSL writes it; read strictly, so that any other text is `invalid_encoding`.",
-            "section": "crypto-key-formats",
-            "backends": {"sodium": {"tests": ["formats_ed25519_sodium", "formats_25519_openssl_oracle", "allocation_sodium"]}}
-        },
-        {
             "id": "kx_keypair",
             "family": "kx",
             "functions": ["from_keypair", "derive_from_seed", "generate", "keypair", "public_key", "client_session_keys", "server_session_keys"],
@@ -936,23 +924,6 @@
             }
         },
         {
-            "name": "pem",
-            "title": "PEM",
-            "group": "pem",
-            "since": "0.2",
-            "measured": "armour of a 44-byte SPKI as PEM",
-            "header": "<webcpp/crypto/pem.hpp>",
-            "names": [
-                {"name": "pem", "title": "PEM", "type": "pem::algorithm<{backend}>"}
-            ],
-            "default": [
-                {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["formats_ed25519_sodium", "default_backend_none_linked"], "why": "the only backend in this version, on every target; its base64 runs in a time that does not depend on the bytes, a private key's in a PKCS#8 ({libsodium-base64})"}
-            ],
-            "backends": {
-                "sodium": {"targets": "all"}
-            }
-        },
-        {
             "name": "chacha20_poly1305",
             "title": "ChaCha20-Poly1305",
             "group": "ciphers",
@@ -1200,7 +1171,7 @@
                 ["`secure::erase_secret`", "Erasing a password, a key or a plaintext from a buffer the program owns", "`<webcpp/secure/erase_secret.hpp>`", "none", "{cwe14}", "a secret sits in a `std::string`, a `std::vector` or an array of the program's and must not outlive its use; never `memset`, which the optimiser may drop; <<crypto-protecting-secrets>>"],
                 ["`secure::secret<N>`", "Holding a secret crypto gives back: a key pair's `secret()`, a shared secret, a session key", "`<webcpp/secure/secret.hpp>`", "none", "{cwe14}", "crypto returns a secret: it wipes itself when destroyed or moved from, is copied only by `clone()`, and gives its bytes with `bytes()`; keep it in one variable; <<crypto-protecting-secrets>>"],
                 ["`error`", "Telling failures apart", "`<webcpp/crypto/error.hpp>`", "its values are the errors", "none", "you branch on a failure: forged data, a wrong size, no entropy"],
-                ["`pem`", "A key's SPKI or PKCS#8 as text, to paste, store or exchange with OpenSSL", "`<webcpp/crypto/pem.hpp>`", "`invalid_encoding`, `invalid_input_size`", "{rfc7468}, {libsodium-base64}", "a key goes to or comes from a file, a form or a tool as `-----BEGIN PUBLIC KEY-----` text; with the `encode_spki` and `encode_pkcs8` of `curves::ed25519`, `curves::x25519`, `curves::secp256k1` or `curves::p256`"],
+                ["`formats::pem`", "A key's SPKI or PKCS#8 as text, to paste, store or exchange with OpenSSL", "`<webcpp/crypto/formats.hpp>`", "codecs' `invalid_prefix`, `invalid_length`, `invalid_character`, `invalid_padding` for the armor; `invalid_encoding` for its DER", "{rfc7468}", "a key goes to or comes from a file, a form or a tool as `-----BEGIN PUBLIC KEY-----` text: `crypto::encode(formats::pem(formats::spki), public_key)`, or `formats::pem(formats::pkcs8)` of a key pair, on every curve, codecs' armor over the DER with the label of the inner format; <<crypto-key-formats>>"],
                 ["`openssl_memory_resource`", "Keeping every allocation of OpenSSL's in the program's own resource, natively", "`<webcpp/crypto/backends/openssl.hpp>`", "`memory_functions_refused`, `memory_functions_not_installed`", "{openssl-mem}", "a native program on OpenSSL must allocate only from its own arena; on WebAssembly, BearSSL allocates nothing"],
                 ["`eddsa`, `eddsa_prehashed`, `ecdsa_sha256`, `ecdsa_sha256_recoverable`, `ecdsa_keccak256_recoverable`, `schnorr`, `prehashed`, `can_sign`, `can_verify`, `verify`, `low_s_only`, `any_s`, `canonical`: Signatures", "Naming the scheme and the verification policy of every signature, a digest as a digest, and a signature as a value of its curve and scheme, on every curve", "`<webcpp/crypto/signing.hpp>`", "`verify`: `invalid_signature`, and `invalid_public_key` for 32 x-only bytes that are no point; `sign`: `invalid_state`, `entropy_unavailable` (Schnorr's drawn randomness), `backend_failure`; a scheme and an input that do not go together, and a policy the scheme does not take or none, stop the build", "{rfc8032}, {fips186-5}, {bip340}, {webcrypto}", "a key pair signs with `key_pair.sign(scheme, input)` or `sign(key_pair, scheme, input)`, and a signature is checked with `public_key.verify(scheme, policy, signature, input)` or `verify(scheme, policy, signature, input, public_key)`, the policy one the scheme takes (<<crypto-curves-policies>>); a digest computed elsewhere, such as a Bitcoin sighash, an Ethereum EIP-191 digest or the SHA-512 Ed25519ph signs, goes in marked as `prehashed`, never as a bare span; the two recoverable schemes have no `verify`: their signature gives its key to `curves::secp256k1::recover`; a signature is a type of its curve and scheme, made from received bytes by `from_bytes` (<<crypto-curves-signature-types>>)"],
                 ["`keypair`, `signing_keypair`, `agreement_keypair`, `sign`, `agree`: The key pair concepts", "Code written once for every curve's key pair, by what it does", "`<webcpp/crypto/keypair.hpp>`", "the concepts: none, checked at compile time; `sign` and `agree`: what the key pair's own returns, and a key pair that does not do the operation, or arguments it does not take, stop the build", "{rfc8032}, {rfc7748}, {fips186-5}, {sec1}", "a template takes any curve's key pair: `from_secret`, `generate`, a typed `public_key()`, `secret()`; a `signing_keypair` (Ed25519, P-256, secp256k1) adds `sign(scheme, input)`, whose `crypto::sign(key_pair, scheme, input)` is the free form, an `agreement_keypair` (X25519, P-256, secp256k1) `agree(peer)`, whose free form is `agree(key_pair, peer)` (<<crypto-curves-keypair>>)"],
@@ -1298,7 +1269,7 @@
         {"need": "Sign and verify with Ed25519 (RFC 8032), or with Ed25519ph a message's SHA-512 or a large message in pieces", "namespace": "webcpp::crypto::curves::ed25519", "api": "`keypair::from_secret`, `keypair::generate`, `keypair::sign(crypto::signing_schemes::eddsa, message)`, `keypair::sign(crypto::signing_schemes::eddsa_prehashed, crypto::signing_schemes::prehashed{digest})`, `crypto::verify`; `prehashed_signer<webcpp::hash::sha2_512>`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//ed25519-default", "example": "ed25519_sign", "section": "crypto-ed25519"},
         {"need": "Agree a shared secret with a peer's public key (X25519, RFC 7748), or with the X25519 form of an Ed25519 key", "namespace": "webcpp::crypto::curves::x25519", "api": "`keypair::from_secret`, `keypair::generate`, `public_key::from_bytes`, `keypair::agree`; `curves::ed25519::keypair::to_x25519`, `curves::ed25519::public_key::to_x25519`, `crypto::to_x25519`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//x25519-default", "example": "x25519_agree", "section": "crypto-x25519"},
         {"need": "Give a client and a server a key for each direction from each other's public key, as libsodium's `crypto_kx` does", "namespace": "webcpp::crypto::key_exchange", "api": "`kx_keypair::from_keypair`, `kx_keypair::derive_from_seed`, `kx_keypair::generate`, `client_session_keys`, `server_session_keys`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//kx-default", "example": "kx_session", "section": "crypto-kx"},
-        {"need": "Export or import an Ed25519 or X25519 key in the standard forms OpenSSL and WebCrypto use: SPKI and PKCS#8 (RFC 8410), as DER or PEM text", "namespace": "webcpp::crypto::curves", "api": "`crypto::encode` and `crypto::decode` with `crypto::formats::raw`, `spki`, `pkcs8` and `pem`, on Ed25519's and X25519's keys; `webcpp::crypto::pem::armour`, `unarmour`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//ed25519-default /webcpp/crypto//x25519-default /webcpp/crypto//pem-default", "example": "key_formats", "section": "crypto-key-formats"},
+        {"need": "Export or import an Ed25519 or X25519 key in the standard forms OpenSSL and WebCrypto use: SPKI and PKCS#8 (RFC 8410), as DER or PEM text", "namespace": "webcpp::crypto::curves", "api": "`crypto::encode` and `crypto::decode` with `crypto::formats::raw`, `spki`, `pkcs8` and `pem`, on Ed25519's and X25519's keys", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//ed25519-default /webcpp/crypto//x25519-default", "example": "key_formats", "section": "crypto-key-formats"},
         {"need": "Encrypt messages in a chat app, on the web and natively, each with a random nonce", "namespace": "webcpp::crypto::ciphers", "api": "`xchacha20_poly1305<>`: `from_key`, `seal`, `open`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//xchacha20_poly1305-default", "example": "xchacha_seal", "section": "crypto-chacha"},
         {"need": "Encrypt a record or a file under one secret key, each with a random nonce, in libsodium's secret-box format", "namespace": "webcpp::crypto::secret_key_encryption", "api": "`secretbox<>`, `secretbox_xchacha20poly1305<>`: `from_key`, `seal(nonce, data)`, `open(nonce, data, tag)`; the box forms `seal(box, nonce, data)`, `open(box, nonce, data, tag)`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//secretbox_xsalsa20poly1305-default", "example": "file_share", "section": "crypto-secretbox"},
         {"need": "Send messages between two people who know each other's public keys, as NaCl's and libsodium's crypto_box", "namespace": "webcpp::crypto::public_key_encryption", "api": "`box::from_keys`, `box::seal`, `box::open`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//box_xsalsa20poly1305-default", "example": "box_messages", "section": "crypto-box"},
@@ -1327,7 +1298,6 @@
         "ed25519_default": "RFC 8032's first Ed25519 test, signed and verified on Ed25519's default on every target, with the one line `/webcpp/crypto//ed25519-default`, which links libsodium.",
         "x25519_default": "RFC 7748's shared secret on X25519's default on every target, with the one line `/webcpp/crypto//x25519-default`, which links libsodium.",
         "kx_default": "libsodium's `crypto_kx` test, the client's and the server's session keys from each other's public key, on its default on every target, with the one line `/webcpp/crypto//kx-default`, which links libsodium.",
-        "pem_default": "RFC 8410's Ed25519 public key read from PEM and armoured again to the same text on PEM's default on every target, with the one line `/webcpp/crypto//pem-default`, which links libsodium.",
         "chacha20_poly1305_default": "RFC 8439's ChaCha20-Poly1305 example, sealed and opened on its default on every target, with the one line `/webcpp/crypto//chacha20_poly1305-default`, which links libsodium.",
         "chacha20_poly1305_original_default": "libsodium's case of the original ChaCha20-Poly1305, sealed and opened on its default on every target, with the one line `/webcpp/crypto//chacha20_poly1305_original-default`, which links libsodium.",
         "xchacha20_poly1305_default": "The XChaCha20-Poly1305 draft's example, sealed and opened on its default on every target, with the one line `/webcpp/crypto//xchacha20_poly1305-default`, which links libsodium.",
@@ -1372,7 +1342,6 @@
         "p256_default_not_linked_on_emscripten": "A program for Emscripten that makes a P-256 key pair on its default, BearSSL, and links none.",
         "p256_on_sodium_on_emscripten": "A program for Emscripten that names libsodium, which has no P-256, in a P-256 key pair's type.",
         "x25519_default_not_linked_on_emscripten": "A program for Emscripten that makes an X25519 key pair and agrees a shared secret on its default, libsodium, and links none.",
-        "pem_default_not_linked_on_emscripten": "A program for Emscripten that armours DER as PEM on its default, libsodium, and links none.",
         "chacha_header_not_included_on_emscripten": "A program for Emscripten that names BearSSL in ChaCha20-Poly1305's type without including BearSSL's header.",
         "chacha_unknown_backend_on_emscripten": "A program for Emscripten that names a type of its own as ChaCha20-Poly1305's backend.",
         "chacha_openssl_on_emscripten": "A program for Emscripten that names OpenSSL, which is not built there, in ChaCha20-Poly1305's type.",
@@ -1491,6 +1460,10 @@
         "ed25519_formats_header_missing": "Include `<webcpp/crypto/curves/ed25519/formats.hpp>`, which registers Ed25519's formats, beside `<webcpp/crypto/curves/ed25519.hpp>`.",
         "der_short_name_removed_p256": "Write a P-256 signature's DER with `crypto::encode(crypto::formats::der, signature)` or its member `signature.encode(crypto::formats::der)`, and read it with `crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)`; the free `to_der` and `from_der` are gone, with no alias.",
         "pkcs8_on_asynchronous_p256": "Export the key pair with WebCrypto's `exportKey`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, BearSSL, to encode it in `crypto::formats::pkcs8`, `crypto::formats::raw` or `crypto::formats::pem(crypto::formats::pkcs8)`; its public key's formats are available on every backend.",
+        "pkcs8_on_asynchronous_ed25519": "Export the key pair with WebCrypto's `exportKey`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to encode it in `crypto::formats::pkcs8`, `crypto::formats::raw` or `crypto::formats::pem(crypto::formats::pkcs8)`; its public key's formats are available on every backend.",
+        "raw_on_asynchronous_x25519": "Export the key pair with WebCrypto's `exportKey`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to read its secret with `crypto::formats::raw`, `crypto::formats::pkcs8` or `crypto::formats::pem(crypto::formats::pkcs8)`; its public key's formats are available on every backend.",
+        "pem_header_removed": "Write and read PEM with `crypto::encode` and `crypto::decode` and `crypto::formats::pem(crypto::formats::spki)` or `crypto::formats::pem(crypto::formats::pkcs8)`, in `<webcpp/crypto/formats.hpp>`, codecs' armor over the key's DER; `pem.hpp` is gone, with no header left at its path.",
+        "pem_namespace_removed": "Write and read PEM with `crypto::encode` and `crypto::decode` and `crypto::formats::pem(crypto::formats::spki)` or `crypto::formats::pem(crypto::formats::pkcs8)`, which take the label from the inner format; `crypto::pem`, its `armour`, `unarmour`, labels and `armoured_size`, is gone, with no alias.",
         "xonly_into_public_key": "A 32-byte x-only key decodes into `crypto::curves::secp256k1::xonly_public_key`: `crypto::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)`, or its member `xonly_public_key::decode`; `raw(crypto::formats::xonly)` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `public_key` with `crypto::formats::raw`.",
         "der_on_recoverable": "Encode a recoverable signature with `crypto::formats::raw`, its 65 bytes, r, s and the recovery id, or its member `signature.encode(crypto::formats::raw)`; it has no DER form. A Bitcoin script's DER is that of an `ecdsa_signature`: sign with `crypto::signing_schemes::ecdsa_sha256` and encode it in `crypto::formats::der`.",
         "der_on_schnorr": "Encode a BIP340 signature with `crypto::formats::raw`, or its member `signature.encode(crypto::formats::raw)`: its 64 bytes are the signature, and it has no DER form.",
@@ -1537,7 +1510,6 @@
         "p256_on_sodium": "Leave the backend out, as in `curves::p256::keypair`, or name `backends::bearssl`, and add `/third_party//bearssl`.",
         "p256_on_sodium_on_emscripten": "As `p256_on_sodium`.",
         "x25519_default_not_linked": "Add `/webcpp/crypto//x25519-default`, which links `/third_party//sodium` on every target.",
-        "pem_default_not_linked": "Add `/webcpp/crypto//pem-default`, which links `/third_party//sodium` on every target.",
         "chacha_header_not_included": "Include the backend's header the message names, as `<webcpp/crypto/backends/bearssl.hpp>`, and add its library, as `/third_party//bearssl`.",
         "chacha_unknown_backend": "Name a backend of `webcpp::crypto::backends` that has the family, as `backends::bearssl`, or leave the backend out for the family's default: `chacha20_poly1305<>`.",
         "ed25519_unknown_policy": "Name `crypto::verification_policies::canonical` after the scheme, Ed25519's only policy: `crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)`.",
@@ -1590,7 +1562,6 @@
         "kx_default_not_linked_on_emscripten": "As `kx_default_not_linked`.",
         "box_not_a_family_on_emscripten": "As `box_not_a_family`.",
         "x25519_default_not_linked_on_emscripten": "As `x25519_default_not_linked`.",
-        "pem_default_not_linked_on_emscripten": "As `pem_default_not_linked`.",
         "chacha_header_not_included_on_emscripten": "As `chacha_header_not_included`.",
         "chacha_unknown_backend_on_emscripten": "As `chacha_unknown_backend`.",
         "chacha_openssl_on_emscripten": "Name a backend that has ChaCha20-Poly1305 on Emscripten, as in `chacha20_poly1305<backends::bearssl>`, or its default, `chacha20_poly1305<>`, and link its library.",

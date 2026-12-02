@@ -161,11 +161,6 @@
 |native, wasip2, wasip3, emscripten
 |`+formats_x25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
 
-|`+pem::armour+`, `+pem::unarmour+`
-|libsodium
-|native, wasip2, wasip3, emscripten
-|`+formats_ed25519_sodium+`, `+formats_25519_openssl_oracle+`, `+allocation_sodium+`
-
 |`+key_exchange::kx_keypair+`
 |libsodium
 |native, wasip2, wasip3, emscripten
@@ -445,12 +440,6 @@ The same, by target: the backends each operation runs on.
 |libsodium
 
 |`+crypto::encode+`, `+crypto::decode+`, `+curves::x25519::public_key::encode+`, `+public_key::decode+`, `+keypair::encode+`, `+keypair::decode+`
-|libsodium
-|libsodium
-|libsodium
-|libsodium
-
-|`+pem::armour+`, `+pem::unarmour+`
 |libsodium
 |libsodium
 |libsodium

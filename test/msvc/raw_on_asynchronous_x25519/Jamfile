@@ -6,5 +6,5 @@
 
 import webcpp ;
 
-webcpp.compile-fail pem_default_not_linked : app.cpp : <library>/webcpp/crypto//crypto
-  : native ;
+webcpp.compile-fail raw_on_asynchronous_x25519 : app.cpp
+  : <library>/webcpp/crypto//crypto <library>/third_party//sodium : native ;

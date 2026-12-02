@@ -35,7 +35,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/detail/windows.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
-  crypto/ciphers/chacha20_poly1305.hpp crypto/pem.hpp
+  crypto/ciphers/chacha20_poly1305.hpp
   crypto/secret_key_encryption/aead.hpp
   crypto/secret_key_encryption/authenticated_box.hpp
   crypto/secret_key_encryption/secretbox.hpp
@@ -769,10 +769,6 @@ crypto-run oracle_25519_corrupted : oracle_25519_test.cpp
 # wasip2 and wasip3 (linked in the test alone), and node's WebCrypto importKey
 # and exportKey on Emscripten (the JSPI link, for EM_ASYNC_JS): 200 seeded
 # cases per curve each.
-# PEM's generic layer on a stand-in whose base64 decoder is lenient: unarmour's
-# own checks refuse what armour does not write, whatever the backend takes, and
-# a backend failing on the second pass leaves no byte of the DER in the output.
-crypto-run pem_mock : pem_mock_test.cpp ;
 crypto-run formats_ed25519_sodium : formats_ed25519_sodium_test.cpp
   : <library>/third_party//sodium <library>/third_party//wycheproof
     <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
@@ -783,6 +779,10 @@ crypto-run formats_25519_openssl_oracle : formats_25519_openssl_oracle_test.cpp
   : <library>/third_party//sodium <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
 crypto-run formats_25519_webcrypto_oracle : formats_25519_webcrypto_oracle_test.cpp
   : <library>/third_party//sodium <linkflags>-sJSPI : emscripten ;
+# The private formats refused on a backend whose key pairs live in WebCrypto
+# (design D7), on every curve whose key pair takes one: Ed25519, X25519 and
+# P-256 on the stand-in asynchronous backend, checked at compile time.
+crypto-run formats_asynchronous : formats_asynchronous_test.cpp ;
 
 # crypto_kx on libsodium, on X25519's typed keys: libsodium's kx.exp, the
 # client's transmit key the server's receive key and the reverse,
@@ -939,9 +939,6 @@ webcpp.compile doc_p256_default_app
 webcpp.compile doc_x25519_default_app
   : ../../../tools/test/fixtures/crypto_jamfiles/x25519_default/app.cpp
   : <library>/webcpp/crypto//x25519-default ;
-webcpp.compile doc_pem_default_app
-  : ../../../tools/test/fixtures/crypto_jamfiles/pem_default/app.cpp
-  : <library>/webcpp/crypto//pem-default ;
 webcpp.compile doc_kx_default_app
   : ../../../tools/test/fixtures/crypto_jamfiles/kx_default/app.cpp
   : <library>/webcpp/crypto//kx-default ;

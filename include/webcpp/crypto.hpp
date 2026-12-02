@@ -5,14 +5,15 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 /**
- Every header of webcpp::crypto that needs no backend, the header of each backend the build links
+ Every header of webcpp::crypto that needs no backend, `formats.hpp` among them (the format tags
+ and `formats::pem`, codecs' armor over a key's DER), the header of each backend the build links
  with what it alone holds (libsecp256k1's secp256k1; libsodium's Ed25519 and X25519 with their key
  formats, `crypto_kx`, boxes and sealed boxes), `ciphers/aes256_gcm.hpp`, whose `aes128_gcm` and
  `aes256_gcm` name AES-GCM's default backend, `ciphers/aes_block.hpp`, whose `aes256<>` names the
- block cipher's, `ciphers/chacha20_poly1305.hpp`, `secret_key_encryption/secretbox.hpp` and
- `pem.hpp`, whose AEADs, secret boxes and PEM name libsodium, and `curves/p256.hpp` with its key
- formats, whose key pairs name BearSSL: a program that does not link the default names another in
- the type, as `ciphers::gcm<ciphers::aes256<backends::openssl>>` on WebAssembly or
+ block cipher's, `ciphers/chacha20_poly1305.hpp` and `secret_key_encryption/secretbox.hpp`, whose
+ AEADs and secret boxes name libsodium, and `curves/p256.hpp` with its key formats, whose key pairs
+ name BearSSL: a program that does not link the default names another in the type, as
+ `ciphers::gcm<ciphers::aes256<backends::openssl>>` on WebAssembly or
  `ciphers::chacha20_poly1305<backends::bearssl>`, or, for the original ChaCha20-Poly1305,
  XChaCha20-Poly1305 and the secret boxes, which libsodium alone has, links libsodium.
 
@@ -34,8 +35,8 @@
 #include <webcpp/crypto/curves/p256/formats.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/keypair.hpp>
-#include <webcpp/crypto/pem.hpp>
 #include <webcpp/crypto/random_device.hpp>  // lint-world: the system's entropy, a purpose of crypto
 #include <webcpp/crypto/secret_key_encryption/aead.hpp>
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>

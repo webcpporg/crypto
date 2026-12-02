@@ -9,7 +9,7 @@
 
 [cols="2h,5,5,5,5,5,5,5,5,5,5",options="header"]
 |===
-|Name |`random_device` |`secure::constant_time_equal` |`secure::erase_secret` |`secure::secret<N>` |`error` |`pem` |`openssl_memory_resource` |Signatures |The key pair concepts |Making by type
+|Name |`random_device` |`secure::constant_time_equal` |`secure::erase_secret` |`secure::secret<N>` |`error` |`formats::pem` |`openssl_memory_resource` |Signatures |The key pair concepts |Making by type
 
 |Names
 |
@@ -41,7 +41,7 @@
 |`<webcpp/secure/erase_secret.hpp>`
 |`<webcpp/secure/secret.hpp>`
 |`<webcpp/crypto/error.hpp>`
-|`<webcpp/crypto/pem.hpp>`
+|`<webcpp/crypto/formats.hpp>`
 |`<webcpp/crypto/backends/openssl.hpp>`
 |`<webcpp/crypto/signing.hpp>`
 |`<webcpp/crypto/keypair.hpp>`
@@ -53,7 +53,7 @@
 |none
 |none
 |its values are the errors
-|`invalid_encoding`, `invalid_input_size`
+|codecs' `invalid_prefix`, `invalid_length`, `invalid_character`, `invalid_padding` for the armor; `invalid_encoding` for its DER
 |`memory_functions_refused`, `memory_functions_not_installed`
 |`verify`: `invalid_signature`, and `invalid_public_key` for 32 x-only bytes that are no point; `sign`: `invalid_state`, `entropy_unavailable` (Schnorr's drawn randomness), `backend_failure`; a scheme and an input that do not go together, and a policy the scheme does not take or none, stop the build
 |the concepts: none, checked at compile time; `sign` and `agree`: what the key pair's own returns, and a key pair that does not do the operation, or arguments it does not take, stop the build
@@ -65,7 +65,7 @@
 |link:https://cwe.mitre.org/data/definitions/14.html[CWE-14, compiler removal of code to clear buffers]
 |link:https://cwe.mitre.org/data/definitions/14.html[CWE-14, compiler removal of code to clear buffers]
 |none
-|link:https://www.rfc-editor.org/rfc/rfc7468[RFC 7468, textual encodings of PKIX, PKCS and CMS structures (PEM)], link:https://doc.libsodium.org/helpers#base64-encoding-decoding[libsodium's documentation, helpers: base64 encoding and decoding]
+|link:https://www.rfc-editor.org/rfc/rfc7468[RFC 7468, textual encodings of PKIX, PKCS and CMS structures (PEM)]
 |link:https://docs.openssl.org/3.5/man3/OPENSSL_malloc/[OpenSSL 3.5's OPENSSL_malloc(3), CRYPTO_set_mem_functions]
 |link:https://www.rfc-editor.org/rfc/rfc8032[RFC 8032, the Edwards-curve Digital Signature Algorithm (EdDSA)], link:https://csrc.nist.gov/pubs/fips/186-5/final[FIPS 186-5, the Digital Signature Standard], link:https://github.com/bitcoin/bips/blob/master/bip-0340.mediawiki[BIP 340, Schnorr signatures for secp256k1], link:https://www.w3.org/TR/WebCryptoAPI/[W3C Web Cryptography API]
 |link:https://www.rfc-editor.org/rfc/rfc8032[RFC 8032, the Edwards-curve Digital Signature Algorithm (EdDSA)], link:https://www.rfc-editor.org/rfc/rfc7748[RFC 7748, Elliptic Curves for Security (X25519 and X448)], link:https://csrc.nist.gov/pubs/fips/186-5/final[FIPS 186-5, the Digital Signature Standard], link:https://www.secg.org/sec1-v2.pdf[SEC 1 version 2, Elliptic Curve Cryptography, sections 2.3.3 and 2.3.4: a point's encodings]
@@ -77,7 +77,7 @@
 |a secret sits in a `std::string`, a `std::vector` or an array of the program's and must not outlive its use; never `memset`, which the optimiser may drop; <<crypto-protecting-secrets>>
 |crypto returns a secret: it wipes itself when destroyed or moved from, is copied only by `clone()`, and gives its bytes with `bytes()`; keep it in one variable; <<crypto-protecting-secrets>>
 |you branch on a failure: forged data, a wrong size, no entropy
-|a key goes to or comes from a file, a form or a tool as `-----BEGIN PUBLIC KEY-----` text; with the `encode_spki` and `encode_pkcs8` of `curves::ed25519`, `curves::x25519`, `curves::secp256k1` or `curves::p256`
+|a key goes to or comes from a file, a form or a tool as `-----BEGIN PUBLIC KEY-----` text: `crypto::encode(formats::pem(formats::spki), public_key)`, or `formats::pem(formats::pkcs8)` of a key pair, on every curve, codecs' armor over the DER with the label of the inner format; <<crypto-key-formats>>
 |a native program on OpenSSL must allocate only from its own arena; on WebAssembly, BearSSL allocates nothing
 |a key pair signs with `key_pair.sign(scheme, input)` or `sign(key_pair, scheme, input)`, and a signature is checked with `public_key.verify(scheme, policy, signature, input)` or `verify(scheme, policy, signature, input, public_key)`, the policy one the scheme takes (<<crypto-curves-policies>>); a digest computed elsewhere, such as a Bitcoin sighash, an Ethereum EIP-191 digest or the SHA-512 Ed25519ph signs, goes in marked as `prehashed`, never as a bare span; the two recoverable schemes have no `verify`: their signature gives its key to `curves::secp256k1::recover`; a signature is a type of its curve and scheme, made from received bytes by `from_bytes` (<<crypto-curves-signature-types>>)
 |a template takes any curve's key pair: `from_secret`, `generate`, a typed `public_key()`, `secret()`; a `signing_keypair` (Ed25519, P-256, secp256k1) adds `sign(scheme, input)`, whose `crypto::sign(key_pair, scheme, input)` is the free form, an `agreement_keypair` (X25519, P-256, secp256k1) `agree(peer)`, whose free form is `agree(key_pair, peer)` (<<crypto-curves-keypair>>)

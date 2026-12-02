@@ -599,11 +599,17 @@ The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backe
 
 The fix: Give a PEM to `+crypto::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
 
-|`+pem_default_not_linked+`
+|`+pem_header_removed+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: PEM's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//pem-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//pem-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+|`+'webcpp/crypto/pem.hpp' file not found+`
 
-The fix: Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium+` on every target.
+The fix: Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, in `+<webcpp/crypto/formats.hpp>+`, codecs' armor over the key's DER; `+pem.hpp+` is gone, with no header left at its path.
+
+|`+pem_namespace_removed+`
+|native, wasip2, wasip3
+|`+no member named 'pem' in namespace 'webcpp::crypto'+`
+
+The fix: Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, which take the label from the inner format; `+crypto::pem+`, its `+armour+`, `+unarmour+`, labels and `+armoured_size+`, is gone, with no alias.
 
 |`+pem_of_der+`
 |native, wasip2, wasip3
@@ -622,6 +628,12 @@ The fix: As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypt
 |`+no member named 'ph' in namespace+`
 
 The fix: Name Ed25519ph's streaming signer `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`, the same `+begin+`, `+update+`, `+sign+` and `+verify+`; `+curves::ed25519::ph+` is gone, with no alias.
+
+|`+pkcs8_on_asynchronous_ed25519+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this key pair's secret lives in WebCrypto: export it with WebCrypto's exportKey, which this backend does not offer synchronously+`
+
+The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
 
 |`+pkcs8_on_asynchronous_p256+`
 |native, wasip2, wasip3
@@ -654,6 +666,12 @@ The fix: Name silent_payments::previous_outputs_summary and make_previous_output
 |`+no member named 'make_prevouts_summary' in namespace 'webcpp::crypto::curves::secp256k1::silent_payments'+`
 
 The fix: As `+prevouts_summary_removed+`.
+
+|`+raw_on_asynchronous_x25519+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this key pair's secret lives in WebCrypto: export it with WebCrypto's exportKey, which this backend does not offer synchronously+`
+
+The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to read its secret with `+crypto::formats::raw+`, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
 
 |`+recover_any_s+`
 |native, wasip2, wasip3
@@ -1726,20 +1744,6 @@ On each target, the build's output contains:
 * emscripten:
 ** `+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).+`
 
-`+pem_default_not_linked_on_emscripten+`:: A program for Emscripten that armours DER as PEM on its default, libsodium, and links none. The fix: As `+pem_default_not_linked+`.
-+
-Its Jamfile:
-+
-[listing]
-----
-include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/pem_default_not_linked_on_emscripten/Jamfile[tag=jamfile]
-----
-+
-On each target, the build's output contains:
-+
-* emscripten:
-** `+webcpp::crypto: PEM's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//pem-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//pem-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
-
 `+sodium_not_linked_on_emscripten+`:: A program for Emscripten that names libsodium and links none. The fix: Add `+/third_party//sodium+` to the program's sources.
 +
 Its Jamfile:
@@ -2034,9 +2038,13 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Give a PEM to `+crypto::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
 
-|`+pem_default_not_linked+`
+|`+pem_header_removed+`
 |the compile
-|Add `+/webcpp/crypto//pem-default+`, which links `+/third_party//sodium+` on every target.
+|Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, in `+<webcpp/crypto/formats.hpp>+`, codecs' armor over the key's DER; `+pem.hpp+` is gone, with no header left at its path.
+
+|`+pem_namespace_removed+`
+|the compile
+|Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, which take the label from the inner format; `+crypto::pem+`, its `+armour+`, `+unarmour+`, labels and `+armoured_size+`, is gone, with no alias.
 
 |`+pem_of_der+`
 |the compile
@@ -2046,6 +2054,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; a key's raw bytes have no PEM.
 
+|`+pkcs8_on_asynchronous_ed25519+`
+|the compile
+|Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
+
 |`+pkcs8_on_asynchronous_p256+`
 |the compile
 |Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, BearSSL, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
@@ -2053,6 +2065,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+prehashed_signer_verify_without_policy+`
 |the compile
 |Name the policy first: `+signer.verify(crypto::verification_policies::canonical, signature, public_key)+`, Ed25519ph's only policy.
+
+|`+raw_on_asynchronous_x25519+`
+|the compile
+|Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, libsodium, to read its secret with `+crypto::formats::raw+`, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
 
 |`+recover_any_s+`
 |the compile

@@ -15,8 +15,8 @@
 // refused by every private format with nothing written (Review Focus 3); and every malformed DER
 // refused with invalid_encoding: the other curve's OID, a trailing byte, a length in long form,
 // PKCS#8 version 2 with the public key (30 51, 83 bytes, and RFC 8410's with an attribute), each
-// byte of a prefix changed. crypto::pem's armour and unarmour keep their own checks here, on their
-// own names; X25519's formats are formats_x25519_sodium_test's.
+// byte of a prefix changed. The armor's own faults are codecs' (formats_pem_test pins crypto's
+// pem over it); X25519's formats are formats_x25519_sodium_test's.
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -26,7 +26,6 @@
 #include <webcpp/crypto/curves/x25519/formats.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
-#include <webcpp/crypto/pem.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -55,7 +54,6 @@ namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
 namespace x25519 = webcpp::crypto::curves::x25519;
-namespace pem = webcpp::crypto::pem;
 namespace test = webcpp::test;
 namespace json = boost::json;
 
@@ -119,22 +117,13 @@ bool all_untouched(std::span<char const> out) {
     return std::ranges::all_of(out, [](char c) { return c == untouched_char; });
 }
 
-/** The DER of a PEM text, through pem::unarmour, or empty on a refusal (checked by the caller). */
+/** The DER of a PEM text, through codecs' armor, or empty on a refusal (checked by the caller). */
 std::vector<std::uint8_t> der_of(std::string_view label, std::string_view text) {
-    std::vector<std::uint8_t> der(text.size());
-    auto const written = pem::unarmour(label, text, der);
-    BOOST_TEST(written.has_value());
-    der.resize(written ? *written : 0);
-    return der;
-}
-
-/** The PEM text of DER, through pem::armour. */
-std::string text_of(std::string_view label, std::span<std::uint8_t const> der) {
-    std::string text(pem::armoured_size(label.size(), der.size()), untouched_char);
-    auto const written = pem::armour(label, der, text);
-    BOOST_TEST(written.has_value());
-    BOOST_TEST(written.has_value() && *written == text.size());
-    return text;
+    auto const der = codecs::decode(codecs::formats::armor(label), text);
+    if (!BOOST_TEST(der.has_value())) {
+        return {};
+    }
+    return {der->begin(), der->end()};
 }
 
 /** An Ed25519 SPKI refused by crypto::decode with invalid_encoding. */
@@ -153,16 +142,6 @@ void ed25519_pkcs8_refused(std::vector<std::uint8_t> const& pkcs8, char const* w
     }
 }
 
-/** A PEM text refused by unarmour with invalid_encoding, nothing written. */
-void pem_refused(std::string_view label, std::string_view text, char const* what) {
-    std::vector<std::uint8_t> out(text.size() + 64, untouched_byte);
-    auto const written = pem::unarmour(label, text, out);
-    if (!BOOST_TEST(!written.has_value() && written.error() == crypto::error::invalid_encoding)) {
-        static_cast<void>(std::fprintf(stderr, "PEM accepted: %s\n", what));
-    }
-    BOOST_TEST(all_untouched(out));
-}
-
 /** The text with every occurrence of from replaced by to. */
 std::string replaced(std::string_view text, std::string_view from, std::string_view to) {
     std::string out;
@@ -174,23 +153,6 @@ std::string replaced(std::string_view text, std::string_view from, std::string_v
     }
     out.append(text.substr(at));
     return out;
-}
-
-/** A PEM text whose body is wrapped at width characters instead of 64. */
-std::string rewrapped(std::string_view text, std::size_t width) {
-    auto const begin = text.find('\n') + 1;
-    auto const end = text.rfind("-----END");
-    std::string body;
-    for (char const c : text.substr(begin, end - begin)) {
-        if (c != '\n') {
-            body += c;
-        }
-    }
-    std::string out{text.substr(0, begin)};
-    for (std::size_t at = 0; at < body.size(); at += width) {
-        out.append(body.substr(at, width)).append("\n");
-    }
-    return out.append(text.substr(end));
 }
 
 /**
@@ -221,19 +183,17 @@ void rfc8410_keys() {
         crypto::decode<ed25519::public_key>(formats::pem(formats::spki), rfc8410_public);
     BOOST_TEST(decoded_public.has_value() && *decoded_public == *public_key);
     auto const spki = crypto::encode(formats::spki, *public_key);
-    BOOST_TEST(spki.has_value() &&
-               bytes_of(spki->view()) == der_of(pem::public_key_label, rfc8410_public));
+    BOOST_TEST(spki.has_value() && bytes_of(spki->view()) == der_of("PUBLIC KEY", rfc8410_public));
     auto const pkcs8 = crypto::encode(formats::pkcs8, *key_pair);
     BOOST_TEST(pkcs8.has_value() &&
-               bytes_of(pkcs8->view()) == der_of(pem::private_key_label, rfc8410_private));
+               bytes_of(pkcs8->view()) == der_of("PRIVATE KEY", rfc8410_private));
 
     // Section 10.3's version 2, with an attribute and the public key: 114 bytes of DER, past
     // the decode bound in PEM, and refused as DER.
     auto const version2 =
         crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private_v2);
     BOOST_TEST(!version2.has_value() && version2.error() == crypto::error::invalid_encoding);
-    ed25519_pkcs8_refused(der_of(pem::private_key_label, rfc8410_private_v2),
-                          "RFC 8410's version 2");
+    ed25519_pkcs8_refused(der_of("PRIVATE KEY", rfc8410_private_v2), "RFC 8410's version 2");
 }
 
 /**
@@ -352,8 +312,8 @@ void every_form() {
         return;
     }
     auto const seed = test::from_hex(rfc8410_seed);
-    auto const spki = der_of(pem::public_key_label, rfc8410_public);
-    auto const pkcs8 = der_of(pem::private_key_label, rfc8410_private);
+    auto const spki = der_of("PUBLIC KEY", rfc8410_public);
+    auto const pkcs8 = der_of("PRIVATE KEY", rfc8410_private);
     crypto::test::check_every_form(formats::raw, *public_key, public_key->bytes());
     crypto::test::check_every_form(formats::spki, *public_key, spki);
     crypto::test::check_every_form(formats::pem(formats::spki), *public_key,
@@ -450,7 +410,7 @@ void wycheproof_public_keys() {
     BOOST_TEST(groups > 0U);
 }
 
-/** The constants of design D30: the 12 and 16 bytes before the key; PEM's sizes. */
+/** The constants of design D30: the 12 and 16 bytes before the key (PEM's sizes: bounds). */
 void layouts() {
     std::array<std::uint8_t, 32> key{};
     for (std::size_t i = 0; i < key.size(); ++i) {
@@ -467,9 +427,6 @@ void layouts() {
         BOOST_TEST(ed_pkcs8.has_value() &&
                    test::to_hex(ed_pkcs8->view()) == "302e020100300506032b657004220420" + key_hex);
     }
-    static_assert(pem::armoured_size(10, 44) == 27 + 61 + 25);
-    static_assert(pem::armoured_size(11, 48) == 28 + 65 + 26);
-    static_assert(pem::armoured_size(11, 0) == 28 + 26);
 }
 
 /** A signature through its raw bytes and back, by the members. */
@@ -734,112 +691,6 @@ void moved_from_key_pair() {
     // NOLINTEND(bugprone-use-after-move,hicpp-invalid-access-moved)
 }
 
-void malformed_pem() {
-    // The text accepted, then each change refused.
-    BOOST_TEST_EQ(der_of(pem::public_key_label, rfc8410_public).size(), 44U);
-    pem_refused(pem::private_key_label, rfc8410_public, "another label than the expected");
-    pem_refused("PUBLIC", rfc8410_public, "a label that is the start of the text's");
-    pem_refused(pem::public_key_label,
-                replaced(rfc8410_public, "END PUBLIC KEY", "END PRIVATE KEY"),
-                "an END label other than the BEGIN's");
-    pem_refused(pem::private_key_label, rewrapped(rfc8410_private, 63), "a line of 63 characters");
-    pem_refused(pem::private_key_label, rewrapped(rfc8410_private_v2, 65),
-                "a line of 65 characters");
-    pem_refused(pem::private_key_label, rewrapped(rfc8410_private_v2, 76),
-                "lines of 76 characters");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "\n", "\r\n"), "carriage returns");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "ZuE=\n", "ZuE=\r\n"),
-                "a carriage return on one line");
-    pem_refused(pem::public_key_label, rfc8410_public.substr(0, rfc8410_public.size() - 1),
-                "no line feed after END");
-    pem_refused(pem::public_key_label, std::string(rfc8410_public) + "\n",
-                "an empty line after END");
-    pem_refused(pem::public_key_label, "\n" + std::string(rfc8410_public),
-                "an empty line before BEGIN");
-    pem_refused(pem::public_key_label, "text\n" + std::string(rfc8410_public), "text before BEGIN");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "-----\nMCow", "-----\n\nMCow"),
-                "an empty line after BEGIN");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "MCow", " MCow"),
-                "a space before the base64");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "ZuE=", "ZuF="),
-                "base64 whose last character carries bits that are not zero");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "ZuE=", "ZuE"),
-                "base64 without its padding");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "MCow", "MC-w"),
-                "a character outside base64");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "MCow", "MC=w"),
-                "padding inside the base64");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "-----BEGIN", "----BEGIN"),
-                "four dashes");
-    pem_refused(pem::public_key_label, "", "nothing");
-    pem_refused(pem::public_key_label, replaced(rfc8410_public, "ZuE=\n", "ZuE=\n\n"),
-                "an empty line before END");
-    pem_refused(pem::private_key_label, replaced(rfc8410_private, "VhC\n", "VhC\n\n"),
-                "an empty line after a full line, before END");
-
-    // Two armoured bodies spliced: a first line of 64 characters that ends with "==", the
-    // base64 of 46 bytes, then another line. Each line is base64 that encodes its bytes again
-    // to itself; only padding before the last line makes the text another than armour's.
-    std::vector<std::uint8_t> const first(46, 0x5a);
-    std::vector<std::uint8_t> const second(10, 0x33);
-    std::string const first_text = text_of("X", first);
-    std::string const second_text = text_of("X", second);
-    std::string const head = "-----BEGIN X-----\n";
-    std::string const first_line = first_text.substr(head.size(), 65);
-    BOOST_TEST_EQ(first_line.size(), 65U);
-    BOOST_TEST(first_line.ends_with("==\n"));
-    std::string const spliced = head + first_line + second_text.substr(head.size());
-    pem_refused("X", spliced, "padding at the end of a line that is not the last");
-}
-
-/** PEM one character short to armour, one byte short to unarmour, or under a label PEM cannot
- * carry: nothing written. */
-void pem_outputs_refused() {
-    auto const spki = der_of(pem::public_key_label, rfc8410_public);
-    std::string text(pem::armoured_size(pem::public_key_label.size(), spki.size()) - 1,
-                     untouched_char);
-    auto const armoured = pem::armour(pem::public_key_label, spki, text);
-    BOOST_TEST(!armoured && armoured.error() == crypto::error::invalid_input_size);
-    BOOST_TEST(all_untouched(text));
-    std::array<std::uint8_t, 43> der{};
-    der.fill(untouched_byte);
-    auto const unarmoured = pem::unarmour(pem::public_key_label, rfc8410_public, der);
-    BOOST_TEST(!unarmoured && unarmoured.error() == crypto::error::invalid_input_size);
-    BOOST_TEST(all_untouched(der));
-
-    // A label PEM cannot carry.
-    for (std::string_view const label : {
-             std::string_view{},
-             std::string_view{"A\nB"},
-             std::string_view{"-A"},
-             std::string_view{"A "},
-         }) {
-        std::string labelled(pem::armoured_size(label.size(), spki.size()), untouched_char);
-        auto const refused = pem::armour(label, spki, labelled);
-        BOOST_TEST(!refused && refused.error() == crypto::error::invalid_encoding);
-        BOOST_TEST(all_untouched(labelled));
-    }
-}
-
-/** Every length of DER from 0 to 200 bytes armours to lines of 64 and back. */
-void pem_lengths() {
-    std::vector<std::uint8_t> der;
-    for (std::size_t size = 0; size <= 200; ++size) {
-        std::string const text = text_of("X", der);
-        std::size_t line_start = text.find('\n') + 1;
-        auto const end = text.rfind("-----END X-----\n");
-        BOOST_TEST(end != std::string::npos && end + 16 == text.size());
-        while (line_start < end) {
-            auto const line_end = text.find('\n', line_start);
-            auto const width = line_end - line_start;
-            BOOST_TEST(width == 64 || (line_end + 1 == end && width > 0 && width < 64));
-            line_start = line_end + 1;
-        }
-        BOOST_TEST(der_of("X", text) == der);
-        der.push_back(static_cast<std::uint8_t>((size * 37U) + 11U));
-    }
-}
-
 }  // namespace
 
 int main() {
@@ -854,8 +705,5 @@ int main() {
     malformed_der();
     pem_variants();
     moved_from_key_pair();
-    malformed_pem();
-    pem_outputs_refused();
-    pem_lengths();
     return test::exit_status(boost::report_errors());
 }

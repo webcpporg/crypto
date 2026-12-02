@@ -31,7 +31,9 @@
 
 #include "support/format_checks.hpp"
 #include "support/hex.hpp"
+#include "support/rfc8410_formats.hpp"
 #include "support/test_data.hpp"
+#include "support/wycheproof_file.hpp"
 
 #include <boost/core/lightweight_test.hpp>
 #include <boost/json.hpp>
@@ -59,6 +61,9 @@ namespace json = boost::json;
 
 namespace {
 
+using crypto::test::bytes_of;
+using crypto::test::encoded_bytes;
+
 // RFC 8410 section 10.1: an Ed25519 public key's SPKI, in PEM.
 constexpr std::string_view rfc8410_public =
     "-----BEGIN PUBLIC KEY-----\n"
@@ -83,30 +88,6 @@ constexpr std::string_view rfc8410_seed =
 constexpr std::string_view rfc8410_public_key =
     "19bf44096984cdfe8541bac167dc3b96c85086aa30b6b6cb0c5c38ad703166e1";
 
-// The byte an output is filled with before a call, which a refusal must leave in every place.
-constexpr std::uint8_t untouched_byte = 0xa5;
-constexpr char untouched_char = '#';
-
-/** The bytes of a key, as a vector a test compares. */
-std::vector<std::uint8_t> bytes_of(std::span<std::uint8_t const> key) {
-    return {key.begin(), key.end()};
-}
-
-/** The characters of a text, as the bytes a check of support/format_checks.hpp takes. */
-std::vector<std::uint8_t> bytes_of_text(std::string_view text) {
-    return {text.begin(), text.end()};
-}
-
-/** Whether every byte of a buffer is still the sentinel. */
-bool all_untouched(std::span<std::uint8_t const> out) {
-    return std::ranges::all_of(out, [](std::uint8_t b) { return b == untouched_byte; });
-}
-
-/** Whether every character of a buffer is still the sentinel. */
-bool all_untouched(std::span<char const> out) {
-    return std::ranges::all_of(out, [](char c) { return c == untouched_char; });
-}
-
 /** The DER of a PEM text, through codecs' armor, or empty on a refusal (checked by the caller). */
 std::vector<std::uint8_t> der_of(std::string_view label, std::string_view text) {
     auto const der = codecs::decode(codecs::formats::armor(label), text);
@@ -114,35 +95,6 @@ std::vector<std::uint8_t> der_of(std::string_view label, std::string_view text) 
         return {};
     }
     return {der->begin(), der->end()};
-}
-
-/** An Ed25519 SPKI refused by crypto::decode with invalid_encoding. */
-void ed25519_spki_refused(std::vector<std::uint8_t> const& spki, char const* what) {
-    auto const decoded = crypto::decode<ed25519::public_key>(formats::spki, spki);
-    if (!BOOST_TEST(!decoded.has_value() && decoded.error() == crypto::error::invalid_encoding)) {
-        static_cast<void>(std::fprintf(stderr, "Ed25519 SPKI accepted: %s\n", what));
-    }
-}
-
-/** An Ed25519 PKCS#8 refused by crypto::decode with invalid_encoding. */
-void ed25519_pkcs8_refused(std::vector<std::uint8_t> const& pkcs8, char const* what) {
-    auto const decoded = crypto::decode<ed25519::keypair>(formats::pkcs8, pkcs8);
-    if (!BOOST_TEST(!decoded.has_value() && decoded.error() == crypto::error::invalid_encoding)) {
-        static_cast<void>(std::fprintf(stderr, "Ed25519 PKCS#8 accepted: %s\n", what));
-    }
-}
-
-/** The text with every occurrence of from replaced by to. */
-std::string replaced(std::string_view text, std::string_view from, std::string_view to) {
-    std::string out;
-    std::size_t at = 0;
-    for (auto found = text.find(from); found != std::string_view::npos;
-         found = text.find(from, at)) {
-        out.append(text.substr(at, found - at)).append(to);
-        at = found + from.size();
-    }
-    out.append(text.substr(at));
-    return out;
 }
 
 /**
@@ -183,7 +135,9 @@ void rfc8410_keys() {
     auto const version2 =
         crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private_v2);
     BOOST_TEST(!version2.has_value() && version2.error() == crypto::error::invalid_encoding);
-    ed25519_pkcs8_refused(der_of("PRIVATE KEY", rfc8410_private_v2), "RFC 8410's version 2");
+    crypto::test::check_refused<ed25519::keypair>(
+        formats::pkcs8, der_of("PRIVATE KEY", rfc8410_private_v2), crypto::error::invalid_encoding,
+        "RFC 8410's version 2");
 }
 
 /**
@@ -301,11 +255,11 @@ void every_form() {
     crypto::test::check_every_form(formats::raw, *public_key, public_key->bytes());
     crypto::test::check_every_form(formats::spki, *public_key, spki);
     crypto::test::check_every_form(formats::pem(formats::spki), *public_key,
-                                   bytes_of_text(rfc8410_public));
+                                   bytes_of(rfc8410_public));
     crypto::test::check_every_form(formats::raw, *key_pair, seed);
     crypto::test::check_every_form(formats::pkcs8, *key_pair, pkcs8);
     crypto::test::check_every_form(formats::pem(formats::pkcs8), *key_pair,
-                                   bytes_of_text(rfc8410_private));
+                                   bytes_of(rfc8410_private));
     crypto::test::check_every_form(formats::raw, *signature, signature->bytes());
 
     crypto::test::check_no_heap(formats::raw, *public_key);
@@ -349,30 +303,22 @@ void key_pair_raw() {
     BOOST_TEST(!short_key.has_value() && short_key.error() == crypto::error::invalid_public_key);
 }
 
-/** The text of a JSON string. */
-std::string text_of_json(json::value const& value) {
-    return std::string(std::string_view(value.as_string()));
-}
-
 /**
  * Wycheproof's EdDSA file (testvectors_v1/ed25519_test.json): each group's public key, its raw 32
  * bytes, its DER (an SPKI) and its PEM, decoded to the same key and encoded again to the same
  * bytes and text.
  */
 void wycheproof_public_keys() {
-    auto const document_text =
-        test::read_file(WEBCPP_TEST_WYCHEPROOF "/testvectors_v1/ed25519_test.json");
-    boost::system::error_code parse_error;
-    auto const document = json::parse(document_text, parse_error);
-    if (!BOOST_TEST(!parse_error)) {
+    auto const document = test::wycheproof_file("/testvectors_v1/ed25519_test.json");
+    if (document.is_null()) {
         return;
     }
     std::size_t groups = 0;
     for (auto const& group : document.at("testGroups").as_array()) {
         ++groups;
-        auto const raw = test::from_hex(text_of_json(group.at("publicKey").at("pk")));
-        auto const der = test::from_hex(text_of_json(group.at("publicKeyDer")));
-        auto const text = text_of_json(group.at("publicKeyPem"));
+        auto const raw = test::from_hex(test::json_text(group.at("publicKey").at("pk")));
+        auto const der = test::from_hex(test::json_text(group.at("publicKeyDer")));
+        auto const text = test::json_text(group.at("publicKeyPem"));
         auto const from_raw = crypto::decode<ed25519::public_key>(formats::raw, raw);
         auto const from_der = crypto::decode<ed25519::public_key>(formats::spki, der);
         auto const from_text =
@@ -469,210 +415,70 @@ void round_trips() {
     }
 }
 
-/** The bytes of a value's encoding, as a vector the malformed cases change. */
-template <class Format, class Value>
-std::vector<std::uint8_t> encoded_bytes(Format const& format, Value const& value) {
-    auto const encoded = crypto::encode(format, value);
-    BOOST_TEST(encoded.has_value());
-    return encoded ? bytes_of(encoded->view()) : std::vector<std::uint8_t>{};
-}
-
 void malformed_der() {
     std::array<std::uint8_t, 32> key{};
     key.fill(0x42);
     auto const pair = ed25519::keypair::from_secret(key);
     auto const x_pair = x25519::keypair::from_secret(key);
-    if (!BOOST_TEST(pair.has_value()) || !BOOST_TEST(x_pair.has_value())) {
+    if (!BOOST_TEST(pair.has_value()) || !BOOST_TEST(x_pair.has_value()) ||
+        !BOOST_TEST(pair->public_key().has_value())) {
         return;
     }
     std::vector<std::uint8_t> const ed_spki_bytes =
         encoded_bytes(formats::spki, *ed25519::public_key::from_bytes(key));
-    std::vector<std::uint8_t> const x_spki_bytes =
-        encoded_bytes(formats::spki, *x25519::public_key::from_bytes(key));
     std::vector<std::uint8_t> const ed_pkcs8_bytes = encoded_bytes(formats::pkcs8, *pair);
-    std::vector<std::uint8_t> const x_pkcs8_bytes = encoded_bytes(formats::pkcs8, *x_pair);
-    BOOST_TEST(crypto::decode<ed25519::public_key>(formats::spki, ed_spki_bytes).has_value());
-    BOOST_TEST(crypto::decode<ed25519::keypair>(formats::pkcs8, ed_pkcs8_bytes).has_value());
 
     // X25519's OID, its SPKI and PKCS#8 of the same bytes.
-    ed25519_spki_refused(x_spki_bytes, "X25519's OID");
-    ed25519_pkcs8_refused(x_pkcs8_bytes, "X25519's OID");
+    crypto::test::check_refused<ed25519::public_key>(
+        formats::spki, encoded_bytes(formats::spki, *x25519::public_key::from_bytes(key)),
+        crypto::error::invalid_encoding, "X25519's OID");
+    crypto::test::check_refused<ed25519::keypair>(formats::pkcs8,
+                                                  encoded_bytes(formats::pkcs8, *x_pair),
+                                                  crypto::error::invalid_encoding, "X25519's OID");
 
-    // A trailing byte, and one byte short.
-    auto longer = ed_spki_bytes;
-    longer.push_back(0);
-    ed25519_spki_refused(longer, "a trailing byte");
-    ed25519_spki_refused({ed_spki_bytes.begin(), ed_spki_bytes.end() - 1}, "a byte short");
-    longer = ed_pkcs8_bytes;
-    longer.push_back(0);
-    ed25519_pkcs8_refused(longer, "a trailing byte");
-    ed25519_pkcs8_refused({ed_pkcs8_bytes.begin(), ed_pkcs8_bytes.end() - 1}, "a byte short");
-    ed25519_spki_refused({}, "nothing");
-    ed25519_pkcs8_refused({}, "nothing");
-
-    // The outer SEQUENCE's length in long form (30 81 2a), which BER allows and DER does not.
-    auto long_spki = ed_spki_bytes;
-    long_spki[1] = 0x81;
-    long_spki.insert(long_spki.begin() + 2, 0x2a);
-    ed25519_spki_refused(long_spki, "a length in long form");
-    auto long_pkcs8 = ed_pkcs8_bytes;
-    long_pkcs8[1] = 0x81;
-    long_pkcs8.insert(long_pkcs8.begin() + 2, 0x2e);
-    ed25519_pkcs8_refused(long_pkcs8, "a length in long form");
-
-    // PKCS#8 version 2 (RFC 5958's OneAsymmetricKey with the public key, [1] IMPLICIT): 30 51, 83
-    // bytes, the size design's "Deferred: PKCS#8 v2" gives, past today's decode bound.
-    auto version2 = ed_pkcs8_bytes;
-    version2[1] = 0x51;
-    version2[4] = 0x01;
-    std::array<std::uint8_t, 32> public_key{};
-    if (pair->public_key()) {
-        public_key = pair->public_key()->bytes();
-    }
-    version2.insert(version2.end(), {0x81, 0x21, 0x00});
-    version2.insert(version2.end(), public_key.begin(), public_key.end());
-    BOOST_TEST_EQ(version2.size(), 83U);
-    ed25519_pkcs8_refused(version2, "PKCS#8 version 2 with the public key");
-    auto version1_marked_2 = ed_pkcs8_bytes;
-    version1_marked_2[4] = 0x01;
-    ed25519_pkcs8_refused(version1_marked_2, "PKCS#8 marked version 2 without the public key");
-
-    // Ed448's OID (1.3.101.113), in each.
-    auto ed448 = ed_spki_bytes;
-    ed448[8] = 0x71;
-    ed25519_spki_refused(ed448, "Ed448's OID");
-    auto ed448_pkcs8 = ed_pkcs8_bytes;
-    ed448_pkcs8[11] = 0x71;
-    ed25519_pkcs8_refused(ed448_pkcs8, "Ed448's OID");
-
-    // Each byte of each prefix changed.
-    for (std::size_t at = 0; at < 12; ++at) {
-        auto changed = ed_spki_bytes;
-        changed[at] ^= 0x01U;
-        ed25519_spki_refused(changed, "an SPKI prefix byte changed");
-    }
-    for (std::size_t at = 0; at < 16; ++at) {
-        auto changed = ed_pkcs8_bytes;
-        changed[at] ^= 0x01U;
-        ed25519_pkcs8_refused(changed, "a PKCS#8 prefix byte changed");
-    }
+    // The framing, PKCS#8 version 2, Ed448's OID (1.3.101.113), each prefix byte changed.
+    crypto::test::check_rfc8410_der<ed25519::public_key, ed25519::keypair>(
+        ed_spki_bytes, ed_pkcs8_bytes, pair->public_key()->bytes(), 0x71);
 }
 
 /**
  * PEM as Windows and OpenSSL's tools write it (Review Focus 1): CRLF line ends and no final line
  * feed decode to the key, through codecs' armor; explanatory text before BEGIN, as `openssl pkey
- * -text` prints it, is codecs' invalid_prefix, never a key.
+ * -text` prints it, is codecs' invalid_prefix, never a key; the other label is refused, and a
+ * hand-built pem_t reads and writes the inner format's label alone (support/format_checks.hpp).
  */
 void pem_variants() {
     auto const expected =
         crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private);
-    if (!BOOST_TEST(expected.has_value())) {
+    if (!BOOST_TEST(expected.has_value()) || !BOOST_TEST(expected->public_key().has_value())) {
         return;
     }
-    auto const expected_public = expected->public_key();
-    auto const same_key = [&](codecs::result<ed25519::keypair> const& decoded) {
-        return decoded.has_value() && decoded->public_key().has_value() &&
-               *decoded->public_key() == *expected_public;
-    };
-    BOOST_TEST(same_key(crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8),
-                                                         replaced(rfc8410_private, "\n", "\r\n"))));
-    BOOST_TEST(same_key(crypto::decode<ed25519::keypair>(
-        formats::pem(formats::pkcs8), rfc8410_private.substr(0, rfc8410_private.size() - 1))));
-    BOOST_TEST(same_key(crypto::decode<ed25519::keypair>(
-        formats::pem(formats::pkcs8),
-        replaced(rfc8410_private.substr(0, rfc8410_private.size() - 1), "\n", "\r\n"))));
-    auto const public_crlf = crypto::decode<ed25519::public_key>(
-        formats::pem(formats::spki), replaced(rfc8410_public, "\n", "\r\n"));
-    BOOST_TEST(public_crlf.has_value() && *public_crlf == *expected_public);
-
-    std::string const explained =
-        "ED25519 Private-Key:\npriv:\n    d4:ee:72:db:f9:13:58:4a\n" + std::string(rfc8410_private);
-    auto const refused = crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), explained);
-    BOOST_TEST(!refused.has_value() && refused.error() == codecs::error::invalid_prefix);
-    std::string const explained_public = "ED25519 Public-Key:\n" + std::string(rfc8410_public);
-    auto const refused_public =
-        crypto::decode<ed25519::public_key>(formats::pem(formats::spki), explained_public);
-    BOOST_TEST(!refused_public.has_value() &&
-               refused_public.error() == codecs::error::invalid_prefix);
-    // The other label is the armor's refusal too.
-    auto const other_label =
-        crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_public);
-    BOOST_TEST(!other_label.has_value() && other_label.error() == codecs::error::invalid_prefix);
-}
-
-/**
- * A moved-from key pair and a span too short as well: the value codecs give the value's fault
- * first, as codecs orders an encode's; codecs' buffer form, which checks the exact size before it
- * calls them, refuses the size first. Nothing is written either way.
- */
-void moved_from_short_spans(ed25519::keypair const& source) {
-    std::array<std::uint8_t, 48> pkcs8_out{};
-    pkcs8_out.fill(untouched_byte);
-    std::array<std::uint8_t, 32> raw_out{};
-    raw_out.fill(untouched_byte);
-    using raw_codec = codecs::value_codec<formats::raw_t<>, ed25519::keypair>;
-    using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, ed25519::keypair>;
-    auto const short_raw = raw_codec::encode(formats::raw, source, std::span(raw_out).first(31));
-    BOOST_TEST(!short_raw.has_value() && short_raw.error() == crypto::error::invalid_state);
-    auto const short_pkcs8 =
-        pkcs8_codec::encode(formats::pkcs8, source, std::span(pkcs8_out).first(47));
-    BOOST_TEST(!short_pkcs8.has_value() && short_pkcs8.error() == crypto::error::invalid_state);
-    auto const short_span = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out).first(47));
-    BOOST_TEST(!short_span.has_value() && short_span.error() == codecs::error::output_too_small);
-    BOOST_TEST(all_untouched(raw_out));
-    BOOST_TEST(all_untouched(pkcs8_out));
+    auto const expected_public = *expected->public_key();
+    crypto::test::check_pem_variants<ed25519::keypair>(
+        formats::pem(formats::pkcs8), rfc8410_private,
+        "ED25519 Private-Key:\npriv:\n    d4:ee:72:db:f9:13:58:4a\n",
+        [&](codecs::result<ed25519::keypair> const& decoded) {
+            return decoded.has_value() && decoded->public_key().has_value() &&
+                   *decoded->public_key() == expected_public;
+        });
+    crypto::test::check_pem_variants<ed25519::public_key>(
+        formats::pem(formats::spki), rfc8410_public, "ED25519 Public-Key:\n",
+        [&](codecs::result<ed25519::public_key> const& decoded) {
+            return decoded.has_value() && *decoded == expected_public;
+        });
+    crypto::test::check_pem_labels(*expected, expected_public);
 }
 
 /**
  * A moved-from key pair given to every private format (Review Focus 3): invalid_state, nothing
  * written to a span, no partial secret in a result; encode takes its key pair by reference, so
- * a std::move at the call moves nothing.
+ * a std::move at the call moves nothing (support/format_checks.hpp).
  */
 void moved_from_key_pair() {
     auto moved = ed25519::keypair::from_secret(test::from_hex(rfc8410_seed));
-    if (!BOOST_TEST(moved.has_value())) {
-        return;
+    if (BOOST_TEST(moved.has_value())) {
+        crypto::test::check_moved_from_key_pair(*moved);
     }
-    // encode takes a const reference: the key pair given with std::move is still whole.
-    // NOLINTNEXTLINE(performance-move-const-arg,hicpp-move-const-arg): the call this pins
-    auto const not_moved = crypto::encode(formats::pkcs8, std::move(*moved));
-    BOOST_TEST(not_moved.has_value());
-    // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved): encode moved nothing
-    BOOST_TEST(moved->public_key().has_value());
-
-    auto const taken = std::move(*moved);
-    static_cast<void>(taken);
-    // NOLINTBEGIN(bugprone-use-after-move,hicpp-invalid-access-moved): the moved-from key pair
-    // is what this case gives each private format
-    ed25519::keypair const& source = *moved;
-    auto const pkcs8 = crypto::encode(formats::pkcs8, source);
-    BOOST_TEST(!pkcs8.has_value() && pkcs8.error() == crypto::error::invalid_state);
-    auto const raw = crypto::encode(formats::raw, source);
-    BOOST_TEST(!raw.has_value() && raw.error() == crypto::error::invalid_state);
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), source);
-    BOOST_TEST(!text.has_value() && text.error() == crypto::error::invalid_state);
-    auto const member = source.encode(formats::pkcs8);
-    BOOST_TEST(!member.has_value() && member.error() == crypto::error::invalid_state);
-
-    std::array<std::uint8_t, 48> pkcs8_out{};
-    pkcs8_out.fill(untouched_byte);
-    auto const pkcs8_written = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out));
-    BOOST_TEST(!pkcs8_written.has_value() && pkcs8_written.error() == crypto::error::invalid_state);
-    BOOST_TEST(all_untouched(pkcs8_out));
-    std::array<std::uint8_t, 32> raw_out{};
-    raw_out.fill(untouched_byte);
-    auto const raw_written = crypto::encode(formats::raw, source, std::span(raw_out));
-    BOOST_TEST(!raw_written.has_value() && raw_written.error() == crypto::error::invalid_state);
-    BOOST_TEST(all_untouched(raw_out));
-    std::array<char, 225> text_out{};
-    text_out.fill(untouched_char);
-    auto const text_written =
-        crypto::encode(formats::pem(formats::pkcs8), source, std::span(text_out));
-    BOOST_TEST(!text_written.has_value() && text_written.error() == crypto::error::invalid_state);
-    BOOST_TEST(all_untouched(text_out));
-
-    moved_from_short_spans(source);
-    // NOLINTEND(bugprone-use-after-move,hicpp-invalid-access-moved)
 }
 
 }  // namespace

@@ -38,10 +38,12 @@
 #include <webcpp/test/exit_status.hpp>
 
 #include "support/asynchronous_stand_in.hpp"
+#include "support/ec_formats.hpp"
 #include "support/format_checks.hpp"
 #include "support/hex.hpp"
 #include "support/p256_data.hpp"
 #include "support/test_data.hpp"
+#include "support/wycheproof_file.hpp"
 
 #include <boost/core/lightweight_test.hpp>
 #include <boost/json.hpp>
@@ -76,131 +78,24 @@ namespace test = webcpp::test;
 namespace json = boost::json;
 
 using crypto::error;
+using crypto::test::algorithm;
+using crypto::test::bit_string;
+using crypto::test::bytes;
+using crypto::test::bytes_of;
+using crypto::test::cat;
+using crypto::test::compressed_by_hand;
+using crypto::test::der;
+using crypto::test::der_of;
+using crypto::test::ec_private_key;
+using crypto::test::encoded_bytes;
+using crypto::test::p256_oid;
+using crypto::test::pkcs8_of;
+using crypto::test::secp256k1_oid;
+using crypto::test::spki_of;
+using crypto::test::untouched_byte;
 using p256::ecdsa_signature;
 using p256::keypair;
 using p256::public_key;
-using bytes = std::vector<std::uint8_t>;
-
-// The byte an output is filled with before a call, which a refusal must leave in every place.
-constexpr std::uint8_t untouched_byte = 0xa5;
-constexpr char untouched_char = '#';
-
-// A 2048-bit RSA public key, whose SubjectPublicKeyInfo is 294 bytes of DER (Review Focus 5,
-// ruling F30), made once with
-//   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 | openssl pkey -pubout
-constexpr std::string_view rsa_pem =
-    "-----BEGIN PUBLIC KEY-----\n"
-    "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuvwUCHb9XT/wzf77XdTp\n"
-    "2eCF5Hazx0bVEiQ0Y13Xf5HeNdGI4V4MnL6y9ghC8Ovpcw0klhfE/3m2/BZOuPAB\n"
-    "G7fYBeprqqQ4rVDdRdV8HLZkBS8k+juYJ1GX8p7F/e7kRJZ92T2OY1yWuerBBOii\n"
-    "KhrpDUMLYZ+M2dlWtsNRHkNlCNnFSZIuRLg2Ixugu0ZGWRe7UNMmSQZkCxD7A4LZ\n"
-    "8/4OP99+4ujBS2HZjMk2DCLoRnTN8S93/4Kpm5OyYlYnhbeUCSFV/MjGFtUZHrVq\n"
-    "zWEOjAxmvrM5R1kT3bAfcq/XH3nMmsXgL+jBrVYzf/KjVBtlWWLWmZ7mM+kO3mho\n"
-    "0QIDAQAB\n"
-    "-----END PUBLIC KEY-----\n";
-
-// The ASN.1 of the formats, written by hand here so that the header's constants are checked
-// against something they were not copied from.
-bytes cat(std::initializer_list<bytes> parts) {
-    bytes out;
-    for (auto const& part : parts) {
-        out.insert(out.end(), part.begin(), part.end());
-    }
-    return out;
-}
-
-// A DER element: the tag, the length in its shortest form, the content.
-bytes der(std::uint8_t tag, bytes const& content) {
-    bytes out{tag};
-    if (content.size() < 0x80) {
-        out.push_back(static_cast<std::uint8_t>(content.size()));
-    } else {
-        out.push_back(0x81);
-        out.push_back(static_cast<std::uint8_t>(content.size()));
-    }
-    out.insert(out.end(), content.begin(), content.end());
-    return out;
-}
-
-// The OIDs' contents: id-ecPublicKey (1.2.840.10045.2.1), secp256r1 (1.2.840.10045.3.1.7) and
-// secp256k1 (1.3.132.0.10).
-bytes ec_public_key_oid() {
-    return test::from_hex("2a8648ce3d0201");
-}
-
-bytes p256_oid() {
-    return test::from_hex("2a8648ce3d030107");
-}
-
-bytes secp256k1_oid() {
-    return test::from_hex("2b8104000a");
-}
-
-bytes algorithm(bytes const& curve) {
-    return der(0x30, cat({der(0x06, ec_public_key_oid()), der(0x06, curve)}));
-}
-
-bytes bit_string(bytes const& point) {
-    return der(0x03, cat({{0x00}, point}));
-}
-
-bytes spki_of(bytes const& curve, bytes const& point) {
-    return der(0x30, cat({algorithm(curve), bit_string(point)}));
-}
-
-// RFC 5915's ECPrivateKey, with its optional fields.
-struct ec_private_key {
-    std::uint8_t version = 1;
-    bytes scalar;
-    bool parameters = false;
-    bytes point;  // none when empty
-};
-
-bytes encoded(ec_private_key const& key) {
-    bytes content = cat({der(0x02, {key.version}), der(0x04, key.scalar)});
-    if (key.parameters) {
-        content = cat({content, der(0xa0, der(0x06, p256_oid()))});
-    }
-    if (!key.point.empty()) {
-        content = cat({content, der(0xa1, bit_string(key.point))});
-    }
-    return der(0x30, content);
-}
-
-bytes pkcs8_of(std::uint8_t version, bytes const& curve, ec_private_key const& key) {
-    return der(0x30, cat({der(0x02, {version}), algorithm(curve), der(0x04, encoded(key))}));
-}
-
-// An unsigned big-endian number as a DER INTEGER's content: its significant bytes, one at least,
-// with a leading zero when the first has its top bit set.
-bytes der_integer(std::span<std::uint8_t const> number) {
-    auto const first = std::ranges::find_if(number, [](std::uint8_t b) { return b != 0; });
-    bytes significant(first, number.end());
-    if (significant.empty()) {
-        significant.push_back(0);
-    }
-    if ((significant.front() & 0x80U) != 0) {
-        significant.insert(significant.begin(), 0);
-    }
-    return significant;
-}
-
-// The ECDSA-Sig-Value SEQUENCE of a signature r || s.
-bytes der_of(std::span<std::uint8_t const> signature) {
-    auto const r = der(0x02, der_integer(signature.first(32)));
-    auto const s = der(0x02, der_integer(signature.last(32)));
-    return der(0x30, cat({r, s}));
-}
-
-// The elements of a range, bytes or the characters of a text, as bytes.
-template <class Range>
-bytes bytes_of(Range const& range) {
-    bytes out;
-    for (auto const element : range) {
-        out.push_back(static_cast<std::uint8_t>(element));
-    }
-    return out;
-}
 
 // What a key pair holds, as bytes: its scalar and its uncompressed point.
 bytes scalar_of(keypair const& pair) {
@@ -219,21 +114,6 @@ bytes point_of(keypair const& pair) {
     return bytes_of(key->uncompressed());
 }
 
-// SEC 1's compressed form of an uncompressed point, by hand: 02 or 03 by y's parity, then x.
-bytes compressed_by_hand(bytes const& point) {
-    bytes out{static_cast<std::uint8_t>(0x02U | (point[64] & 1U))};
-    out.insert(out.end(), point.begin() + 1, point.begin() + 33);
-    return out;
-}
-
-// The bytes of a value's encoding, as a vector the malformed cases change.
-template <class Format, class Value>
-bytes encoded_bytes(Format const& format, Value const& value) {
-    auto const encoding = crypto::encode(format, value);
-    BOOST_TEST(encoding.has_value());
-    return encoding ? bytes_of(encoding->view()) : bytes{};
-}
-
 keypair rfc6979_pair() {
     auto made = crypto::decode<keypair>(formats::raw, data::rfc6979_scalar);
     if (!BOOST_TEST(made.has_value())) {
@@ -246,14 +126,6 @@ public_key rfc6979_key() {
     auto made = crypto::decode<public_key>(formats::raw, data::rfc6979_public);
     if (!BOOST_TEST(made.has_value())) {
         std::exit(boost::report_errors());
-    }
-    return *made;
-}
-
-ecdsa_signature signature_of(std::span<std::uint8_t const> signature_bytes) {
-    auto made = crypto::decode<ecdsa_signature>(formats::raw, signature_bytes);
-    if (!BOOST_TEST(made.has_value())) {
-        return {};
     }
     return *made;
 }
@@ -282,7 +154,7 @@ void constants() {
         test::to_hex(encoded_bytes(formats::pkcs8, pair)),
         test::to_hex(pkcs8_of(
             0, p256_oid(),
-            {.version = 1, .scalar = scalar_of(pair), .parameters = false, .point = point})));
+            {.version = 1, .secret = scalar_of(pair), .parameters = false, .point = point})));
     BOOST_TEST_EQ(test::to_hex(encoded_bytes(formats::raw, key)), test::to_hex(point));
     BOOST_TEST_EQ(test::to_hex(encoded_bytes(formats::raw(formats::uncompressed), key)),
                   test::to_hex(point));
@@ -291,7 +163,7 @@ void constants() {
     BOOST_TEST_EQ(test::to_hex(encoded_bytes(formats::raw, pair)),
                   test::to_hex(data::rfc6979_scalar));
     // RFC 6979's "test" signature: r's top bit is set, s's is not.
-    auto const signature = signature_of(data::rfc6979_test);
+    auto const signature = crypto::test::signature_of<ecdsa_signature>(data::rfc6979_test);
     BOOST_TEST_EQ(test::to_hex(encoded_bytes(formats::der, signature)),
                   test::to_hex(der_of(data::rfc6979_test)));
     BOOST_TEST_EQ(test::to_hex(encoded_bytes(formats::raw, signature)),
@@ -362,7 +234,9 @@ void bounds() {
                   134U);
     BOOST_TEST_EQ(codecs::encoded_size(formats::pem(formats::pkcs8), pair), 241U);
     // DER's exact size, from r and s: 6 + 33 + 32 for "test", r's top bit set.
-    BOOST_TEST_EQ(codecs::encoded_size(formats::der, signature_of(data::rfc6979_test)), 71U);
+    BOOST_TEST_EQ(codecs::encoded_size(formats::der, crypto::test::signature_of<ecdsa_signature>(
+                                                         data::rfc6979_test)),
+                  71U);
 }
 
 // The pairs refused by type: every private format on WebCrypto (design D7), and the pairs no list
@@ -447,7 +321,7 @@ void every_form() {
     auto const compressed_spki = spki_of(p256_oid(), compressed);
     auto const pkcs8 =
         pkcs8_of(0, p256_oid(),
-                 {.version = 1, .scalar = scalar_of(pair), .parameters = false, .point = point});
+                 {.version = 1, .secret = scalar_of(pair), .parameters = false, .point = point});
     auto const public_text = encoded_bytes(formats::pem(formats::spki), key);
     auto const compressed_text =
         encoded_bytes(formats::pem(formats::spki(formats::compressed)), key);
@@ -455,7 +329,7 @@ void every_form() {
     BOOST_TEST_EQ(public_text.size(), 178U);
     BOOST_TEST_EQ(compressed_text.size(), 134U);
     BOOST_TEST_EQ(private_text.size(), 241U);
-    auto const signature = signature_of(data::rfc6979_test);
+    auto const signature = crypto::test::signature_of<ecdsa_signature>(data::rfc6979_test);
     auto const signature_der = der_of(data::rfc6979_test);
 
     crypto::test::check_every_form(formats::raw, key, point);
@@ -500,36 +374,11 @@ void every_form() {
 }
 
 // The default forms decode the compressed point too: raw and spki of 33 and 59 bytes give RFC
-// 6979's key; the named forms take their own size alone.
+// 6979's key; the named forms take their own size alone (support/ec_formats.hpp).
 void default_forms_take_both() {
     auto const key = rfc6979_key();
-    auto const compressed = bytes_of(key.compressed());
-    auto const from_raw = crypto::decode<public_key>(formats::raw, compressed);
-    BOOST_TEST(from_raw.has_value() && *from_raw == key);
-    auto const from_bytes = public_key::from_bytes(compressed);
-    BOOST_TEST(from_bytes.has_value() && *from_bytes == key);
-    auto const compressed_spki = encoded_bytes(formats::spki(formats::compressed), key);
-    auto const from_spki = crypto::decode<public_key>(formats::spki, compressed_spki);
-    BOOST_TEST(from_spki.has_value() && *from_spki == key);
-    auto const from_text = crypto::decode<public_key>(
-        formats::pem(formats::spki),
-        crypto::encode(formats::pem(formats::spki(formats::compressed)), key)->view());
-    BOOST_TEST(from_text.has_value() && *from_text == key);
-
-    auto const point = bytes_of(key.uncompressed());
-    auto const spki = encoded_bytes(formats::spki, key);
-    auto const named_compressed =
-        crypto::decode<public_key>(formats::raw(formats::compressed), point);
-    BOOST_TEST(!named_compressed && named_compressed.error() == error::invalid_public_key);
-    auto const named_uncompressed =
-        crypto::decode<public_key>(formats::raw(formats::uncompressed), compressed);
-    BOOST_TEST(!named_uncompressed && named_uncompressed.error() == error::invalid_public_key);
-    auto const spki_compressed =
-        crypto::decode<public_key>(formats::spki(formats::compressed), spki);
-    BOOST_TEST(!spki_compressed && spki_compressed.error() == error::invalid_encoding);
-    auto const spki_uncompressed =
-        crypto::decode<public_key>(formats::spki(formats::uncompressed), compressed_spki);
-    BOOST_TEST(!spki_uncompressed && spki_uncompressed.error() == error::invalid_encoding);
+    crypto::test::check_default_forms_take_both(
+        key, encoded_bytes(formats::spki(formats::compressed), key));
 }
 
 // BearSSL's decompression on its own, the engine's: the y of its two prefixes, x not below p, an x
@@ -779,8 +628,8 @@ void pkcs8_refusals(keypair const& pair) {
         return;
     }
     auto const with = [&scalar, &point](ec_private_key key) {
-        if (key.scalar.empty()) {
-            key.scalar = scalar;
+        if (key.secret.empty()) {
+            key.secret = scalar;
         }
         if (key.point.empty()) {
             key.point = point;
@@ -799,30 +648,30 @@ void pkcs8_refusals(keypair const& pair) {
     pkcs8_refused(without_public_key, "no public key");
     // [0] parameters inside ECPrivateKey, the form `openssl ec` writes outside PKCS#8.
     auto const with_parameters = pkcs8_of(
-        0, p256_oid(), with({.version = 1, .scalar = {}, .parameters = true, .point = {}}));
+        0, p256_oid(), with({.version = 1, .secret = {}, .parameters = true, .point = {}}));
     BOOST_TEST_EQ(with_parameters.size(), 150U);
     pkcs8_refused(with_parameters, "[0] parameters");
     pkcs8_refused(
         pkcs8_of(
             0, p256_oid(),
-            with({.version = 1, .scalar = {}, .parameters = false, .point = point_of(*other)})),
+            with({.version = 1, .secret = {}, .parameters = false, .point = point_of(*other)})),
         "another key's public key");
     pkcs8_refused(pkcs8_of(0, p256_oid(),
                            with({
                                .version = 1,
-                               .scalar = {},
+                               .secret = {},
                                .parameters = false,
                                .point = compressed_by_hand(point),
                            })),
                   "compressed public key");
     pkcs8_refused(
         pkcs8_of(0, p256_oid(),
-                 with({.version = 1, .scalar = bytes(32), .parameters = false, .point = {}})),
+                 with({.version = 1, .secret = bytes(32), .parameters = false, .point = {}})),
         "zero scalar");
     pkcs8_refused(pkcs8_of(0, p256_oid(),
                            with({
                                .version = 1,
-                               .scalar = bytes(data::order.begin(), data::order.end()),
+                               .secret = bytes(data::order.begin(), data::order.end()),
                                .parameters = false,
                                .point = {},
                            })),
@@ -830,7 +679,7 @@ void pkcs8_refusals(keypair const& pair) {
     // 02 01 01 in place of 02 01 00: PKCS#8 version 1.
     pkcs8_refused(pkcs8_of(1, p256_oid(), with({})), "version 1");
     pkcs8_refused(pkcs8_of(0, p256_oid(),
-                           with({.version = 0, .scalar = {}, .parameters = false, .point = {}})),
+                           with({.version = 0, .secret = {}, .parameters = false, .point = {}})),
                   "ECPrivateKey version 0");
     // The outer length, 135, takes the long form 81 87; the longer 82 00 87 is not DER.
     pkcs8_refused(cat({{0x30, 0x82, 0x00, 0x87}, bytes(good.begin() + 3, good.end())}),
@@ -917,260 +766,44 @@ void key_pair_raw() {
     BOOST_TEST(!zero.has_value() && zero.error() == error::invalid_secret_key);
 }
 
-// The text with every occurrence of from replaced by to.
-std::string replaced(std::string_view text, std::string_view from, std::string_view to) {
-    std::string out;
-    std::size_t at = 0;
-    for (auto found = text.find(from); found != std::string_view::npos;
-         found = text.find(from, at)) {
-        out.append(text.substr(at, found - at)).append(to);
-        at = found + from.size();
-    }
-    out.append(text.substr(at));
-    return out;
-}
-
-// PEM as Windows and OpenSSL's tools write it (Review Focus 1): CRLF line ends and no final line
-// feed decode to the key, through codecs' armor; explanatory text before BEGIN, as `openssl ec
-// -text` prints it, is codecs' invalid_prefix, never a key.
+// Wycheproof's files: the text of a JSON string, and a file's tests, read from the submodule.
+// PEM as Windows and OpenSSL's tools write it (Review Focus 1, support/format_checks.hpp): CRLF
+// line ends and no final line feed decode to the key, through codecs' armor; explanatory text
+// before BEGIN, as `openssl ec -text` prints it, is codecs' invalid_prefix, never a key; the other
+// label is refused, and a hand-built pem_t reads and writes the inner format's label alone.
 void pem_variants() {
     auto const pair = rfc6979_pair();
     auto const key = rfc6979_key();
     auto const private_text =
         std::string(crypto::encode(formats::pem(formats::pkcs8), pair)->view());
     auto const public_text = std::string(crypto::encode(formats::pem(formats::spki), key)->view());
-    auto const same_pair = [&](codecs::result<keypair> const& decoded) {
-        return decoded.has_value() && scalar_of(*decoded) == scalar_of(pair);
-    };
-    auto const same_key = [&](codecs::result<public_key> const& decoded) {
-        return decoded.has_value() && *decoded == key;
-    };
-    std::string_view const without_final_line_feed(private_text.data(), private_text.size() - 1);
-    BOOST_TEST(same_pair(crypto::decode<keypair>(formats::pem(formats::pkcs8),
-                                                 replaced(private_text, "\n", "\r\n"))));
-    BOOST_TEST(
-        same_pair(crypto::decode<keypair>(formats::pem(formats::pkcs8), without_final_line_feed)));
-    BOOST_TEST(same_pair(crypto::decode<keypair>(formats::pem(formats::pkcs8),
-                                                 replaced(without_final_line_feed, "\n", "\r\n"))));
-    BOOST_TEST(same_key(crypto::decode<public_key>(formats::pem(formats::spki),
-                                                   replaced(public_text, "\n", "\r\n"))));
-    BOOST_TEST(same_key(crypto::decode<public_key>(
-        formats::pem(formats::spki),
-        std::string_view(public_text).substr(0, public_text.size() - 1))));
-
-    std::string const explained =
+    crypto::test::check_pem_variants<keypair>(
+        formats::pem(formats::pkcs8), private_text,
         "read EC key\nPrivate-Key: (256 bit)\npriv:\n    c9:af:a9:d8:45:ba:75:16\nASN1 OID: "
-        "prime256v1\nNIST CURVE: P-256\nwriting EC key\n" +
-        private_text;
-    auto const refused = crypto::decode<keypair>(formats::pem(formats::pkcs8), explained);
-    BOOST_TEST(!refused.has_value() && refused.error() == codecs::error::invalid_prefix);
-    std::string const explained_public = "Public-Key: (256 bit)\n" + public_text;
-    auto const refused_public =
-        crypto::decode<public_key>(formats::pem(formats::spki), explained_public);
-    BOOST_TEST(!refused_public.has_value() &&
-               refused_public.error() == codecs::error::invalid_prefix);
-    // The other label is the armor's refusal too.
-    auto const other_label = crypto::decode<keypair>(formats::pem(formats::pkcs8), public_text);
-    BOOST_TEST(!other_label.has_value() && other_label.error() == codecs::error::invalid_prefix);
+        "prime256v1\nNIST CURVE: P-256\nwriting EC key\n",
+        [&](codecs::result<keypair> const& decoded) {
+            return decoded.has_value() && scalar_of(*decoded) == scalar_of(pair);
+        });
+    crypto::test::check_pem_variants<public_key>(formats::pem(formats::spki), public_text,
+                                                 "Public-Key: (256 bit)\n",
+                                                 [&](codecs::result<public_key> const& decoded) {
+                                                     return decoded.has_value() && *decoded == key;
+                                                 });
+    crypto::test::check_pem_labels(pair, key);
 }
 
-// A PEM whose payload is larger than the type's longest DER (Review Focus 5): an RSA key's SPKI
-// of 294 bytes labelled PUBLIC KEY, and an armor with no payload, are invalid_encoding, with
-// nothing on the heap.
-void pem_payload_refused() {
-    std::size_t const before = test::allocations();
-    auto const rsa = crypto::decode<public_key>(formats::pem(formats::spki), rsa_pem);
-    std::string_view const empty = "-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----\n";
-    auto const nothing = crypto::decode<public_key>(formats::pem(formats::spki), empty);
-    std::string_view const empty_private =
-        "-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----\n";
-    auto const no_pair = crypto::decode<keypair>(formats::pem(formats::pkcs8), empty_private);
-    std::size_t const after = test::allocations();
-    BOOST_TEST_EQ(after, before);
-    BOOST_TEST(!rsa.has_value() && rsa.error() == error::invalid_encoding);
-    BOOST_TEST(!nothing.has_value() && nothing.error() == error::invalid_encoding);
-    BOOST_TEST(!no_pair.has_value() && no_pair.error() == error::invalid_encoding);
-    auto const rsa_der = codecs::decode(codecs::formats::armor("PUBLIC KEY"), rsa_pem);
-    if (BOOST_TEST(rsa_der.has_value())) {
-        BOOST_TEST_EQ(rsa_der->size(), 294U);
-    }
-}
-
-bool all_untouched(std::span<std::uint8_t const> out) {
-    return std::ranges::all_of(out, [](std::uint8_t b) { return b == untouched_byte; });
-}
-
-bool all_untouched(std::span<char const> out) {
-    return std::ranges::all_of(out, [](char c) { return c == untouched_char; });
-}
-
-// r then s, as one signature's 64 bytes.
-bytes joined(std::span<std::uint8_t const> r, std::span<std::uint8_t const> s) {
-    bytes out(r.begin(), r.end());
-    out.insert(out.end(), s.begin(), s.end());
-    return out;
-}
-
-// A signature out of range given to DER (Review Focus 4): r = 0, s = 0, r = n, s = n are
-// invalid_signature from encode, with nothing written, and from decode of their DER.
-void der_out_of_range() {
-    auto const s_value = std::span(data::rfc6979_test).last(32);
-    auto const r_value = std::span(data::rfc6979_test).first(32);
-    bytes const zero(32);
-    for (auto const& out_of_range : {
-             joined(zero, s_value),
-             joined(r_value, zero),
-             joined(data::order, s_value),
-             joined(r_value, data::order),
-             joined(bytes(32, 0xff), s_value),
-         }) {
-        auto const signature = signature_of(out_of_range);
-        std::array<std::uint8_t, 72> out{};
-        out.fill(untouched_byte);
-        auto const written = crypto::encode(formats::der, signature, std::span(out));
-        BOOST_TEST(!written.has_value() && written.error() == error::invalid_signature);
-        BOOST_TEST(all_untouched(out));
-        auto const result = crypto::encode(formats::der, signature);
-        BOOST_TEST(!result.has_value() && result.error() == error::invalid_signature);
-        auto const member = signature.encode(formats::der);
-        BOOST_TEST(!member.has_value() && member.error() == error::invalid_signature);
-        auto const decoded = crypto::decode<ecdsa_signature>(formats::der, der_of(out_of_range));
-        BOOST_TEST(!decoded.has_value() && decoded.error() == error::invalid_signature);
-        // Its raw form is a signature still: only verification and DER judge the range.
-        BOOST_TEST(crypto::encode(formats::raw, signature).has_value());
-    }
-}
-
-// A span one byte short of a valid signature's DER is output_too_small, untouched; one of the
-// exact size takes it, and nothing past it is written.
-void der_short_span() {
-    auto const signature = signature_of(data::rfc6979_test);
-    auto const expected = der_of(data::rfc6979_test);
-    std::array<std::uint8_t, 72> out{};
-    out.fill(untouched_byte);
-    auto const short_span =
-        crypto::encode(formats::der, signature, std::span(out).first(expected.size() - 1));
-    BOOST_TEST(!short_span.has_value() && short_span.error() == codecs::error::output_too_small);
-    BOOST_TEST(all_untouched(out));
-    auto const exact =
-        crypto::encode(formats::der, signature, std::span(out).first(expected.size()));
-    BOOST_TEST(exact.has_value() && *exact == expected.size() &&
-               std::ranges::equal(std::span(out).first(expected.size()), expected));
-    BOOST_TEST(all_untouched(std::span(out).subspan(expected.size())));
-}
-
-// A signature whose r and s both have `significant` bytes, the first `top`, below n.
-bytes signature_of_length(std::size_t significant, std::uint8_t top) {
-    bytes number(32);
-    number[32 - significant] = top;
-    number[31] |= 0x01U;
-    if (significant == 32 && top == 0x80) {
-        number[0] = 0x7f;  // below n, whose top byte is ff
-        number[1] = 0xff;
-    }
-    return joined(number, number);
-}
-
-// Every length of r and s, from 1 byte to 33 with the leading zero: the exact size is 6 + len(r)
-// + len(s), from 8 to 72, and the DER the builder's; nothing, more than 72 bytes and a needless
-// zero byte are refused.
-void der_lengths() {
-    for (std::size_t significant = 1; significant <= 32; ++significant) {
-        for (std::uint8_t const top : {
-                 std::uint8_t{0x01},
-                 std::uint8_t{0x7f},
-                 std::uint8_t{0x80},
-             }) {
-            auto const both = signature_of_length(significant, top);
-            auto const typed = signature_of(both);
-            auto const der_bytes = der_of(both);
-            BOOST_TEST_EQ(codecs::encoded_size(formats::der, typed), der_bytes.size());
-            BOOST_TEST_EQ(test::to_hex(encoded_bytes(formats::der, typed)),
-                          test::to_hex(der_bytes));
-            auto const decoded = crypto::decode<ecdsa_signature>(formats::der, der_bytes);
-            BOOST_TEST(decoded.has_value() && std::ranges::equal(decoded->bytes(), both));
-        }
-    }
-    auto const largest = joined(bytes(32, 0x80), bytes(32, 0x80));
-    BOOST_TEST_EQ(encoded_bytes(formats::der, signature_of(largest)).size(), 72U);
-    bytes one(32);
-    one[31] = 1;
-    BOOST_TEST_EQ(encoded_bytes(formats::der, signature_of(joined(one, one))).size(), 8U);
-    BOOST_TEST(crypto::decode<ecdsa_signature>(formats::der, bytes{}).error() ==
-               error::invalid_signature);
-    BOOST_TEST(crypto::decode<ecdsa_signature>(formats::der, bytes(73, 0x30)).error() ==
-               error::invalid_signature);
-    auto padded = der_of(joined(one, one));
-    padded = cat({{0x30, 0x07, 0x02, 0x02, 0x00, 0x01}, bytes(padded.begin() + 4, padded.end())});
-    BOOST_TEST(crypto::decode<ecdsa_signature>(formats::der, padded).error() ==
-               error::invalid_signature);
-}
-
+// The DER of the ECDSA signature (Review Focus 4, support/ec_formats.hpp): r or s 0 or not below
+// n refused, a span one byte short refused untouched, every length of r and s.
 void der_refusals() {
-    der_out_of_range();
-    der_short_span();
-    der_lengths();
+    crypto::test::check_der_signature(
+        crypto::test::signature_of<ecdsa_signature>(data::rfc6979_test),
+        bytes(data::order.begin(), data::order.end()));
 }
 
-// A moved-from key pair given to every private format (Review Focus 3): invalid_state, nothing
-// written to a span, no partial secret in a result; the value codecs give the value's fault before
-// a short span's, codecs' buffer form the size's first.
+// A moved-from key pair given to every private format (Review Focus 3, support/format_checks.hpp).
 void moved_from_key_pair() {
     auto moved = rfc6979_pair();
-    auto const taken = std::move(moved);
-    static_cast<void>(taken);
-    // NOLINTBEGIN(bugprone-use-after-move,hicpp-invalid-access-moved): the moved-from key pair
-    // is what this case gives each private format
-    keypair const& source = moved;
-    auto const pkcs8 = crypto::encode(formats::pkcs8, source);
-    BOOST_TEST(!pkcs8.has_value() && pkcs8.error() == error::invalid_state);
-    auto const raw = crypto::encode(formats::raw, source);
-    BOOST_TEST(!raw.has_value() && raw.error() == error::invalid_state);
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), source);
-    BOOST_TEST(!text.has_value() && text.error() == error::invalid_state);
-    auto const member = source.encode(formats::pkcs8);
-    BOOST_TEST(!member.has_value() && member.error() == error::invalid_state);
-
-    std::array<std::uint8_t, 138> pkcs8_out{};
-    pkcs8_out.fill(untouched_byte);
-    auto const pkcs8_written = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out));
-    BOOST_TEST(!pkcs8_written.has_value() && pkcs8_written.error() == error::invalid_state);
-    std::array<std::uint8_t, 32> raw_out{};
-    raw_out.fill(untouched_byte);
-    auto const raw_written = crypto::encode(formats::raw, source, std::span(raw_out));
-    BOOST_TEST(!raw_written.has_value() && raw_written.error() == error::invalid_state);
-    std::array<char, 347> text_out{};
-    text_out.fill(untouched_char);
-    auto const text_written =
-        crypto::encode(formats::pem(formats::pkcs8), source, std::span(text_out));
-    BOOST_TEST(!text_written.has_value() && text_written.error() == error::invalid_state);
-
-    using raw_codec = codecs::value_codec<formats::raw_t<>, keypair>;
-    using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, keypair>;
-    auto const short_raw = raw_codec::encode(formats::raw, source, std::span(raw_out).first(31));
-    BOOST_TEST(!short_raw.has_value() && short_raw.error() == error::invalid_state);
-    auto const short_pkcs8 =
-        pkcs8_codec::encode(formats::pkcs8, source, std::span(pkcs8_out).first(137));
-    BOOST_TEST(!short_pkcs8.has_value() && short_pkcs8.error() == error::invalid_state);
-    auto const short_span = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out).first(137));
-    BOOST_TEST(!short_span.has_value() && short_span.error() == codecs::error::output_too_small);
-    BOOST_TEST(all_untouched(pkcs8_out));
-    BOOST_TEST(all_untouched(raw_out));
-    BOOST_TEST(all_untouched(text_out));
-    // NOLINTEND(bugprone-use-after-move,hicpp-invalid-access-moved)
-}
-
-// Wycheproof's files: the text of a JSON string, and a file's tests, read from the submodule.
-std::string str(json::value const& value) {
-    return std::string(std::string_view(value.as_string()));
-}
-
-json::value wycheproof_file(char const* path) {
-    auto const document_text = test::read_file(std::string(WEBCPP_TEST_WYCHEPROOF) + path);
-    boost::system::error_code parse_error;
-    auto document = json::parse(document_text, parse_error);
-    BOOST_TEST(!parse_error);
-    return document;
+    crypto::test::check_moved_from_key_pair(moved);
 }
 
 long long case_id(json::value const& test_case) {
@@ -1194,7 +827,7 @@ bytes scalar_bytes(bytes const& integer) {
 // The case's ECDH with a key decoded from its public input, or the error of the step that refused
 // it: the key pair's raw decode or agree.
 boost::system::result<bytes> derive(json::value const& test_case, public_key const& peer) {
-    auto const& private_input = str(test_case.at("private"));
+    auto const& private_input = test::json_text(test_case.at("private"));
     bytes scalar;
     if (private_input.starts_with("-----BEGIN PRIVATE KEY-----")) {
         // ecdh_secp256r1_pem_test.json's private keys are PKCS#8 without their public key, 67
@@ -1240,10 +873,10 @@ enum class ecpoint_outcome : unsigned char {
 
 // One case of ecdh_secp256r1_ecpoint_test.json; `twin` is tcId 1, whose point tcId 2 compresses.
 ecpoint_outcome ecpoint_case(json::value const& test_case, json::value const& twin) {
-    auto const input = test::from_hex(str(test_case.at("public")));
+    auto const input = test::from_hex(test::json_text(test_case.at("public")));
     auto const decoded = crypto::decode<public_key>(formats::raw, input);
     bool const compressed = input.size() == 33;
-    if (str(test_case.at("result")) == "invalid") {
+    if (test::json_text(test_case.at("result")) == "invalid") {
         bool const refused = !decoded.has_value() || !derive(test_case, *decoded).has_value();
         bool const as_expected =
             refused && (!compressed || decoded.error() == error::invalid_public_key);
@@ -1254,7 +887,7 @@ ecpoint_outcome ecpoint_case(json::value const& test_case, json::value const& tw
                           : ecpoint_outcome::uncompressed_refused;
     }
     auto const derived = decoded ? derive(test_case, *decoded) : decoded.error();
-    if (!derived.has_value() || test::to_hex(*derived) != str(test_case.at("shared"))) {
+    if (!derived.has_value() || test::to_hex(*derived) != test::json_text(test_case.at("shared"))) {
         return ecpoint_outcome::failed;
     }
     if (!compressed) {
@@ -1262,13 +895,13 @@ ecpoint_outcome ecpoint_case(json::value const& test_case, json::value const& tw
     }
     bool const same_point =
         encoded_bytes(formats::raw(formats::compressed), *decoded) == input &&
-        bytes_of(decoded->uncompressed()) == test::from_hex(str(twin.at("public"))) &&
-        str(twin.at("private")) == str(test_case.at("private"));
+        bytes_of(decoded->uncompressed()) == test::from_hex(test::json_text(twin.at("public"))) &&
+        test::json_text(twin.at("private")) == test::json_text(test_case.at("private"));
     return same_point ? ecpoint_outcome::compressed_valid : ecpoint_outcome::failed;
 }
 
 void wycheproof_ecpoint() {
-    auto const document = wycheproof_file("/testvectors_v1/ecdh_secp256r1_ecpoint_test.json");
+    auto const document = test::wycheproof_file("/testvectors_v1/ecdh_secp256r1_ecpoint_test.json");
     std::map<long long, json::value> cases;
     for (auto const& group : document.at("testGroups").as_array()) {
         for (auto const& test_case : group.at("tests").as_array()) {
@@ -1331,7 +964,7 @@ void listed_refusal(json::value const& test_case, char const* file, counts& seen
     std::string flags;
     std::string_view reason;
     for (auto const& f : test_case.at("flags").as_array()) {
-        auto const flag = str(f);
+        auto const flag = test::json_text(f);
         flags += flags.empty() ? flag : "," + flag;
         if (auto const found = listed_flags().find(flag); found != listed_flags().end()) {
             ++seen.by_flag[flag];
@@ -1359,7 +992,7 @@ template <class Format, class Input>
 void spki_case(Format const& format, json::value const& test_case, Input const& input,
                char const* file, counts& seen) {
     ++seen.total;
-    auto const verdict = str(test_case.at("result"));
+    auto const verdict = test::json_text(test_case.at("result"));
     auto const decoded = crypto::decode<public_key>(format, input);
     // A PEM's armor may refuse first, with codecs' error; a DER's decoder says invalid_encoding.
     if (decoded.has_error() && decoded.error() != error::invalid_encoding &&
@@ -1389,7 +1022,7 @@ void spki_case(Format const& format, json::value const& test_case, Input const& 
         return;
     }
     auto const derived = derive(test_case, *decoded);
-    if (!derived.has_value() || test::to_hex(*derived) != str(test_case.at("shared"))) {
+    if (!derived.has_value() || test::to_hex(*derived) != test::json_text(test_case.at("shared"))) {
         BOOST_ERROR("case refused or disagreed");
         std::cout << file << " tcId " << case_id(test_case) << '\n';
         return;
@@ -1408,11 +1041,12 @@ void spki_case(Format const& format, json::value const& test_case, Input const& 
 
 // Wycheproof's ECDH on P-256 with the peer's key as SPKI DER, every case through spki_case.
 void wycheproof_spki() {
-    auto const document = wycheproof_file("/testvectors_v1/ecdh_secp256r1_test.json");
+    auto const document = test::wycheproof_file("/testvectors_v1/ecdh_secp256r1_test.json");
     counts seen;
     for (auto const& group : document.at("testGroups").as_array()) {
         for (auto const& test_case : group.at("tests").as_array()) {
-            spki_case(formats::spki, test_case, test::from_hex(str(test_case.at("public"))),
+            spki_case(formats::spki, test_case,
+                      test::from_hex(test::json_text(test_case.at("public"))),
                       "ecdh_secp256r1_test", seen);
         }
     }
@@ -1432,12 +1066,12 @@ void wycheproof_spki() {
 // Wycheproof's ECDH on P-256 with the peer's key as PEM: every public PEM through pem(spki), as
 // wycheproof_spki.
 void wycheproof_pem() {
-    auto const document = wycheproof_file("/testvectors_v1/ecdh_secp256r1_pem_test.json");
+    auto const document = test::wycheproof_file("/testvectors_v1/ecdh_secp256r1_pem_test.json");
     counts seen;
     for (auto const& group : document.at("testGroups").as_array()) {
         for (auto const& test_case : group.at("tests").as_array()) {
-            spki_case(formats::pem(formats::spki), test_case, str(test_case.at("public")),
-                      "ecdh_secp256r1_pem_test", seen);
+            spki_case(formats::pem(formats::spki), test_case,
+                      test::json_text(test_case.at("public")), "ecdh_secp256r1_pem_test", seen);
         }
     }
     BOOST_TEST_EQ(seen.total, 612);
@@ -1452,7 +1086,7 @@ void wycheproof_pem() {
 bool encoding_fault(json::value const& test_case) {
     auto const& flags = test_case.at("flags").as_array();
     return std::ranges::any_of(flags, [](json::value const& f) {
-        auto const flag = str(f);
+        auto const flag = test::json_text(f);
         return flag == "BerEncodedSignature" || flag == "InvalidEncoding" ||
                flag == "MissingZero" || flag == "InvalidTypesInSignature";
     });
@@ -1468,21 +1102,21 @@ enum class der_outcome : unsigned char {
 
 // One case of ecdsa_secp256r1_sha256_test.json through der, its group's key verifying.
 der_outcome der_case(json::value const& test_case, public_key const& key) {
-    auto const input = test::from_hex(str(test_case.at("sig")));
+    auto const input = test::from_hex(test::json_text(test_case.at("sig")));
     auto const decoded = crypto::decode<ecdsa_signature>(formats::der, input);
     bool const fault = encoding_fault(test_case);
     if (!decoded) {
-        bool const invalid = str(test_case.at("result")) == "invalid";
+        bool const invalid = test::json_text(test_case.at("result")) == "invalid";
         return invalid && decoded.error() == error::invalid_signature ? der_outcome::invalid_refused
                                                                       : der_outcome::failed;
     }
     if (fault || encoded_bytes(formats::der, *decoded) != input) {
         return der_outcome::failed;
     }
-    if (str(test_case.at("result")) == "valid") {
+    if (test::json_text(test_case.at("result")) == "valid") {
         return der_outcome::valid_parsed;
     }
-    auto const message = test::from_hex(str(test_case.at("msg")));
+    auto const message = test::from_hex(test::json_text(test_case.at("msg")));
     auto const verified =
         crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
                        *decoded, message, key);
@@ -1493,11 +1127,12 @@ der_outcome der_case(json::value const& test_case, public_key const& key) {
 // encodes again to the same bytes; a case flagged for an encoding fault is invalid_signature; an
 // invalid case that parses encodes again to its bytes and does not verify under any_s.
 void wycheproof_der() {
-    auto const document = wycheproof_file("/testvectors_v1/ecdsa_secp256r1_sha256_test.json");
+    auto const document = test::wycheproof_file("/testvectors_v1/ecdsa_secp256r1_sha256_test.json");
     std::map<der_outcome, int> seen;
     int faults_refused = 0;
     for (auto const& group : document.at("testGroups").as_array()) {
-        auto const key_point = test::from_hex(str(group.at("publicKey").at("uncompressed")));
+        auto const key_point =
+            test::from_hex(test::json_text(group.at("publicKey").at("uncompressed")));
         auto const key = crypto::decode<public_key>(formats::raw, key_point);
         if (!BOOST_TEST(key.has_value())) {
             continue;
@@ -1536,7 +1171,7 @@ int main() {
     round_trips();
     key_pair_raw();
     pem_variants();
-    pem_payload_refused();
+    crypto::test::check_pem_payload_refused<public_key, keypair>();
     der_refusals();
     moved_from_key_pair();
     wycheproof_ecpoint();

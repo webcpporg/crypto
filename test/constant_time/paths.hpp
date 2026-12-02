@@ -70,6 +70,7 @@
 #include <new>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -275,6 +276,63 @@ int sodium_ed25519() {
 }
 
 /**
+ * A curve's private formats, its value codecs (design R35): `pair`, made of a marked secret,
+ * encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each encoding
+ * traced; then each read back, the PKCS#8 and the raw secret with their secret bytes still secret,
+ * the decoded key pair's own PKCS#8 traced. The PEM's text, from `pem_secret_at` (where the
+ * secret's characters begin), is traced where the checker's shadow follows a subtraction's carry
+ * (codecs' base64 reduces a secret through one), and its decode is checked to give the key pair
+ * back. Each check is named "<curve>'s <format> <encode|decode><where>".
+ *
+ * @param pair The key pair.
+ * @param pem_secret_at The first character of the PEM's text a secret reaches.
+ * @param curve The curve's name, as the checks print it.
+ * @param where The backend, as the checks print it after the step: " on BearSSL", or nothing.
+ * @return The number of failed checks.
+ */
+template <class Checker, class Keypair>
+int private_formats(Keypair const& pair, std::size_t pem_secret_at, std::string_view curve,
+                    std::string_view where) {
+    namespace formats = crypto::formats;
+    auto const named = [&](std::string_view step) {
+        return std::string(curve) + "'s " + std::string(step) + std::string(where);
+    };
+    auto const pkcs8 = crypto::encode(formats::pkcs8, pair);
+    auto const raw = crypto::encode(formats::raw, pair);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), pair);
+    int failures =
+        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
+              named("pkcs8 encode").c_str()) +
+        check(raw.has_value() && carries_mark<Checker>(raw->view()), named("raw encode").c_str()) +
+        check(text.has_value() && (!Checker::exact_subtraction ||
+                                   carries_mark<Checker>(std::span<std::uint8_t const>(
+                                                             reinterpret_cast<std::uint8_t const*>(
+                                                                 text->view().data()),
+                                                             text->view().size())
+                                                             .subspan(pem_secret_at))),
+              named("pem(pkcs8) encode").c_str());
+    if (!pkcs8 || !raw || !text) {
+        return failures;
+    }
+    auto const traced_again = [](boost::system::result<Keypair> const& decoded) {
+        if (!decoded) {
+            return false;
+        }
+        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
+        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
+    };
+    failures += check(traced_again(crypto::decode<Keypair>(formats::pkcs8, pkcs8->view())),
+                      named("pkcs8 decode").c_str());
+    failures += check(traced_again(crypto::decode<Keypair>(formats::raw, raw->view())),
+                      named("raw decode").c_str());
+    auto const from_text = crypto::decode<Keypair>(formats::pem(formats::pkcs8), text->view());
+    failures +=
+        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
+              named("pem(pkcs8) decode").c_str());
+    return failures;
+}
+
+/**
  * Ed25519's private formats on libsodium, its value codecs (design R35): the key pair of a secret
  * seed encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each
  * encoding traced; then each read back, the PKCS#8 and the raw seed with their secret bytes still
@@ -284,7 +342,6 @@ int sodium_ed25519() {
  */
 template <class Checker>
 int sodium_ed25519_formats() {
-    namespace formats = crypto::formats;
     using keypair = crypto::curves::ed25519::basic_keypair<sodium>;
     std::array<std::uint8_t, 32> seed{};
     seed.fill(0x5a);
@@ -293,38 +350,7 @@ int sodium_ed25519_formats() {
     if (!pair) {
         return check(false, "Ed25519's key pair for its formats on libsodium");
     }
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
-    auto const raw = crypto::encode(formats::raw, *pair);
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), *pair);
-    int failures =
-        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
-              "Ed25519's pkcs8 encode on libsodium") +
-        check(raw.has_value() && carries_mark<Checker>(raw->view()),
-              "Ed25519's raw encode on libsodium") +
-        check(text.has_value() && (!Checker::exact_subtraction ||
-                                   carries_mark<Checker>(std::span<std::uint8_t const>(
-                                       reinterpret_cast<std::uint8_t const*>(text->view().data()),
-                                       text->view().size()))),
-              "Ed25519's pem(pkcs8) encode on libsodium");
-    if (!pkcs8 || !raw || !text) {
-        return failures;
-    }
-    auto const traced_again = [](boost::system::result<keypair> const& decoded) {
-        if (!decoded) {
-            return false;
-        }
-        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
-        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
-    };
-    failures += check(traced_again(crypto::decode<keypair>(formats::pkcs8, pkcs8->view())),
-                      "Ed25519's pkcs8 decode on libsodium");
-    failures += check(traced_again(crypto::decode<keypair>(formats::raw, raw->view())),
-                      "Ed25519's raw decode on libsodium");
-    auto const from_text = crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view());
-    failures +=
-        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
-              "Ed25519's pem(pkcs8) decode on libsodium");
-    return failures;
+    return private_formats<Checker>(*pair, 0, "Ed25519", " on libsodium");
 }
 
 /**
@@ -363,7 +389,6 @@ int sodium_x25519() {
  */
 template <class Checker>
 int sodium_x25519_formats() {
-    namespace formats = crypto::formats;
     using keypair = crypto::curves::x25519::basic_keypair<sodium>;
     std::array<std::uint8_t, 32> secret_key{};
     secret_key.fill(0x6b);
@@ -372,38 +397,7 @@ int sodium_x25519_formats() {
     if (!pair) {
         return check(false, "X25519's key pair for its formats on libsodium");
     }
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
-    auto const raw = crypto::encode(formats::raw, *pair);
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), *pair);
-    int failures =
-        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
-              "X25519's pkcs8 encode on libsodium") +
-        check(raw.has_value() && carries_mark<Checker>(raw->view()),
-              "X25519's raw encode on libsodium") +
-        check(text.has_value() && (!Checker::exact_subtraction ||
-                                   carries_mark<Checker>(std::span<std::uint8_t const>(
-                                       reinterpret_cast<std::uint8_t const*>(text->view().data()),
-                                       text->view().size()))),
-              "X25519's pem(pkcs8) encode on libsodium");
-    if (!pkcs8 || !raw || !text) {
-        return failures;
-    }
-    auto const traced_again = [](boost::system::result<keypair> const& decoded) {
-        if (!decoded) {
-            return false;
-        }
-        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
-        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
-    };
-    failures += check(traced_again(crypto::decode<keypair>(formats::pkcs8, pkcs8->view())),
-                      "X25519's pkcs8 decode on libsodium");
-    failures += check(traced_again(crypto::decode<keypair>(formats::raw, raw->view())),
-                      "X25519's raw decode on libsodium");
-    auto const from_text = crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view());
-    failures +=
-        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
-              "X25519's pem(pkcs8) decode on libsodium");
-    return failures;
+    return private_formats<Checker>(*pair, 0, "X25519", " on libsodium");
 }
 
 /**
@@ -714,46 +708,11 @@ inline constexpr std::size_t secp256k1_pem_secret_at = 28 + 44;
  */
 template <class Checker>
 int secp256k1_formats() {
-    namespace formats = crypto::formats;
-    using secp256k1_pair = crypto::curves::secp256k1::keypair;
     auto const pair = secp256k1_secret_pair<Checker>(0x42);
     if (!pair) {
         return check(false, "secp256k1's key pair for its formats");
     }
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
-    auto const raw = crypto::encode(formats::raw, *pair);
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), *pair);
-    int failures =
-        check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
-              "secp256k1's pkcs8 encode") +
-        check(raw.has_value() && carries_mark<Checker>(raw->view()), "secp256k1's raw encode") +
-        check(text.has_value() && (!Checker::exact_subtraction ||
-                                   carries_mark<Checker>(std::span<std::uint8_t const>(
-                                                             reinterpret_cast<std::uint8_t const*>(
-                                                                 text->view().data()),
-                                                             text->view().size())
-                                                             .subspan(secp256k1_pem_secret_at))),
-              "secp256k1's pem(pkcs8) encode");
-    if (!pkcs8 || !raw || !text) {
-        return failures;
-    }
-    auto const traced_again = [](boost::system::result<secp256k1_pair> const& decoded) {
-        if (!decoded) {
-            return false;
-        }
-        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
-        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
-    };
-    failures += check(traced_again(crypto::decode<secp256k1_pair>(formats::pkcs8, pkcs8->view())),
-                      "secp256k1's pkcs8 decode");
-    failures += check(traced_again(crypto::decode<secp256k1_pair>(formats::raw, raw->view())),
-                      "secp256k1's raw decode");
-    auto const from_text =
-        crypto::decode<secp256k1_pair>(formats::pem(formats::pkcs8), text->view());
-    failures +=
-        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
-              "secp256k1's pem(pkcs8) decode");
-    return failures;
+    return private_formats<Checker>(*pair, secp256k1_pem_secret_at, "secp256k1", "");
 }
 
 /**
@@ -1023,45 +982,11 @@ inline constexpr std::size_t p256_pem_scalar_at = 28 + 48;
  */
 template <class Checker>
 int bearssl_p256_formats() {
-    namespace formats = crypto::formats;
     auto const pair = p256_secret_pair<Checker>(0x42);
     if (!pair) {
         return check(false, "P-256's key pair for its formats on BearSSL");
     }
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
-    auto const raw = crypto::encode(formats::raw, *pair);
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), *pair);
-    int failures = check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
-                         "P-256's pkcs8 encode on BearSSL") +
-                   check(raw.has_value() && carries_mark<Checker>(raw->view()),
-                         "P-256's raw encode on BearSSL") +
-                   check(text.has_value() &&
-                             (!Checker::exact_subtraction ||
-                              carries_mark<Checker>(
-                                  std::span<std::uint8_t const>(
-                                      reinterpret_cast<std::uint8_t const*>(text->view().data()),
-                                      text->view().size())
-                                      .subspan(p256_pem_scalar_at))),
-                         "P-256's pem(pkcs8) encode on BearSSL");
-    if (!pkcs8 || !raw || !text) {
-        return failures;
-    }
-    auto const traced_again = [](boost::system::result<p256_pair> const& decoded) {
-        if (!decoded) {
-            return false;
-        }
-        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
-        return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
-    };
-    failures += check(traced_again(crypto::decode<p256_pair>(formats::pkcs8, pkcs8->view())),
-                      "P-256's pkcs8 decode on BearSSL");
-    failures += check(traced_again(crypto::decode<p256_pair>(formats::raw, raw->view())),
-                      "P-256's raw decode on BearSSL");
-    auto const from_text = crypto::decode<p256_pair>(formats::pem(formats::pkcs8), text->view());
-    failures +=
-        check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
-              "P-256's pem(pkcs8) decode on BearSSL");
-    return failures;
+    return private_formats<Checker>(*pair, p256_pem_scalar_at, "P-256", " on BearSSL");
 }
 
 /** Every P-256 path above, on the checker: the number of failed checks. */

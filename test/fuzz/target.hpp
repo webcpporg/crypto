@@ -16,7 +16,8 @@
 // have wiped its buffer of the inner format's decode bound, on success and on error. A mismatch
 // prints what failed and ends the program by a trap, which libFuzzer reports with the input and
 // the replay with the test's failure. same_as_named checks a public key's default point form
-// against the named form of the input's size, for the targets of curves with point forms.
+// against the named form of the input's size, and same_as_named_text a PEM's against both named
+// forms, for the targets of curves with point forms.
 //
 // The heap is counted by fuzz_allocations, which this header declares and each program defines
 // once: the replay, on every lane, through support/counting.hpp's replaced allocation functions
@@ -258,6 +259,37 @@ void same_as_named(Default const& any_form, Compressed const& compressed,
         by_default.has_value() == by_name.has_value() &&
             (by_default ? *by_default == *by_name : by_default.error() == by_name.error()),
         "the default form decodes otherwise than the named one");
+}
+
+/**
+ Checks that a public key's default point form decodes a PEM text as the named forms do (design
+ R1): a text's size names no form, so the default gives the key the named form that decodes the
+ text gives, or, refused by both, the error both give, the armor's own or the SPKI's
+ invalid_encoding, whatever the payload.
+
+ @tparam Value The public key's type.
+ @tparam Default The default form's PEM format.
+ @tparam Compressed The compressed form's PEM format.
+ @tparam Uncompressed The uncompressed form's PEM format.
+ @param any_form The default form.
+ @param compressed The compressed form.
+ @param uncompressed The uncompressed form.
+ @param input The fuzzer's input, the text's characters.
+*/
+template <class Value, class Default, class Compressed, class Uncompressed>
+void same_as_named_text(Default const& any_form, Compressed const& compressed,
+                        Uncompressed const& uncompressed, std::span<std::uint8_t const> input) {
+    // The input's bytes are the text's characters.
+    std::string_view const text{reinterpret_cast<char const*>(input.data()), input.size()};
+    auto const by_default = crypto::decode<Value>(any_form, text);
+    auto const by_compressed = crypto::decode<Value>(compressed, text);
+    auto const by_uncompressed = crypto::decode<Value>(uncompressed, text);
+    auto const& by_name = by_compressed ? by_compressed : by_uncompressed;
+    fuzz_detail::expect(by_default.has_value() == by_name.has_value() &&
+                            (by_default ? *by_default == *by_name
+                                        : by_default.error() == by_compressed.error() &&
+                                              by_default.error() == by_uncompressed.error()),
+                        "the default form decodes otherwise than the named one");
 }
 
 }  // namespace webcpp::crypto::test

@@ -9,7 +9,11 @@
 // the value back, a short span is refused untouched (check_every_form); nothing is allocated
 // (check_no_heap); every change of a valid encoding is refused or is the encoding of what it
 // decodes to (check_strict); a private result is a secret type, move-only and wiped when moved from
-// (check_secret_result). A program that includes this header is built with
+// (check_secret_result). The checks every curve's key pairs and keys share follow: a DER's framing
+// refused (check_der_framing), a PEM as Windows and OpenSSL's tools write it (check_pem_variants),
+// the label a PEM is read and written with (check_pem_labels), and a moved-from key pair given to
+// every private format (check_moved_from_key_pair), with the small helpers they need (bytes_of,
+// all_untouched, replaced, encoded_bytes). A program that includes this header is built with
 // WEBCPP_SECURE_TEST_WIPE_RECORD, and includes it once: it defines the allocation counter
 // (support/counting.hpp) and the wipe record (support/wipe_record.hpp).
 
@@ -23,11 +27,13 @@
 #include <webcpp/crypto/formats.hpp>
 
 #include <boost/core/lightweight_test.hpp>
+#include <boost/system/error_code.hpp>
 
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <cstdio>
 #include <span>
 #include <string>
 #include <string_view>
@@ -36,6 +42,53 @@
 #include <vector>
 
 namespace webcpp::crypto::test {
+
+/** The byte an output is filled with before a call, which a refusal must leave in every place. */
+inline constexpr std::uint8_t untouched_byte = 0xa5;
+
+/** The character a text output is filled with before a call, as `untouched_byte`. */
+inline constexpr char untouched_char = '#';
+
+/** Whether every byte of a buffer is still `untouched_byte`. */
+inline bool all_untouched(std::span<std::uint8_t const> out) {
+    return std::ranges::all_of(out, [](std::uint8_t held) { return held == untouched_byte; });
+}
+
+/** Whether every character of a buffer is still `untouched_char`. */
+inline bool all_untouched(std::span<char const> out) {
+    return std::ranges::all_of(out, [](char held) { return held == untouched_char; });
+}
+
+/** The elements of a range, bytes or the characters of a text, as bytes. */
+template <class Range>
+std::vector<std::uint8_t> bytes_of(Range const& range) {
+    std::vector<std::uint8_t> out;
+    for (auto const element : range) {
+        out.push_back(static_cast<std::uint8_t>(element));
+    }
+    return out;
+}
+
+/** The text with every occurrence of `from` replaced by `to`. */
+inline std::string replaced(std::string_view text, std::string_view from, std::string_view to) {
+    std::string out;
+    std::size_t at = 0;
+    for (auto found = text.find(from); found != std::string_view::npos;
+         found = text.find(from, at)) {
+        out.append(text.substr(at, found - at)).append(to);
+        at = found + from.size();
+    }
+    out.append(text.substr(at));
+    return out;
+}
+
+/** The bytes of a value's encoding, as a vector a malformed case changes; empty on a refusal. */
+template <class Format, class Value>
+std::vector<std::uint8_t> encoded_bytes(Format const& format, Value const& value) {
+    auto const encoding = crypto::encode(format, value);
+    BOOST_TEST(encoding.has_value());
+    return encoding ? bytes_of(encoding->view()) : std::vector<std::uint8_t>{};
+}
 
 /** Whether the value codec of `Format` and `Value` writes bytes, rather than text. */
 template <class Format, class Value>
@@ -276,6 +329,210 @@ void check_secret_result(Format const& format, Value const& value) {
     BOOST_TEST(webcpp::test::wiped(storage, result_type::capacity()));
     BOOST_TEST(moved_to.size() > 0U);
     webcpp::test::clear_wipes();
+}
+
+/**
+ * Checks that `crypto::decode<Value>` refuses `encoding` with `expected`, and names `what` on
+ * the error stream when it does not.
+ */
+template <class Value, class Format>
+void check_refused(Format const& format, std::span<std::uint8_t const> encoding,
+                   boost::system::error_code expected, char const* what) {
+    auto const decoded = crypto::decode<Value>(format, encoding);
+    if (!BOOST_TEST(!decoded.has_value() && decoded.error() == expected)) {
+        static_cast<void>(std::fprintf(stderr, "accepted, or refused otherwise: %s\n", what));
+    }
+}
+
+/**
+ * Checks that a DER whose framing is changed is refused by `crypto::decode<Value>` with
+ * `expected`: `valid`, which decodes, with a byte after it, a byte short, nothing, its outer
+ * SEQUENCE's length in long form (which BER allows and DER does not; `valid` is shorter than 128
+ * bytes), and each of its first `prefix_size` bytes changed.
+ */
+template <class Value, class Format>
+void check_der_framing(Format const& format, std::span<std::uint8_t const> valid,
+                       std::size_t prefix_size, boost::system::error_code expected) {
+    BOOST_TEST(crypto::decode<Value>(format, valid).has_value());
+    std::vector<std::uint8_t> longer(valid.begin(), valid.end());
+    longer.push_back(0);
+    check_refused<Value>(format, longer, expected, "a trailing byte");
+    check_refused<Value>(format, valid.first(valid.size() - 1), expected, "a byte short");
+    check_refused<Value>(format, {}, expected, "nothing");
+    if (BOOST_TEST(valid.size() >= 2 && valid[1] < 0x80U)) {
+        std::vector<std::uint8_t> long_form(valid.begin(), valid.end());
+        long_form[1] = 0x81;
+        long_form.insert(long_form.begin() + 2, valid[1]);
+        check_refused<Value>(format, long_form, expected, "a length in long form");
+    }
+    for (std::size_t at = 0; at < prefix_size; ++at) {
+        std::vector<std::uint8_t> changed(valid.begin(), valid.end());
+        changed[at] ^= 0x01U;
+        check_refused<Value>(format, changed, expected, "a prefix byte changed");
+    }
+}
+
+/**
+ * PEM as Windows and OpenSSL's tools write it (Review Focus 1): `text`, a valid PEM in `format`,
+ * with CRLF line ends, without its final line feed, and both, decodes to a value `same` takes;
+ * `explanation` before BEGIN, as `openssl pkey -text` prints it, is codecs' invalid_prefix, never
+ * a value.
+ */
+template <class Value, class Format, class Same>
+void check_pem_variants(Format const& format, std::string_view text, std::string_view explanation,
+                        Same const& same) {
+    std::string_view const without_final_line_feed = text.substr(0, text.size() - 1);
+    BOOST_TEST(same(crypto::decode<Value>(format, replaced(text, "\n", "\r\n"))));
+    BOOST_TEST(same(crypto::decode<Value>(format, without_final_line_feed)));
+    BOOST_TEST(
+        same(crypto::decode<Value>(format, replaced(without_final_line_feed, "\n", "\r\n"))));
+    std::string const explained = std::string(explanation) + std::string(text);
+    auto const refused = crypto::decode<Value>(format, explained);
+    BOOST_TEST(!refused.has_value() && refused.error() == codecs::error::invalid_prefix);
+}
+
+/**
+ * Checks that the PEM of `value` in `format`, a crypto pair, is written with `label` and read
+ * with it alone (owner decision 1, "the label can never be wrong"): a hand-built
+ * `formats::pem_t` whose armor holds no label, or `CERTIFICATE`, writes `text`, the PEM
+ * `crypto::encode(format, value)` writes, in every form, and reads it; `text` relabelled
+ * `CERTIFICATE` or `EC PRIVATE KEY` is codecs' invalid_prefix through `format` and through both
+ * hand-built formats.
+ */
+template <class Value, class Inner>
+void check_pem_label_fixed(formats::pem_t<Inner> const& format, Value const& value,
+                           std::string_view text, std::string_view label) {
+    using pem_format = formats::pem_t<Inner>;
+    for (pem_format const& built : {
+             pem_format{codecs::formats::armor, format.inner},
+             pem_format{codecs::formats::armor("CERTIFICATE"), format.inner},
+         }) {
+        auto const written = crypto::encode(built, value);
+        if (BOOST_TEST(written.has_value())) {
+            BOOST_TEST(written->view() == text);
+        }
+        std::array<char, formats::max_encoded_size<pem_format, Value>> out{};
+        auto const into_span = crypto::encode(built, value, std::span<char>(out));
+        if (BOOST_TEST(into_span.has_value())) {
+            BOOST_TEST(std::string_view(out.data(), *into_span) == text);
+        }
+        auto const decoded = crypto::decode<Value>(built, text);
+        if (BOOST_TEST(decoded.has_value())) {
+            auto const again = crypto::encode(format, *decoded);
+            BOOST_TEST(again.has_value() && again->view() == text);
+        }
+        for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY"}) {
+            auto const relabelled = crypto::decode<Value>(built, replaced(text, label, other));
+            BOOST_TEST(!relabelled.has_value() &&
+                       relabelled.error() == codecs::error::invalid_prefix);
+        }
+    }
+    for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY"}) {
+        auto const relabelled = crypto::decode<Value>(format, replaced(text, label, other));
+        BOOST_TEST(!relabelled.has_value() && relabelled.error() == codecs::error::invalid_prefix);
+    }
+}
+
+/**
+ * The labels of a curve's PEM: each kind's text read as the other's is codecs' invalid_prefix,
+ * and each is read and written with its own label alone, whatever armor a hand-built
+ * `formats::pem_t` holds (check_pem_label_fixed).
+ */
+template <class Keypair, class PublicKey>
+void check_pem_labels(Keypair const& pair, PublicKey const& key) {
+    auto const private_text = crypto::encode(formats::pem(formats::pkcs8), pair);
+    auto const public_text = crypto::encode(formats::pem(formats::spki), key);
+    if (!BOOST_TEST(private_text.has_value()) || !BOOST_TEST(public_text.has_value())) {
+        return;
+    }
+    auto const pair_of_public =
+        crypto::decode<Keypair>(formats::pem(formats::pkcs8), public_text->view());
+    BOOST_TEST(!pair_of_public.has_value() &&
+               pair_of_public.error() == codecs::error::invalid_prefix);
+    auto const key_of_private =
+        crypto::decode<PublicKey>(formats::pem(formats::spki), private_text->view());
+    BOOST_TEST(!key_of_private.has_value() &&
+               key_of_private.error() == codecs::error::invalid_prefix);
+    check_pem_label_fixed(formats::pem(formats::pkcs8), pair, private_text->view(), "PRIVATE KEY");
+    check_pem_label_fixed(formats::pem(formats::spki), key, public_text->view(), "PUBLIC KEY");
+}
+
+/**
+ * A moved-from key pair and a span too short as well: the value codecs give the value's fault
+ * first, as codecs orders an encode's; codecs' buffer form, which checks the exact size before it
+ * calls them, refuses the size first. Nothing is written either way.
+ */
+template <class Keypair>
+void check_moved_from_short_spans(Keypair const& source) {
+    constexpr std::size_t pkcs8_size = formats::max_encoded_size<formats::pkcs8_t, Keypair>;
+    constexpr std::size_t raw_size = formats::max_encoded_size<formats::raw_t<>, Keypair>;
+    std::array<std::uint8_t, pkcs8_size> pkcs8_out{};
+    pkcs8_out.fill(untouched_byte);
+    std::array<std::uint8_t, raw_size> raw_out{};
+    raw_out.fill(untouched_byte);
+    using raw_codec = codecs::value_codec<formats::raw_t<>, Keypair>;
+    using pkcs8_codec = codecs::value_codec<formats::pkcs8_t, Keypair>;
+    auto const short_raw =
+        raw_codec::encode(formats::raw, source, std::span(raw_out).first(raw_size - 1));
+    BOOST_TEST(!short_raw.has_value() && short_raw.error() == crypto::error::invalid_state);
+    auto const short_pkcs8 =
+        pkcs8_codec::encode(formats::pkcs8, source, std::span(pkcs8_out).first(pkcs8_size - 1));
+    BOOST_TEST(!short_pkcs8.has_value() && short_pkcs8.error() == crypto::error::invalid_state);
+    auto const short_span =
+        crypto::encode(formats::pkcs8, source, std::span(pkcs8_out).first(pkcs8_size - 1));
+    BOOST_TEST(!short_span.has_value() && short_span.error() == codecs::error::output_too_small);
+    BOOST_TEST(all_untouched(raw_out));
+    BOOST_TEST(all_untouched(pkcs8_out));
+}
+
+/**
+ * A moved-from key pair given to every private format (Review Focus 3): `whole`, a key pair,
+ * given to `crypto::encode` with `std::move` is still whole (encode takes it by reference); then
+ * moved from, it is invalid_state in raw, pkcs8 and pem(pkcs8), through the verbs, the member and
+ * the span forms, nothing written to a span, no partial secret in a result.
+ */
+template <class Keypair>
+void check_moved_from_key_pair(Keypair& whole) {
+    // NOLINTNEXTLINE(performance-move-const-arg,hicpp-move-const-arg): the call this pins
+    auto const not_moved = crypto::encode(formats::pkcs8, std::move(whole));
+    BOOST_TEST(not_moved.has_value());
+    // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved): encode moved nothing
+    BOOST_TEST(whole.public_key().has_value());
+
+    auto const taken = std::move(whole);
+    static_cast<void>(taken);
+    // NOLINTBEGIN(bugprone-use-after-move,hicpp-invalid-access-moved): the moved-from key pair
+    // is what this case gives each private format
+    Keypair const& source = whole;
+    auto const pkcs8 = crypto::encode(formats::pkcs8, source);
+    BOOST_TEST(!pkcs8.has_value() && pkcs8.error() == crypto::error::invalid_state);
+    auto const raw = crypto::encode(formats::raw, source);
+    BOOST_TEST(!raw.has_value() && raw.error() == crypto::error::invalid_state);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), source);
+    BOOST_TEST(!text.has_value() && text.error() == crypto::error::invalid_state);
+    auto const member = source.encode(formats::pkcs8);
+    BOOST_TEST(!member.has_value() && member.error() == crypto::error::invalid_state);
+
+    std::array<std::uint8_t, formats::max_encoded_size<formats::pkcs8_t, Keypair>> pkcs8_out{};
+    pkcs8_out.fill(untouched_byte);
+    auto const pkcs8_written = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out));
+    BOOST_TEST(!pkcs8_written.has_value() && pkcs8_written.error() == crypto::error::invalid_state);
+    BOOST_TEST(all_untouched(pkcs8_out));
+    std::array<std::uint8_t, formats::max_encoded_size<formats::raw_t<>, Keypair>> raw_out{};
+    raw_out.fill(untouched_byte);
+    auto const raw_written = crypto::encode(formats::raw, source, std::span(raw_out));
+    BOOST_TEST(!raw_written.has_value() && raw_written.error() == crypto::error::invalid_state);
+    BOOST_TEST(all_untouched(raw_out));
+    std::array<char, formats::max_encoded_size<formats::pem_t<formats::pkcs8_t>, Keypair>>
+        text_out{};
+    text_out.fill(untouched_char);
+    auto const text_written =
+        crypto::encode(formats::pem(formats::pkcs8), source, std::span(text_out));
+    BOOST_TEST(!text_written.has_value() && text_written.error() == crypto::error::invalid_state);
+    BOOST_TEST(all_untouched(text_out));
+
+    check_moved_from_short_spans(source);
+    // NOLINTEND(bugprone-use-after-move,hicpp-invalid-access-moved)
 }
 
 }  // namespace webcpp::crypto::test

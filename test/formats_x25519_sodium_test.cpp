@@ -506,7 +506,8 @@ void malformed_der() {
     auto const ed_public = ed25519::public_key::from_bytes(key);
     auto const ed_pair = ed25519::keypair::from_secret(key);
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(pair.has_value()) ||
-        !BOOST_TEST(ed_public.has_value()) || !BOOST_TEST(ed_pair.has_value())) {
+        !BOOST_TEST(ed_public.has_value()) || !BOOST_TEST(ed_pair.has_value()) ||
+        !BOOST_TEST(pair->public_key().has_value())) {
         return;
     }
     crypto::test::check_refused<x25519::public_key>(
@@ -517,7 +518,8 @@ void malformed_der() {
                                                  crypto::error::invalid_encoding, "Ed25519's OID");
     crypto::test::check_rfc8410_der<x25519::public_key, x25519::keypair>(
         encoded_bytes(formats::spki, *public_key), encoded_bytes(formats::pkcs8, *pair),
-        public_key->bytes(), 0x6f);
+        // PKCS#8 version 2 carries the key pair's own public key, as before.
+        pair->public_key()->bytes(), 0x6f);
 }
 
 /**

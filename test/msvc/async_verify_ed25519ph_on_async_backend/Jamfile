@@ -6,6 +6,6 @@
 
 import webcpp ;
 
-webcpp.compile-fail verify_eddsa_prehashed_asynchronous_backend : app.cpp
-  : <library>/webcpp/crypto//crypto
+webcpp.compile-fail async_verify_ed25519ph_on_async_backend : app.cpp
+  : <library>/webcpp/asio//asio <library>/webcpp/crypto//crypto
   : native ;

@@ -459,6 +459,31 @@ def test_a_message_test_without_its_msvc_twin_is_refused(scratch: Path) -> None:
     a_library_fault(generate.check_msvc_twins, scratch, 'the message test e has no MSVC twin')
 
 
+def test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts(
+        scratch: Path) -> None:
+    long_name = 'async_verify_eddsa_prehashed_asynchronous_backend'
+    diagnostic = 'webcpp.compile-diagnostic {0} : {0}.cpp : : native ;\n'
+    written(scratch, f'test/messages/{long_name}/Jamfile', diagnostic.format(long_name))
+    twin = written(scratch, f'test/msvc/{long_name}/Jamfile',
+                   f'webcpp.compile-fail {long_name} : app.cpp : : native ;\n')
+    # 261 characters on the CI's checkout, before the room for a property directory.
+    assert generate.msvc_object_path_size(long_name, long_name) - generate.MSVC_PATH_ROOM == 261
+    a_library_fault(generate.check_msvc_twins, scratch, 'past Windows')
+    twin.unlink()
+    twin.parent.rmdir()
+    short = 'async_verify_ed25519ph_on_async_backend'
+    written(scratch, f'test/msvc/{short}/Jamfile',
+            f'webcpp.compile-fail {short} : app.cpp : : native ;\n')
+    a_library_fault(generate.check_msvc_twins, scratch, f'the message test {long_name} has no')
+    written(scratch, f'test/messages/{long_name}/Jamfile',
+            f'# MSVC twin: {short}\n' + diagnostic.format(long_name))
+    generate.check_msvc_twins(scratch)
+    assert generate.declared_twins(scratch) == {short: long_name}
+    written(scratch, f'test/messages/{long_name}/Jamfile',
+            '# MSVC twin: gone\n' + diagnostic.format(long_name))
+    a_library_fault(generate.check_msvc_twins, scratch, 'the MSVC twin gone it names')
+
+
 def test_user_globals_includes_the_umbrella_but_its_formats_headers(scratch: Path) -> None:
     for header in ('formats.hpp', 'curves/p256/formats.hpp', 'curves/p256.hpp', 'signing.hpp',
                    'async.hpp'):
@@ -1852,6 +1877,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_namespace_table_is_split_into_its_parts,
     test_a_without_b2_text_names_every_c_file_of_the_backend,
     test_a_message_test_without_its_msvc_twin_is_refused,
+    test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts,
     test_user_globals_includes_the_umbrella_but_its_formats_headers,
 ]
 

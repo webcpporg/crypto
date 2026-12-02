@@ -763,7 +763,6 @@ void key_pair_raw() {
     BOOST_TEST(!zero.has_value() && zero.error() == error::invalid_secret_key);
 }
 
-// Wycheproof's files: the text of a JSON string, and a file's tests, read from the submodule.
 // PEM as Windows and OpenSSL's tools write it (Review Focus 1, support/format_checks.hpp): CRLF
 // line ends and no final line feed decode to the key, through codecs' armor; explanatory text
 // before BEGIN, as `openssl ec -text` prints it, is codecs' invalid_prefix, never a key; the other

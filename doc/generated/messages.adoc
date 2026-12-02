@@ -1822,7 +1822,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |As `+agree_free_wrong_peer+`: give `+async_agree+` the peer's typed public key of the key pair's own curve and backend, `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256.
 
-|`+async_from_key_secretbox_asynchronous_backend+`
+|`+async_from_key_secretbox_async_backend+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for the secret box's `+async_from_key+`: WebCrypto has no secret box.
 
@@ -1874,7 +1874,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Give `+async_sign+` the message itself with `+crypto::signing_schemes::eddsa+`, RFC 8032's pure Ed25519, which takes no digest, as the synchronous `+sign+` does; a message's SHA-512 is signed with `+crypto::signing_schemes::eddsa_prehashed+` (Ed25519ph), on a native backend.
 
-|`+async_sign_eddsa_prehashed_asynchronous_backend+`
+|`+async_sign_ed25519ph_on_async_backend+`
 |the compile
 |As `+sign_eddsa_prehashed_asynchronous_backend+`: `+async_sign+` under `+crypto::signing_schemes::eddsa_prehashed+` runs on a native backend.
 
@@ -1890,13 +1890,13 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |As `+sign_x25519+`: give `+async_sign+` an Ed25519 key pair, which signs; an X25519 key pair agrees, with `+async_agree+`.
 
+|`+async_verify_ed25519ph_on_async_backend+`
+|the compile
+|As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::signing_schemes::eddsa_prehashed+`, free and member, runs on a native backend.
+
 |`+async_verify_eddsa_bytes_key+`
 |the compile
 |Give `+async_verify+` with `+crypto::signing_schemes::eddsa+` the public key as a `+curves::ed25519::public_key+`, as `+crypto::verify+` takes it: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+`.
-
-|`+async_verify_eddsa_prehashed_asynchronous_backend+`
-|the compile
-|As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::signing_schemes::eddsa_prehashed+`, free and member, runs on a native backend.
 
 |`+async_verify_named_backend+`
 |the compile
@@ -2414,6 +2414,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Make the 64 bytes received into a `+curves::ed25519::signature+` with `+curves::ed25519::signature::from_bytes+`, which checks their size, and verify that.
 
+|`+verify_ed25519ph_on_async_backend+`
+|the compile
+|Verify under `+crypto::signing_schemes::eddsa_prehashed+` on a native backend, `+crypto::verify+` and the key's `+verify+` alike: WebCrypto has no Ed25519ph; on the browser's backend, verify a signature of the message with `+crypto::signing_schemes::eddsa+`.
+
 |`+verify_eddsa_bytes_key+`
 |the compile
 |Give `+crypto::signing_schemes::eddsa+` (or `+crypto::signing_schemes::eddsa_prehashed+`) the public key as a `+curves::ed25519::public_key+`: `+key_pair.public_key()+`, or `+curves::ed25519::public_key::from_bytes(bytes)+` for a key received as bytes.
@@ -2421,10 +2425,6 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+verify_eddsa_low_s_only+`
 |the compile
 |Verify Ed25519 and Ed25519ph under `+crypto::verification_policies::canonical+`, libsodium's rules, their only policy; `+low_s_only+` and `+any_s+` are ECDSA's.
-
-|`+verify_eddsa_prehashed_asynchronous_backend+`
-|the compile
-|Verify under `+crypto::signing_schemes::eddsa_prehashed+` on a native backend, `+crypto::verify+` and the key's `+verify+` alike: WebCrypto has no Ed25519ph; on the browser's backend, verify a signature of the message with `+crypto::signing_schemes::eddsa+`.
 
 |`+verify_eddsa_prehashed_message+`
 |the compile

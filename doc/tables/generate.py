@@ -514,28 +514,74 @@ def check_backend_sources(data: Data, sources: List[str]) -> None:
 
 
 NOT_ON_MSVC = re.compile(r'^# Not on MSVC: (\S.*)$', re.MULTILINE)
+MSVC_TWIN = re.compile(r'^# MSVC twin: (\S+)$', re.MULTILINE)
 DIAGNOSTIC_RULES = ('webcpp.compile-diagnostic', 'webcpp.link-diagnostic')
+# The longest path b2 writes for a case of test/msvc on the CI, with --abbreviate-paths, is its
+# object file: the runner's checkout, D:\a\webcpp\webcpp\ (19 characters), then
+# bin\libs\crypto\test\msvc\ (26), <directory>\, <target>.test\, the abbreviated properties
+# msvc-14.5\dbg\adrs-mdl-64\archt-x86\cxstd-20-iso\thrd-mlt\ (58), and <target>.obj. Windows
+# refuses a path of 260 characters or more (MAX_PATH, its terminating null included), and a case's
+# own requirements may add a property directory (wbcp-scp25-tbls-lrg\, 20): the bound keeps room
+# for one.
+MSVC_PATH_FIXED = 19 + 26 + 1 + len('.test\\') + 58 + len('.obj')
+MSVC_PATH_ROOM = 20
+MSVC_PATH_LIMIT = 259
+
+
+def msvc_object_path_size(directory: str, target: str) -> int:
+    """The size of the longest path b2 writes for the case `target` of test/msvc/`directory` on
+    the CI, a property directory of its own requirements included (MSVC_PATH_ROOM)."""
+    return MSVC_PATH_FIXED + len(directory) + 2 * len(target) + MSVC_PATH_ROOM
+
+
+def declared_twins(library: Path) -> Dict[str, str]:
+    """Each MSVC twin a message test's Jamfile names in a line `# MSVC twin: <name>` (a shorter
+    name than the test's, which keeps the twin's paths under Windows' limit), and the message
+    test's directory it stands for."""
+    found: Dict[str, str] = {}
+    for jamfile in sorted((library / 'test' / 'messages').glob('*/Jamfile')):
+        for twin in MSVC_TWIN.findall(jamfile.read_text(encoding='utf-8')):
+            found[twin] = jamfile.parent.name
+    return found
 
 
 def check_msvc_twins(library: Path) -> None:
     """Checks that each message test of test/messages (a program its Jamfile declares with a
-    diagnostic rule) has its MSVC twin, a case of test/msvc of its name or of its name and
-    `_msvc`, unless its Jamfile states why MSVC cannot build it, in a line `# Not on MSVC:
-    <why>`: the global rule that a message test has its twin where MSVC builds it, made
-    mechanical."""
+    diagnostic rule) has its MSVC twin, a case of test/msvc of its name, of its name and
+    `_msvc`, or of the name a line `# MSVC twin: <name>` of its Jamfile gives, unless its Jamfile
+    states why MSVC cannot build it, in a line `# Not on MSVC: <why>`: the global rule that a
+    message test has its twin where MSVC builds it, made mechanical. Then that every case of
+    test/msvc writes no path longer than Windows takes on the CI (msvc_object_path_size)."""
     twins = msvc_cases(library)
     for jamfile in sorted((library / 'test' / 'messages').glob('*/Jamfile')):
-        stated = NOT_ON_MSVC.search(jamfile.read_text(encoding='utf-8'))
+        text = jamfile.read_text(encoding='utf-8')
+        stated = NOT_ON_MSVC.search(text)
+        named = MSVC_TWIN.findall(text)
+        for twin in named:
+            if twin not in twins:
+                raise Fault(f'{jamfile.relative_to(library)}: the MSVC twin {twin} it names is '
+                            'no case of test/msvc')
         for fields in statements(jamfile):
             head = fields[0]
             if len(head) < 2 or head[0] not in DIAGNOSTIC_RULES:
                 continue
             name = head[1]
-            if name in twins or f'{name}_msvc' in twins or stated:
+            if name in twins or f'{name}_msvc' in twins or named or stated:
                 continue
             raise Fault(f'{jamfile.relative_to(library)}: the message test {name} has no MSVC '
                         f'twin, test/msvc/{name}, and its Jamfile states no "# Not on MSVC: '
                         'why"')
+    for jamfile in sorted((library / 'test' / 'msvc').glob('*/Jamfile')):
+        for fields in statements(jamfile):
+            head = fields[0]
+            if len(head) < 2 or head[0] not in ('webcpp.compile-fail', 'webcpp.link-fail'):
+                continue
+            size = msvc_object_path_size(jamfile.parent.name, head[1])
+            if size > MSVC_PATH_LIMIT:
+                raise Fault(f'{jamfile.relative_to(library)}: the case {head[1]} writes a path of '
+                            f'{size} characters on the CI, past Windows\' {MSVC_PATH_LIMIT}: '
+                            'give it a shorter name, declared by its message test\'s Jamfile '
+                            '("# MSVC twin: <name>")')
 
 
 USER_GLOBALS_TEST = Path('test/user_globals_test.cpp')
@@ -1869,7 +1915,8 @@ def jamfiles_page(data: Data, cases: Dict[str, Tuple[List[str], Outcome]]) -> st
 
 
 def messages_page(data: Data, refusals: Dict[str, Tuple[List[str], List[str]]],
-                  cases: Dict[str, Tuple[List[str], Outcome]], msvc: Dict[str, str]) -> str:
+                  cases: Dict[str, Tuple[List[str], Outcome]], msvc: Dict[str, str],
+                  twin_of: Optional[Dict[str, str]] = None) -> str:
     """Every message: the compiler's, checked by a message test; the build's, from a fixture."""
     fixes: Dict[str, str] = data['fixes']
     rows: List[List[str]] = []
@@ -1904,7 +1951,8 @@ def messages_page(data: Data, refusals: Dict[str, Tuple[List[str], List[str]]],
     text += case_list(entries)
     windows: List[List[str]] = []
     for name, stage in msvc.items():
-        fix = fixes.get(name) or fixes.get(f'{name}_msvc')
+        fix = (fixes.get(name) or fixes.get(f'{name}_msvc') or
+               fixes.get((twin_of or {}).get(name, '')))
         if fix is None:
             raise Fault(f'the MSVC case {name} has no fix in crypto.json')
         windows.append([code(name), f'the {stage}', marked(fix)])
@@ -2210,7 +2258,8 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
     files[generated / 'jamfiles.adoc'] = jamfiles_page(data, cases)
     files[generated / 'default-aliases.adoc'] = aliases_page(data, cases)
     files[generated / 'messages.adoc'] = messages_page(data, refusals, cases,
-                                                       msvc_cases(library))
+                                                       msvc_cases(library),
+                                                       declared_twins(library))
     files[generated / 'use-cases.adoc'] = use_cases_page(data, library)
     files[generated / 'formats.adoc'] = formats_page(data, compiled_formats(library /
                                                                             FORMATS_HEADER))

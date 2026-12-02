@@ -67,7 +67,8 @@ private:
 /** Makes the program's default memory resource a fuzz_context_resource, at its first call. */
 inline void lend_context_resource() noexcept {
     static fuzz_context_resource resource;
-    static std::pmr::memory_resource* const previous = std::pmr::set_default_resource(&resource);
+    static std::pmr::memory_resource const* const previous =
+        std::pmr::set_default_resource(&resource);
     static_cast<void>(previous);
 }
 

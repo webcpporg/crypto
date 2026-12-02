@@ -776,8 +776,8 @@ struct buffers {
     std::array<std::uint8_t, 135> pkcs8{};
 };
 
-/** The public key's value codecs, raw, raw(xonly) and spki in their forms, and the x-only key's. */
-void cover_public(buffers& values) {
+/** The public key's encodes, raw, raw(xonly) and spki in their forms. */
+void cover_public_encodes(buffers& values) {
     covered("secp256k1 value_codec::encode of raw of a public key on secp256k1",
             "value_codec::encode", [&] {
                 BOOST_TEST(point_codec::encode(formats::raw, values.key, values.point).has_value());
@@ -813,6 +813,10 @@ void cover_public(buffers& values) {
                     spki_codec::encode(formats::spki, values.key, std::span(values.spki).first(1))
                         .error() == codecs::error::output_too_small);
             });
+}
+
+/** The public key's decodes, raw and spki in their forms, and the x-only key's raw. */
+void cover_public_decodes(buffers& values) {
     covered("secp256k1 value_codec::decode of raw of a public key on secp256k1",
             "value_codec::decode",
             [&] { BOOST_TEST(point_codec::decode(formats::raw, values.point).has_value()); });
@@ -993,7 +997,8 @@ void cover_formats() {
     auto const empty = moved_from();
     auto const key = public_of(made);
     formats_coverage::buffers values{.made = made, .empty = empty, .key = key};
-    formats_coverage::cover_public(values);
+    formats_coverage::cover_public_encodes(values);
+    formats_coverage::cover_public_decodes(values);
     formats_coverage::cover_private(values);
     formats_coverage::cover_der();
     formats_coverage::cover_verbs(values);

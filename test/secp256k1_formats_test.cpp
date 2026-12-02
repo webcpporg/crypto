@@ -614,9 +614,11 @@ void every_form() {
     // raw(xonly) of a public key encodes only: its decode is xonly_public_key's, and the member
     // decode of the pair stops the build, so has_members would; the encodes are checked here.
     crypto::test::check_caller_outputs(formats::raw(formats::xonly), key, x);
-    for (auto const& encoding : {crypto::encode(formats::raw(formats::xonly), key),
-                                 codecs::encode(formats::raw(formats::xonly), key),
-                                 key.encode(formats::raw(formats::xonly))}) {
+    for (auto const& encoding : {
+             crypto::encode(formats::raw(formats::xonly), key),
+             codecs::encode(formats::raw(formats::xonly), key),
+             key.encode(formats::raw(formats::xonly)),
+         }) {
         BOOST_TEST(encoding.has_value() && std::ranges::equal(encoding->view(), x));
     }
     crypto::test::check_every_form(formats::spki, key, spki);
@@ -754,18 +756,20 @@ void xonly_forms() {
     BOOST_TEST(!long_key && long_key.error() == error::invalid_public_key);
 }
 
-// One key pair: its raw, SPKI and PEM in both forms, its x-only key, its secret, PKCS#8 and PEM,
-// through the free verbs and the members, back to the same key, secret and point; a PKCS#8
-// decoded signs as the original does.
-void round_trip(keypair const& pair, bytes const& secret) {
-    auto const key = public_of(pair);
-    for (auto const& encoding : {encoded_bytes(formats::spki, key),
-                                 encoded_bytes(formats::spki(formats::compressed), key)}) {
+// One public key: its raw, SPKI and PEM in both forms and its x-only key, through the free verbs
+// and the members, back to the same key.
+void public_round_trip(public_key const& key) {
+    for (auto const& encoding : {
+             encoded_bytes(formats::spki, key),
+             encoded_bytes(formats::spki(formats::compressed), key),
+         }) {
         auto const decoded = public_key::decode(formats::spki, encoding);
         BOOST_TEST(decoded.has_value() && *decoded == key);
     }
-    for (auto const& encoding : {encoded_bytes(formats::raw, key),
-                                 encoded_bytes(formats::raw(formats::compressed), key)}) {
+    for (auto const& encoding : {
+             encoded_bytes(formats::raw, key),
+             encoded_bytes(formats::raw(formats::compressed), key),
+         }) {
         auto const decoded = public_key::decode(formats::raw, encoding);
         BOOST_TEST(decoded.has_value() && *decoded == key);
     }
@@ -778,7 +782,24 @@ void round_trip(keypair const& pair, bytes const& secret) {
     auto const xonly_bytes = encoded_bytes(formats::raw(formats::xonly), key);
     auto const xonly_key = xonly_public_key::decode(formats::raw, xonly_bytes);
     BOOST_TEST(xonly_key.has_value() && *xonly_key == key.xonly());
+}
 
+// Whether a decoded key pair holds `secret` and the point of `pair`, and signs as it does.
+bool same_pair(codecs::result<keypair> const& decoded, keypair const& pair, bytes const& secret) {
+    std::array<std::uint8_t, 32> const hash{1, 2, 3};
+    auto const expected =
+        pair.sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{hash});
+    return decoded.has_value() && secret_of(*decoded) == secret &&
+           point_of(*decoded) == point_of(pair) &&
+           decoded->sign(crypto::signing_schemes::ecdsa_sha256,
+                         crypto::signing_schemes::prehashed{hash})
+                   .value() == expected.value();
+}
+
+// One key pair: its public key's round trip; its secret, PKCS#8 and PEM, through the free verbs and
+// the members, back to the same secret and point, a key pair that signs as the original does.
+void round_trip(keypair const& pair, bytes const& secret) {
+    public_round_trip(public_of(pair));
     BOOST_TEST(encoded_bytes(formats::raw, pair) == secret);
     auto const pkcs8 = pair.encode(formats::pkcs8);
     auto const private_text = crypto::encode(formats::pem(formats::pkcs8), pair);
@@ -791,19 +812,9 @@ void round_trip(keypair const& pair, bytes const& secret) {
     auto const from_text =
         crypto::decode<keypair>(formats::pem(formats::pkcs8), private_text->view());
     auto const from_secret = keypair::decode(formats::raw, secret);
-    std::array<std::uint8_t, 32> const hash{1, 2, 3};
-    auto const expected =
-        pair.sign(crypto::signing_schemes::ecdsa_sha256, crypto::signing_schemes::prehashed{hash});
-    for (auto const* decoded : {&from_pkcs8, &from_text, &from_secret}) {
-        if (BOOST_TEST(decoded->has_value())) {
-            BOOST_TEST(secret_of(**decoded) == secret);
-            BOOST_TEST(point_of(**decoded) == point_of(pair));
-            BOOST_TEST((*decoded)
-                           ->sign(crypto::signing_schemes::ecdsa_sha256,
-                                  crypto::signing_schemes::prehashed{hash})
-                           .value() == expected.value());
-        }
-    }
+    BOOST_TEST(same_pair(from_pkcs8, pair, secret));
+    BOOST_TEST(same_pair(from_text, pair, secret));
+    BOOST_TEST(same_pair(from_secret, pair, secret));
 }
 
 // 64 seeded key pairs.
@@ -954,10 +965,12 @@ void malformed() {
         pkcs8_of(0, secp256k1_oid(),
                  {.version = 1, .secret = bytes(32), .parameters = false, .point = uncompressed}));
     refused_pkcs8("order-sized secret", pkcs8_of(0, secp256k1_oid(),
-                                                 {.version = 1,
-                                                  .secret = test::from_hex(order_hex),
-                                                  .parameters = false,
-                                                  .point = uncompressed}));
+                                                 {
+                                                     .version = 1,
+                                                     .secret = test::from_hex(order_hex),
+                                                     .parameters = false,
+                                                     .point = uncompressed,
+                                                 }));
     // The outer length, 132, takes the long form 81 84; the longer 82 00 84 is not DER.
     refused_pkcs8("non-minimal long form",
                   cat({{0x30, 0x82, 0x00, 0x84}, bytes(good_pkcs8.begin() + 3, good_pkcs8.end())}));

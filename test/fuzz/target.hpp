@@ -239,6 +239,53 @@ std::size_t reference_wipes(Format const& format, std::size_t reference_size,
 }
 
 /**
+ Reads secure's wipe record before a decode, `Secret`'s alone: every wipe since the last check
+ (the previous input's values', the payload's read) left zero bytes; then, for a PEM whose payload
+ is past the bound, the wipes of the payload's size that a reference text past the bound makes.
+
+ @tparam Value The value's type.
+ @tparam Secret Whether the decode is secret.
+ @tparam Format The format's type.
+ @param format The format.
+ @param payload_size The PEM's payload's size, none when the armor refuses the text or for
+ another format.
+ @return The reference's wipes of the payload's size; 0 when none is read.
+*/
+template <class Value, bool Secret, class Format>
+std::size_t wipes_before_decode(Format const& format, std::optional<std::size_t> payload_size) {
+    if constexpr (Secret) {
+        expect(fuzz_wipes(0).not_zero == 0, "a wipe left a byte not zero");
+        if constexpr (format_parts<Format>::pem) {
+            constexpr std::size_t bound =
+                formats::max_decode_input_size<typename format_parts<Format>::inner, Value>;
+            if (payload_size && *payload_size > bound) {
+                return reference_wipes<Value>(format, bound + 1, *payload_size);
+            }
+        }
+    }
+    return 0;
+}
+
+/**
+ Checks secure's wipe record after a secret decode: a PEM's intermediate, the payload's bytes, wiped
+ when the payload is within the bound, none made past it; every wipe leaving zero bytes.
+
+ @param payload_size The PEM's payload's size, none when the armor refuses the text or for
+ another format.
+ @param bound The inner format's decode bound.
+ @param reference_count The reference's wipes of the payload's size.
+*/
+inline void expect_decode_wipes(std::optional<std::size_t> payload_size, std::size_t bound,
+                                std::size_t reference_count) noexcept {
+    if (payload_size && *payload_size > bound) {
+        expect_no_intermediate(*payload_size, reference_count,
+                               "the decode made an intermediate past the bound");
+    } else {
+        expect_wiped(payload_size.value_or(0), "the decode left a buffer not wiped");
+    }
+}
+
+/**
  Whether the value codec of `Format` and `Value` is secret: it states `secret`, and it is true.
 
  @tparam Format The format's type.
@@ -295,23 +342,9 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
     }
     constexpr std::size_t bound = formats::max_decode_input_size<typename parts::inner, Value>;
     bool const past_bound = payload_size.has_value() && *payload_size > bound;
-    std::size_t const intermediate_size = payload_size && !past_bound ? *payload_size : 0;
-    if constexpr (secret) {
-        // The wipes since the last check, the previous input's values' and the payload's read
-        // among them: every one left zero bytes.
-        expect(fuzz_wipes(0).not_zero == 0, "a wipe left a byte not zero");
-    }
-    // A secret PEM past the bound: the wipes of the payload's size its decode makes with no
-    // intermediate, read before the counted region.
-    std::size_t const reference_count = [&]() -> std::size_t {
-        if constexpr (secret && parts::pem) {
-            return past_bound
-                       ? fuzz_detail::reference_wipes<Value>(format, bound + 1, *payload_size)
-                       : 0;
-        } else {
-            return 0;
-        }
-    }();
+    // The wipes before the decode, and those a decode past the bound makes with no intermediate.
+    std::size_t const reference_count =
+        fuzz_detail::wipes_before_decode<Value, secret>(format, payload_size);
 
     std::size_t const before = fuzz_allocations();
     auto const decoded = [&] {
@@ -327,12 +360,7 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
     expect(!input_past_bound || (!decoded && decoded.error() == codecs::error::input_too_long),
            "an input past the bound is not input_too_long");
     if constexpr (secret) {
-        if (past_bound) {
-            fuzz_detail::expect_no_intermediate(*payload_size, reference_count,
-                                                "the decode made an intermediate past the bound");
-        } else {
-            fuzz_detail::expect_wiped(intermediate_size, "the decode left a buffer not wiped");
-        }
+        fuzz_detail::expect_decode_wipes(payload_size, bound, reference_count);
     }
     if (!decoded) {
         return;

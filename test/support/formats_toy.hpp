@@ -9,8 +9,8 @@
 // toy_key; a key pair of 8 secret bytes, move-only and wiped, toy_keypair; a signature of 4 bytes,
 // toy_signature; a point of 8 bytes, toy_point, whose raw(xonly), its first 4 bytes, encodes and
 // does not decode into it (decode_refusal_reason_v), while toy_signature has no DER for a reason of
-// both directions (refusal_reason_v). Each borrows Ed25519's curve id, so that crypto's check
-// treats it as a type of crypto's, and so that a translation unit that defines
+// both directions (refusal_reason_v). Each borrows Ed25519's curve id, so that crypto declares it
+// to codecs as a type of crypto's, and so that a translation unit that defines
 // WEBCPP_TEST_CRYPTO_TOY_FORMATS_UNDECLARED before including this header, which then leaves out the
 // part that declares the toy's formats, sees crypto's sentence for a formats header not included.
 //
@@ -23,9 +23,10 @@
 // while its max_encoded_size is 12, the shape of the deferred PKCS#8 version 2 (owner decision 23),
 // and detail::bounds_may_differ_v is true for that pair alone. The private value codecs hold
 // secure::timing_guard and refuse a moved-from key pair with crypto::error::invalid_state, writing
-// nothing. The stand-in text format, stand_in_text_t (name "stand_in", toy_key's 8 bytes as 16
-// lower-case hexadecimal digits), added to a copy of the library's list, all_formats_with_stand_in,
-// proves the room for JWK (design R17).
+// nothing. The stand-in text format, stand_in_text_t (name "stand_in", 8 bytes as 16 lower-case
+// hexadecimal digits), added to a copy of the library's list, all_formats_with_stand_in, and to
+// toy_key's list as the list of a key of its own, toy_jwk_key, whose value codec it has, proves the
+// room for JWK (design R17).
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_FORMATS_TOY_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_FORMATS_TOY_HPP
@@ -62,22 +63,22 @@ public:
     /** Its bytes. */
     [[nodiscard]] std::array<std::uint8_t, size> const& bytes() const noexcept { return bytes_; }
 
-    /** Encodes the key in `format`, as `crypto::encode(format, key)`: the member form. */
+    /** Encodes the key in `format`, as `codecs::encode(format, key)`: the member form. */
     template <class Format>
     [[nodiscard]] auto encode(Format const& format) const
         noexcept(detail::encode_is_noexcept<Format, toy_key>()) {
-        return crypto::encode(format, *this);
+        return codecs::encode(format, *this);
     }
 
     /**
-     * Decodes a key from `input` in `format`, as `crypto::decode<toy_key>`: the member form,
+     * Decodes a key from `input` in `format`, as `codecs::decode<toy_key>`: the member form,
      * `noexcept` as the verb is, as a curve's member is.
      */
     template <class Format, class Input>
     [[nodiscard]] static codecs::result<toy_key> decode(
         Format const& format,
         Input const& input) noexcept(detail::decode_is_noexcept<toy_key, Format, Input>()) {
-        return crypto::decode<toy_key>(format, input);
+        return codecs::decode<toy_key>(format, input);
     }
 
     /** Whether two keys hold the same bytes. */
@@ -131,22 +132,22 @@ public:
     /** Its secret bytes. */
     [[nodiscard]] std::span<std::uint8_t const, size> secret() const noexcept { return secret_; }
 
-    /** Encodes the key pair in `format`, as `crypto::encode(format, key_pair)`. */
+    /** Encodes the key pair in `format`, as `codecs::encode(format, key_pair)`. */
     template <class Format>
     [[nodiscard]] auto encode(Format const& format) const
         noexcept(detail::encode_is_noexcept<Format, toy_keypair>()) {
-        return crypto::encode(format, *this);
+        return codecs::encode(format, *this);
     }
 
     /**
-     * Decodes a key pair from `input` in `format`, as `crypto::decode<toy_keypair>`, `noexcept` as
+     * Decodes a key pair from `input` in `format`, as `codecs::decode<toy_keypair>`, `noexcept` as
      * the verb is.
      */
     template <class Format, class Input>
     [[nodiscard]] static codecs::result<toy_keypair> decode(
         Format const& format,
         Input const& input) noexcept(detail::decode_is_noexcept<toy_keypair, Format, Input>()) {
-        return crypto::decode<toy_keypair>(format, input);
+        return codecs::decode<toy_keypair>(format, input);
     }
 
 private:
@@ -262,7 +263,7 @@ inline constexpr stand_in_text_t stand_in_text{};
 /**
  * `List` with `Format` added at its end.
  *
- * @tparam List A `detail::format_list`.
+ * @tparam List A `codecs::format_list`.
  * @tparam Format The format to add.
  */
 template <class List, class Format>
@@ -270,13 +271,40 @@ struct appended;
 
 /** A format list with one more format. */
 template <class... Formats, class Format>
-struct appended<detail::format_list<Formats...>, Format> {
+struct appended<codecs::format_list<Formats...>, Format> {
     /** The list, then `Format`. */
-    using type = detail::format_list<Formats..., Format>;
+    using type = codecs::format_list<Formats..., Format>;
 };
 
 /** A copy of the library's one list with the stand-in text format added. */
 using all_formats_with_stand_in = appended<detail::all_formats, stand_in_text_t>::type;
+
+/**
+ * A public key of 8 bytes whose list is toy_key's with the stand-in added, as a type that had a
+ * JWK would list it (design R17): crypto's declaration to codecs takes the stand-in through its
+ * value codec with no change to either, while toy_key, whose list lacks it, refuses it (design R4).
+ */
+class toy_jwk_key {
+public:
+    /** Its size, in bytes. */
+    static constexpr std::size_t size = 8;
+
+    /** A key of 8 zero bytes. */
+    toy_jwk_key() = default;
+
+    /** The key of `key_bytes`. */
+    explicit toy_jwk_key(std::array<std::uint8_t, size> const& key_bytes) noexcept
+        : bytes_(key_bytes) {}
+
+    /** Its bytes. */
+    [[nodiscard]] std::array<std::uint8_t, size> const& bytes() const noexcept { return bytes_; }
+
+    /** Whether two keys hold the same bytes. */
+    friend bool operator==(toy_jwk_key const&, toy_jwk_key const&) = default;
+
+private:
+    std::array<std::uint8_t, size> bytes_{};
+};
 
 /** The bytes of `first` followed by those of `second`. */
 template <std::size_t FirstSize, std::size_t SecondSize>
@@ -323,28 +351,40 @@ template <>
 struct formats_of<test::toy_key> {
     /** Its formats. */
     using type =
-        format_list<formats::raw_t<>, formats::spki_t<>, formats::pem_t<formats::spki_t<>>>;
+        codecs::format_list<formats::raw_t<>, formats::spki_t<>, formats::pem_t<formats::spki_t<>>>;
+};
+
+/** The JWK's toy key borrows Ed25519's curve id. */
+template <>
+inline constexpr curve_id curve_of_v<test::toy_jwk_key> = curve_id::ed25519;
+
+/** The JWK's toy key has the toy key's formats and the stand-in. */
+template <>
+struct formats_of<test::toy_jwk_key> {
+    /** Its formats. */
+    using type = test::appended<formats_of_t<test::toy_key>, test::stand_in_text_t>::type;
 };
 
 /** The toy key pair has raw, pkcs8 and pem(pkcs8). */
 template <>
 struct formats_of<test::toy_keypair> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>, formats::pkcs8_t, formats::pem_t<formats::pkcs8_t>>;
+    using type =
+        codecs::format_list<formats::raw_t<>, formats::pkcs8_t, formats::pem_t<formats::pkcs8_t>>;
 };
 
 /** The toy signature has raw. */
 template <>
 struct formats_of<test::toy_signature> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>>;
+    using type = codecs::format_list<formats::raw_t<>>;
 };
 
 /** The toy point has raw, and raw(xonly) to encode only. */
 template <>
 struct formats_of<test::toy_point> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>>;
+    using type = codecs::format_list<formats::raw_t<>>;
 };
 
 /** The toy point's raw takes its default form and the x-only one. */
@@ -604,26 +644,27 @@ struct value_codec<crypto::formats::raw_t<>, crypto::test::toy_signature> {
     }
 };
 
-/** The stand-in text format of the toy key: its 8 bytes as 16 lower-case hexadecimal digits. */
+/** The stand-in text format of the JWK's toy key: its 8 bytes as 16 lower-case hexadecimal digits.
+ */
 template <>
-struct value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key> {
+struct value_codec<crypto::test::stand_in_text_t, crypto::test::toy_jwk_key> {
     static constexpr output_kind output = output_kind::text;
     static constexpr std::size_t max_encoded_size = 16;
     static constexpr std::size_t max_decode_input_size = 16;
 
     static std::size_t encoded_size(crypto::test::stand_in_text_t const& /*format*/,
-                                    crypto::test::toy_key const& /*key*/) noexcept {
+                                    crypto::test::toy_jwk_key const& /*key*/) noexcept {
         return 16;
     }
 
     [[nodiscard]] static result<std::size_t> encode(crypto::test::stand_in_text_t const& /*format*/,
-                                                    crypto::test::toy_key const& key,
+                                                    crypto::test::toy_jwk_key const& key,
                                                     std::span<char> output_text) noexcept {
         constexpr std::string_view digits = "0123456789abcdef";
         if (output_text.size() < 16) {
             return error::output_too_small;
         }
-        for (std::size_t index = 0; index < crypto::test::toy_key::size; ++index) {
+        for (std::size_t index = 0; index < crypto::test::toy_jwk_key::size; ++index) {
             unsigned const byte = key.bytes()[index];
             output_text[2 * index] = digits[byte >> 4U];
             output_text[(2 * index) + 1] = digits[byte & 0x0fU];
@@ -631,13 +672,13 @@ struct value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key> {
         return std::size_t{16};
     }
 
-    [[nodiscard]] static result<crypto::test::toy_key> decode(
+    [[nodiscard]] static result<crypto::test::toy_jwk_key> decode(
         crypto::test::stand_in_text_t const& /*format*/, std::string_view input_text) noexcept {
         constexpr std::string_view digits = "0123456789abcdef";
         if (input_text.size() != 16) {
             return crypto::error::invalid_encoding;
         }
-        std::array<std::uint8_t, crypto::test::toy_key::size> key_bytes{};
+        std::array<std::uint8_t, crypto::test::toy_jwk_key::size> key_bytes{};
         for (std::size_t index = 0; index < input_text.size(); ++index) {
             std::size_t const digit = digits.find(input_text[index]);
             if (digit == std::string_view::npos) {
@@ -646,7 +687,7 @@ struct value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key> {
             std::size_t const high = key_bytes[index / 2];
             key_bytes[index / 2] = static_cast<std::uint8_t>((high << 4U) | digit);
         }
-        return crypto::test::toy_key{key_bytes};
+        return crypto::test::toy_jwk_key{key_bytes};
     }
 };
 

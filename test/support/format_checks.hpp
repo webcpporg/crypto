@@ -402,8 +402,8 @@ void check_largest_input(Format format, std::span<std::uint8_t const> largest) {
         auto const pem = formats::pem(format);
         auto const armored = [](std::span<std::uint8_t const> der) {
             auto const text =
-                codecs::encode(codecs::formats::armor(crypto::detail::pem_label_v<Format>), der,
-                               codecs::tokens::return_string);
+                codecs::encode(codecs::formats::armor(crypto::detail::pem_label<Format>::value),
+                               der, codecs::tokens::return_string);
             BOOST_TEST(text.has_value());
             return text ? *text : std::string{};
         };
@@ -482,55 +482,59 @@ void check_other_labels_refused(Format const& format, std::string_view text,
 }
 
 /**
- * Checks that `built`, a hand-built PEM format of the pair, writes `text`, the PEM `format`
- * writes, through the default result and the span form, and reads it back to a value `format`
- * writes as `text` again.
+ * Checks that `format`, `formats::pem(inner)` of the pair, writes `text` through codecs' default
+ * result, the span form and the member when the type has it, and reads it back to a value that
+ * writes `text` again.
  */
 template <class Value, class Inner>
-void check_built_pem_writes(formats::pem_t<Inner> const& format, formats::pem_t<Inner> const& built,
-                            Value const& value, std::string_view text) {
-    auto const written = crypto::encode(built, value);
+void check_pem_writes(formats::pem_t<Inner> const& format, Value const& value,
+                      std::string_view text) {
+    auto const written = codecs::encode(format, value);
     if (BOOST_TEST(written.has_value())) {
         BOOST_TEST(written->view() == text);
     }
+    if constexpr (requires { value.encode(format); }) {
+        auto const by_member = value.encode(format);
+        BOOST_TEST(by_member.has_value() && by_member->view() == text);
+    }
     std::array<char, formats::max_encoded_size<formats::pem_t<Inner>, Value>> out{};
-    auto const into_span = crypto::encode(built, value, std::span<char>(out));
+    auto const into_span = codecs::encode(format, value, std::span<char>(out));
     if (BOOST_TEST(into_span.has_value())) {
         BOOST_TEST(std::string_view(out.data(), *into_span) == text);
     }
-    auto const decoded = crypto::decode<Value>(built, text);
+    auto const decoded = codecs::decode<Value>(format, text);
     if (BOOST_TEST(decoded.has_value())) {
-        auto const again = crypto::encode(format, *decoded);
+        auto const again = codecs::encode(format, *decoded);
         BOOST_TEST(again.has_value() && again->view() == text);
     }
 }
 
 /**
- * Checks that the PEM of `value` in `format`, a crypto pair, is written with `label` and read
- * with it alone (owner decision 1, "the label can never be wrong"): a hand-built
- * `formats::pem_t` whose armor holds no label, or `CERTIFICATE`, writes `text`, the PEM
- * `crypto::encode(format, value)` writes, in every form, and reads it; `text` relabelled
- * `CERTIFICATE` or `EC PRIVATE KEY` is codecs' invalid_prefix through `format` and through both
- * hand-built formats.
+ * Checks that the PEM of `value` in `format`, `formats::pem(inner)` of a crypto pair, is written
+ * with `label`, the inner format's, and read with it alone (owner decision 1, "the label can never
+ * be wrong"): the label is in the format's type, codecs' `basic_armor` of
+ * `detail::pem_label<Inner>`, whose value is `label`; `text`, the PEM `format` writes, is framed
+ * by its BEGIN and END lines in every form (check_pem_writes); `text` relabelled `CERTIFICATE` or
+ * `EC PRIVATE KEY` is codecs' invalid_prefix. A hand-built armor with another label stops the
+ * build (the message tests pem_other_armor and pem_other_basic_armor).
  */
 template <class Value, class Inner>
 void check_pem_label_fixed(formats::pem_t<Inner> const& format, Value const& value,
                            std::string_view text, std::string_view label) {
-    using pem_format = formats::pem_t<Inner>;
-    for (pem_format const& built : {
-             pem_format{codecs::formats::armor, format.inner},
-             pem_format{codecs::formats::armor("CERTIFICATE"), format.inner},
-         }) {
-        check_built_pem_writes(format, built, value, text);
-        check_other_labels_refused<Value>(built, text, label);
-    }
+    static_assert(std::is_same_v<std::remove_cvref_t<decltype(format.outer)>,
+                                 codecs::formats::basic_armor<crypto::detail::pem_label<Inner>>>);
+    BOOST_TEST(crypto::detail::pem_label<Inner>::value == label);
+    std::string const begin = "-----BEGIN " + std::string(label) + "-----\n";
+    std::string const end = "-----END " + std::string(label) + "-----\n";
+    BOOST_TEST(text.starts_with(begin) && text.ends_with(end));
+    check_pem_writes(format, value, text);
     check_other_labels_refused<Value>(format, text, label);
 }
 
 /**
  * The labels of a curve's PEM: each kind's text read as the other's is codecs' invalid_prefix,
- * and each is read and written with its own label alone, whatever armor a hand-built
- * `formats::pem_t` holds (check_pem_label_fixed).
+ * and each is read and written with its own label alone, the one in its format's type
+ * (check_pem_label_fixed).
  */
 template <class Keypair, class PublicKey>
 void check_pem_labels(Keypair const& pair, PublicKey const& key) {

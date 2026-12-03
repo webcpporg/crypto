@@ -14,7 +14,10 @@
 // 2", its bound, decodes and 17 bytes are input_too_long; codecs' intermediate of a pkcs8 is wiped,
 // the written bytes, under codecs' guard, and none is made past the bound; every text gives the
 // same value or the same error through crypto::decode, codecs::decode and the member; codecs'
-// decode of every PEM pair of the toy is noexcept.
+// decode of every PEM pair of the toy is noexcept. The label is in the format's type (one-verb's
+// D3): every PEM pair through codecs::encode and the member writes its inner format's label, its
+// default result exactly as long as its PEM, and a text under another label is codecs'
+// invalid_prefix through every verb.
 
 // The timing seam is defined before any webcpp header reads secure's guard.
 #include "support/timing_seam.hpp"
@@ -151,6 +154,51 @@ void encode_private() {
     std::vector<std::uint8_t> const pem_bytes(expected.begin(), expected.end());
     crypto::test::check_every_form(formats::pem(formats::pkcs8), key_pair, pem_bytes);
     crypto::test::check_secret_result(formats::pem(formats::pkcs8), key_pair);
+}
+
+/**
+ * Each PEM pair writes its inner format's label through codecs::encode and the member, the label
+ * in the format's type, its default result exactly as long as its PEM (codecs' R24); a text under
+ * another label, the other key's among them, is codecs' invalid_prefix through crypto::decode,
+ * codecs::decode and the member.
+ */
+void labels_in_the_type() {
+    toy_key const key{key_bytes};
+    auto const key_pair = toy_keypair::from_secret(secret_bytes);
+    auto const public_text = codecs::encode(formats::pem(formats::spki), key);
+    auto const public_member = key.encode(formats::pem(formats::spki));
+    auto const private_text = codecs::encode(formats::pem(formats::pkcs8), key_pair);
+    auto const private_member = key_pair.encode(formats::pem(formats::pkcs8));
+    if (!BOOST_TEST(public_text.has_value()) || !BOOST_TEST(public_member.has_value()) ||
+        !BOOST_TEST(private_text.has_value()) || !BOOST_TEST(private_member.has_value())) {
+        return;
+    }
+    BOOST_TEST(public_text->view().starts_with("-----BEGIN PUBLIC KEY-----\n"));
+    BOOST_TEST(public_text->view().ends_with("-----END PUBLIC KEY-----\n"));
+    BOOST_TEST(public_member->view() == public_text->view());
+    BOOST_TEST(private_text->view().starts_with("-----BEGIN PRIVATE KEY-----\n"));
+    BOOST_TEST(private_text->view().ends_with("-----END PRIVATE KEY-----\n"));
+    BOOST_TEST(private_member->view() == private_text->view());
+    // The 12 bytes of each DER fill the exact capacity of its label's armor.
+    BOOST_TEST_EQ(public_text->size(), public_text->capacity());
+    BOOST_TEST_EQ(private_text->size(), private_text->capacity());
+
+    auto const refused = [](auto const& decoded) {
+        return !decoded.has_value() && decoded.error() == codecs::error::invalid_prefix;
+    };
+    for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY", "PRIVATE KEY"}) {
+        std::string const text = armored(other, key_spki);
+        BOOST_TEST(refused(crypto::decode<toy_key>(formats::pem(formats::spki), text)));
+        BOOST_TEST(refused(codecs::decode<toy_key>(formats::pem(formats::spki), text)));
+        BOOST_TEST(refused(toy_key::decode(formats::pem(formats::spki), text)));
+    }
+    for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY", "PUBLIC KEY"}) {
+        std::string const text = armored(
+            other, joined(std::array<std::uint8_t, 4>{0x30, 0x0a, 0x02, 0x00}, secret_bytes));
+        BOOST_TEST(refused(crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), text)));
+        BOOST_TEST(refused(codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), text)));
+        BOOST_TEST(refused(toy_keypair::decode(formats::pem(formats::pkcs8), text)));
+    }
 }
 
 /**
@@ -469,6 +517,7 @@ void same_as_codecs() {
 int main() {
     encode_public();
     encode_private();
+    labels_in_the_type();
     decode_variants();
     decode_in_place();
     armor_refusals();

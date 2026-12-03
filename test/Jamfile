@@ -225,8 +225,10 @@ crypto-run formats_vocabulary : formats_vocabulary_test.cpp ;
 # gives one encoding, nothing on the heap, strict decoding, secret results
 # wiped when moved from, the two bounds and check_bounds, each pair's largest
 # valid input decoded and one byte more input_too_long on every path, a
-# moved-from key pair refused, a type crypto does not own passed to codecs
-# untouched; the wipes through secure's seam (support/wipe_record.hpp).
+# moved-from key pair refused, crypto's declaration to codecs, the members as
+# codecs' verbs in values, errors and noexcept, a type crypto does not own
+# passed to codecs untouched and a format that is not crypto's refused on a
+# crypto type; the wipes through secure's seam (support/wipe_record.hpp).
 crypto-run formats_verbs : formats_verbs_test.cpp
   : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
 # PEM over the toy through codecs' over, in place: the text OpenSSL writes,
@@ -234,16 +236,19 @@ crypto-run formats_verbs : formats_verbs_test.cpp
 # crypto::decode, codecs::decode or the member, the armor's refusals, a payload
 # past the decode bound (an RSA key's) input_too_long as its DER is, codecs'
 # intermediate wiped after a pkcs8 and none made past the bound, codecs' guard
-# held for a private format alone, the same values and errors on every path.
+# held for a private format alone, the same values and errors on every path,
+# each pair's label in its format's type, another label invalid_prefix.
 crypto-run formats_pem : formats_pem_test.cpp
   : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
 # The room for JWK (design R17): a stand-in text format of the tests' own,
-# added to a copy of the list, through crypto::encode and crypto::decode with
-# no change to either.
+# added to a copy of the list and to the list of a key of the tests' own,
+# through codecs::encode and codecs::decode and crypto's declaration to codecs
+# with no change to any of them; the toy key, whose list lacks it, refuses it.
 crypto-run formats_stand_in : formats_stand_in_test.cpp ;
 # The table of the valid pairs (design D4): every format of detail::all_formats
-# with every point form over every type of the table, codecs' concepts and
-# crypto's check agreeing, against doc/tables/crypto.json's formats section,
+# with every point form over every type of the table, codecs' concepts, which
+# crypto's declaration governs, and the compositions of each format, each PEM
+# pair's exact capacity, against doc/tables/crypto.json's formats section,
 # read at run time from the directory WEBCPP_TEST_CRYPTO_TABLES gives (quoted,
 # with forward slashes, preopened on WASI), from which generate.py writes the
 # guide's table.

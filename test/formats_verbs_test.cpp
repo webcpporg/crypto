@@ -4,15 +4,19 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// crypto::encode and crypto::decode over the tests' toy type (support/formats_toy.hpp), the
-// contract every curve's formats stand on (design D2, D3, D11, R18 to R22, R34, R35, R37, owner
-// decision 23): every form of each pair gives one encoding and decodes it back, a short span
-// untouched; nothing on the heap; strict decoding; the private results secret and wiped when moved
-// from; the two bounds, equal but on the one pair that rules otherwise, whose longer form decodes
-// and re-encodes as the shorter; each pair's largest valid input, exactly its decode bound, decodes
-// on every path and one byte more is codecs' input_too_long (one-verb's R9, owner decision 29); a
-// moved-from key pair refused with invalid_state, nothing written;
-// crypto's check of the type's list, and a type crypto does not own passed to codecs untouched.
+// codecs' verbs, crypto::encode and crypto::decode (forwards to them until they are removed) and
+// the members over the tests' toy type (support/formats_toy.hpp), declared to codecs by crypto, the
+// contract every curve's formats stand on (one-verb's D1, D2, formats' D2, D3, D11, R18 to R22,
+// R34, R35, R37, owner decision 23): every form of each pair gives one encoding and decodes it
+// back, a short span untouched; nothing on the heap; strict decoding; the private results secret
+// and wiped when moved from; the two bounds, equal but on the one pair that rules otherwise, whose
+// longer form decodes and re-encodes as the shorter; each pair's largest valid input, exactly its
+// decode bound, decodes on every path and one byte more is codecs' input_too_long (one-verb's R9,
+// owner decision 29); a moved-from key pair refused with invalid_state, nothing written; crypto's
+// declaration of the type's list and reasons, through codecs' concepts; the members give what
+// codecs' verbs give, values and errors, and are noexcept exactly as codecs' verbs are; a type
+// crypto does not own passed to codecs untouched, and a format that is not crypto's refused on a
+// crypto type by its list (one-verb's R4), a value codec of the pair notwithstanding.
 // test/messages/format_refused_toy, decode_bound_missing and decode_bound_differs stop the pairs
 // this cannot compile.
 
@@ -42,7 +46,8 @@ namespace webcpp::crypto::test {
 
 /**
  * A text format of the test's own, not crypto's, whose value codec allocates to decode a toy key:
- * the toy key's 8 bytes as 16 lower-case hexadecimal digits, read through a `std::string`.
+ * the toy key's 8 bytes as 16 lower-case hexadecimal digits, read through a `std::string`. The toy
+ * key's list lacks it: crypto's declaration refuses the pair, its value codec notwithstanding.
  */
 // In an unnamed namespace, clang reads the value codec's static members below as unused.
 // NOLINTNEXTLINE(misc-use-internal-linkage): codecs' value codec names it from its namespace
@@ -58,32 +63,41 @@ inline constexpr allocating_text_t allocating_text{};
 
 namespace webcpp::codecs {
 
-/** The allocating text of a toy key: stand_in_text's, whose decode copies the text first. */
+/**
+ * The allocating text of a toy key: the stand-in text of the JWK's toy key, whose decode copies
+ * the text first.
+ */
 template <>
 struct value_codec<crypto::test::allocating_text_t, crypto::test::toy_key> {
+    /** The stand-in text's value codec, which this one runs. */
+    using stand_in = value_codec<crypto::test::stand_in_text_t, crypto::test::toy_jwk_key>;
+
     static constexpr output_kind output = output_kind::text;
     static constexpr std::size_t max_encoded_size = 16;
     static constexpr std::size_t max_decode_input_size = 16;
 
     static std::size_t encoded_size(crypto::test::allocating_text_t const& /*format*/,
                                     crypto::test::toy_key const& key) noexcept {
-        return value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key>::encoded_size(
-            crypto::test::stand_in_text, key);
+        return stand_in::encoded_size(crypto::test::stand_in_text,
+                                      crypto::test::toy_jwk_key{key.bytes()});
     }
 
     [[nodiscard]] static result<std::size_t> encode(
         crypto::test::allocating_text_t const& /*format*/, crypto::test::toy_key const& key,
         std::span<char> output_text) noexcept {
-        return value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key>::encode(
-            crypto::test::stand_in_text, key, output_text);
+        return stand_in::encode(crypto::test::stand_in_text, crypto::test::toy_jwk_key{key.bytes()},
+                                output_text);
     }
 
     // Not noexcept: the copy allocates, and may throw.
     [[nodiscard]] static result<crypto::test::toy_key> decode(
         crypto::test::allocating_text_t const& /*format*/, std::string_view input_text) {
         std::string const copied(input_text);
-        return value_codec<crypto::test::stand_in_text_t, crypto::test::toy_key>::decode(
-            crypto::test::stand_in_text, copied);
+        auto const decoded = stand_in::decode(crypto::test::stand_in_text, copied);
+        if (!decoded) {
+            return decoded.error();
+        }
+        return crypto::test::toy_key{decoded->bytes()};
     }
 };
 
@@ -142,7 +156,7 @@ static_assert(!codecs::decodable<toy_key, formats::pkcs8_t>);
 static_assert(!codecs::encodable<toy_key, formats::der_t>);
 static_assert(!codecs::encodable<toy_signature, formats::spki_t<>>);
 
-// crypto's check of the type's list (design D3): the base form and the point form.
+// crypto's list check of the type's formats (design D3): the base form and the point form.
 static_assert(!detail::format_refused<formats::raw_t<>, toy_key, detail::formats_of_t<toy_key>>);
 static_assert(!detail::format_refused<formats::pem_t<formats::spki_t<>>, toy_key,
                                       detail::formats_of_t<toy_key>>);
@@ -155,31 +169,65 @@ static_assert(detail::format_refused<formats::pem_t<formats::spki_t<formats::com
 static_assert(!detail::format_refused<formats::der_t, toy_key, void>);
 static_assert(detail::formats_declared_v<toy_key>);
 static_assert(!detail::formats_declared_v<int>);
-static_assert(detail::pair_accepted<false, formats::spki_t<>, toy_key>());
-static_assert(detail::pair_accepted<true, formats::pem_t<formats::pkcs8_t>, toy_keypair>());
-static_assert(!detail::pair_accepted<false, formats::der_t, toy_key>());
-static_assert(!detail::pair_accepted<true, formats::raw_t<formats::compressed_t>, toy_key>());
-static_assert(detail::checked_by_crypto_v<formats::raw_t<>, toy_signature>);
-static_assert(!detail::checked_by_crypto_v<codecs::formats::base64_t, toy_key>);
-static_assert(!detail::checked_by_crypto_v<formats::raw_t<>, std::array<std::uint8_t, 8>>);
+static_assert(codecs::encodable<toy_key, formats::spki_t<>>);
+static_assert(codecs::decodable<toy_keypair, formats::pem_t<formats::pkcs8_t>>);
+static_assert(!codecs::decodable<toy_key, formats::der_t>);
+static_assert(!codecs::decodable<toy_key, formats::raw_t<formats::compressed_t>>);
+
+// crypto's declaration to codecs (one-verb's D2): its list, the format's base form and point form
+// (has_format), and its reasons (has_reason), in each direction.
+using toy_key_declaration = codecs::value_formats<toy_key>;
+static_assert(std::is_same_v<toy_key_declaration::formats, detail::formats_of_t<toy_key>>);
+static_assert(toy_key_declaration::has_format<formats::spki_t<>>);
+static_assert(toy_key_declaration::has_format<formats::pem_t<formats::spki_t<>>>);
+static_assert(!toy_key_declaration::has_format<formats::der_t>);
+static_assert(!toy_key_declaration::has_format<formats::spki_t<formats::compressed_t>>);
+static_assert(!toy_key_declaration::has_format<codecs::formats::base64_t>);
+static_assert(!toy_key_declaration::has_reason<formats::spki_t<>, codecs::direction::encode>);
+static_assert(
+    toy_key_declaration::has_reason<codecs::over<codecs::formats::armor_t, formats::spki_t<>>,
+                                    codecs::direction::decode>);
+static_assert(codecs::value_formats<toy_point>::has_reason<formats::raw_t<formats::xonly_t>,
+                                                           codecs::direction::decode>);
+static_assert(!codecs::value_formats<toy_point>::has_reason<formats::raw_t<formats::xonly_t>,
+                                                            codecs::direction::encode>);
+
+// A format that is not crypto's on a crypto type is refused by its list (one-verb's R4), its
+// value codec notwithstanding; a type crypto does not own is codecs' alone.
+static_assert(!codecs::encodable<toy_key, codecs::formats::base64_t>);
+static_assert(!codecs::encodable<toy_key, webcpp::crypto::test::allocating_text_t>);
+static_assert(!codecs::decodable<toy_key, webcpp::crypto::test::allocating_text_t>);
+static_assert(!codecs::encodable<std::array<std::uint8_t, 8>, formats::raw_t<>>);
+static_assert(codecs::encodable<std::array<std::uint8_t, 8>, codecs::formats::base64_t>);
+
+// A composition of a format the type has under another codec converts as the inner format does
+// (one-verb's D2, codecs' R20); an armor over its DER other than pem(F) is refused (R5).
+static_assert(
+    codecs::encodable<toy_key, codecs::over<codecs::formats::base64_t, formats::spki_t<>>>);
+static_assert(
+    codecs::decodable<toy_key, codecs::over<codecs::formats::base64_t, formats::spki_t<>>>);
+static_assert(!codecs::encodable<toy_key, codecs::over<codecs::formats::base64_t, formats::der_t>>);
+static_assert(
+    !codecs::encodable<toy_key, codecs::over<codecs::formats::armor_t, formats::spki_t<>>>);
+static_assert(codecs::encodable<toy_key, codecs::over<codecs::formats::armor_t, formats::raw_t<>>>);
 
 // A pair's own reasons (design D3, F14's direction): the toy point's raw(xonly) encodes and does
 // not decode into it; the toy signature's der is refused both ways, though der is not in its list,
 // by its reason first.
-static_assert(detail::pair_accepted<false, formats::raw_t<formats::xonly_t>, toy_point>());
-static_assert(!detail::pair_accepted<true, formats::raw_t<formats::xonly_t>, toy_point>());
+static_assert(codecs::encodable<toy_point, formats::raw_t<formats::xonly_t>>);
+static_assert(!codecs::decodable<toy_point, formats::raw_t<formats::xonly_t>>);
 static_assert(!detail::format_refused<formats::raw_t<formats::xonly_t>, toy_point,
                                       detail::formats_of_t<toy_point>>);
 static_assert(detail::decode_refusal_reason_v<formats::raw_t<formats::xonly_t>, toy_point> ==
               detail::refusal_reason::xonly_into_public_key);
 static_assert(detail::refusal_reason_v<formats::raw_t<formats::xonly_t>, toy_point> ==
               detail::refusal_reason::none);
-static_assert(detail::pair_accepted<true, formats::raw_t<>, toy_point>());
-static_assert(!detail::pair_accepted<false, formats::der_t, toy_signature>());
-static_assert(!detail::pair_accepted<true, formats::der_t, toy_signature>());
+static_assert(codecs::decodable<toy_point, formats::raw_t<>>);
+static_assert(!codecs::encodable<toy_signature, formats::der_t>);
+static_assert(!codecs::decodable<toy_signature, formats::der_t>);
 static_assert(detail::refusal_reason_v<formats::der_t, toy_signature> ==
               detail::refusal_reason::no_der_ed25519_bip340);
-static_assert(detail::pair_accepted<true, formats::raw_t<>, toy_signature>());
+static_assert(codecs::decodable<toy_signature, formats::raw_t<>>);
 
 // Every pair of crypto's is noexcept; a pair crypto does not own is as codecs' verb is.
 static_assert(noexcept(crypto::encode(formats::spki, std::declval<toy_key const&>())));
@@ -194,16 +242,29 @@ static_assert(noexcept(crypto::decode<toy_keypair>(formats::pem(formats::pkcs8),
                                                    std::declval<std::vector<char> const&>())));
 static_assert(!noexcept(crypto::decode<std::vector<std::uint8_t>>(
     codecs::formats::base64, std::declval<std::string const&>())));
-// The members are as the verb: noexcept(false) on a foreign format whose value codec allocates,
-// noexcept on crypto's.
-static_assert(!noexcept(toy_key::decode(webcpp::crypto::test::allocating_text,
-                                        std::declval<std::string_view>())));
-static_assert(!noexcept(crypto::decode<toy_key>(webcpp::crypto::test::allocating_text,
-                                                std::declval<std::string_view>())));
+// The members are noexcept exactly as codecs' verbs are for the same arguments (one-verb's D1),
+// crypto's pairs and a refused one alike.
 static_assert(noexcept(toy_key::decode(formats::raw,
                                        std::declval<std::span<std::uint8_t const>>())));
 static_assert(noexcept(toy_keypair::decode(formats::pkcs8,
                                            std::declval<std::span<std::uint8_t const>>())));
+static_assert(noexcept(toy_key::decode(formats::pem(formats::spki),
+                                       std::declval<std::string_view>())) ==
+              noexcept(codecs::decode<toy_key>(formats::pem(formats::spki),
+                                               std::declval<std::string_view>())));
+static_assert(noexcept(toy_keypair::decode(formats::pem(formats::pkcs8),
+                                           std::declval<std::string_view>())) ==
+              noexcept(codecs::decode<toy_keypair>(formats::pem(formats::pkcs8),
+                                                   std::declval<std::string_view>())));
+static_assert(noexcept(toy_key::decode(webcpp::crypto::test::allocating_text,
+                                       std::declval<std::string_view>())) ==
+              noexcept(codecs::decode<toy_key>(webcpp::crypto::test::allocating_text,
+                                               std::declval<std::string_view>())));
+static_assert(noexcept(std::declval<toy_key const&>().encode(formats::spki)) ==
+              noexcept(codecs::encode(formats::spki, std::declval<toy_key const&>())));
+static_assert(noexcept(std::declval<toy_keypair const&>().encode(formats::pem(formats::pkcs8))) ==
+              noexcept(codecs::encode(formats::pem(formats::pkcs8),
+                                      std::declval<toy_keypair const&>())));
 
 /** The toy point's raw(xonly), which only encodes, gives its first 4 bytes. */
 void encode_only_form() {
@@ -386,12 +447,58 @@ void foreign_pairs() {
     if (BOOST_TEST(decoded.has_value())) {
         BOOST_TEST(std::ranges::equal(*decoded, bytes));
     }
-    // A crypto type in a foreign format, through the member, which allocates as its codec does.
-    auto const key = toy_key::decode(webcpp::crypto::test::allocating_text,
-                                     std::string_view{"0001020304050607"});
+    // The value codec of a format the toy key's list lacks works, and codecs' verbs refuse the
+    // pair by the type's list (test/messages/foreign_format_on_key).
+    auto const key = codecs::value_codec<webcpp::crypto::test::allocating_text_t, toy_key>::decode(
+        webcpp::crypto::test::allocating_text, std::string_view{"0001020304050607"});
     if (BOOST_TEST(key.has_value())) {
         BOOST_TEST(key->bytes()[7] == 7);
     }
+}
+
+/**
+ * The members give what codecs' verbs give, values and errors (one-verb's D1): each toy pair on a
+ * valid input, a refused one and one past the bound.
+ */
+void members_as_verbs() {
+    toy_key const key{key_bytes};
+    auto const key_pair = toy_keypair::from_secret(secret_bytes);
+    auto const same = [](auto const& by_member, auto const& by_verb) {
+        if (by_member.has_value() != by_verb.has_value()) {
+            return false;
+        }
+        return by_member.has_value() ? *by_member == *by_verb
+                                     : by_member.error() == by_verb.error();
+    };
+    auto const same_text = [](auto const& by_member, auto const& by_verb) {
+        return by_member.has_value() && by_verb.has_value() &&
+               std::ranges::equal(by_member->view(), by_verb->view());
+    };
+    BOOST_TEST(same_text(key.encode(formats::spki), codecs::encode(formats::spki, key)));
+    BOOST_TEST(same_text(key.encode(formats::pem(formats::spki)),
+                         codecs::encode(formats::pem(formats::spki), key)));
+    BOOST_TEST(
+        same_text(key_pair.encode(formats::pkcs8), codecs::encode(formats::pkcs8, key_pair)));
+    std::array<std::uint8_t, 12> refused_spki = key_spki;
+    refused_spki[0] = 0x31;
+    std::array<std::uint8_t, 13> const past_spki{};
+    for (std::span<std::uint8_t const> const input :
+         {std::span<std::uint8_t const>(key_spki), std::span<std::uint8_t const>(refused_spki),
+          std::span<std::uint8_t const>(past_spki)}) {
+        BOOST_TEST(same(toy_key::decode(formats::spki, input),
+                        codecs::decode<toy_key>(formats::spki, input)));
+    }
+    auto const pem_text = codecs::encode(formats::pem(formats::pkcs8), key_pair);
+    if (BOOST_TEST(pem_text.has_value())) {
+        auto const by_member = toy_keypair::decode(formats::pem(formats::pkcs8), pem_text->view());
+        auto const by_verb =
+            codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), pem_text->view());
+        BOOST_TEST(by_member.has_value() && by_verb.has_value() &&
+                   std::ranges::equal(by_member->secret(), by_verb->secret()));
+    }
+    BOOST_TEST(
+        same(toy_key::decode(formats::pem(formats::spki), std::string_view{"-----BEGIN"}),
+             codecs::decode<toy_key>(formats::pem(formats::spki), std::string_view{"-----BEGIN"})));
 }
 
 }  // namespace
@@ -407,5 +514,6 @@ int main() {
     largest_inputs();
     moved_from_key_pair();
     foreign_pairs();
+    members_as_verbs();
     return webcpp::test::exit_status(boost::report_errors());
 }

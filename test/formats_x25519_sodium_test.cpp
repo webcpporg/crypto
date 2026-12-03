@@ -141,8 +141,8 @@ void rfc7748_keys() {
 /**
  * Both bounds of every pair, through formats::max_encoded_size and formats::max_decode_input_size
  * (owner decision 23): equal today; the deferred PKCS#8 version 2 would make pkcs8's decode bound
- * 83. The PEM results' capacity is codecs' bound of the armor over every label, their exact size
- * RFC 7468's (design D4).
+ * 83. The PEM results' capacity is exact, the armor of the inner pair's longest encoding with its
+ * own label (one-verb's D3), RFC 7468's size (design D4).
  */
 void bounds() {
     using x25519::public_key;
@@ -155,8 +155,8 @@ void bounds() {
     static_assert(formats::max_decode_input_size<formats::raw_t<>, key_pair> == 32);
     static_assert(formats::max_encoded_size<formats::pkcs8_t, key_pair> == 48);
     static_assert(formats::max_decode_input_size<formats::pkcs8_t, key_pair> == 48);
-    static_assert(formats::max_encoded_size<formats::pem_t<formats::spki_t<>>, public_key> == 221);
-    static_assert(formats::max_encoded_size<formats::pem_t<formats::pkcs8_t>, key_pair> == 225);
+    static_assert(formats::max_encoded_size<formats::pem_t<formats::spki_t<>>, public_key> == 113);
+    static_assert(formats::max_encoded_size<formats::pem_t<formats::pkcs8_t>, key_pair> == 119);
 
     // The results: public bytes and text, secret bytes and text.
     using raw_public_result = decltype(crypto::encode(formats::raw, std::declval<public_key>()));
@@ -165,14 +165,14 @@ void bounds() {
     static_assert(std::is_same_v<spki_result, codecs::result<codecs::bytes<44>>>);
     using public_pem_result =
         decltype(crypto::encode(formats::pem(formats::spki), std::declval<public_key>()));
-    static_assert(std::is_same_v<public_pem_result, codecs::result<codecs::text<221>>>);
+    static_assert(std::is_same_v<public_pem_result, codecs::result<codecs::text<113>>>);
     using raw_result = decltype(crypto::encode(formats::raw, std::declval<key_pair>()));
     static_assert(std::is_same_v<raw_result, codecs::result<codecs::secret_bytes<32>>>);
     using pkcs8_result = decltype(crypto::encode(formats::pkcs8, std::declval<key_pair>()));
     static_assert(std::is_same_v<pkcs8_result, codecs::result<codecs::secret_bytes<48>>>);
     using private_pem_result =
         decltype(crypto::encode(formats::pem(formats::pkcs8), std::declval<key_pair>()));
-    static_assert(std::is_same_v<private_pem_result, codecs::result<codecs::secret_text<225>>>);
+    static_assert(std::is_same_v<private_pem_result, codecs::result<codecs::secret_text<119>>>);
     // R36: an SPKI decodes into the typed key, no longer into an array.
     using decoded_spki = decltype(crypto::decode<public_key>(
         formats::spki, std::declval<std::span<std::uint8_t const>>()));
@@ -193,14 +193,13 @@ void bounds() {
  */
 void refused_pairs() {
     namespace detail = crypto::detail;
-    static_assert(detail::pair_accepted<false, formats::pkcs8_t, x25519::keypair>());
-    static_assert(detail::pair_accepted<true, formats::spki_t<>, x25519::public_key>());
+    static_assert(codecs::encodable<x25519::keypair, formats::pkcs8_t>);
+    static_assert(codecs::decodable<x25519::public_key, formats::spki_t<>>);
     // The public key has no PKCS#8, the key pair no SPKI, neither a DER nor a point form.
-    static_assert(!detail::pair_accepted<false, formats::pkcs8_t, x25519::public_key>());
-    static_assert(!detail::pair_accepted<true, formats::spki_t<>, x25519::keypair>());
-    static_assert(!detail::pair_accepted<false, formats::der_t, x25519::public_key>());
-    static_assert(
-        !detail::pair_accepted<false, formats::raw_t<formats::compressed_t>, x25519::public_key>());
+    static_assert(!codecs::encodable<x25519::public_key, formats::pkcs8_t>);
+    static_assert(!codecs::decodable<x25519::keypair, formats::spki_t<>>);
+    static_assert(!codecs::encodable<x25519::public_key, formats::der_t>);
+    static_assert(!codecs::encodable<x25519::public_key, formats::raw_t<formats::compressed_t>>);
 }
 
 // Every pair has the members, so that support/format_checks.hpp never skips them, and they are
@@ -570,8 +569,8 @@ void malformed_der() {
 /**
  * PEM as Windows and OpenSSL's tools write it (Review Focus 1): CRLF line ends and no final line
  * feed decode to the key, through codecs' armor; explanatory text before BEGIN, as `openssl pkey
- * -text` prints it, is codecs' invalid_prefix, never a key; the other label is refused, and a
- * hand-built pem_t reads and writes the inner format's label alone (support/format_checks.hpp).
+ * -text` prints it, is codecs' invalid_prefix, never a key; the other label is refused, and each
+ * PEM format reads and writes its inner format's label, in its type (support/format_checks.hpp).
  */
 void pem_variants() {
     auto const expected = alice();

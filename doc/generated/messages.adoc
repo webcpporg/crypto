@@ -409,6 +409,12 @@ The fix: Call `+webcpp::secure::constant_time_equal+`, the same comparison of tw
 
 The fix: Call `+webcpp::secure::erase_secret+`, from `+<webcpp/secure/erase_secret.hpp>+`, the same erasure; `+crypto::erase_secret+` moved to webcpp::secure, with no alias.
 
+|`+foreign_format_on_key+`
+|native, wasip2, wasip3
+|`+webcpp::codecs::detail::format_listed<webcpp::codecs::formats::hex_t, webcpp::crypto::curves::ed25519::public_key, webcpp::codecs::format_list<webcpp::crypto::formats::raw_t<webcpp::crypto::formats::default_form_t>, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, webcpp::codecs::over<webcpp::codecs::formats::basic_armor<webcpp::crypto::detail::pem_label<webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>>>, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, std::allocator<unsigned char>>>>': webcpp::codecs: this type has no such format; the formats it has are the format_list named in this assertion+`
+
+The fix: Encode or decode a key in one of the formats of its list, the `+codecs::format_list+` the assertion names; for its bytes in hexadecimal, compose a format of its list, `+codecs::over{codecs::formats::hex, crypto::formats::raw}+`.
+
 |`+format_header_missing_toy+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: include <webcpp/crypto/curves/ed25519/formats.hpp> to encode or decode this type+`
@@ -417,9 +423,9 @@ The fix: Include the formats header of the type's curve, the one the assertion n
 
 |`+format_refused_toy+`
 |native, wasip2, wasip3
-|`+webcpp::crypto::detail::format_list<webcpp::crypto::formats::raw_t<webcpp::crypto::formats::default_form_t>, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, webcpp::codecs::over<webcpp::codecs::formats::armor_t, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, std::allocator<unsigned char>>>>': webcpp::crypto: this type has no such format; the formats it has are the format_list named in this assertion+`
+|`+webcpp::codecs::format_list<webcpp::crypto::formats::raw_t<webcpp::crypto::formats::default_form_t>, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, webcpp::codecs::over<webcpp::codecs::formats::basic_armor<webcpp::crypto::detail::pem_label<webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>>>, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, std::allocator<unsigned char>>>>': webcpp::codecs: this type has no such format; the formats it has are the format_list named in this assertion+`
 
-The fix: Encode or decode a type in a format of its list, the `+format_list+` the assertion names: another type's format (`+der+` is an ECDSA signature's, `+pkcs8+` a key pair's) does not convert it.
+The fix: Encode or decode a type in a format of its list, the `+codecs::format_list+` the assertion names: another type's format (`+der+` is an ECDSA signature's, `+pkcs8+` a key pair's) does not convert it.
 
 |`+format_without_header+`
 |native, wasip2, wasip3
@@ -487,7 +493,7 @@ The fix: Give the key pair's decode with a memory resource bytes for `+crypto::f
 
 |`+keypair_decode_resource_spki+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: this type has no such format; the formats it has are the format_list named in this assertion+`
+|`+webcpp::codecs::format_list<webcpp::crypto::formats::raw_t<webcpp::crypto::formats::default_form_t>, webcpp::crypto::formats::pkcs8_t, webcpp::codecs::over<webcpp::codecs::formats::basic_armor<webcpp::crypto::detail::pem_label<webcpp::crypto::formats::pkcs8_t>>, webcpp::crypto::formats::pkcs8_t, std::allocator<unsigned char>>>>': webcpp::codecs: this type has no such format; the formats it has are the format_list named in this assertion+`
 
 The fix: Decode a secp256k1 key pair, with or without a memory resource, from one of its formats: `+crypto::formats::raw+`, its secret key, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; an SPKI holds a public key, which `+crypto::curves::secp256k1::public_key::decode(crypto::formats::spki, bytes)+` gives.
 
@@ -514,6 +520,12 @@ The fix: Only an ECDSA signature has low S: Ed25519 and Schnorr signatures have 
 |`+no member named 'make' in+`
 
 The fix: Call the factory named by its input, member or free: `+from_secret+` for a key pair, `+from_bytes+` for a public key, `+from_key+` for a cipher (`+crypto::from_secret<K>(bytes)+`, `+K::from_secret(bytes)+`); `+make+` is gone, with no alias.
+
+|`+member_der_on_ed25519+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: Ed25519 and BIP340 signatures have no DER form; their 64 bytes are the signature+`
+
+The fix: As `+der_on_ed25519+`: encode an Ed25519 signature with `+signature.encode(crypto::formats::raw)+`, or `+codecs::encode(crypto::formats::raw, signature)+`: its 64 bytes are the signature, and it has no DER form.
 
 |`+musig_nonce_copied+`
 |native, wasip2
@@ -595,9 +607,9 @@ The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backe
 
 |`+pem_decode_from_bytes+`
 |native, wasip2, wasip3
-|`+static assertion failed due to requirement 'webcpp::codecs::detail::converts<std::array<unsigned char, 4>, webcpp::codecs::over<webcpp::codecs::formats::armor_t, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, std::allocator<unsigned char>>>': webcpp::codecs: this value codec decodes from text: a std::string_view, or a contiguous sized range of char+`
+|`+static assertion failed due to requirement 'webcpp::codecs::detail::converts<std::array<unsigned char, 4>, webcpp::codecs::over<webcpp::codecs::formats::basic_armor<webcpp::crypto::detail::pem_label<webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>>>, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, std::allocator<unsigned char>>>': webcpp::codecs: this value codec decodes from text: a std::string_view, or a contiguous sized range of char+`
 
-The fix: Give a PEM to `+crypto::decode+` or `+codecs::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous sized range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
+The fix: Give a PEM to `+codecs::decode+`, or a type's member `+decode+`, as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous sized range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
 
 |`+pem_header_removed+`
 |native, wasip2, wasip3
@@ -622,6 +634,18 @@ The fix: Armor the DER of a key: `+crypto::formats::pem(crypto::formats::spki)+`
 |`+webcpp::crypto: PEM carries a DER key: pem(formats::spki) or pem(formats::pkcs8)+`
 
 The fix: As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; a key's raw bytes have no PEM.
+
+|`+pem_other_armor+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a key's PEM is formats::pem(formats::spki) or formats::pem(formats::pkcs8), whose label is the inner format's+`
+
+The fix: Encode or decode a key's PEM with `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, whose label, `+PUBLIC KEY+` or `+PRIVATE KEY+`, is in its type; a text under another label, a certificate's among them, is no key, and decoding it gives `+codecs::error::invalid_prefix+`.
+
+|`+pem_other_basic_armor+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a key's PEM is formats::pem(formats::spki) or formats::pem(formats::pkcs8), whose label is the inner format's+`
+
+The fix: As `+pem_other_armor+`: name a key's PEM by `+crypto::formats::pem(F)+`, never by `+codecs::formats::basic_armor+` of a label, so that the label is always the inner format's.
 
 |`+ph_removed+`
 |native, wasip2, wasip3
@@ -1153,7 +1177,7 @@ The fix: Make the x-only key with a value: `+curves::secp256k1::xonly_public_key
 |native, wasip2, wasip3
 |`+webcpp::crypto: an x-only key decodes into curves::secp256k1::xonly_public_key+`
 
-The fix: A 32-byte x-only key decodes into `+crypto::curves::secp256k1::xonly_public_key+`: `+crypto::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)+`, or its member `+xonly_public_key::decode+`; `+raw(crypto::formats::xonly)+` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `+public_key+` with `+crypto::formats::raw+`.
+The fix: A 32-byte x-only key decodes into `+crypto::curves::secp256k1::xonly_public_key+`: `+codecs::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)+`, or its member `+xonly_public_key::decode+`; `+raw(crypto::formats::xonly)+` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `+public_key+` with `+crypto::formats::raw+`.
 |===
 
 At build and link time, from the fixtures of the user's Jamfiles, each built on a scratch superproject: the texts the build's output contains, per target and linker, as each fixture checks them.
@@ -2062,13 +2086,17 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Call `+webcpp::secure::erase_secret+`, from `+<webcpp/secure/erase_secret.hpp>+`, the same erasure; `+crypto::erase_secret+` moved to webcpp::secure, with no alias.
 
+|`+foreign_format_on_key+`
+|the compile
+|Encode or decode a key in one of the formats of its list, the `+codecs::format_list+` the assertion names; for its bytes in hexadecimal, compose a format of its list, `+codecs::over{codecs::formats::hex, crypto::formats::raw}+`.
+
 |`+format_header_missing_toy+`
 |the compile
 |Include the formats header of the type's curve, the one the assertion names, `+<webcpp/crypto/curves/<curve>/formats.hpp>+`, beside the curve's own header, which declares no format.
 
 |`+format_refused_toy+`
 |the compile
-|Encode or decode a type in a format of its list, the `+format_list+` the assertion names: another type's format (`+der+` is an ECDSA signature's, `+pkcs8+` a key pair's) does not convert it.
+|Encode or decode a type in a format of its list, the `+codecs::format_list+` the assertion names: another type's format (`+der+` is an ECDSA signature's, `+pkcs8+` a key pair's) does not convert it.
 
 |`+format_without_header+`
 |the compile
@@ -2130,6 +2158,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Call the factory named by its input, member or free: `+from_secret+` for a key pair, `+from_bytes+` for a public key, `+from_key+` for a cipher (`+crypto::from_secret<K>(bytes)+`, `+K::from_secret(bytes)+`); `+make+` is gone, with no alias.
 
+|`+member_der_on_ed25519+`
+|the compile
+|As `+der_on_ed25519+`: encode an Ed25519 signature with `+signature.encode(crypto::formats::raw)+`, or `+codecs::encode(crypto::formats::raw, signature)+`: its 64 bytes are the signature, and it has no DER form.
+
 |`+memory_missing_definition_from_key+`
 |the link
 |Define `+std::pmr::memory_resource& webcpp::crypto::openssl_memory_resource() noexcept+` once in the program, returning a resource that is never destroyed.
@@ -2184,7 +2216,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+pem_decode_from_bytes+`
 |the compile
-|Give a PEM to `+crypto::decode+` or `+codecs::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous sized range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
+|Give a PEM to `+codecs::decode+`, or a type's member `+decode+`, as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous sized range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
 
 |`+pem_header_removed+`
 |the compile
@@ -2201,6 +2233,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+pem_of_raw+`
 |the compile
 |As `+pem_of_der+`: armor the DER of a key, `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; a key's raw bytes have no PEM.
+
+|`+pem_other_armor+`
+|the compile
+|Encode or decode a key's PEM with `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, whose label, `+PUBLIC KEY+` or `+PRIVATE KEY+`, is in its type; a text under another label, a certificate's among them, is no key, and decoding it gives `+codecs::error::invalid_prefix+`.
+
+|`+pem_other_basic_armor+`
+|the compile
+|As `+pem_other_armor+`: name a key's PEM by `+crypto::formats::pem(F)+`, never by `+codecs::formats::basic_armor+` of a label, so that the label is always the inner format's.
 
 |`+ph_removed+`
 |the compile
@@ -2520,7 +2560,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+xonly_into_public_key+`
 |the compile
-|A 32-byte x-only key decodes into `+crypto::curves::secp256k1::xonly_public_key+`: `+crypto::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)+`, or its member `+xonly_public_key::decode+`; `+raw(crypto::formats::xonly)+` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `+public_key+` with `+crypto::formats::raw+`.
+|A 32-byte x-only key decodes into `+crypto::curves::secp256k1::xonly_public_key+`: `+codecs::decode<crypto::curves::secp256k1::xonly_public_key>(crypto::formats::raw(crypto::formats::xonly), bytes)+`, or its member `+xonly_public_key::decode+`; `+raw(crypto::formats::xonly)+` encodes a public key's x-only key, and its 33- or 65-byte SEC 1 point decodes into a `+public_key+` with `+crypto::formats::raw+`.
 |===
 
 Elsewhere than MSVC these mistakes build, and nothing stops them; the fixtures record it:

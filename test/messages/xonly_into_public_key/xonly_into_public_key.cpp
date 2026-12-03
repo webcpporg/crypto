@@ -4,7 +4,7 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// crypto::decode of 32 bytes in formats::raw(formats::xonly) into a secp256k1 public key stops at
+// codecs::decode of 32 bytes in formats::raw(formats::xonly) into a secp256k1 public key stops at
 // the pair's own reason for decoding (design D3, ruling F14), with the sentence that names the
 // x-only key's type, and with that error alone; the same pair encodes
 // (curves/secp256k1/formats.hpp).
@@ -14,6 +14,7 @@
 // clang-format off
 // expected-error@webcpp/crypto/formats.hpp:* {{webcpp::crypto: an x-only key decodes into curves::secp256k1::xonly_public_key}}
 // clang-format on
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/formats.hpp>
@@ -22,9 +23,10 @@
 #include <cstdint>
 
 int main() {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
     std::array<std::uint8_t, 32> const x{};
-    auto const decoded = crypto::decode<crypto::curves::secp256k1::public_key>(
+    auto const decoded = codecs::decode<crypto::curves::secp256k1::public_key>(
         crypto::formats::raw(crypto::formats::xonly), x);
     return decoded ? 0 : 1;
 }

@@ -223,8 +223,9 @@ inline void expect_no_intermediate(std::size_t payload_size, std::size_t referen
 template <class Inner>
 std::string pem_text_of_size(std::size_t size) {
     std::vector<std::uint8_t> const payload(size);
-    auto const text = codecs::encode(codecs::formats::armor(crypto::detail::pem_label_v<Inner>),
-                                     payload, codecs::tokens::return_string);
+    auto const text =
+        codecs::encode(codecs::formats::armor(crypto::detail::pem_label<Inner>::value), payload,
+                       codecs::tokens::return_string);
     expect(text.has_value(), "the reference text does not encode");
     return text ? *text : std::string{};
 }
@@ -327,7 +328,7 @@ inline constexpr bool value_codec_secret =
 template <class Inner>
 std::optional<std::size_t> pem_payload_size(std::string_view text) {
     auto const payload =
-        codecs::decode(codecs::formats::armor(crypto::detail::pem_label_v<Inner>), text);
+        codecs::decode(codecs::formats::armor(crypto::detail::pem_label<Inner>::value), text);
     if (!payload) {
         return std::nullopt;
     }

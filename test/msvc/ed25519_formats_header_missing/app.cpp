@@ -6,6 +6,7 @@
 
 // An Ed25519 public key encoded without Ed25519's formats header does not compile on MSVC. The
 // text is checked on clang, in test/messages/ed25519_formats_header_missing.
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/formats.hpp>
 
@@ -13,6 +14,7 @@
 #include <cstdint>
 
 int main() {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
     namespace ed25519 = webcpp::crypto::curves::ed25519;
     std::array<std::uint8_t, 32> const key_bytes{};
@@ -20,6 +22,6 @@ int main() {
     if (!key) {
         return 1;
     }
-    auto const encoded = crypto::encode(crypto::formats::spki, *key);
+    auto const encoded = codecs::encode(crypto::formats::spki, *key);
     return encoded ? 0 : 1;
 }

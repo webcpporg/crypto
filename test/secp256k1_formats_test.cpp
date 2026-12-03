@@ -290,8 +290,8 @@ concept states_decode_bound =
 
 // Both bounds of every pair, through formats::max_encoded_size and formats::max_decode_input_size
 // (owner decision 23), equal; raw(xonly) of a public key encodes only and states the first alone;
-// the results' types; the PEM results' capacity, codecs' bound of the armor over every label, and
-// their exact sizes, RFC 7468's (design D4).
+// the results' types; the PEM results' capacity, exact, the armor of the inner pair's longest
+// encoding with its own label (one-verb's D3), RFC 7468's size (design D4).
 void bounds() {
     using formats::compressed_t;
     using formats::der_t;
@@ -333,9 +333,9 @@ void bounds() {
     static_assert(max_decode_input_size<raw_t<>, recoverable_signature> == 65);
     static_assert(max_encoded_size<raw_t<>, schnorr_signature> == 64);
     static_assert(max_decode_input_size<raw_t<>, schnorr_signature> == 64);
-    static_assert(max_encoded_size<pem_t<spki_t<>>, public_key> == 282);
-    static_assert(max_encoded_size<pem_t<spki_t<compressed_t>>, public_key> == 238);
-    static_assert(max_encoded_size<pem_t<pkcs8_t>, keypair> == 343);
+    static_assert(max_encoded_size<pem_t<spki_t<>>, public_key> == 174);
+    static_assert(max_encoded_size<pem_t<spki_t<compressed_t>>, public_key> == 130);
+    static_assert(max_encoded_size<pem_t<pkcs8_t>, keypair> == 237);
 
     using raw_result = decltype(crypto::encode(formats::raw, std::declval<public_key>()));
     static_assert(std::is_same_v<raw_result, codecs::result<codecs::bytes<65>>>);
@@ -346,14 +346,14 @@ void bounds() {
     static_assert(std::is_same_v<spki_result, codecs::result<codecs::bytes<88>>>);
     using public_pem_result =
         decltype(crypto::encode(formats::pem(formats::spki), std::declval<public_key>()));
-    static_assert(std::is_same_v<public_pem_result, codecs::result<codecs::text<282>>>);
+    static_assert(std::is_same_v<public_pem_result, codecs::result<codecs::text<174>>>);
     using secret_result = decltype(crypto::encode(formats::raw, std::declval<keypair>()));
     static_assert(std::is_same_v<secret_result, codecs::result<codecs::secret_bytes<32>>>);
     using pkcs8_result = decltype(crypto::encode(formats::pkcs8, std::declval<keypair>()));
     static_assert(std::is_same_v<pkcs8_result, codecs::result<codecs::secret_bytes<135>>>);
     using private_pem_result =
         decltype(crypto::encode(formats::pem(formats::pkcs8), std::declval<keypair>()));
-    static_assert(std::is_same_v<private_pem_result, codecs::result<codecs::secret_text<343>>>);
+    static_assert(std::is_same_v<private_pem_result, codecs::result<codecs::secret_text<237>>>);
     using der_result = decltype(crypto::encode(formats::der, std::declval<ecdsa_signature>()));
     static_assert(std::is_same_v<der_result, codecs::result<codecs::bytes<72>>>);
     using recoverable_result =
@@ -386,40 +386,40 @@ void refused_pairs() {
                   detail::refusal_reason::no_der_ed25519_bip340);
     static_assert(detail::refusal_reason_v<der_t, recoverable_signature> ==
                   detail::refusal_reason::no_der_recoverable);
-    static_assert(!detail::pair_accepted<false, der_t, schnorr_signature>());
-    static_assert(!detail::pair_accepted<true, der_t, schnorr_signature>());
-    static_assert(!detail::pair_accepted<false, der_t, recoverable_signature>());
-    static_assert(!detail::pair_accepted<true, der_t, recoverable_signature>());
+    static_assert(!codecs::encodable<schnorr_signature, der_t>);
+    static_assert(!codecs::decodable<schnorr_signature, der_t>);
+    static_assert(!codecs::encodable<recoverable_signature, der_t>);
+    static_assert(!codecs::decodable<recoverable_signature, der_t>);
     static_assert(detail::decode_refusal_reason_v<raw_t<xonly_t>, public_key> ==
                   detail::refusal_reason::xonly_into_public_key);
     static_assert(detail::refusal_reason_v<raw_t<xonly_t>, public_key> ==
                   detail::refusal_reason::none);
-    static_assert(detail::pair_accepted<false, raw_t<xonly_t>, public_key>());
-    static_assert(!detail::pair_accepted<true, raw_t<xonly_t>, public_key>());
+    static_assert(codecs::encodable<public_key, raw_t<xonly_t>>);
+    static_assert(!codecs::decodable<public_key, raw_t<xonly_t>>);
     // Every point form of raw and spki, and the PEM of each spki; x-only is raw's alone.
-    static_assert(detail::pair_accepted<true, raw_t<compressed_t>, public_key>());
-    static_assert(detail::pair_accepted<true, raw_t<uncompressed_t>, public_key>());
-    static_assert(detail::pair_accepted<false, spki_t<compressed_t>, public_key>());
-    static_assert(detail::pair_accepted<true, spki_t<uncompressed_t>, public_key>());
-    static_assert(detail::pair_accepted<true, pem_t<spki_t<compressed_t>>, public_key>());
-    static_assert(!detail::pair_accepted<false, spki_t<xonly_t>, public_key>());
+    static_assert(codecs::decodable<public_key, raw_t<compressed_t>>);
+    static_assert(codecs::decodable<public_key, raw_t<uncompressed_t>>);
+    static_assert(codecs::encodable<public_key, spki_t<compressed_t>>);
+    static_assert(codecs::decodable<public_key, spki_t<uncompressed_t>>);
+    static_assert(codecs::decodable<public_key, pem_t<spki_t<compressed_t>>>);
+    static_assert(!codecs::encodable<public_key, spki_t<xonly_t>>);
     // The x-only key has raw and raw(xonly), and nothing else.
-    static_assert(detail::pair_accepted<true, raw_t<>, xonly_public_key>());
-    static_assert(detail::pair_accepted<false, raw_t<xonly_t>, xonly_public_key>());
-    static_assert(detail::pair_accepted<true, raw_t<xonly_t>, xonly_public_key>());
-    static_assert(!detail::pair_accepted<false, raw_t<compressed_t>, xonly_public_key>());
-    static_assert(!detail::pair_accepted<false, spki_t<>, xonly_public_key>());
+    static_assert(codecs::decodable<xonly_public_key, raw_t<>>);
+    static_assert(codecs::encodable<xonly_public_key, raw_t<xonly_t>>);
+    static_assert(codecs::decodable<xonly_public_key, raw_t<xonly_t>>);
+    static_assert(!codecs::encodable<xonly_public_key, raw_t<compressed_t>>);
+    static_assert(!codecs::encodable<xonly_public_key, spki_t<>>);
     // The public key has no PKCS#8 nor DER, the key pair no SPKI, the signatures no SPKI; der is
     // the ECDSA signature's alone.
-    static_assert(!detail::pair_accepted<false, pkcs8_t, public_key>());
-    static_assert(!detail::pair_accepted<false, der_t, public_key>());
-    static_assert(!detail::pair_accepted<true, spki_t<>, keypair>());
-    static_assert(!detail::pair_accepted<false, raw_t<xonly_t>, keypair>());
-    static_assert(!detail::pair_accepted<false, spki_t<>, ecdsa_signature>());
-    static_assert(detail::pair_accepted<true, der_t, ecdsa_signature>());
-    static_assert(detail::pair_accepted<true, raw_t<>, recoverable_signature>());
-    static_assert(detail::pair_accepted<true, raw_t<>, schnorr_signature>());
-    static_assert(!detail::pair_accepted<false, raw_t<compressed_t>, ecdsa_signature>());
+    static_assert(!codecs::encodable<public_key, pkcs8_t>);
+    static_assert(!codecs::encodable<public_key, der_t>);
+    static_assert(!codecs::decodable<keypair, spki_t<>>);
+    static_assert(!codecs::encodable<keypair, raw_t<xonly_t>>);
+    static_assert(!codecs::encodable<ecdsa_signature, spki_t<>>);
+    static_assert(codecs::decodable<ecdsa_signature, der_t>);
+    static_assert(codecs::decodable<recoverable_signature, raw_t<>>);
+    static_assert(codecs::decodable<schnorr_signature, raw_t<>>);
+    static_assert(!codecs::encodable<ecdsa_signature, raw_t<compressed_t>>);
 }
 
 // Every pair has the members, so that support/format_checks.hpp never skips them, and they are
@@ -921,7 +921,7 @@ void key_pair_raw() {
 // PEM as Windows and OpenSSL's tools write it (Review Focus 1, support/format_checks.hpp): CRLF
 // line ends and no final line feed decode to the key, through codecs' armor; explanatory text
 // before BEGIN, as `openssl ec -text` prints it, is codecs' invalid_prefix, never a key; the other
-// label is refused, and a hand-built pem_t reads and writes the inner format's label alone.
+// label is refused, and each PEM format reads and writes its inner format's label, in its type.
 void pem_variants() {
     auto const pair = generator_pair();
     auto const key = generator_key();

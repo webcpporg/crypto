@@ -6,6 +6,7 @@
 
 // An X25519 key pair of the stand-in asynchronous backend encoded in formats::raw does not compile
 // on MSVC. The text is checked on clang, in test/messages/raw_on_asynchronous_x25519.
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/curves/x25519/formats.hpp>
 #include <webcpp/crypto/formats.hpp>
@@ -15,8 +16,9 @@
 namespace x25519 = webcpp::crypto::curves::x25519;
 
 bool exported(x25519::basic_keypair<stand_in_async_backend> const& key_pair) {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
-    return crypto::encode(crypto::formats::raw, key_pair).has_value();
+    return codecs::encode(crypto::formats::raw, key_pair).has_value();
 }
 
 int main() {

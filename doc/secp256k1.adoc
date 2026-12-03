@@ -639,7 +639,8 @@ the bound is `codecs::error::input_too_long` there too. A format the key pair
 lacks stops the build as `codecs::decode` does, with crypto's sentence for a
 reason of crypto's or codecs' message with the type's list; a composition codecs
 converts, as `over{base64, pkcs8}`, stops with crypto's sentence that names
-those three formats.
+those three formats; `raw` and `pkcs8` given a text, and `pem(formats::pkcs8)`
+given bytes, stop with crypto's sentence that names the input they take.
 * An ECDSA signature's `formats::raw` is its 64 bytes, r then s, and
 `formats::der` its strict DER, BIP 66's, 8 to 72 bytes, written by
 libsecp256k1's `secp256k1_ecdsa_signature_serialize_der` and read by its

@@ -55,7 +55,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory_resource>
+#include <ranges>
 #include <span>
+#include <string_view>
 #include <type_traits>
 
 namespace webcpp::crypto::detail {
@@ -218,6 +220,19 @@ inline constexpr bool secp256k1_pem_pkcs8_v = false;
 template <class Allocator>
 inline constexpr bool secp256k1_pem_pkcs8_v<codecs::over<
     codecs::formats::basic_armor<pem_label<formats::pkcs8_t>>, formats::pkcs8_t, Allocator>> = true;
+
+/**
+ * Whether `Input` is a text a PEM decodes from, as codecs takes one: a type that converts to
+ * `std::string_view`, or a contiguous sized range of `char` (`std::span<char const>`,
+ * `std::vector<char>`).
+ *
+ * @tparam Input The input's type.
+ */
+template <class Input>
+inline constexpr bool secp256k1_pem_text_v =
+    std::is_convertible_v<Input const&, std::string_view> ||
+    (std::ranges::contiguous_range<Input const&> && std::ranges::sized_range<Input const&> &&
+     std::is_same_v<std::remove_cv_t<std::ranges::range_value_t<Input const&>>, char>);
 
 /**
  * Whether `basic_keypair::decode` with a resource takes `Format`: `formats::raw`,
@@ -1278,7 +1293,8 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input) no
  * byte. A PEM is decoded by codecs' typed decode of its armor, `format.outer`, whose label is the
  * inner format's, into a `codecs::secret_bytes` of the PKCS#8's decode bound (no heap, wiped when
  * it goes, the armor's errors first, a payload past the bound `input_too_long`), then the detail
- * decode of its DER.
+ * decode of its DER. An input the format does not read stops the build with crypto's sentence
+ * that names what it takes: bytes for `formats::raw` and `formats::pkcs8`, a text for the PEM.
  *
  * @tparam Format The format's type.
  * @tparam Input The input's type.
@@ -1301,6 +1317,12 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input,
         static_assert(detail::secp256k1_resource_format_v<Format>,
                       "webcpp::crypto: a key pair decodes with a memory resource from "
                       "formats::raw, formats::pkcs8 or formats::pem(formats::pkcs8)");
+        return result_type{error::invalid_encoding};
+    } else if constexpr (detail::secp256k1_pem_pkcs8_v<Format> &&
+                         !detail::secp256k1_pem_text_v<Input>) {
+        static_assert(detail::secp256k1_pem_text_v<Input>,
+                      "webcpp::crypto: a PEM decodes from a text: a std::string_view, or a "
+                      "contiguous sized range of char");
         return result_type{error::invalid_encoding};
     } else if constexpr (detail::secp256k1_pem_pkcs8_v<Format>) {
         constexpr std::size_t bound =

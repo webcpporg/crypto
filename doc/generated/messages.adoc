@@ -509,6 +509,12 @@ The fix: Decode a secp256k1 key pair with a memory resource from `+crypto::forma
 
 The fix: Give the key pair's decode with a memory resource bytes for `+crypto::formats::raw+` and `+crypto::formats::pkcs8+`, a `+std::span<std::uint8_t const>+` or what converts to one (`+std::array+`, `+std::vector+`, a result's `+view()+`); a PEM text decodes with `+crypto::formats::pem(crypto::formats::pkcs8)+`.
 
+|`+keypair_decode_resource_pem_from_bytes+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a PEM decodes from a text: a std::string_view, or a contiguous sized range of char+`
+
+The fix: Give the key pair's decode with a memory resource a text for `+crypto::formats::pem(crypto::formats::pkcs8)+`: a `+std::string_view+`, a `+std::string+`, or a contiguous sized range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::pkcs8+` itself.
+
 |`+keypair_decode_resource_spki+`
 |native, wasip2, wasip3
 |`+webcpp::codecs::format_list<webcpp::crypto::formats::raw_t<webcpp::crypto::formats::default_form_t>, webcpp::crypto::formats::pkcs8_t, webcpp::codecs::over<webcpp::codecs::formats::basic_armor<webcpp::crypto::detail::pem_label<webcpp::crypto::formats::pkcs8_t>>, webcpp::crypto::formats::pkcs8_t, std::allocator<unsigned char>>>>': webcpp::codecs: this type has no such format; the formats it has are the format_list named in this assertion+`
@@ -2167,6 +2173,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+keypair_decode_resource_from_text+`
 |the compile
 |Give the key pair's decode with a memory resource bytes for `+crypto::formats::raw+` and `+crypto::formats::pkcs8+`, a `+std::span<std::uint8_t const>+` or what converts to one (`+std::array+`, `+std::vector+`, a result's `+view()+`); a PEM text decodes with `+crypto::formats::pem(crypto::formats::pkcs8)+`.
+
+|`+keypair_decode_resource_pem_from_bytes+`
+|the compile
+|Give the key pair's decode with a memory resource a text for `+crypto::formats::pem(crypto::formats::pkcs8)+`: a `+std::string_view+`, a `+std::string+`, or a contiguous sized range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::pkcs8+` itself.
 
 |`+keypair_decode_resource_spki+`
 |the compile

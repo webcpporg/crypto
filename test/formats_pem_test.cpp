@@ -230,8 +230,8 @@ void decode_variants() {
 }
 
 /**
- * Every decode of a PEM allocates nothing (design D4): codecs::decode, codecs::decode and the
- * member, of both PEM pairs, from a std::string_view, a span of characters and a vector of them,
+ * Every decode of a PEM allocates nothing (design D4): codecs::decode and the member, of both PEM
+ * pairs, from a std::string_view, a span of characters and a vector of them,
  * the vector made before the count.
  */
 void decode_in_place() {
@@ -245,22 +245,19 @@ void decode_in_place() {
     std::span<char const> const span_text(key_pem.data(), key_pem.size());
     std::size_t const before = webcpp::test::allocations();
     auto const in_place = codecs::decode<toy_key>(formats::pem(formats::spki), key_pem);
-    auto const through_codecs = codecs::decode<toy_key>(formats::pem(formats::spki), key_pem);
     auto const through_member = toy_key::decode(formats::pem(formats::spki), key_pem);
     auto const private_in_place =
         codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), private_text);
-    auto const private_through_codecs =
-        codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), private_text);
+    auto const private_through_member =
+        toy_keypair::decode(formats::pem(formats::pkcs8), private_text);
     auto const from_span = codecs::decode<toy_key>(formats::pem(formats::spki), span_text);
     auto const from_vector = codecs::decode<toy_key>(formats::pem(formats::spki), characters);
     std::size_t const after = webcpp::test::allocations();
     BOOST_TEST_EQ(after, before);
     BOOST_TEST(private_in_place.has_value());
-    BOOST_TEST(private_through_codecs.has_value());
-    if (BOOST_TEST(in_place.has_value()) && BOOST_TEST(through_codecs.has_value()) &&
-        BOOST_TEST(through_member.has_value()) && BOOST_TEST(from_span.has_value()) &&
-        BOOST_TEST(from_vector.has_value())) {
-        BOOST_TEST(*through_codecs == *in_place);
+    BOOST_TEST(private_through_member.has_value());
+    if (BOOST_TEST(in_place.has_value()) && BOOST_TEST(through_member.has_value()) &&
+        BOOST_TEST(from_span.has_value()) && BOOST_TEST(from_vector.has_value())) {
         BOOST_TEST(*through_member == *in_place);
         BOOST_TEST(*from_span == *in_place);
         BOOST_TEST(*from_vector == *in_place);
@@ -292,12 +289,10 @@ void armor_refusals() {
 void payload_past_the_bound() {
     std::size_t const before = webcpp::test::allocations();
     auto const rsa = codecs::decode<toy_key>(formats::pem(formats::spki), rsa_pem);
-    auto const rsa_codecs = codecs::decode<toy_key>(formats::pem(formats::spki), rsa_pem);
     auto const rsa_member = toy_key::decode(formats::pem(formats::spki), rsa_pem);
     std::size_t const after = webcpp::test::allocations();
     BOOST_TEST_EQ(after, before);
     BOOST_TEST(rsa.error() == codecs::error::input_too_long);
-    BOOST_TEST(rsa_codecs.error() == codecs::error::input_too_long);
     BOOST_TEST(rsa_member.error() == codecs::error::input_too_long);
     auto const rsa_der = codecs::decode(codecs::formats::armor("PUBLIC KEY"), rsa_pem);
     if (BOOST_TEST(rsa_der.has_value())) {
@@ -305,14 +300,13 @@ void payload_past_the_bound() {
         std::span<std::uint8_t const> const der(*rsa_der);
         BOOST_TEST(codecs::decode<toy_key>(formats::spki, der).error() ==
                    codecs::error::input_too_long);
-        BOOST_TEST(codecs::decode<toy_key>(formats::spki, der).error() ==
-                   codecs::error::input_too_long);
+        BOOST_TEST(toy_key::decode(formats::spki, der).error() == codecs::error::input_too_long);
     }
     std::string const empty = armored("PUBLIC KEY", {});
     BOOST_TEST_EQ(empty, std::string{"-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----\n"});
     BOOST_TEST(codecs::decode<toy_key>(formats::pem(formats::spki), empty).error() ==
                crypto::error::invalid_encoding);
-    BOOST_TEST(codecs::decode<toy_key>(formats::pem(formats::spki), empty).error() ==
+    BOOST_TEST(toy_key::decode(formats::pem(formats::spki), empty).error() ==
                crypto::error::invalid_encoding);
 }
 
@@ -327,19 +321,16 @@ void decode_bound_sizes_the_buffer() {
     std::string const version_2 = armored("PRIVATE KEY", key_pair_pkcs8_v2);
     std::size_t const before = webcpp::test::allocations();
     auto const decoded = codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), version_2);
-    auto const through_codecs =
-        codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), version_2);
+    auto const through_member = toy_keypair::decode(formats::pem(formats::pkcs8), version_2);
     std::size_t const after = webcpp::test::allocations();
     BOOST_TEST_EQ(after, before);
-    if (BOOST_TEST(decoded.has_value()) && BOOST_TEST(through_codecs.has_value())) {
+    if (BOOST_TEST(decoded.has_value()) && BOOST_TEST(through_member.has_value())) {
         BOOST_TEST(std::ranges::equal(decoded->secret(), secret_bytes));
-        BOOST_TEST(std::ranges::equal(through_codecs->secret(), secret_bytes));
+        BOOST_TEST(std::ranges::equal(through_member->secret(), secret_bytes));
     }
     std::array<std::uint8_t, 17> longer{};
     std::ranges::copy(key_pair_pkcs8_v2, longer.begin());
     std::string const too_long = armored("PRIVATE KEY", longer);
-    BOOST_TEST(codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), too_long).error() ==
-               codecs::error::input_too_long);
     BOOST_TEST(codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), too_long).error() ==
                codecs::error::input_too_long);
     BOOST_TEST(toy_keypair::decode(formats::pem(formats::pkcs8), too_long).error() ==
@@ -450,10 +441,10 @@ void same_results(codecs::result<Value> const& expected, codecs::result<Value> c
 }
 
 /**
- * codecs::decode of `text`, as a std::string, a span of characters and a vector of them,
- * codecs::decode of it and the member give the same value, or the same error, for both PEM pairs.
+ * codecs::decode of `text` as a std::string, as a span of characters and as a vector of them, and
+ * the member, give the same value, or the same error, for both PEM pairs.
  */
-void same_as_codecs_on(std::string const& text) {
+void every_input_and_the_member_agree_on(std::string const& text) {
     auto const same_key = [](toy_key const& first, toy_key const& second) {
         return first == second;
     };
@@ -463,16 +454,14 @@ void same_as_codecs_on(std::string const& text) {
     std::span<char const> const span_text(text.data(), text.size());
     std::vector<char> const characters(text.begin(), text.end());
     auto const in_place = codecs::decode<toy_key>(formats::pem(formats::spki), text);
-    same_results(in_place, codecs::decode<toy_key>(formats::pem(formats::spki), text), same_key);
     same_results(in_place, codecs::decode<toy_key>(formats::pem(formats::spki), span_text),
                  same_key);
     same_results(in_place, codecs::decode<toy_key>(formats::pem(formats::spki), characters),
                  same_key);
     same_results(in_place, toy_key::decode(formats::pem(formats::spki), text), same_key);
-    same_results(in_place, codecs::decode<toy_key>(formats::pem(formats::spki), characters),
-                 same_key);
     auto const private_in_place = codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), text);
-    same_results(private_in_place, codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), text),
+    same_results(private_in_place,
+                 codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), span_text),
                  same_key_pair);
     same_results(private_in_place, toy_keypair::decode(formats::pem(formats::pkcs8), text),
                  same_key_pair);
@@ -482,10 +471,10 @@ void same_as_codecs_on(std::string const& text) {
 }
 
 /**
- * codecs::decode and the member give the same value, or the same error, on every
- * text.
+ * codecs::decode from every input type and the member give the same value, or the same error, on
+ * every text.
  */
-void same_as_codecs() {
+void every_input_and_the_member_agree() {
     std::string const crlf = with_crlf(key_pem);
     std::string const certificate = armored("CERTIFICATE", key_spki);
     std::string const explained = "Public-Key: (64 bit)\n" + std::string{key_pem};
@@ -515,7 +504,7 @@ void same_as_codecs() {
         "-----BEGIN PUBLIC KEY-----\n",
     };
     for (std::string const& text : texts) {
-        same_as_codecs_on(text);
+        every_input_and_the_member_agree_on(text);
     }
 }
 
@@ -533,6 +522,6 @@ int main() {
     decode_bound_sizes_the_buffer();
     buffer_wiped();
     guard_for_a_private_format();
-    same_as_codecs();
+    every_input_and_the_member_agree();
     return webcpp::test::exit_status(boost::report_errors());
 }

@@ -152,13 +152,9 @@ auto as_input(std::span<std::uint8_t const> encoding) {
 template <class Format, class Value>
 void check_default_results(Format const& format, Value const& value,
                            std::span<std::uint8_t const> expected) {
-    auto const free_form = codecs::encode(format, value);
-    if (BOOST_TEST(free_form.has_value())) {
-        BOOST_TEST(same_bytes(free_form->view(), expected));
-    }
-    auto const codecs_form = codecs::encode(format, value);
-    if (BOOST_TEST(codecs_form.has_value())) {
-        BOOST_TEST(same_bytes(codecs_form->view(), expected));
+    auto const verb_form = codecs::encode(format, value);
+    if (BOOST_TEST(verb_form.has_value())) {
+        BOOST_TEST(same_bytes(verb_form->view(), expected));
     }
     if constexpr (has_members<Format, Value>) {
         auto const member_form = value.encode(format);

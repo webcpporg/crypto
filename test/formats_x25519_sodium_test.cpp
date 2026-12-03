@@ -6,20 +6,20 @@
 
 // X25519's formats on libsodium (design D4, D11, D30, R36): RFC 7748 section 6.1's Alice through
 // raw and pkcs8, whose key pair agrees with Bob's public key on the section's K; both bounds of
-// every pair; every form of every pair (support/format_checks.hpp: codecs::encode, codecs::encode,
-// the members, the span form, codecs' token, a short span refused untouched), no heap,
-// strictness, the secret results; a key pair's raw, its secret() and from_secret; Wycheproof's
-// x25519_asn_test.json (SPKI and PKCS#8: the valid and acceptable cases decode, encode again to
-// the same bytes and agree on the file's shared secret, or are refused with weak_public_key where
-// it is all zero; the invalid ones are invalid_encoding, or codecs' input_too_long where longer
-// than the pair's decode bound, 44 or 48 bytes) and x25519_pem_test.json the same way
-// through pem(spki) and pem(pkcs8); round trips of random key pairs; a PEM with CRLF lines and
-// without its final line feed decoded, and one with text before BEGIN refused; a moved-from key
-// pair refused by every private format with nothing written; each pair's largest valid input,
-// exactly its decode bound, decoded on every path and one byte more codecs' input_too_long
-// (one-verb's R9); and every malformed DER refused: Ed25519's OID, a trailing byte, a length in
-// long form, each byte of a prefix changed with invalid_encoding, PKCS#8 version 2 with the public
-// key, past the PKCS#8's decode bound, with codecs' input_too_long.
+// every pair; every form of every pair (support/format_checks.hpp: codecs::encode, the members, the
+// span form, codecs' token, a short span refused untouched), no heap, strictness, the secret
+// results; a key pair's raw, its secret() and from_secret; Wycheproof's x25519_asn_test.json (SPKI
+// and PKCS#8: the valid and acceptable cases decode, encode again to the same bytes and agree on
+// the file's shared secret, or are refused with weak_public_key where it is all zero; the invalid
+// ones are invalid_encoding, or codecs' input_too_long where longer than the pair's decode bound,
+// 44 or 48 bytes) and x25519_pem_test.json the same way through pem(spki) and pem(pkcs8); round
+// trips of random key pairs; a PEM with CRLF lines and without its final line feed decoded, and one
+// with text before BEGIN refused; a moved-from key pair refused by every private format with
+// nothing written; each pair's largest valid input, exactly its decode bound, decoded on every path
+// and one byte more codecs' input_too_long (one-verb's R9); and every malformed DER refused:
+// Ed25519's OID, a trailing byte, a length in long form, each byte of a prefix changed with
+// invalid_encoding, PKCS#8 version 2 with the public key, past the PKCS#8's decode bound, with
+// codecs' input_too_long.
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/codecs/armor.hpp>

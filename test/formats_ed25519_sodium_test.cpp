@@ -134,14 +134,14 @@ void rfc8410_keys() {
                bytes_of(pkcs8->view()) == der_of("PRIVATE KEY", rfc8410_private));
 
     // Section 10.3's version 2, with an attribute and the public key: 116 bytes of DER, past
-    // the decode bound, codecs' input_too_long in PEM and as DER.
+    // the decode bound, codecs' input_too_long in PEM, through the verb and the member, and as DER.
     auto const version2 =
         codecs::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private_v2);
     BOOST_TEST(!version2.has_value() && version2.error() == codecs::error::input_too_long);
-    auto const version2_codecs =
-        codecs::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private_v2);
-    BOOST_TEST(!version2_codecs.has_value() &&
-               version2_codecs.error() == codecs::error::input_too_long);
+    auto const version2_member =
+        ed25519::keypair::decode(formats::pem(formats::pkcs8), rfc8410_private_v2);
+    BOOST_TEST(!version2_member.has_value() &&
+               version2_member.error() == codecs::error::input_too_long);
     auto const version2_der = der_of("PRIVATE KEY", rfc8410_private_v2);
     BOOST_TEST_EQ(version2_der.size(), 116U);
     crypto::test::check_refused<ed25519::keypair>(

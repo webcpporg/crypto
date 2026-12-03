@@ -432,14 +432,15 @@ void moved_from_key_pair() {
     // NOLINTEND(bugprone-use-after-move)
 }
 
-/** A value crypto does not own, or a format crypto does not own, goes to codecs untouched. */
+/**
+ * Bytes, which crypto's declaration does not govern, convert in codecs' formats as they do
+ * without crypto; the value codec of a format a toy key's list lacks works when called itself.
+ */
 void foreign_pairs() {
     std::array<std::uint8_t, 3> const bytes{0x30, 0x0a, 0x30};
-    auto const through_crypto = codecs::encode(codecs::formats::base64, bytes);
-    auto const through_codecs = codecs::encode(codecs::formats::base64, bytes);
-    if (BOOST_TEST(through_crypto.has_value()) && BOOST_TEST(through_codecs.has_value())) {
-        BOOST_TEST(through_crypto->view() == through_codecs->view());
-        BOOST_TEST(through_crypto->view() == "MAow");
+    auto const encoded = codecs::encode(codecs::formats::base64, bytes);
+    if (BOOST_TEST(encoded.has_value())) {
+        BOOST_TEST(encoded->view() == "MAow");
     }
     auto const decoded =
         codecs::decode<std::vector<std::uint8_t>>(codecs::formats::base64, std::string{"MAow"});

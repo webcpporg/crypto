@@ -225,17 +225,15 @@ void check_default_forms_take_both(PublicKey const& key, bytes const& compressed
 
 /**
  * A PEM whose payload is larger than the type's longest DER (one-verb's Review Focus 4): an RSA
- * key's SPKI of 294 bytes labelled PUBLIC KEY is codecs' input_too_long through codecs::decode,
- * codecs::decode and the member, with nothing on the heap, and so is the same DER given directly
- * to codecs::decode; no intermediate holds it, so nothing is written past the bound (the fuzz
- * lane's address sanitizer reads that). An armor with no payload reaches the value codec: its
- * invalid_encoding.
+ * key's SPKI of 294 bytes labelled PUBLIC KEY is codecs' input_too_long through codecs::decode and
+ * the member, with nothing on the heap, and so is the same DER given directly to codecs::decode;
+ * no intermediate holds it, so nothing is written past the bound (the fuzz lane's address sanitizer
+ * reads that). An armor with no payload reaches the value codec: its invalid_encoding.
  */
 template <class PublicKey, class Keypair>
 void check_pem_payload_refused() {
     std::size_t const before = webcpp::test::allocations();
     auto const rsa = codecs::decode<PublicKey>(formats::pem(formats::spki), rsa_pem);
-    auto const rsa_codecs = codecs::decode<PublicKey>(formats::pem(formats::spki), rsa_pem);
     auto const rsa_member = PublicKey::decode(formats::pem(formats::spki), rsa_pem);
     std::string_view const empty = "-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----\n";
     auto const nothing = codecs::decode<PublicKey>(formats::pem(formats::spki), empty);
@@ -245,7 +243,6 @@ void check_pem_payload_refused() {
     std::size_t const after = webcpp::test::allocations();
     BOOST_TEST_EQ(after, before);
     BOOST_TEST(!rsa.has_value() && rsa.error() == codecs::error::input_too_long);
-    BOOST_TEST(!rsa_codecs.has_value() && rsa_codecs.error() == codecs::error::input_too_long);
     BOOST_TEST(!rsa_member.has_value() && rsa_member.error() == codecs::error::input_too_long);
     BOOST_TEST(!nothing.has_value() && nothing.error() == crypto::error::invalid_encoding);
     BOOST_TEST(!no_pair.has_value() && no_pair.error() == crypto::error::invalid_encoding);

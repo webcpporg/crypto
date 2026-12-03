@@ -215,6 +215,30 @@ std::string pem_text_of_size(std::size_t size) {
 }
 
 /**
+ The wipes of `payload_size` bytes that a secret PEM's decode of a reference text, whose payload
+ is `reference_size` bytes past the bound, makes: the armor's own state's, with no intermediate.
+
+ @tparam Value The value's type.
+ @tparam Format The PEM format's type.
+ @param format The format.
+ @param reference_size The reference payload's size, past the bound.
+ @param payload_size The size of the wipes to count.
+ @return How many wipes of that size the reference decode made.
+*/
+template <class Value, class Format>
+std::size_t reference_wipes(Format const& format, std::size_t reference_size,
+                            std::size_t payload_size) {
+    using inner = format_parts<Format>::inner;
+    static std::string const reference = pem_text_of_size<inner>(reference_size);
+    auto const refused = crypto::decode<Value>(format, std::string_view{reference});
+    expect(!refused && refused.error() == codecs::error::input_too_long,
+           "the reference text past the bound is not input_too_long");
+    fuzz_wipe_summary const wipes = fuzz_wipes(payload_size);
+    expect(wipes.not_zero == 0, "a wipe left a byte not zero");
+    return wipes.of_size;
+}
+
+/**
  Whether the value codec of `Format` and `Value` is secret: it states `secret`, and it is true.
 
  @tparam Format The format's type.
@@ -279,16 +303,8 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
         expect(fuzz_wipes(0).not_zero == 0, "a wipe left a byte not zero");
         if constexpr (parts::pem) {
             if (past_bound) {
-                // The wipes of the payload's size that a decode past the bound makes with no
-                // intermediate: a reference text's, one byte past the bound.
-                static std::string const reference =
-                    fuzz_detail::pem_text_of_size<typename parts::inner>(bound + 1);
-                auto const refused = crypto::decode<Value>(format, std::string_view{reference});
-                expect(!refused && refused.error() == codecs::error::input_too_long,
-                       "the reference text past the bound is not input_too_long");
-                fuzz_wipe_summary const wipes = fuzz_wipes(*payload_size);
-                expect(wipes.not_zero == 0, "a wipe left a byte not zero");
-                reference_count = wipes.of_size;
+                reference_count =
+                    fuzz_detail::reference_wipes<Value>(format, bound + 1, *payload_size);
             }
         }
     }

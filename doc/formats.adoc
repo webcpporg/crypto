@@ -101,8 +101,9 @@ the test `formats_table` takes every format of `detail::all_formats` with every
 point form over every type, and asserts that codecs' own concepts,
 `codecs::encodable` and `codecs::decodable`, and codecs' check of crypto's
 declaration are true for the table's pairs and no other, and that each binary
-size is the value codec's `max_encoded_size`. A key pair is on a backend that holds
-its secret: one whose key pairs live in WebCrypto has no private format (<<crypto-key-formats-webcrypto>>).
+size is the value codec's `max_encoded_size`. A key pair is on a backend that
+holds its secret: one whose key pairs live in WebCrypto has no private format
+(<<crypto-key-formats-webcrypto>>).
 A PEM's size is RFC 7468's: for P-256's SPKI of 91 bytes, 124 base64 characters
 in 2 lines of at most 64, each ended by a line feed, 27 characters before them
 and 25 after, 178 in all.
@@ -125,7 +126,8 @@ key's DER, `codecs::over<codecs::formats::armor_t, Inner>` or a
 `codecs::formats::basic_armor` of another label's value than the inner format's
 ("a key's PEM is formats::pem(formats::spki) or formats::pem(formats::pkcs8),
 whose label is the inner format's"); `pem` of another format than `spki` and
-`pkcs8` is refused by `pem` itself.
+`pkcs8` is refused by `pem` itself, the build's only error also where the format
+then reaches a verb or a member.
 <<crypto-jamfile-messages,The table of messages>> gives each with its fix. A
 type that is not crypto's is left to codecs, whose own diagnostic says the pair
 has no value codec.
@@ -288,10 +290,9 @@ for bytes no encoder writes, `invalid_public_key`, `invalid_signature`,
 key pair given to a private format, with nothing written; a key pair's decode
 also gives the errors of its `from_secret`, `entropy_unavailable` and
 `backend_failure` (secp256k1's signing context, P-256's PKCS#8 on BearSSL).
-The armor's faults,
-a short output and an input past the pair's bound, `input_too_long`, are
-codecs' errors, in the category `webcpp.codecs`: <<crypto-errors-categories>> lists which category
-each refusal is in.
+The armor's faults, a short output and an input past the pair's bound,
+`input_too_long`, are codecs' errors, in the category `webcpp.codecs`:
+<<crypto-errors-categories>> lists which category each refusal is in.
 
 [#crypto-key-formats-before]
 ==== Before and after
@@ -450,8 +451,10 @@ not below n with `invalid_signature` (<<crypto-curves-signature-types>>).
 gives the same bytes (design D30): the one form that OpenSSL and WebCrypto
 write, and nothing else. It refuses with `invalid_encoding` another curve's
 identifier (an Ed25519 key given to X25519's decoder), a byte left over, a
-length in BER's long form where DER requires the short one, PKCS#8 version 2,
-which carries the public key beside the seed, and attributes. A key that one
+length in BER's long form where DER requires the short one, and attributes.
+PKCS#8 version 2, which carries the public key beside the seed, is 83 bytes for
+Ed25519 and X25519, past the pair's bound of 48, and every verb refuses it with
+`codecs::error::input_too_long` before the decoder reads a byte. A key that one
 library accepts and another refuses lets two programs that should agree on a
 key disagree on it; one form, and one verdict on every backend, closes that
 door. A program that receives version 2 converts it with OpenSSL's
@@ -513,8 +516,11 @@ builds the typed keys through `raw`: `p256::keypair::from_secret(d)`, and
 Trystero's keys (<<crypto-p2p-handshake>>).
 
 PKCS#8 version 2, RFC 5958's OneAsymmetricKey with `[1] publicKey` after the
-seed (83 bytes for Ed25519 and X25519), is refused with `invalid_encoding` in
-this version. A later version accepts it on decoding only, the public key
+seed (83 bytes for Ed25519 and X25519), is refused with
+`codecs::error::input_too_long` in this version: its 83 bytes are past the
+pair's decode bound of 48, which every verb checks before the value codec reads
+a byte (the value codec called directly refuses it with `invalid_encoding`). A
+later version accepts it on decoding only, the public key
 checked against the seed's: its decode bound,
 `formats::max_decode_input_size`, becomes 83 for those two types, the encoder
 keeps writing version 1, and no call changes.

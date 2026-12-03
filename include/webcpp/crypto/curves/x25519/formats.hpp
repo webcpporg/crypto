@@ -13,8 +13,9 @@
  `formats::pem` of either DER, through codecs' `basic_armor`, its label in its type. Each is a
  `codecs::value_codec`, which codecs' verbs, `codecs::encode` and `codecs::decode`, and the types'
  members `encode` and `decode`, defined here, call. The DER formats decode strictly, the one
- encoding that encoding the key again gives (design D30): any other bytes, a version 2 PKCS#8 among
- them, are `invalid_encoding`.
+ encoding that encoding the key again gives (design D30): any other bytes within the pair's bound
+ are `invalid_encoding`. A version 2 PKCS#8, 83 bytes, is past `pkcs8`'s bound of 48, which codecs'
+ verbs and the members refuse with `codecs::error::input_too_long` before the value codec reads it.
 
  The key pair's private formats exist on a backend whose secret is in the program; on a backend
  whose key pairs live in WebCrypto (`detail::asynchronous_backend_v`), codecs' verbs refuse
@@ -348,8 +349,9 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::x25519::basic_keypa
  * An X25519 key pair's `formats::pkcs8`: RFC 8410's version 1, 16 bytes then the secret key, 48
  * bytes, secret. Each call holds `secure::timing_guard`; the encode of a key pair moved from is
  * `invalid_state`, with nothing written; the decode refuses any other bytes with
- * `invalid_encoding`, version 2 among them (design "Deferred: PKCS#8 v2"), and wipes the secret
- * key it read.
+ * `invalid_encoding`, version 2 among them when it is called directly (design "Deferred: PKCS#8
+ * v2"), and wipes the secret key it read. codecs' verbs refuse a version 2, 83 bytes, with
+ * `codecs::error::input_too_long` first, past `max_decode_input_size`, before this decode runs.
  *
  * @tparam Backend The key pair's backend, one whose secret is in the program.
  */

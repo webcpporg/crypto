@@ -27,8 +27,8 @@ MSVC), wasip2, wasip3 and Emscripten.
   WebCrypto and node write them, through `codecs::encode` and `codecs::decode` (crypto has no
   verbs of its own; its types are declared to codecs): a key's raw bytes with its point forms,
   RFC 5480's and RFC 8410's SPKI, PKCS#8, an ECDSA signature's strict DER, and the PEM of the SPKI
-  and PKCS#8, `formats::pem`, codecs' armor over the DER with its label in its type, each decoded strictly, and an input past a format's bound
-  refused as `codecs::error::input_too_long`.
+  and PKCS#8, `formats::pem`, codecs' armor over the DER with its label in its type, each decoded
+  strictly, and an input past a format's bound refused as `codecs::error::input_too_long`.
 - `webcpp::crypto::public_key_encryption`: NaCl's and libsodium's boxes between two key pairs
   (`box`, `box_xchacha20poly1305`), refusing a peer key of small order, and sealed boxes
   (`sealed_box`), anonymous encryption to a public key.

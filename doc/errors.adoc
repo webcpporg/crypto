@@ -83,13 +83,13 @@ its own):
 |===
 |Refusal |Value |Category
 
-|An `spki` or a `pkcs8` that is not the one encoding: another curve's
-identifier, BER where DER is required, a byte left over, PKCS#8 version 2, a
+|An `spki` or a `pkcs8` within the pair's bound that is not the one encoding:
+another curve's identifier, BER where DER is required, a byte left over, a
 point or a scalar the key refuses, a PKCS#8 whose public key is not its
 scalar's
 |`crypto::error::invalid_encoding` |`webcpp.crypto`
-|A public key's `raw` shorter than its form (a size within the bound that its form
-does not have), a point that is not on the curve, a compressed x that is no point's or not below p
+|A public key's `raw` of a size its form does not have, within the bound, a point
+that is not on the curve, a compressed x that is no point's or not below p
 |`crypto::error::invalid_public_key` |`webcpp.crypto`
 |A key pair's `raw` shorter than 32 bytes (a longer one is `input_too_long`), or a
 secret key that is zero or not below the order
@@ -115,7 +115,8 @@ encoding
 |`codecs::error::output_too_small` |`webcpp.codecs`
 |An input longer than the pair's bound, `formats::max_decode_input_size<Format, T>`,
 on every path: a DER or a raw input past it (an RSA key's SPKI given to P-256's
-`spki`), and a PEM whose payload is past its inner format's bound (the same key
+`spki`, an Ed25519 or X25519 PKCS#8 version 2 of 83 bytes given to `pkcs8`, whose
+bound is 48), and a PEM whose payload is past its inner format's bound (the same key
 as `pem(spki)`), checked before the value codec reads a byte. A pair's bound is
 its longest encoding, the cell of the table in <<crypto-key-formats-table>>
 (a PEM's is its inner format's): Ed25519's and X25519's public key `raw` 32 and

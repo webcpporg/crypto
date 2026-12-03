@@ -6,4 +6,4 @@
 
 import webcpp ;
 
-webcpp.compile-fail pem_of_raw : app.cpp : <library>/webcpp/crypto//crypto : native ;
+webcpp.compile-fail pem_of_raw : app.cpp : <library>/webcpp/crypto//crypto <library>/third_party//secp256k1 : native ;

@@ -281,6 +281,39 @@ inline constexpr bool is_pem_inner_v<formats::spki_t<Form>> = true;
 template <>
 inline constexpr bool is_pem_inner_v<formats::pkcs8_t> = true;
 
+/**
+ * The format `formats::pem(inner)` gives for an `Inner` that is no DER format of a key, never a
+ * program's: `pem`'s assertion has stopped the build. crypto's declaration to codecs gives every
+ * pair of it a reason whose refusal adds no error (`refuse_with_sentence`), so that the assertion
+ * stays the build's only error when the format reaches codecs' verbs or a member on a type of
+ * crypto's. Its links are named as `codecs::over`'s: `outer`, an armor without a label, and
+ * `inner`.
+ *
+ * @tparam Inner The format that is no DER format of a key.
+ */
+template <class Inner>
+struct refused_pem_t {
+    /** The format's name. */
+    static constexpr std::string_view name = "pem of no DER key";
+
+    /** An armor without a label. */
+    codecs::formats::armor_t outer = codecs::formats::armor;
+    /** The format given to `pem`. */
+    Inner inner;
+};
+
+/**
+ * Whether `Format` is a `refused_pem_t`.
+ *
+ * @tparam Format The format's type.
+ */
+template <class Format>
+inline constexpr bool is_refused_pem_v = false;
+
+/** A `refused_pem_t`. */
+template <class Inner>
+inline constexpr bool is_refused_pem_v<refused_pem_t<Inner>> = true;
+
 }  // namespace detail
 
 namespace formats {
@@ -315,7 +348,8 @@ struct pem_builder_t {
      *
      * The label is `PUBLIC KEY` for `spki` (any point form) and `PRIVATE KEY` for `pkcs8`: no
      * function of crypto takes a label from its caller. Any other `inner`, `raw` or `der`, stops
-     * the build, with that error alone.
+     * the build, with that error alone, also where the format is then given to codecs' verbs or
+     * to a member on a type of crypto's.
      *
      * @tparam Inner The inner format's type.
      * @param inner The inner format.
@@ -329,10 +363,10 @@ struct pem_builder_t {
         if constexpr (detail::is_pem_inner_v<Inner>) {
             return pem_t<Inner>{codecs::formats::basic_armor<detail::pem_label<Inner>>{}, inner};
         } else {
-            // Never a program's: the assertion above stops the build. The armor without a label
-            // names no pem_label of `Inner`, which has none, so that the assertion is the build's
-            // only error.
-            return codecs::over<codecs::formats::armor_t, Inner>{codecs::formats::armor, inner};
+            // Never a program's: the assertion above stops the build. A format that names no
+            // pem_label of `Inner`, which has none, and that crypto's declaration refuses with no
+            // error of its own, so that the assertion is the build's only error.
+            return detail::refused_pem_t<Inner>{.inner = inner};
         }
     }
 };
@@ -753,7 +787,8 @@ inline constexpr bool
  * crypto's declaration to codecs states as `has_reason` (design D2), in its order. The type's
  * formats header is not included; its `forms_of` for the format lacks the default form; decoding,
  * the pair's reason of decoding alone; the pair's reason of both directions; or the format is an
- * armor over a DER format of a key other than `formats::pem_t` of it.
+ * armor over a DER format of a key other than `formats::pem_t` of it; or the format is what
+ * `formats::pem` gives for no DER format of a key (`refused_pem_t`), whose refusal is `pem`'s.
  *
  * @tparam Decoding Whether the conversion decodes.
  * @tparam Format The format's type.
@@ -761,7 +796,7 @@ inline constexpr bool
  */
 template <bool Decoding, class Format, class T>
 inline constexpr bool refused_for_reason_v =
-    !formats_declared_v<T> || !default_form_listed_v<Format, T> ||
+    is_refused_pem_v<Format> || !formats_declared_v<T> || !default_form_listed_v<Format, T> ||
     (Decoding && decode_refusal_reason_v<Format, T> != refusal_reason::none) ||
     refusal_reason_v<Format, T> != refusal_reason::none || other_armor_v<Format>;
 
@@ -790,7 +825,8 @@ constexpr void refuse_for_reason() noexcept {
  * sentences that applies (design D2): the formats header to include; a `forms_of` without the
  * default form; the pair's reason when decoding, then in both directions; or that a key's PEM is
  * `formats::pem(formats::spki)` or `formats::pem(formats::pkcs8)`. What crypto's declaration to
- * codecs states as `refuse`, which codecs calls in place of converting.
+ * codecs states as `refuse`, which codecs calls in place of converting. A `refused_pem_t` adds no
+ * error: `formats::pem`'s assertion has stopped the build, and codecs' operation returns an error.
  *
  * @tparam Decoding Whether the conversion decodes.
  * @tparam Format The format's type.
@@ -798,7 +834,9 @@ constexpr void refuse_for_reason() noexcept {
  */
 template <bool Decoding, class Format, class T>
 constexpr void refuse_with_sentence() noexcept {
-    if constexpr (!formats_declared_v<T>) {
+    if constexpr (is_refused_pem_v<Format>) {
+        // formats::pem's assertion is the build's only error.
+    } else if constexpr (!formats_declared_v<T>) {
         static_assert(curve_of_v<T> != curve_id::ed25519 || formats_declared_v<T>,
                       "webcpp::crypto: include <webcpp/crypto/curves/ed25519/formats.hpp> to "
                       "encode or decode this type");

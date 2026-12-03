@@ -22,7 +22,7 @@
 
  Each pair of a format and a type is a `codecs::value_codec` specialization in the type's curve's
  `curves/<curve>/formats.hpp`; this header includes no curve and no backend, and is the only one,
- with those, that includes a codecs header. codecs' verbs are crypto's: a pair a type does not
+ with those, that includes a codecs header. codecs' verbs check every pair: a pair a type does not
  have stops the build with one error, crypto's sentence (reported in this header) for a reason of
  crypto's, or codecs' message with the type's list (reported in codecs' header).
 

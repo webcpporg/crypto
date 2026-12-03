@@ -477,7 +477,8 @@ PEM is the DER as base64 text between `-----BEGIN PUBLIC KEY-----` or
 with no heap. It reads PEM as Windows and OpenSSL's tools write it, with CRLF
 lines or without its final line feed, and refuses text before BEGIN with
 `codecs::error::invalid_prefix`, and an input longer than the format's DER, an
-RSA key's SPKI labelled `PUBLIC KEY` among them, with `codecs::error::input_too_long`.
+RSA key's SPKI labelled `PUBLIC KEY` among them, with
+`codecs::error::input_too_long`.
 
 include::generated/backends-p256_formats.adoc[]
 

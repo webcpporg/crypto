@@ -85,8 +85,9 @@ or `pkcs8` (<<crypto-key-formats-pem>>). The library holds one list of them,
 `pem(pkcs8)`, each of its default form. Each type declares the formats it has in
 one place, beside its value codecs, a list of formats of that list, and crypto's
 declaration to codecs, the tests and the table below derive from it. A format
-added later, JWK, is one more tag, one line of the list, and its value codecs, with no change to
-any call (<<crypto-key-formats-jwk>>).
+added later, JWK, is one more tag, one line of the list, and its value codecs,
+with no change to any call
+(<<crypto-key-formats-jwk>>).
 
 The valid pairs, each cell the exact size `encode` writes, in bytes for the
 binary formats and in characters for PEM; "secret" marks a pair whose results
@@ -99,9 +100,9 @@ generate.py checks against `detail::all_formats` as `formats.hpp` declares it;
 the test `formats_table` takes every format of `detail::all_formats` with every
 point form over every type, and asserts that codecs' own concepts,
 `codecs::encodable` and `codecs::decodable`, and codecs' check of crypto's
-declaration are true for the table's pairs and no other, and that each binary size is the value codec's
-`max_encoded_size`. A key pair is on a backend that holds its secret: one whose
-key pairs live in WebCrypto has no private format (<<crypto-key-formats-webcrypto>>).
+declaration are true for the table's pairs and no other, and that each binary
+size is the value codec's `max_encoded_size`. A key pair is on a backend that holds
+its secret: one whose key pairs live in WebCrypto has no private format (<<crypto-key-formats-webcrypto>>).
 A PEM's size is RFC 7468's: for P-256's SPKI of 91 bytes, 124 base64 characters
 in 2 lines of at most 64, each ended by a line feed, 27 characters before them
 and 25 after, 178 in all.
@@ -118,11 +119,13 @@ a recoverable signature, `raw(formats::xonly)` decoded into a
 `secp256k1::public_key` ("an x-only key decodes into
 curves::secp256k1::xonly_public_key"), a private format of a key pair whose
 secret lives in WebCrypto, a type whose curve's formats header is not included
-("include <webcpp/crypto/curves/<curve>/formats.hpp>"), `pem` of another
-format than `spki` and `pkcs8`, and an armor of codecs' built by hand over a
+("include <webcpp/crypto/curves/<curve>/formats.hpp>"),
+and an armor of codecs' built by hand over a
 key's DER, `codecs::over<codecs::formats::armor_t, Inner>` or a
 `codecs::formats::basic_armor` of another label's value than the inner format's
-("a key's PEM is formats::pem(formats::spki) or formats::pem(formats::pkcs8)").
+("a key's PEM is formats::pem(formats::spki) or formats::pem(formats::pkcs8),
+whose label is the inner format's"); `pem` of another format than `spki` and
+`pkcs8` is refused by `pem` itself.
 <<crypto-jamfile-messages,The table of messages>> gives each with its fix. A
 type that is not crypto's is left to codecs, whose own diagnostic says the pair
 has no value codec.

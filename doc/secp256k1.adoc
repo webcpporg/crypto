@@ -635,8 +635,11 @@ secret buffer wiped. A program that keeps its allocations in its own arena
 `keypair::decode(format, input, resource)`, `raw`, `pkcs8` or
 `pem(formats::pkcs8)`, its context from that resource, as
 `from_secret(secret, resource)` takes it, with the same errors, and an input past
-the bound is `codecs::error::input_too_long` there too; any other format stops
-the build with one sentence of crypto's that names those three.
+the bound is `codecs::error::input_too_long` there too. A format the key pair
+lacks stops the build as `codecs::decode` does, with crypto's sentence for a
+reason of crypto's or codecs' message with the type's list; a composition codecs
+converts, as `over{base64, pkcs8}`, stops with crypto's sentence that names
+those three formats.
 * An ECDSA signature's `formats::raw` is its 64 bytes, r then s, and
 `formats::der` its strict DER, BIP 66's, 8 to 72 bytes, written by
 libsecp256k1's `secp256k1_ecdsa_signature_serialize_der` and read by its
@@ -681,7 +684,8 @@ armor, in a time that does not depend on the bytes, decoded in place with no
 heap. It reads PEM as Windows and OpenSSL's tools write it, with CRLF lines or
 without its final line feed, and refuses text before BEGIN with
 `codecs::error::invalid_prefix`, and an input longer than the format's DER, an
-RSA key's SPKI labelled `PUBLIC KEY` among them, with `codecs::error::input_too_long`. The
+RSA key's SPKI labelled `PUBLIC KEY` among them, with
+`codecs::error::input_too_long`. The
 tests compare the text crypto writes with that of OpenSSL's
 `PEM_write_bio_PUBKEY` and `PEM_write_bio_PrivateKey`, character for character.
 

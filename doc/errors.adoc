@@ -88,16 +88,17 @@ identifier, BER where DER is required, a byte left over, PKCS#8 version 2, a
 point or a scalar the key refuses, a PKCS#8 whose public key is not its
 scalar's
 |`crypto::error::invalid_encoding` |`webcpp.crypto`
-|A public key's `raw` of a size its form does not have, a point that is not on
-the curve, a compressed x that is no point's or not below p
+|A public key's `raw` shorter than its form (a size within the bound that its form
+does not have), a point that is not on the curve, a compressed x that is no point's or not below p
 |`crypto::error::invalid_public_key` |`webcpp.crypto`
-|A key pair's `raw` of another size than 32 bytes, or a secret key that is
-zero or not below the order
+|A key pair's `raw` shorter than 32 bytes (a longer one is `input_too_long`), or a
+secret key that is zero or not below the order
 |`crypto::error::invalid_key_size`, `invalid_secret_key` |`webcpp.crypto`
 |A key pair's decode whose `from_secret` fails: secp256k1's signing context
 without entropy, a backend's failure (P-256's PKCS#8 on BearSSL)
 |`crypto::error::entropy_unavailable`, `backend_failure` |`webcpp.crypto`
-|A signature's `raw` of another size; a `der` that is not strict DER; a
+|A signature's `raw` shorter than its size (a longer one is `input_too_long`); a
+`der` that is not strict DER; a
 signature given to `der` or `low_s()` whose r or s is 0 or not below n
 |`crypto::error::invalid_signature` |`webcpp.crypto`
 |A moved-from key pair given to a private format
@@ -113,12 +114,17 @@ encoding
 |A span or a fixed token shorter than the exact encoding
 |`codecs::error::output_too_small` |`webcpp.codecs`
 |An input longer than the pair's bound, `formats::max_decode_input_size<Format, T>`,
-on every path: a DER or a raw input past it (an RSA key's SPKI given to P-256's `spki`), and a
-PEM whose payload is past its inner format's bound (the same key as `pem(spki)`), checked before
-the value codec reads a byte. The bounds are the pair's longest encoding: 65 for a
-public key's `raw` on P-256 and secp256k1, 91 and 88 for their `spki`, 138 and 135 for their
-`pkcs8`, 44 and 48 for Ed25519's and X25519's `spki` and `pkcs8`, 72 for an ECDSA signature's
-`der`, 64 for a signature's `raw`, and 32 for a key pair's `raw`
+on every path: a DER or a raw input past it (an RSA key's SPKI given to P-256's
+`spki`), and a PEM whose payload is past its inner format's bound (the same key
+as `pem(spki)`), checked before the value codec reads a byte. A pair's bound is
+its longest encoding, the cell of the table in <<crypto-key-formats-table>>
+(a PEM's is its inner format's): Ed25519's and X25519's public key `raw` 32 and
+`spki` 44, their key pair `raw` 32 and `pkcs8` 48, Ed25519's signature `raw` 64;
+P-256's public key `raw` 65 (33 for `raw(formats::compressed)`) and `spki` 91
+(59), its key pair `raw` 32 and `pkcs8` 138, its signature `raw` 64 and `der` 72;
+secp256k1's public key `raw` 65 (33) and `spki` 88 (56), its x-only key `raw`
+32, its key pair `raw` 32 and `pkcs8` 135, its ECDSA signature `raw` 64 and `der`
+72, its recoverable signature `raw` 65 and its Schnorr signature `raw` 64
 |`codecs::error::input_too_long` |`webcpp.codecs`
 |A Base58Check text (a WIF key, an address) whose checksum differs, through
 webcpp::hash's `base58_with_checksum`

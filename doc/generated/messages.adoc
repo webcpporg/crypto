@@ -485,6 +485,12 @@ The fix: Name `+crypto::public_key_encryption::box+`, `+box_xchacha20poly1305+` 
 
 The fix: Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
 
+|`+keypair_decode_resource_composition+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: a key pair decodes with a memory resource from formats::raw, formats::pkcs8 or formats::pem(formats::pkcs8)+`
+
+The fix: Decode a secp256k1 key pair with a memory resource from `+crypto::formats::raw+`, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`: decode a composition (its base64, its hexadecimal) with `+codecs::decode+` to the PKCS#8's bytes first, `+codecs::decode<std::vector<std::uint8_t>>(codecs::formats::base64, text)+`, then decode those with `+crypto::formats::pkcs8+`; or decode the key pair with `+codecs::decode<crypto::curves::secp256k1::keypair>+`, its signing context from the default resource.
+
 |`+keypair_decode_resource_from_text+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: a key pair decodes from bytes: a std::span<std::uint8_t const>, or what converts to one+`
@@ -2133,6 +2139,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+iv_size_removed+`
 |the compile
 |Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
+
+|`+keypair_decode_resource_composition+`
+|the compile
+|Decode a secp256k1 key pair with a memory resource from `+crypto::formats::raw+`, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`: decode a composition (its base64, its hexadecimal) with `+codecs::decode+` to the PKCS#8's bytes first, `+codecs::decode<std::vector<std::uint8_t>>(codecs::formats::base64, text)+`, then decode those with `+crypto::formats::pkcs8+`; or decode the key pair with `+codecs::decode<crypto::curves::secp256k1::keypair>+`, its signing context from the default resource.
 
 |`+keypair_decode_resource_from_text+`
 |the compile

@@ -704,11 +704,33 @@ inline constexpr bool default_form_listed_v =
     in_list_v<formats::default_form_t, forms_of_t<typename form_owner<Format>::type, T>>;
 
 /**
- * Whether `Format` is an armor over a DER format of a key that is not `formats::pem_t` of that
- * format (design D2's fifth reason, R5): codecs' `armor_t`, with any label, or a `basic_armor`
- * whose label is not the inner format's, over `formats::spki_t<Form>` or `formats::pkcs8_t`. A
- * key's PEM is `formats::pem(inner)`, whose label is in its type. An armor over `raw` or `der` is
- * a composition, as `codecs::over{codecs::formats::base64, inner}` is, and no reason of crypto's.
+ * Whether `Label`, the label type of a `basic_armor` over `Inner`, holds another label than
+ * `Inner`'s: its `value` is not `pem_label<Inner>::value`, or it has none. False for an `Inner`
+ * that is no DER format of a key, whose label is never read.
+ *
+ * @tparam Label The armor's label type.
+ * @tparam Inner The format inside the armor.
+ * @return Whether the label is not `Inner`'s.
+ */
+template <class Label, class Inner>
+[[nodiscard]] consteval bool other_label() noexcept {
+    if constexpr (!is_pem_inner_v<Inner>) {
+        return false;
+    } else if constexpr (requires { std::string_view{Label::value}; }) {
+        return std::string_view{Label::value} != pem_label<Inner>::value;
+    } else {
+        return true;
+    }
+}
+
+/**
+ * Whether `Format` is an armor over a DER format of a key whose label is not the inner format's
+ * (design D2's fifth reason, R5): codecs' `armor_t`, with any label, or a `basic_armor` whose
+ * label's value is not the inner format's, over `formats::spki_t<Form>` or `formats::pkcs8_t`. A
+ * key's PEM is `formats::pem(inner)`, whose label is in its type; a `basic_armor` of the same
+ * label's value composes, as `basic_armor<pem_label<spki_t<>>>` over `spki_t<compressed_t>` does.
+ * An armor over `raw` or `der` is a composition, as `codecs::over{codecs::formats::base64, inner}`
+ * is, and no reason of crypto's.
  *
  * @tparam Format The format's type.
  */
@@ -724,7 +746,7 @@ inline constexpr bool other_armor_v<codecs::over<codecs::formats::armor_t, Inner
 template <class Label, class Inner, class Allocator>
 inline constexpr bool
     other_armor_v<codecs::over<codecs::formats::basic_armor<Label>, Inner, Allocator>> =
-        is_pem_inner_v<Inner> && !std::is_same_v<Label, pem_label<Inner>>;
+        other_label<Label, Inner>();
 
 /**
  * Whether `T` refuses `Format` for a reason of crypto's, in the direction `Decoding` says: what

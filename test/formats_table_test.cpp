@@ -267,8 +267,9 @@ using other_label =
  * The compositions of `Format` on `Value`, through codecs' concepts, which crypto's declaration
  * governs: under base64 the pair converts exactly as `Format` does (codecs' R20); under codecs'
  * armor_t, an armor over a DER format of a key (spki, pkcs8) never converts and one over any other
- * converts as `Format` does (R5); a basic_armor of the other key format's label never converts. A
- * PEM is not composed again.
+ * converts as `Format` does (R5); a basic_armor of the other key format's label never converts, and
+ * one of its own label's value, its base form's label type, converts as `Format` does. A PEM is not
+ * composed again.
  */
 template <class Format, class Value>
 constexpr void check_compositions() {
@@ -286,6 +287,13 @@ constexpr void check_compositions() {
                 codecs::over<codecs::formats::basic_armor<other_label<Format>>, Format>;
             static_assert(!codecs::encodable<Value, under_other_label>);
             static_assert(!codecs::decodable<Value, under_other_label>);
+            // A basic_armor whose label's value is the inner format's composes, its form's label
+            // type or its base form's.
+            using under_base_label = codecs::over<
+                codecs::formats::basic_armor<detail::pem_label<detail::base_format_t<Format>>>,
+                Format>;
+            static_assert(codecs::encodable<Value, under_base_label> == encodes);
+            static_assert(codecs::decodable<Value, under_base_label> == decodes);
         } else {
             static_assert(codecs::encodable<Value, under_armor> == encodes);
             static_assert(codecs::decodable<Value, under_armor> == decodes);
@@ -551,6 +559,15 @@ void pem_capacities() {
     auto const p256_key = sample<curves::p256::basic_public_key<crypto::backends::bearssl>>();
     check_capacity<codecs::text<178>, 178>(pem_spki_format, p256_key);
     check_capacity<codecs::text<134>, 134>(pem_compressed, p256_key);
+    // The base form's label type over the compressed form writes the same PEM (one-verb's R5).
+    using base_label_over_compressed =
+        codecs::over<codecs::formats::basic_armor<detail::pem_label<formats::spki_t<>>>,
+                     formats::spki_t<formats::compressed_t>>;
+    auto const by_base_label = codecs::encode(
+        base_label_over_compressed{{}, formats::spki(formats::compressed)}, p256_key);
+    auto const by_pem = codecs::encode(pem_compressed, p256_key);
+    BOOST_TEST(by_base_label.has_value() && by_pem.has_value() &&
+               by_base_label->view() == by_pem->view());
     check_capacity<codecs::secret_text<241>, 241>(
         pem_pkcs8_format, sample<curves::p256::basic_keypair<crypto::backends::bearssl>>());
     auto const secp256k1_key = sample<curves::secp256k1::public_key>();

@@ -283,6 +283,8 @@ using all_formats_with_stand_in = appended<detail::all_formats, stand_in_text_t>
  * A public key of 8 bytes whose list is toy_key's with the stand-in added, as a type that had a
  * JWK would list it (design R17): crypto's declaration to codecs takes the stand-in through its
  * value codec with no change to either, while toy_key, whose list lacks it, refuses it (design R4).
+ * Its list also names raw, spki and pem(spki), which it has no value codec of: the tests exercise
+ * its stand-in and its refusals alone.
  */
 class toy_jwk_key {
 public:

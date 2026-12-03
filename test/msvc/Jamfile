@@ -114,6 +114,7 @@ build-project der_on_recoverable ;
 build-project der_on_schnorr ;
 build-project keypair_decode_resource_spki ;
 build-project keypair_decode_resource_from_text ;
+build-project keypair_decode_resource_composition ;
 build-project pem_other_armor ;
 build-project pem_other_basic_armor ;
 build-project member_der_on_ed25519 ;

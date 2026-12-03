@@ -206,6 +206,33 @@ secp256k1_keypair_of_raw(std::span<std::uint8_t const> input_bytes,
 }
 
 /**
+ * Whether `Format` is `formats::pem(formats::pkcs8)`, its intermediate's allocator whichever: the
+ * PEM `basic_keypair::decode` with a resource decodes through its armor.
+ *
+ * @tparam Format The format's type.
+ */
+template <class Format>
+inline constexpr bool secp256k1_pem_pkcs8_v = false;
+
+/** codecs' armor with PKCS#8's label in its type over `formats::pkcs8`. */
+template <class Allocator>
+inline constexpr bool secp256k1_pem_pkcs8_v<codecs::over<
+    codecs::formats::basic_armor<pem_label<formats::pkcs8_t>>, formats::pkcs8_t, Allocator>> = true;
+
+/**
+ * Whether `basic_keypair::decode` with a resource takes `Format`: `formats::raw`,
+ * `formats::pkcs8` or `formats::pem(formats::pkcs8)`, the formats whose detail decode takes the
+ * resource. A composition codecs converts, as `codecs::over{codecs::formats::base64,
+ * formats::pkcs8}`, is not one of them.
+ *
+ * @tparam Format The format's type.
+ */
+template <class Format>
+inline constexpr bool secp256k1_resource_format_v =
+    std::is_same_v<Format, formats::raw_t<>> || std::is_same_v<Format, formats::pkcs8_t> ||
+    secp256k1_pem_pkcs8_v<Format>;
+
+/**
  * The key pair of a PKCS#8 that is exactly what a key pair's `formats::pkcs8` writes for its
  * secret, its signing context from `memory_resource`: the decode of `formats::pkcs8`, which its
  * value codec runs with `std::pmr::get_default_resource()` and `basic_keypair::decode` with a
@@ -1242,8 +1269,9 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input) no
 /**
  * Decodes a key pair from `input` in `format`, its signing context from `memory_resource`: the
  * pair checked by `codecs::check_conversion`, with the diagnostics of codecs' verbs (crypto's
- * sentence, or codecs' message with the type's list), then the detail decode the value codec runs
- * with the default resource (design R2, R13), run with the caller's.
+ * sentence, or codecs' message with the type's list), a composition codecs converts refused with
+ * crypto's sentence that names the three formats it takes, then the detail decode the value codec
+ * runs with the default resource (design R2, R13), run with the caller's.
  *
  * An input longer than the pair's decode bound, `formats::max_decode_input_size`, is
  * `codecs::error::input_too_long`, as `codecs::decode` gives it, before the detail decode reads a
@@ -1269,7 +1297,12 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input,
     if constexpr (!codecs::decodable<basic_keypair, Format>) {
         // Unreachable once the check stops the build: an error, never a value.
         return result_type{error::invalid_encoding};
-    } else if constexpr (std::is_same_v<Format, formats::pem_t<formats::pkcs8_t>>) {
+    } else if constexpr (!detail::secp256k1_resource_format_v<Format>) {
+        static_assert(detail::secp256k1_resource_format_v<Format>,
+                      "webcpp::crypto: a key pair decodes with a memory resource from "
+                      "formats::raw, formats::pkcs8 or formats::pem(formats::pkcs8)");
+        return result_type{error::invalid_encoding};
+    } else if constexpr (detail::secp256k1_pem_pkcs8_v<Format>) {
         constexpr std::size_t bound =
             formats::max_decode_input_size<formats::pkcs8_t, basic_keypair>;
         auto const der_bytes = codecs::decode<codecs::secret_bytes<bound>>(format.outer, input);
@@ -1297,7 +1330,6 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input,
             if constexpr (std::is_same_v<Format, formats::pkcs8_t>) {
                 return detail::secp256k1_keypair_of_pkcs8<Backend>(input_bytes, memory_resource);
             } else {
-                static_assert(std::is_same_v<Format, formats::raw_t<>>);
                 return detail::secp256k1_keypair_of_raw<Backend>(input_bytes, memory_resource);
             }
         }

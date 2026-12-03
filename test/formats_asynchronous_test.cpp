@@ -8,7 +8,8 @@
 // whose key pair takes an asynchronous backend, Ed25519, X25519 and P-256 (secp256k1's key pair has
 // none, ruling F26), a key pair of the stand-in backend (support/asynchronous_stand_in.hpp) has
 // no raw, no pkcs8 and no pem(pkcs8) value codec, codecs' own concepts saying so, and crypto's
-// check refuses each with the reason that names WebCrypto's exportKey; its public key keeps raw,
+// declaration to codecs refuses each, in both directions, with the reason that names WebCrypto's
+// exportKey; its public key keeps raw,
 // spki and pem(spki), as on a synchronous backend. The messages are the message tests
 // pkcs8_on_asynchronous_ed25519, raw_on_asynchronous_x25519 and pkcs8_on_asynchronous_p256.
 // Everything here is checked at compile time: no key pair of the stand-in is made.
@@ -37,10 +38,12 @@ using pem_spki_t = formats::pem_t<formats::spki_t<>>;
 /** Whether crypto refuses `Format` on `Value` for the reason D7 names, encoding and decoding. */
 template <class Format, class Value>
 constexpr bool refused_as_private_on_asynchronous() noexcept {
+    using declaration = codecs::value_formats<Value>;
     return detail::refusal_reason_v<Format, Value> ==
                detail::refusal_reason::private_on_asynchronous &&
-           !detail::pair_accepted<false, Format, Value>() &&
-           !detail::pair_accepted<true, Format, Value>();
+           declaration::template has_reason<Format, codecs::direction::encode> &&
+           declaration::template has_reason<Format, codecs::direction::decode> &&
+           !codecs::encodable<Value, Format> && !codecs::decodable<Value, Format>;
 }
 
 /**
@@ -66,10 +69,7 @@ constexpr bool private_formats_refused() noexcept {
     static_assert(codecs::encodable<public_key, formats::spki_t<>>);
     static_assert(codecs::encodable<public_key, pem_spki_t>);
     static_assert(codecs::decodable<public_key, formats::spki_t<>>);
-    static_assert(detail::pair_accepted<false, formats::spki_t<>, public_key>());
-    static_assert(detail::pair_accepted<true, formats::spki_t<>, public_key>());
-    static_assert(detail::pair_accepted<false, pem_spki_t, public_key>());
-    static_assert(detail::pair_accepted<true, pem_spki_t, public_key>());
+    static_assert(codecs::decodable<public_key, pem_spki_t>);
     return true;
 }
 

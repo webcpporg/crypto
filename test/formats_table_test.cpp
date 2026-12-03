@@ -6,21 +6,28 @@
 
 // The table of the valid pairs (design D4; the spec's scenario "A list in one place"): every format
 // of detail::all_formats, each with every point form it takes, over every type of the table,
-// through codecs' own concepts, codecs::encodable and codecs::decodable, and crypto's check,
-// detail::pair_accepted, which agree on every pair; then against doc/tables/crypto.json's
-// `formats` section, read at run time: its list is all_formats's, in its order, its types are
-// these, in this order, and each type's pairs are exactly the ones it has, a pair marked
-// `encode_only` having no decode, one marked `secret` giving codecs' secret results, and the size
-// of each binary pair being its max_encoded_size (a range's last number for `der`). The guide's
-// table, doc/generated/formats.adoc, is generate.py's from the same section, which refuses a list
-// that is not formats.hpp's: the table, the list and the types cannot drift apart unseen. A sample
-// of each type is encoded in each of its pairs, its size the cell's (DER's shortest, r and s of 1,
-// its range's first number; a PEM's RFC 7468's count of its inner pair's). The
-// key pairs are on a synchronous backend (BearSSL, libsodium, libsecp256k1): one whose keys live
-// in WebCrypto has no private format (design D7, formats_asynchronous_test.cpp). It prints each
-// type's pairs as it finds them.
+// through codecs' own concepts, codecs::encodable and codecs::decodable, which crypto's
+// declaration to codecs governs (one-verb's D2): a composition under base64 converts exactly as its
+// inner format does, an armor over raw or der likewise (codecs' R20), codecs' armor_t over spki or
+// pkcs8, and basic_armor of the other key's label, never (R5), and hex no type (R4); then against
+// doc/tables/crypto.json's `formats` section, read at run time: its list is all_formats's, in its
+// order, its types are these, in this order, and each type's pairs are exactly the ones it has, a
+// pair marked `encode_only` having no decode, one marked `secret` giving codecs' secret results,
+// and the size of each binary pair being its max_encoded_size (a range's last number for `der`).
+// The guide's table, doc/generated/formats.adoc, is generate.py's from the same section, which
+// refuses a list that is not formats.hpp's: the table, the list and the types cannot drift apart
+// unseen. A sample of each type is encoded in each of its pairs, its size the cell's (DER's
+// shortest, r and s of 1, its range's first number; a PEM's RFC 7468's count of its inner pair's).
+// The key pairs are on a synchronous backend (BearSSL, libsodium, libsecp256k1): one whose keys
+// live in WebCrypto has no private format (design D7, formats_asynchronous_test.cpp). It prints
+// each type's pairs as it finds them. Each PEM pair's default result is exact (one-verb's D3,
+// Review Focus 3), full for the pair's longest PEM, and formats::pem(F) is a pem_t<F> whose armor's
+// label is detail::pem_label<F>::value.
 
 #include <webcpp/codecs.hpp>
+#include <webcpp/codecs/armor.hpp>
+#include <webcpp/codecs/base64.hpp>
+#include <webcpp/codecs/hex.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/secp256k1.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -128,13 +135,13 @@ struct spelling<formats::pem_t<Inner>> {
  */
 template <class Format>
 struct variants_of {
-    using type = detail::format_list<Format>;
+    using type = codecs::format_list<Format>;
 };
 
 /** The point forms of design D1, the default first. */
 template <template <class> class Formed>
 using every_form =
-    detail::format_list<Formed<formats::default_form_t>, Formed<formats::compressed_t>,
+    codecs::format_list<Formed<formats::default_form_t>, Formed<formats::compressed_t>,
                         Formed<formats::uncompressed_t>, Formed<formats::xonly_t>>;
 
 /** `spki` of a form under PEM. */
@@ -240,23 +247,73 @@ constexpr bool secret_codec() noexcept {
     }
 }
 
+/** Whether `Format` is a PEM of crypto's, `formats::pem_t<Inner>`. */
+template <class Format>
+constexpr bool is_pem = false;
+
+template <class Inner>
+constexpr bool is_pem<formats::pem_t<Inner>> = true;
+
 /**
- * `Value` with `Format`: codecs' concepts, crypto's check agreeing with them in each direction,
- * and what an encodable pair states.
+ * The label a `basic_armor` over `Format`, a DER format of a key, must not carry: the other key
+ * format's.
+ */
+template <class Format>
+using other_label =
+    std::conditional_t<std::is_same_v<Format, formats::pkcs8_t>,
+                       detail::pem_label<formats::spki_t<>>, detail::pem_label<formats::pkcs8_t>>;
+
+/**
+ * The compositions of `Format` on `Value`, through codecs' concepts, which crypto's declaration
+ * governs: under base64 the pair converts exactly as `Format` does (codecs' R20); under codecs'
+ * armor_t, an armor over a DER format of a key (spki, pkcs8) never converts and one over any other
+ * converts as `Format` does (R5); a basic_armor of the other key format's label never converts, and
+ * one of its own label's value, its base form's label type, converts as `Format` does. A PEM is not
+ * composed again.
+ */
+template <class Format, class Value>
+constexpr void check_compositions() {
+    constexpr bool encodes = codecs::encodable<Value, Format>;
+    constexpr bool decodes = codecs::decodable<Value, Format>;
+    if constexpr (!is_pem<Format>) {
+        using under_base64 = codecs::over<codecs::formats::base64_t, Format>;
+        static_assert(codecs::encodable<Value, under_base64> == encodes);
+        static_assert(codecs::decodable<Value, under_base64> == decodes);
+        using under_armor = codecs::over<codecs::formats::armor_t, Format>;
+        if constexpr (detail::is_pem_inner_v<Format>) {
+            static_assert(!codecs::encodable<Value, under_armor>);
+            static_assert(!codecs::decodable<Value, under_armor>);
+            using under_other_label =
+                codecs::over<codecs::formats::basic_armor<other_label<Format>>, Format>;
+            static_assert(!codecs::encodable<Value, under_other_label>);
+            static_assert(!codecs::decodable<Value, under_other_label>);
+            // A basic_armor whose label's value is the inner format's composes, its form's label
+            // type or its base form's.
+            using under_base_label = codecs::over<
+                codecs::formats::basic_armor<detail::pem_label<detail::base_format_t<Format>>>,
+                Format>;
+            static_assert(codecs::encodable<Value, under_base_label> == encodes);
+            static_assert(codecs::decodable<Value, under_base_label> == decodes);
+        } else {
+            static_assert(codecs::encodable<Value, under_armor> == encodes);
+            static_assert(codecs::decodable<Value, under_armor> == decodes);
+        }
+    }
+}
+
+/**
+ * `Value` with `Format`: codecs' concepts, its compositions, and what an encodable pair states.
  */
 template <class Format, class Value>
 found_pair probe(Value const& value) {
     constexpr bool encodes = codecs::encodable<Value, Format>;
     constexpr bool decodes = codecs::decodable<Value, Format>;
-    static_assert(detail::pair_accepted<false, Format, Value>() == encodes,
-                  "crypto's check and codecs' encodable disagree on a pair");
-    static_assert(detail::pair_accepted<true, Format, Value>() == decodes,
-                  "crypto's check and codecs' decodable disagree on a pair");
+    check_compositions<Format, Value>();
     found_pair pair{spelling<Format>::text(), encodes, decodes};
     if constexpr (encodes) {
         pair.secret = secret_codec<Format, Value>();
         pair.max_encoded_size = formats::max_encoded_size<Format, Value>;
-        auto const encoded = crypto::encode(made<Format>::format(), value);
+        auto const encoded = codecs::encode(made<Format>::format(), value);
         BOOST_TEST(encoded.has_value());
         pair.encoded_size = encoded ? encoded->size() : 0;
     }
@@ -265,7 +322,7 @@ found_pair probe(Value const& value) {
 
 /** Each pair `Value` has among `Formats`, in their order. */
 template <class Value, class... Formats>
-void probe_each(detail::format_list<Formats...> /*formats*/, Value const& value,
+void probe_each(codecs::format_list<Formats...> /*formats*/, Value const& value,
                 std::vector<found_pair>& found) {
     (
         [&found, &value] {
@@ -279,7 +336,10 @@ void probe_each(detail::format_list<Formats...> /*formats*/, Value const& value,
 
 /** Every pair `Value` has: each format of `detail::all_formats` with each of its point forms. */
 template <class Value, class... Formats>
-std::vector<found_pair> pairs_of(detail::format_list<Formats...> /*all*/) {
+std::vector<found_pair> pairs_of(codecs::format_list<Formats...> /*all*/) {
+    // A format that is not crypto's converts no type of crypto's (one-verb's R4).
+    static_assert(!codecs::encodable<Value, codecs::formats::hex_t>);
+    static_assert(!codecs::decodable<Value, codecs::formats::hex_t>);
     std::vector<found_pair> found;
     auto const value = sample<Value>();
     (probe_each<Value>(typename variants_of<Formats>::type{}, value, found), ...);
@@ -288,7 +348,7 @@ std::vector<found_pair> pairs_of(detail::format_list<Formats...> /*all*/) {
 
 /** The spelling of each format of `detail::all_formats`, in its order. */
 template <class... Formats>
-std::vector<std::string> spelled_list(detail::format_list<Formats...> /*all*/) {
+std::vector<std::string> spelled_list(codecs::format_list<Formats...> /*all*/) {
     return {spelling<Formats>::text()...};
 }
 
@@ -451,9 +511,76 @@ void check_types(json::array const& types, row<Values>... rows) {
         ...);
 }
 
+/**
+ * `formats::pem(inner)` is a `pem_t<Inner>`, codecs' basic_armor of `detail::pem_label<Inner>`
+ * over `Inner`, whose label is `label` (one-verb's D3).
+ */
+template <class Inner>
+void check_pem_type(Inner inner, std::string_view label) {
+    using made_type = decltype(formats::pem(inner));
+    static_assert(std::is_same_v<made_type, formats::pem_t<Inner>>);
+    static_assert(std::is_same_v<
+                  made_type,
+                  codecs::over<codecs::formats::basic_armor<detail::pem_label<Inner>>, Inner>>);
+    static_assert(std::is_same_v<decltype(made_type::outer),
+                                 codecs::formats::basic_armor<detail::pem_label<Inner>>>);
+    BOOST_TEST(detail::pem_label<Inner>::value == label);
+}
+
+/**
+ * A PEM pair's default result is `Expected`, codecs' exact capacity for the pair's longest PEM
+ * (one-verb's D3, Review Focus 3), and `value`'s PEM, the pair's longest, fills it.
+ */
+template <class Expected, std::size_t Size, class Format, class Value>
+void check_capacity(Format const& format, Value const& value) {
+    auto const encoded = codecs::encode(format, value);
+    static_assert(std::is_same_v<typename decltype(encoded)::value_type, Expected>);
+    if (BOOST_TEST(encoded.has_value())) {
+        BOOST_TEST_EQ(encoded->size(), Size);
+    }
+}
+
+/** Every PEM pair's default result: its exact capacity, full. */
+void pem_capacities() {
+    check_pem_type(formats::spki, "PUBLIC KEY");
+    check_pem_type(formats::spki(formats::compressed), "PUBLIC KEY");
+    check_pem_type(formats::spki(formats::uncompressed), "PUBLIC KEY");
+    check_pem_type(formats::pkcs8, "PRIVATE KEY");
+
+    auto const pem_spki_format = formats::pem(formats::spki);
+    auto const pem_compressed = formats::pem(formats::spki(formats::compressed));
+    auto const pem_pkcs8_format = formats::pem(formats::pkcs8);
+    check_capacity<codecs::text<113>, 113>(pem_spki_format, sample<curves::ed25519::public_key>());
+    check_capacity<codecs::secret_text<119>, 119>(
+        pem_pkcs8_format, sample<curves::ed25519::basic_keypair<crypto::backends::sodium>>());
+    check_capacity<codecs::text<113>, 113>(pem_spki_format, sample<curves::x25519::public_key>());
+    check_capacity<codecs::secret_text<119>, 119>(
+        pem_pkcs8_format, sample<curves::x25519::basic_keypair<crypto::backends::sodium>>());
+    auto const p256_key = sample<curves::p256::basic_public_key<crypto::backends::bearssl>>();
+    check_capacity<codecs::text<178>, 178>(pem_spki_format, p256_key);
+    check_capacity<codecs::text<134>, 134>(pem_compressed, p256_key);
+    // The base form's label type over the compressed form writes the same PEM (one-verb's R5).
+    using base_label_over_compressed =
+        codecs::over<codecs::formats::basic_armor<detail::pem_label<formats::spki_t<>>>,
+                     formats::spki_t<formats::compressed_t>>;
+    auto const by_base_label = codecs::encode(
+        base_label_over_compressed{{}, formats::spki(formats::compressed)}, p256_key);
+    auto const by_pem = codecs::encode(pem_compressed, p256_key);
+    BOOST_TEST(by_base_label.has_value() && by_pem.has_value() &&
+               by_base_label->view() == by_pem->view());
+    check_capacity<codecs::secret_text<241>, 241>(
+        pem_pkcs8_format, sample<curves::p256::basic_keypair<crypto::backends::bearssl>>());
+    auto const secp256k1_key = sample<curves::secp256k1::public_key>();
+    check_capacity<codecs::text<174>, 174>(pem_spki_format, secp256k1_key);
+    check_capacity<codecs::text<130>, 130>(pem_compressed, secp256k1_key);
+    check_capacity<codecs::secret_text<237>, 237>(
+        pem_pkcs8_format, sample<curves::secp256k1::basic_keypair<crypto::backends::secp256k1>>());
+}
+
 }  // namespace
 
 int main() {
+    pem_capacities();
     boost::system::error_code error;
     auto const document =
         json::parse(webcpp::test::read_file(WEBCPP_TEST_CRYPTO_TABLES "/crypto.json"), error);

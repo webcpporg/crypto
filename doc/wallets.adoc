@@ -72,7 +72,7 @@ the compressed public key; it is read into codecs' secret result, which holds it
 in place and wipes it, a secret decode that codecs runs in constant time
 (dudect under wasmtime on wasip2 measures it without judging it, an open
 finding: <<crypto-testing>>), and its 32 bytes become a key pair through
-`crypto::decode<curves::secp256k1::keypair>(crypto::formats::raw, bytes)`:
+`codecs::decode<curves::secp256k1::keypair>(crypto::formats::raw, bytes)`:
 
 [source,cpp]
 ----
@@ -145,7 +145,7 @@ include::{examples}/bitcoin_sighash.cpp[tag=sighash,indent=0]
 include::{examples}/bitcoin_sighash.expected[]
 ----
 
-`crypto::decode<curves::secp256k1::ecdsa_signature>(crypto::formats::der, bytes)`
+`codecs::decode<curves::secp256k1::ecdsa_signature>(crypto::formats::der, bytes)`
 decodes strict DER (BIP66) and refuses anything else. A signature from a
 signer that does not enforce low S is refused by `crypto::verify` under
 `crypto::verification_policies::low_s_only`, secp256k1's ECDSA's only policy;

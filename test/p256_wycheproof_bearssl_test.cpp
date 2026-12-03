@@ -4,15 +4,17 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// P-256 ECDSA on BearSSL against Wycheproof (spec 8.1): the SHA-256 vectors in the raw form,
-// IEEE P1363's r || s, through crypto::verify(ecdsa_sha256, any_s, ...), and in DER through
-// crypto::decode<p256::ecdsa_signature>(crypto::formats::der, ...) then crypto::verify, each case
-// verified from its message and from its digest, with the same verdict. A valid case verifies, an
-// invalid one is refused, and an acceptable one, which neither file has at its pinned commit, fails
-// the test so that it is read. The valid cases whose S is high (is_low_s false) are counted:
-// crypto::verify under any_s accepts both forms, as FIPS 186-5 and WebCrypto do (design D36, D9);
-// verification_policies_test checks low_s_only's refusals.
+// P-256 ECDSA on BearSSL against Wycheproof (spec 8.1): the SHA-256 vectors in the raw form, IEEE
+// P1363's r || s, through crypto::verify(ecdsa_sha256, any_s, ...), and in DER through
+// codecs::decode<p256::ecdsa_signature>(crypto::formats::der, ...) then crypto::verify, each case
+// verified from its message and from its digest, with the same verdict; a DER longer than 72 bytes,
+// der's decode bound, codecs' input_too_long. A valid case verifies, an invalid one is refused, and
+// an acceptable one, which neither file has at its pinned commit, fails the test so that it is
+// read. The valid cases whose S is high (is_low_s false) are counted: crypto::verify under any_s
+// accepts both forms, as FIPS 186-5 and WebCrypto do (design D36, D9); verification_policies_test
+// checks low_s_only's refusals.
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/p256/formats.hpp>
@@ -40,6 +42,7 @@
 namespace {
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace p256 = webcpp::crypto::curves::p256;
 namespace test = webcpp::test;
 namespace json = boost::json;
@@ -159,10 +162,21 @@ void p1363() {
 }
 
 void der() {
+    // A DER longer than der's decode bound, 72 bytes, is codecs' input_too_long, before the
+    // backend reads it (owner decision 29), derived from its length.
+    int past_bound = 0;
     auto const seen =
-        run("ecdsa_secp256r1_sha256_test", [](std::vector<std::uint8_t> const& encoded) {
-            return crypto::decode<signature>(crypto::formats::der, encoded);
+        run("ecdsa_secp256r1_sha256_test", [&](std::vector<std::uint8_t> const& encoded) {
+            auto decoded = codecs::decode<signature>(crypto::formats::der, encoded);
+            if (encoded.size() >
+                crypto::formats::max_decode_input_size<crypto::formats::der_t, signature>) {
+                ++past_bound;
+                BOOST_TEST(!decoded.has_value() &&
+                           decoded.error() == webcpp::codecs::error::input_too_long);
+            }
+            return decoded;
         });
+    BOOST_TEST_GT(past_bound, 0);
     BOOST_TEST_EQ(seen.total, 484);
     BOOST_TEST_EQ(seen.valid, 174);
     BOOST_TEST_EQ(seen.invalid, 310);

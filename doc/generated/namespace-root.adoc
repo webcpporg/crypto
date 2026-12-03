@@ -53,7 +53,7 @@
 |none
 |none
 |its values are the errors
-|codecs' `invalid_prefix`, `invalid_length`, `invalid_character`, `invalid_padding` for the armor; `invalid_encoding` for its DER
+|codecs' `invalid_prefix`, `invalid_length`, `invalid_character`, `invalid_padding` for the armor; `invalid_encoding` for its DER; `input_too_long` past the inner format's bound
 |`memory_functions_refused`, `memory_functions_not_installed`
 |`verify`: `invalid_signature`, and `invalid_public_key` for 32 x-only bytes that are no point; `sign`: `invalid_state`, `entropy_unavailable` (Schnorr's drawn randomness), `backend_failure`; a scheme and an input that do not go together, and a policy the scheme does not take or none, stop the build
 |the concepts: none, checked at compile time; `sign` and `agree`: what the key pair's own returns, and a key pair that does not do the operation, or arguments it does not take, stop the build
@@ -77,7 +77,7 @@
 |a secret sits in a `std::string`, a `std::vector` or an array of the program's and must not outlive its use; never `memset`, which the optimiser may drop; <<crypto-protecting-secrets>>
 |crypto returns a secret: it wipes itself when destroyed or moved from, is copied only by `clone()`, and gives its bytes with `bytes()`; keep it in one variable; <<crypto-protecting-secrets>>
 |you branch on a failure: forged data, a wrong size, no entropy
-|a key goes to or comes from a file, a form or a tool as `-----BEGIN PUBLIC KEY-----` text: `crypto::encode(formats::pem(formats::spki), public_key)`, or `formats::pem(formats::pkcs8)` of a key pair, on every curve, codecs' armor over the DER with the label of the inner format; <<crypto-key-formats>>
+|a key goes to or comes from a file, a form or a tool as `-----BEGIN PUBLIC KEY-----` text: `codecs::encode(formats::pem(formats::spki), public_key)`, or `formats::pem(formats::pkcs8)` of a key pair, on every curve, codecs' armor over the DER with the label of the inner format; <<crypto-key-formats>>
 |a native program on OpenSSL must allocate only from its own arena; on WebAssembly, BearSSL allocates nothing
 |a key pair signs with `key_pair.sign(scheme, input)` or `sign(key_pair, scheme, input)`, and a signature is checked with `public_key.verify(scheme, policy, signature, input)` or `verify(scheme, policy, signature, input, public_key)`, the policy one the scheme takes (<<crypto-curves-policies>>); a digest computed elsewhere, such as a Bitcoin sighash, an Ethereum EIP-191 digest or the SHA-512 Ed25519ph signs, goes in marked as `prehashed`, never as a bare span; the two recoverable schemes have no `verify`: their signature gives its key to `curves::secp256k1::recover`; a signature is a type of its curve and scheme, made from received bytes by `from_bytes` (<<crypto-curves-signature-types>>)
 |a template takes any curve's key pair: `from_secret`, `generate`, a typed `public_key()`, `secret()`; a `signing_keypair` (Ed25519, P-256, secp256k1) adds `sign(scheme, input)`, whose `crypto::sign(key_pair, scheme, input)` is the free form, an `agreement_keypair` (X25519, P-256, secp256k1) `agree(peer)`, whose free form is `agree(key_pair, peer)` (<<crypto-curves-keypair>>)

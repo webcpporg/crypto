@@ -4,7 +4,7 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// crypto::encode of a BIP340 signature in formats::der stops at the pair's own reason (design D3),
+// codecs::encode of a BIP340 signature in formats::der stops at the pair's own reason (design D3),
 // before the signature's list, with the sentence that says its 64 bytes are the signature, and with
 // that error alone.
 
@@ -13,6 +13,7 @@
 // clang-format off
 // expected-error@webcpp/crypto/formats.hpp:* {{webcpp::crypto: Ed25519 and BIP340 signatures have no DER form; their 64 bytes are the signature}}
 // clang-format on
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/formats.hpp>
@@ -21,8 +22,9 @@
 #include <cstdint>
 
 int main() {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
     auto const encoded =
-        crypto::encode(crypto::formats::der, crypto::curves::secp256k1::schnorr_signature{});
+        codecs::encode(crypto::formats::der, crypto::curves::secp256k1::schnorr_signature{});
     return encoded ? 0 : 1;
 }

@@ -4,12 +4,36 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// formats::pem of der does not compile on MSVC. The text is checked on clang, in
-// test/messages/pem_of_der.
+// formats::pem of der, given to codecs' verbs and to a key's member too, does not compile on
+// MSVC. The text is checked on clang, in test/messages/pem_of_der.
+
+#include <webcpp/codecs.hpp>
+#include <webcpp/crypto/curves/secp256k1.hpp>
+#include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/formats.hpp>
 
+#include <string_view>
+
+namespace {
+
+namespace codecs = webcpp::codecs;
+namespace formats = webcpp::crypto::formats;
+namespace secp256k1 = webcpp::crypto::curves::secp256k1;
+
+/** The format through every verb and the member, on a public key; compiled, never called. */
+[[maybe_unused]] bool converted(secp256k1::public_key const& key) {
+    auto const format = formats::pem(formats::der);
+    auto const encoded = codecs::encode(format, key);
+    auto const member_encoded = key.encode(format);
+    auto const decoded = codecs::decode<secp256k1::public_key>(format, std::string_view{});
+    auto const member_decoded = secp256k1::public_key::decode(format, std::string_view{});
+    return encoded.has_value() || member_encoded.has_value() || decoded.has_value() ||
+           member_decoded.has_value();
+}
+
+}  // namespace
+
 int main() {
-    namespace formats = webcpp::crypto::formats;
     auto const format = formats::pem(formats::der);
     return format.outer.label().empty() ? 0 : 1;
 }

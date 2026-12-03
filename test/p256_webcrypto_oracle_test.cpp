@@ -9,7 +9,7 @@
 // ECDH P-256. From a printed seed, 200 cases, each with a random scalar, a second random scalar
 // (the peer's) and a random message (the first one empty):
 //
-// - Signatures: WebCrypto imports crypto::encode(formats::pkcs8, ...)'s bytes ("pkcs8", ECDSA
+// - Signatures: WebCrypto imports codecs::encode(formats::pkcs8, ...)'s bytes ("pkcs8", ECDSA
 //   P-256, sign) and the
 //   public key's uncompressed() ("raw", verify). WebCrypto's ECDSA with SHA-256 hashes the message
 //   itself, as sign(ecdsa_sha256, message) does. Check one: WebCrypto verifies our signature,
@@ -20,8 +20,8 @@
 // - ECDH: WebCrypto imports the first scalar's PKCS#8 ("pkcs8", ECDH P-256) and the peer's
 //   uncompressed point ("raw") and derives 256 bits, which equal agree's. One check.
 // - Formats: WebCrypto's exportKey of the keys it imported, "pkcs8" of both private keys, "spki"
-//   and "raw" of the ECDSA public key, equal crypto::encode's pkcs8, spki and raw bytes, byte for
-//   byte, and decode with crypto::decode to the same key pair and key. One check.
+//   and "raw" of the ECDSA public key, equal codecs::encode's pkcs8, spki and raw bytes, byte for
+//   byte, and decode with codecs::decode to the same key pair and key. One check.
 //
 // n counts the checks that agree: 2 per signature case, 1 per ECDH case and 1 per formats case,
 // 800 in all. The program prints `oracle ok <n>` and passes when n is 800. Each WebCrypto call
@@ -57,6 +57,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace p256 = webcpp::crypto::curves::p256;
 namespace test = webcpp::test;
@@ -255,11 +256,11 @@ oracle_answer ask(our_case const& ours) {
     return answer;
 }
 
-/** Whether WebCrypto's exported bytes decode with crypto::decode to the case's key. */
+/** Whether WebCrypto's exported bytes decode with codecs::decode to the case's key. */
 bool decodes_to(oracle_answer const& answer, p256::public_key const& public_key) {
-    auto const from_spki = crypto::decode<p256::public_key>(formats::spki, answer.spki);
-    auto const from_raw = crypto::decode<p256::public_key>(formats::raw, answer.raw);
-    auto const from_pkcs8 = crypto::decode<p256::keypair>(formats::pkcs8, answer.ecdh_pkcs8);
+    auto const from_spki = codecs::decode<p256::public_key>(formats::spki, answer.spki);
+    auto const from_raw = codecs::decode<p256::public_key>(formats::raw, answer.raw);
+    auto const from_pkcs8 = codecs::decode<p256::keypair>(formats::pkcs8, answer.ecdh_pkcs8);
     return from_spki.has_value() && *from_spki == public_key && from_raw.has_value() &&
            *from_raw == public_key && from_pkcs8.has_value() &&
            from_pkcs8->public_key().has_value() && *from_pkcs8->public_key() == public_key;
@@ -318,8 +319,8 @@ void one_case(std::mt19937_64& rng, std::size_t index, tally& found) {
     ours.digest = sha256(ours.message);
     auto const signature = pair->sign(crypto::signing_schemes::ecdsa_sha256, ours.message);
     auto const shared = pair->agree(*peer_public_key);
-    BOOST_TEST(crypto::encode(formats::spki, *public_key, std::span(ours.spki)).has_value());
-    BOOST_TEST(crypto::encode(formats::pkcs8, *pair, std::span(ours.pkcs8)).has_value());
+    BOOST_TEST(codecs::encode(formats::spki, *public_key, std::span(ours.spki)).has_value());
+    BOOST_TEST(codecs::encode(formats::pkcs8, *pair, std::span(ours.pkcs8)).has_value());
     if (!BOOST_TEST(signature.has_value()) || !BOOST_TEST(shared.has_value())) {
         return;
     }

@@ -6,7 +6,7 @@
 
 // The fuzz target of P-256's SPKI decoders (curves/p256/formats.hpp): every input is decoded as
 // RFC 5480's SPKI around the compressed point (59 bytes) and around the uncompressed one (91),
-// through crypto::decode, with no heap; what decodes encodes back to the same bytes (target.hpp's
+// through codecs::decode, with no heap; what decodes encodes back to the same bytes (target.hpp's
 // fuzz_decode); the default form decodes as the named form of the input's size (its
 // same_as_named).
 

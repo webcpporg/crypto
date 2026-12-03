@@ -16,14 +16,14 @@ of every version are on webcpp's index page.
 === Unreleased
 
 // tag::unreleased[]
-* *Breaking change:* Changed the key formats into codecs formats: `crypto::encode`, `crypto::decode` and members replace encode_spki, to_der and their kin, `formats::max_encoded_size` their sizes, and `formats::pem` replaces `crypto::pem` and pem-default.
+* *Breaking change:* Removed `crypto::encode` and `crypto::decode`: `codecs::encode` and `codecs::decode` are the verbs, the members unchanged.
+* *Breaking change:* Changed the key formats into codecs formats: `codecs::encode`, `codecs::decode` and members replace encode_spki, to_der and their kin, `formats::max_encoded_size` their sizes, and `formats::pem` replaces `crypto::pem` and pem-default.
 * *Breaking change:* Changed the schemes into `crypto::signing_schemes`; every verification, `recover` and `can_verify` takes a policy after the scheme, `low_s_only`, `any_s` or `canonical` (Ed25519's former `strict`).
 * *Breaking change:* Changed low S into signatures' `is_low_s()` and `low_s()`, free tweak_xonly, span Schnorr verify and `xonly()` bytes into the typed `xonly_public_key`, and secp256k1's SPKI default to uncompressed.
+* Changed PEM: its label is in its type, a PEM result is exactly as long as its longest text, and a hand-built armor over a key format does not build.
+* Changed PEM decode: through codecs' over, in place; an input past a format's bound is codecs' `input_too_long` on every path.
 * Added crypto, C-backed primitives on webcpp::secure's guard (DIT on arm64): errors 1 to 20, `+[[nodiscard]]+` results, typed signatures, key pair concepts, factories, WEBCPP_CRYPTO_HAS_THREADS, Asio's asynchronous functions.
-* Added random_device, the AES block ciphers, ciphers::gcm (incremental seal, two-pass open), supports_v, per-target defaults and /webcpp/crypto//<family>-default, refusals naming their Jamfile line.
-* Added backends::bearssl (AES-GCM, ChaCha20-Poly1305, curves::p256: keys, low-S ECDSA, agree; allocating nothing), backends::openssl natively and on WASI, its memory option, and backends::ctaes.
-* Added curves::secp256k1: ECDSA (hedged too), recoverable ECDSA over SHA-256 or Keccak-256, BIP 340 Schnorr, agree's three forms, tweaks, ElligatorSwift, MuSig2, silent payments.
-* Added curves::ed25519 and curves::x25519 on libsodium: canonical verification (twelve edge cases), Ed25519ph and its streaming prehashed_signer, the conversion, all-zero agreements refused.
-* Added backends::sodium (shared with webcpp::hash), every backend's canary and C suite, ChaCha20-Poly1305 AEADs, secretbox and secretbox_xchacha20poly1305, boxes, sealed boxes, kx_keypair.
-* Added the page: chapters per namespace and use case, the key formats' table generated from the one list, Jamfiles, messages, llms.txt, release-built sizes and throughput, timing findings.
+* Added random_device, the AES block ciphers, ciphers::gcm, per-target defaults, backends::bearssl (AES-GCM, ChaCha20-Poly1305, curves::p256 keys, low-S ECDSA, agree), backends::openssl and backends::ctaes.
+* Added curves::secp256k1 (ECDSA, recoverable ECDSA, BIP 340 Schnorr, agree, tweaks, ElligatorSwift, MuSig2, silent payments), and curves::ed25519 and curves::x25519 on libsodium, Ed25519's verification canonical.
+* Added backends::sodium, ChaCha20-Poly1305 AEADs, secretbox, boxes, sealed boxes, kx_keypair, and the page: chapters per namespace and use case, generated tables, Jamfiles, messages, llms.txt, measurements.
 // end::unreleased[]

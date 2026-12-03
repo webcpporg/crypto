@@ -6,11 +6,11 @@
 
 // The vocabulary of crypto::formats (design D1, R23, R25): each format tag is a codecs::format
 // named whatever its point form, made by naming it and from no braces; raw and spki take a point
-// form, spki not the x-only one; pem takes spki (any form) or pkcs8 and labels the armor from the
-// inner format; the one list, detail::all_formats, holds the six base forms, from which
-// detail::is_format_v and detail::base_format_t derive. test/messages/pem_of_der and pem_of_raw
-// stop a pem of another format, and test/messages/format_without_header a format named without
-// this header.
+// form, spki not the x-only one; pem takes spki (any form) or pkcs8 and gives codecs' basic_armor
+// with the inner format's label in its type (one-verb's D3); the one list, detail::all_formats,
+// holds the six base forms, from which detail::is_format_v and detail::base_format_t derive.
+// test/messages/pem_of_der and pem_of_raw stop a pem of another format, and
+// test/messages/format_without_header a format named without this header.
 
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/test/exit_status.hpp>
@@ -103,9 +103,11 @@ static_assert(!from_braces<formats::uncompressed_t>);
 static_assert(!from_braces<formats::xonly_t>);
 static_assert(!from_braces<formats::pem_builder_t>);
 
-// pem: codecs' armor over the inner format.
-static_assert(std::is_same_v<decltype(formats::pem(formats::spki)),
-                             codecs::over<codecs::formats::armor_t, formats::spki_t<>>>);
+// pem: codecs' armor whose label is in its type, the inner format's, over the inner format.
+static_assert(
+    std::is_same_v<decltype(formats::pem(formats::spki)),
+                   codecs::over<codecs::formats::basic_armor<detail::pem_label<formats::spki_t<>>>,
+                                formats::spki_t<>>>);
 static_assert(std::is_same_v<decltype(formats::pem(formats::spki(formats::compressed))),
                              formats::pem_t<formats::spki_t<formats::compressed_t>>>);
 static_assert(
@@ -115,7 +117,7 @@ static_assert(
 static_assert(
     std::is_same_v<
         detail::all_formats,
-        detail::format_list<formats::raw_t<>, formats::spki_t<>, formats::pkcs8_t, formats::der_t,
+        codecs::format_list<formats::raw_t<>, formats::spki_t<>, formats::pkcs8_t, formats::der_t,
                             formats::pem_t<formats::spki_t<>>, formats::pem_t<formats::pkcs8_t>>>);
 static_assert(detail::is_format_v<formats::raw_t<>>);
 static_assert(detail::is_format_v<formats::spki_t<>>);
@@ -138,24 +140,34 @@ static_assert(
                    formats::pem_t<formats::spki_t<>>>);
 static_assert(std::is_same_v<detail::base_format_t<formats::pkcs8_t>, formats::pkcs8_t>);
 static_assert(detail::known_formats_v<detail::all_formats>);
-static_assert(!detail::known_formats_v<detail::format_list<formats::raw_t<formats::compressed_t>>>);
-static_assert(!detail::known_formats_v<detail::format_list<int>>);
+static_assert(!detail::known_formats_v<codecs::format_list<formats::raw_t<formats::compressed_t>>>);
+static_assert(!detail::known_formats_v<codecs::format_list<int>>);
 
-// The labels, taken from the inner format (design R23).
-static_assert(detail::pem_label_v<formats::spki_t<>> == "PUBLIC KEY");
-static_assert(detail::pem_label_v<formats::spki_t<formats::compressed_t>> == "PUBLIC KEY");
-static_assert(detail::pem_label_v<formats::pkcs8_t> == "PRIVATE KEY");
+// The labels, taken from the inner format (design R23), in the armor's type (one-verb's D3).
+static_assert(detail::pem_label<formats::spki_t<>>::value == "PUBLIC KEY");
+static_assert(detail::pem_label<formats::spki_t<formats::compressed_t>>::value == "PUBLIC KEY");
+static_assert(detail::pem_label<formats::pkcs8_t>::value == "PRIVATE KEY");
 
-/** The armor of each PEM format holds the inner format's label. */
+/** The armor of each PEM format holds the inner format's label, in its type. */
 void labels_follow_the_inner_format() {
-    BOOST_TEST(formats::pem(formats::spki).outer.label() == std::string_view{"PUBLIC KEY"});
-    BOOST_TEST(formats::pem(formats::spki(formats::compressed)).outer.label() ==
-               std::string_view{"PUBLIC KEY"});
-    BOOST_TEST(formats::pem(formats::spki(formats::uncompressed)).outer.label() ==
-               std::string_view{"PUBLIC KEY"});
-    BOOST_TEST(formats::pem(formats::pkcs8).outer.label() == std::string_view{"PRIVATE KEY"});
-    constexpr auto public_pem = formats::pem(formats::spki);
-    static_assert(public_pem.outer.label() == "PUBLIC KEY");
+    using public_armor = decltype(formats::pem(formats::spki).outer);
+    using compressed_armor = decltype(formats::pem(formats::spki(formats::compressed)).outer);
+    using private_armor = decltype(formats::pem(formats::pkcs8).outer);
+    static_assert(
+        std::is_same_v<public_armor,
+                       codecs::formats::basic_armor<detail::pem_label<formats::spki_t<>>>>);
+    static_assert(std::is_same_v<compressed_armor, codecs::formats::basic_armor<detail::pem_label<
+                                                       formats::spki_t<formats::compressed_t>>>>);
+    static_assert(
+        std::is_same_v<private_armor,
+                       codecs::formats::basic_armor<detail::pem_label<formats::pkcs8_t>>>);
+    // The armor's typed decode gives the label of its type.
+    auto const parts = codecs::decode<codecs::formats::armor_parts>(
+        formats::pem(formats::pkcs8).outer,
+        std::string_view{"-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"});
+    if (BOOST_TEST(parts.has_value())) {
+        BOOST_TEST(parts->label.view() == std::string_view{"PRIVATE KEY"});
+    }
     static_assert(formats::pem_t<formats::spki_t<>>::name == "armor over spki");
 }
 

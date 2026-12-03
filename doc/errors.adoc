@@ -45,8 +45,8 @@ bytes) or 04 (65 bytes), or not a point of the curve.
 DER, or an r or an s that is zero or not below the group order.
 |12 |`backend_failure` |A backend failed where its contract says it does not.
 |13 |`memory_functions_refused` |OpenSSL's memory functions could not be installed: OpenSSL has
-already allocated, or another party installed its own. From `backends::openssl::install_memory_functions`,
-with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`.
+already allocated, or another party installed its own. From
+`backends::openssl::install_memory_functions`, with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`.
 |14 |`memory_functions_not_installed` |OpenSSL's memory functions are not webcpp::crypto's. From
 every `from_key` of the OpenSSL backend, with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`.
 |15 |`weak_public_key` |A public key of small order, or one that gives an all-zero shared secret.
@@ -55,9 +55,9 @@ every `from_key` of the OpenSSL backend, with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESO
 |18 |`invalid_padding` |Padding that cannot be removed, whatever the cause: one value for every
 cause, so that no padding oracle is built from it.
 |19 |`invalid_encoding` |A key's `spki` or `pkcs8` that does not decode, or is not the one encoding
-the format allows, or a PEM whose payload is longer than its inner format's longest encoding. A
-`raw` or a `der` gives the key's or the signature's own error, and the armor's own faults are
-codecs' (below).
+the format allows. An input longer than the pair's bound is codecs'
+`input_too_long`, not this. A `raw` or a `der` gives the key's or the signature's own error, and the
+armor's own faults are codecs' (below).
 |20 |`invalid_ciphertext_size` |A KEM or RSA ciphertext of another size than the key's.
 |===
 
@@ -73,8 +73,8 @@ include::generated/backends-error.adoc[]
 
 [#crypto-errors-categories]
 *Two categories: crypto's and codecs'.* The key formats are formats of
-webcpp::codecs (<<crypto-key-formats>>), so a call of `crypto::encode` or
-`crypto::decode` reports either category, and a program that tells refusals
+webcpp::codecs (<<crypto-key-formats>>), so a call of `codecs::encode` or
+`codecs::decode` reports either category, and a program that tells refusals
 apart compares with the enumeration of the category it is in
 (`error_code::category()` says which; each enumeration compares equal only to
 its own):
@@ -83,24 +83,22 @@ its own):
 |===
 |Refusal |Value |Category
 
-|An `spki` or a `pkcs8` that is not the one encoding: another curve's
-identifier, BER where DER is required, a byte left over, PKCS#8 version 2, a
+|An `spki` or a `pkcs8` within the pair's bound that is not the one encoding:
+another curve's identifier, BER where DER is required, a byte left over, a
 point or a scalar the key refuses, a PKCS#8 whose public key is not its
 scalar's
 |`crypto::error::invalid_encoding` |`webcpp.crypto`
-|A PEM whose payload is longer than its inner format's longest encoding (an RSA
-key's SPKI read as P-256's)
-|`crypto::error::invalid_encoding` |`webcpp.crypto`
-|A public key's `raw` of a size its form does not have, a point that is not on
-the curve, a compressed x that is no point's or not below p
+|A public key's `raw` of a size its form does not have, within the bound, a point
+that is not on the curve, a compressed x that is no point's or not below p
 |`crypto::error::invalid_public_key` |`webcpp.crypto`
-|A key pair's `raw` of another size than 32 bytes, or a secret key that is
-zero or not below the order
+|A key pair's `raw` shorter than 32 bytes (a longer one is `input_too_long`), or a
+secret key that is zero or not below the order
 |`crypto::error::invalid_key_size`, `invalid_secret_key` |`webcpp.crypto`
 |A key pair's decode whose `from_secret` fails: secp256k1's signing context
 without entropy, a backend's failure (P-256's PKCS#8 on BearSSL)
 |`crypto::error::entropy_unavailable`, `backend_failure` |`webcpp.crypto`
-|A signature's `raw` of another size; a `der` that is not strict DER; a
+|A signature's `raw` shorter than its size (a longer one is `input_too_long`); a
+`der` that is not strict DER; a
 signature given to `der` or `low_s()` whose r or s is 0 or not below n
 |`crypto::error::invalid_signature` |`webcpp.crypto`
 |A moved-from key pair given to a private format
@@ -115,7 +113,19 @@ encoding
 |`codecs::error::invalid_character`, `invalid_padding` |`webcpp.codecs`
 |A span or a fixed token shorter than the exact encoding
 |`codecs::error::output_too_small` |`webcpp.codecs`
-|An input past a bound codecs checks
+|An input longer than the pair's bound, `formats::max_decode_input_size<Format, T>`,
+on every path: a DER or a raw input past it (an RSA key's SPKI given to P-256's
+`spki`, an Ed25519 or X25519 PKCS#8 version 2 of 83 bytes given to `pkcs8`, whose
+bound is 48), and a PEM whose payload is past its inner format's bound (the same key
+as `pem(spki)`), checked before the value codec reads a byte. A pair's bound is
+its longest encoding, the cell of the table in <<crypto-key-formats-table>>
+(a PEM's is its inner format's): Ed25519's and X25519's public key `raw` 32 and
+`spki` 44, their key pair `raw` 32 and `pkcs8` 48, Ed25519's signature `raw` 64;
+P-256's public key `raw` 65 (33 for `raw(formats::compressed)`) and `spki` 91
+(59), its key pair `raw` 32 and `pkcs8` 138, its signature `raw` 64 and `der` 72;
+secp256k1's public key `raw` 65 (33) and `spki` 88 (56), its x-only key `raw`
+32, its key pair `raw` 32 and `pkcs8` 135, its ECDSA signature `raw` 64 and `der`
+72, its recoverable signature `raw` 65 and its Schnorr signature `raw` 64
 |`codecs::error::input_too_long` |`webcpp.codecs`
 |A Base58Check text (a WIF key, an address) whose checksum differs, through
 webcpp::hash's `base58_with_checksum`

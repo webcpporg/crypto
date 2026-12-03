@@ -6,14 +6,14 @@
 
 // node's crypto module as an outside oracle of secp256k1's formats, on Emscripten under node
 // (WebCrypto has no secp256k1, so node's own module is the oracle the spec names). From a printed
-// seed, 64 key pairs, each made by crypto::decode of 32 random bytes in formats::raw:
+// seed, 64 key pairs, each made by codecs::decode of 32 random bytes in formats::raw:
 //
-// - node's createPrivateKey imports crypto::encode(formats::pkcs8, ...)'s bytes, and its export
+// - node's createPrivateKey imports codecs::encode(formats::pkcs8, ...)'s bytes, and its export
 //   as "pkcs8" equals them, byte for byte; createPublicKey of that private key exports as "spki"
-//   the bytes crypto::encode(formats::spki, ...) gives, the uncompressed point, secp256k1's
+//   the bytes codecs::encode(formats::spki, ...) gives, the uncompressed point, secp256k1's
 //   default (design R1). Two checks.
 // - node's createPublicKey imports the SPKI in each point form, uncompressed and compressed, and
-//   exports it unchanged; crypto::decode reads node's exports back to the same key pair and key.
+//   exports it unchanged; codecs::decode reads node's exports back to the same key pair and key.
 //   One check.
 //
 // n counts the checks that agree, 3 per key pair, 192 in all. The program prints
@@ -41,7 +41,7 @@
 
 namespace {
 
-namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace secp = webcpp::crypto::curves::secp256k1;
 
@@ -126,7 +126,7 @@ secp::keypair draw(std::mt19937_64& generator) {
         for (auto& octet : secret) {
             octet = static_cast<std::uint8_t>(generator());
         }
-        auto made = crypto::decode<secp::keypair>(formats::raw, secret);
+        auto made = codecs::decode<secp::keypair>(formats::raw, secret);
         if (made) {
             return std::move(*made);
         }
@@ -139,9 +139,9 @@ std::size_t agreed_on(secp::keypair const& pair) {
     if (!BOOST_TEST(key.has_value())) {
         return 0;
     }
-    auto const pkcs8 = bytes_of(crypto::encode(formats::pkcs8, pair));
-    auto const spki = bytes_of(crypto::encode(formats::spki, *key));
-    auto const compressed_spki = bytes_of(crypto::encode(formats::spki(formats::compressed), *key));
+    auto const pkcs8 = bytes_of(codecs::encode(formats::pkcs8, pair));
+    auto const spki = bytes_of(codecs::encode(formats::spki, *key));
+    auto const compressed_spki = bytes_of(codecs::encode(formats::spki(formats::compressed), *key));
     std::size_t agreed = 0;
 
     auto const node_private = through_node(node_pkcs8, pkcs8);
@@ -151,9 +151,9 @@ std::size_t agreed_on(secp::keypair const& pair) {
 
     auto const node_spki_bytes = through_node(node_spki, spki);
     auto const node_compressed = through_node(node_spki, compressed_spki);
-    auto const pair_back = crypto::decode<secp::keypair>(formats::pkcs8, node_private);
-    auto const key_back = crypto::decode<secp::public_key>(formats::spki, node_spki_bytes);
-    auto const compressed_back = crypto::decode<secp::public_key>(formats::spki, node_compressed);
+    auto const pair_back = codecs::decode<secp::keypair>(formats::pkcs8, node_private);
+    auto const key_back = codecs::decode<secp::public_key>(formats::spki, node_spki_bytes);
+    auto const compressed_back = codecs::decode<secp::public_key>(formats::spki, node_compressed);
     bool const read_back = node_spki_bytes == spki && node_compressed == compressed_spki &&
                            pair_back.has_value() && pair_back->public_key().has_value() &&
                            *pair_back->public_key() == *key && key_back.has_value() &&

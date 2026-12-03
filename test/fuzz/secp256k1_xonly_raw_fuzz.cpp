@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of the x-only key's raw decoder (curves/secp256k1/formats.hpp): every input is
-// decoded as a BIP340 x-only key, by default and as raw(xonly), through crypto::decode, with no
+// decoded as a BIP340 x-only key, by default and as raw(xonly), through codecs::decode, with no
 // heap; what decodes encodes back to the same bytes (target.hpp's fuzz_decode), and both forms
 // decode alike.
 
@@ -26,9 +26,9 @@ extern "C" int LLVMFuzzerTestOneInput(std::uint8_t const* data, std::size_t size
     std::span<std::uint8_t const> const input{data, size};
     webcpp::crypto::test::fuzz_decode<secp::xonly_public_key>(formats::raw, input);
     webcpp::crypto::test::fuzz_decode<secp::xonly_public_key>(formats::raw(formats::xonly), input);
-    auto const by_default = webcpp::crypto::decode<secp::xonly_public_key>(formats::raw, input);
+    auto const by_default = webcpp::codecs::decode<secp::xonly_public_key>(formats::raw, input);
     auto const by_name =
-        webcpp::crypto::decode<secp::xonly_public_key>(formats::raw(formats::xonly), input);
+        webcpp::codecs::decode<secp::xonly_public_key>(formats::raw(formats::xonly), input);
     webcpp::crypto::test::fuzz_detail::expect(
         by_default.has_value() == by_name.has_value() &&
             (by_default ? *by_default == *by_name : by_default.error() == by_name.error()),

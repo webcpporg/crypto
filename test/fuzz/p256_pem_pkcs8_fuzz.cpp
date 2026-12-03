@@ -5,9 +5,10 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of P-256's PEM of a PKCS#8 (curves/p256/formats.hpp): every input is a text
-// decoded in place through crypto::decode, a secret format, with no heap; what decodes encodes
-// back to the text's lines as the armor writes them, and the decode's buffer of the PKCS#8's
-// decode bound is wiped on every path (target.hpp's fuzz_decode).
+// decoded in place through codecs::decode, codecs' over, a secret format, with no heap; what
+// decodes encodes back to the text's lines as the armor writes them, and codecs' intermediate, the
+// payload's bytes, is wiped on every path within the PKCS#8's decode bound, none made past it,
+// input_too_long (target.hpp's fuzz_decode).
 
 #include "target.hpp"
 

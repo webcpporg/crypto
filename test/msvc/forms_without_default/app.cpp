@@ -8,6 +8,7 @@
 // test/messages/forms_without_default.
 #include "../../support/formats_toy.hpp"
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/formats.hpp>
 
 /** The toy key's spki with the compressed form alone, the default left out. */
@@ -18,7 +19,8 @@ struct webcpp::crypto::detail::forms_of<webcpp::crypto::formats::spki_t<>,
 };
 
 int main() {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
-    auto const encoded = crypto::encode(crypto::formats::spki, crypto::test::toy_key{});
+    auto const encoded = codecs::encode(crypto::formats::spki, crypto::test::toy_key{});
     return encoded ? 0 : 1;
 }

@@ -11,9 +11,9 @@
 //   scalar, its public point d * G computed by OpenSSL's EC_POINT_mul, then OSSL_PARAM_BLD and
 //   EVP_PKEY_fromdata), OpenSSL's point equal to ours; a random 32-byte digest; OpenSSL signs it
 //   with RFC 6979's nonce over SHA-256 (the parameters `nonce-type` 1 and `digest` "SHA256",
-//   OpenSSL 3.2 and later), and its DER signature through crypto::decode of formats::der, made low
+//   OpenSSL 3.2 and later), and its DER signature through codecs::decode of formats::der, made low
 //   S by low_s, equals the bytes of sign(ecdsa_sha256, prehashed{digest}), which signs low S;
-//   OpenSSL verifies crypto::encode(formats::der, ...) of ours, and crypto::verify accepts
+//   OpenSSL verifies codecs::encode(formats::der, ...) of ours, and crypto::verify accepts
 //   OpenSSL's as it signed it, high S or low.
 // - ECDH: two random key pairs; EVP_PKEY_derive of the first with the second's public key equals
 //   agree.
@@ -79,6 +79,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace p256 = webcpp::crypto::curves::p256;
 namespace test = webcpp::test;
@@ -350,13 +351,13 @@ bool signature_case(std::mt19937_64& generator, std::size_t index) {
     bool const same_point =
         BOOST_TEST(openssl_point(key.get()) == bytes_of(public_key->uncompressed()));
     bytes const theirs_der = openssl_sign(key.get(), digest);
-    auto const theirs = crypto::decode<p256::ecdsa_signature>(formats::der, theirs_der);
+    auto const theirs = codecs::decode<p256::ecdsa_signature>(formats::der, theirs_der);
     auto const theirs_low = theirs ? theirs->low_s() : theirs;
     bool const same_signature =
         BOOST_TEST(theirs_low.has_value()) && BOOST_TEST(*theirs_low == *ours);
     std::array<std::uint8_t, formats::max_encoded_size<formats::der_t, p256::ecdsa_signature>>
         der{};
-    auto const der_size = crypto::encode(formats::der, *ours, std::span(der));
+    auto const der_size = codecs::encode(formats::der, *ours, std::span(der));
     bool const openssl_verifies_ours =
         BOOST_TEST(der_size.has_value()) &&
         BOOST_TEST(openssl_verifies(key.get(), std::span(der).first(*der_size), digest));
@@ -504,7 +505,7 @@ bytes openssl_compressed_spki(EVP_PKEY* key) {
 /** The bytes of a crypto encoding, or nothing. */
 template <class Format, class Value>
 bytes ours(Format const& format, Value const& value) {
-    auto const encoded = crypto::encode(format, value);
+    auto const encoded = codecs::encode(format, value);
     if (!BOOST_TEST(encoded.has_value())) {
         return {};
     }
@@ -519,7 +520,7 @@ bytes ours(Format const& format, Value const& value) {
 bool compressed_agrees(EVP_PKEY const* key, p256::public_key const& public_key) {
     bytes const theirs = openssl_compressed(key);
     auto const own = public_key.compressed();
-    auto const decoded = crypto::decode<p256::public_key>(formats::raw, theirs);
+    auto const decoded = codecs::decode<p256::public_key>(formats::raw, theirs);
     return BOOST_TEST(theirs == bytes_of(own)) &&
            BOOST_TEST(ours(formats::raw(formats::compressed), public_key) == theirs) &&
            BOOST_TEST(decoded.has_value() && *decoded == public_key) &&
@@ -533,14 +534,14 @@ bool theirs_decode(EVP_PKEY* key) {
     bytes const their_pkcs8 = openssl_pkcs8(key);
     std::string const their_public_pem = openssl_public_pem(key);
     std::string const their_private_pem = openssl_private_pem(key);
-    auto const from_spki = crypto::decode<p256::public_key>(formats::spki, their_spki);
+    auto const from_spki = codecs::decode<p256::public_key>(formats::spki, their_spki);
     auto const from_compressed_spki =
-        crypto::decode<p256::public_key>(formats::spki(formats::compressed), their_compressed_spki);
-    auto const from_pkcs8 = crypto::decode<p256::keypair>(formats::pkcs8, their_pkcs8);
+        codecs::decode<p256::public_key>(formats::spki(formats::compressed), their_compressed_spki);
+    auto const from_pkcs8 = codecs::decode<p256::keypair>(formats::pkcs8, their_pkcs8);
     auto const from_public_pem =
-        crypto::decode<p256::public_key>(formats::pem(formats::spki), their_public_pem);
+        codecs::decode<p256::public_key>(formats::pem(formats::spki), their_public_pem);
     auto const from_private_pem =
-        crypto::decode<p256::keypair>(formats::pem(formats::pkcs8), their_private_pem);
+        codecs::decode<p256::keypair>(formats::pem(formats::pkcs8), their_private_pem);
     auto const text_of = [](bytes const& encoded) {
         return std::string(encoded.begin(), encoded.end());
     };
@@ -608,7 +609,7 @@ bool formats_case(std::mt19937_64& generator, std::size_t index) {
 
 /** The point crypto decodes from an encoded point, uncompressed, or nothing when it refuses it. */
 bytes crypto_decoded_point(std::span<std::uint8_t const> encoded) {
-    auto const decoded = crypto::decode<p256::public_key>(formats::raw, encoded);
+    auto const decoded = codecs::decode<p256::public_key>(formats::raw, encoded);
     if (!decoded) {
         BOOST_TEST(decoded.error() == crypto::error::invalid_public_key);
         return {};

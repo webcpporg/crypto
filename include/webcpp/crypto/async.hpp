@@ -1200,7 +1200,7 @@ auto async_verify(Executor const& completion_executor,
  * @param verification_policy `crypto::verification_policies::low_s_only` or `any_s`.
  * @param signature_value The signature, r then s (IEEE P1363's form, WebCrypto's); bytes from a
  * peer are made into one by `curves::p256::ecdsa_signature::from_bytes`, and DER by
- * `crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)`.
+ * `codecs::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)`.
  * @param signing_input The signed message, or `crypto::signing_schemes::prehashed{digest}`, its
  * 32-byte SHA-256 digest.
  * @param public_key The signer's public key, validated when it was made.

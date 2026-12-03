@@ -223,26 +223,32 @@ crypto-run signing_namespaces : signing_namespaces_test.cpp
 crypto-run formats_vocabulary : formats_vocabulary_test.cpp ;
 # The verbs over the tests' toy type (support/formats_toy.hpp): every form
 # gives one encoding, nothing on the heap, strict decoding, secret results
-# wiped when moved from, the two bounds and check_bounds, a moved-from key
-# pair refused, a type crypto does not own passed to codecs untouched; the
-# wipes through secure's seam (support/wipe_record.hpp).
+# wiped when moved from, the two bounds and check_bounds, each pair's largest
+# valid input decoded and one byte more input_too_long on every path, a
+# moved-from key pair refused, crypto's declaration to codecs, the members as
+# codecs' verbs in values, errors and noexcept, a type crypto does not own
+# passed to codecs untouched and a format that is not crypto's refused on a
+# crypto type; the wipes through secure's seam (support/wipe_record.hpp).
 crypto-run formats_verbs : formats_verbs_test.cpp
   : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
-# The in-place PEM decode over the toy (design R24): the text OpenSSL writes,
-# its CRLF form and one without the final line feed, no heap where codecs'
-# decode of a std::string_view has one, the armor's refusals, a payload past
-# the decode bound (an RSA key's) invalid_encoding, the DER buffer wiped after
-# a pkcs8, the guard held for a private format alone, the same values and
-# errors as codecs::decode.
+# PEM over the toy through codecs' over, in place: the text OpenSSL writes,
+# its CRLF form and one without the final line feed, no heap through
+# codecs::decode or the member, the armor's refusals, a payload
+# past the decode bound (an RSA key's) input_too_long as its DER is, codecs'
+# intermediate wiped after a pkcs8 and none made past the bound, codecs' guard
+# held for a private format alone, the same values and errors on every path,
+# each pair's label in its format's type, another label invalid_prefix.
 crypto-run formats_pem : formats_pem_test.cpp
   : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
 # The room for JWK (design R17): a stand-in text format of the tests' own,
-# added to a copy of the list, through crypto::encode and crypto::decode with
-# no change to either.
+# added to a copy of the list and to the list of a key of the tests' own,
+# through codecs::encode and codecs::decode and crypto's declaration to codecs
+# with no change to any of them; the toy key, whose list lacks it, refuses it.
 crypto-run formats_stand_in : formats_stand_in_test.cpp ;
 # The table of the valid pairs (design D4): every format of detail::all_formats
-# with every point form over every type of the table, codecs' concepts and
-# crypto's check agreeing, against doc/tables/crypto.json's formats section,
+# with every point form over every type of the table, codecs' concepts, which
+# crypto's declaration governs, and the compositions of each format, each PEM
+# pair's exact capacity, against doc/tables/crypto.json's formats section,
 # read at run time from the directory WEBCPP_TEST_CRYPTO_TABLES gives (quoted,
 # with forward slashes, preopened on WASI), from which generate.py writes the
 # guide's table.
@@ -457,7 +463,8 @@ crypto-run secp256k1_wycheproof : secp256k1_wycheproof_test.cpp
 crypto-run secp256k1_ecdh : secp256k1_ecdh_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
-# The parsed public key in both SEC1 forms, and its refusals.
+# The parsed public key in both SEC1 forms, and its refusals (input_too_long
+# past raw's decode bound).
 crypto-run secp256k1_keys : secp256k1_keys_test.cpp : <library>/third_party//secp256k1 ;
 # Recoverable ECDSA signatures, libsecp256k1's edge cases, and hedged ECDSA.
 crypto-run secp256k1_recovery : secp256k1_recovery_test.cpp : <library>/third_party//secp256k1 ;
@@ -479,9 +486,11 @@ crypto-run secp256k1_tweak : secp256k1_tweak_test.cpp : <library>/third_party//s
 # uncompressed by default, decoding a stored compressed one; the x-only key's
 # raw; the key pair's raw and pkcs8; the signatures' raw and the ECDSA one's
 # DER), the generator's key, 64 seeded key pairs, a Nostr key, the strict
-# decoders' refusals, Wycheproof's ECDH SPKIs and ECDSA keys, PEM through
-# codecs' armor; the key pair's decode with a memory resource into an arena;
-# a throwing resource's unwinding through pem(pkcs8), its buffers wiped.
+# decoders' refusals, input_too_long past each pair's bound and its largest
+# valid input decoded, Wycheproof's ECDH SPKIs and ECDSA keys, PEM through
+# codecs' armor; the key pair's decode with a memory resource into an arena,
+# its refusals at the bounds as codecs::decode's; a throwing resource's
+# unwinding through pem(pkcs8), its buffers wiped.
 crypto-run secp256k1_formats : secp256k1_formats_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//wycheproof
     <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
@@ -653,7 +662,8 @@ crypto-run p256_keys_bearssl : p256_keys_bearssl_test.cpp
 # and its refusals, low S checked and normalized, DER both ways and its strict
 # decoder.
 crypto-run p256_ecdsa_bearssl : p256_ecdsa_bearssl_test.cpp : <library>/third_party//bearssl ;
-# Wycheproof's P-256 SHA-256 ECDSA vectors, raw (IEEE P1363) and DER.
+# Wycheproof's P-256 SHA-256 ECDSA vectors, raw (IEEE P1363) and DER (a DER
+# past 72 bytes input_too_long).
 crypto-run p256_wycheproof_bearssl : p256_wycheproof_bearssl_test.cpp
   : <library>/third_party//bearssl <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
@@ -662,10 +672,11 @@ crypto-run p256_wycheproof_bearssl : p256_wycheproof_bearssl_test.cpp
 crypto-run p256_ecdh_bearssl : p256_ecdh_bearssl_test.cpp
   : <library>/third_party//bearssl <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
-# P-256's formats on BearSSL: every pair of design D4 in every form, the
-# compressed point's square root, BearSSL's own PKCS#8 encoder as an oracle of
-# the layout, the strict decoders' refusals, Wycheproof's compressed points,
-# ECDH SPKIs and PEMs and ECDSA DER, PEM through codecs' armor.
+# P-256's formats on BearSSL: every pair of design D4 in every form, each
+# pair's largest valid input and one byte more input_too_long, the compressed
+# point's square root, BearSSL's own PKCS#8 encoder as an oracle of the layout,
+# the strict decoders' refusals, Wycheproof's compressed points, ECDH SPKIs and
+# PEMs and ECDSA DER, PEM through codecs' armor, an RSA key's input_too_long.
 crypto-run p256_formats_bearssl : p256_formats_bearssl_test.cpp
   : <library>/third_party//bearssl <library>/third_party//wycheproof
     <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
@@ -784,11 +795,13 @@ crypto-run oracle_25519_corrupted : oracle_25519_test.cpp
 
 # RFC 8410's SPKI and PKCS#8 for Ed25519 and X25519, and PEM, on libsodium
 # (design D30): RFC 8410's own keys, round trips of random keys, every
-# malformed input refused with invalid_encoding and nothing written. OpenSSL's
+# malformed input refused with invalid_encoding, or input_too_long past the
+# pair's decode bound, and nothing written. OpenSSL's
 # i2d_PUBKEY, i2d_PrivateKey and PEM writers as an outside oracle on native,
 # wasip2 and wasip3 (linked in the test alone), and node's WebCrypto importKey
 # and exportKey on Emscripten (the JSPI link, for EM_ASYNC_JS): 200 seeded
-# cases per curve each.
+# cases per curve each. An input past a pair's decode bound is input_too_long,
+# each pair's largest valid input decodes.
 crypto-run formats_ed25519_sodium : formats_ed25519_sodium_test.cpp
   : <library>/third_party//sodium <library>/third_party//wycheproof
     <library>/webcpp//boost_json <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;

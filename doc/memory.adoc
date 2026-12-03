@@ -24,7 +24,7 @@ open's), `fill`, the signatures (hedged and recoverable too), `agree`,
 `agree_hashed`, `agree_point`, the verifications, `recover`, `public_key::from_bytes`
 and the public key's byte forms, the tweaks and negations,
 `public_key_combine` (in a `workspace` the caller lends), the formats'
-`crypto::encode` and `crypto::decode` (a key pair decoded from `formats::raw`,
+`codecs::encode` and `codecs::decode` (a key pair decoded from `formats::raw`,
 `formats::pkcs8` or its PEM is made as `from_secret` makes one, its context the
 one allocation above, from `std::pmr::get_default_resource()`, or, with
 `keypair::decode(format, input, resource)`, from the resource the program
@@ -52,7 +52,7 @@ and a key never should be.
 *Example.* A key pair whose context comes from an arena on the stack, through a
 resource that counts what it gives, then read back from its PKCS#8 into the
 same arena with `keypair::decode(crypto::formats::pkcs8, bytes, resource)`, the
-decode that takes the program's resource (`crypto::decode` and the decode
+decode that takes the program's resource (`codecs::decode` and the decode
 without a resource take the context from `std::pmr::get_default_resource()`):
 
 [source,cpp]

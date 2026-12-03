@@ -11,10 +11,10 @@
  91 bytes, which OpenSSL's `i2d_PUBKEY` and WebCrypto's `exportKey("spki")` write, or 59 around the
  compressed point; a key pair's `formats::raw`, its secret scalar, and `formats::pkcs8`, RFC 5208
  around RFC 5915's ECPrivateKey with its public key and no parameters, 138 bytes, both secret;
- `formats::pem` of either DER, through codecs' armor; and a signature's `formats::raw`, r then s,
- 64 bytes, and `formats::der`, strict DER, 8 to 72 bytes. Each is a `codecs::value_codec`, which
- `crypto::encode`, `crypto::decode`, codecs' verbs and the types' members `encode` and `decode`,
- defined here, call.
+ `formats::pem` of either DER, through codecs' `basic_armor`, its label in its type; and a
+ signature's `formats::raw`, r then s, 64 bytes, and `formats::der`, strict DER, 8 to 72 bytes. Each
+ is a `codecs::value_codec`, which codecs' verbs, `codecs::encode` and `codecs::decode`, and the
+ types' members `encode` and `decode`, defined here, call.
 
  Each decoder accepts exactly what its encoder writes (design D30); a format named without a point
  form decodes both forms, the uncompressed and the compressed. A compressed point is decoded
@@ -23,7 +23,7 @@
  checked as every point is (design R16, as the owner amended it on 2026-12-01).
 
  The key pair's private formats exist on a backend whose secret is in the program; on a backend
- whose key pairs live in WebCrypto (`detail::asynchronous_backend_v`), `crypto::encode` refuses
+ whose key pairs live in WebCrypto (`detail::asynchronous_backend_v`), codecs' verbs refuse
  them, naming WebCrypto's `exportKey` (design D7). A signature, which names no backend, is
  converted to and from DER on the family's default, BearSSL on every target.
 
@@ -176,7 +176,7 @@ template <class Backend>
 struct formats_of<curves::p256::basic_public_key<Backend>> {
     /** Its formats. */
     using type =
-        format_list<formats::raw_t<>, formats::spki_t<>, formats::pem_t<formats::spki_t<>>>;
+        codecs::format_list<formats::raw_t<>, formats::spki_t<>, formats::pem_t<formats::spki_t<>>>;
 };
 
 /**
@@ -210,14 +210,15 @@ struct forms_of<formats::spki_t<>, curves::p256::basic_public_key<Backend>> {
 template <class Backend>
 struct formats_of<curves::p256::basic_keypair<Backend>> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>, formats::pkcs8_t, formats::pem_t<formats::pkcs8_t>>;
+    using type =
+        codecs::format_list<formats::raw_t<>, formats::pkcs8_t, formats::pem_t<formats::pkcs8_t>>;
 };
 
 /** A P-256 ECDSA signature has `raw`, r then s, and `der` (design D6). */
 template <>
 struct formats_of<curves::p256::ecdsa_signature> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>, formats::der_t>;
+    using type = codecs::format_list<formats::raw_t<>, formats::der_t>;
 };
 
 /**
@@ -824,63 +825,63 @@ static_assert(::webcpp::crypto::detail::check_bounds<
 namespace webcpp::crypto::curves::p256 {
 
 /**
- * Encodes the key in `format`: the member form of `crypto::encode`.
+ * Encodes the key in `format`: the member form of `codecs::encode`.
  *
  * @tparam Format The format's type.
  * @param format The format.
- * @return What `crypto::encode(format, *this)` returns.
+ * @return What `codecs::encode(format, *this)` returns.
  */
 template <class Backend>
 template <class Format>
 auto basic_public_key<Backend>::encode(Format const& format) const
     noexcept(detail::encode_is_noexcept<Format, basic_public_key>()) {
-    return crypto::encode(format, *this);
+    return codecs::encode(format, *this);
 }
 
 /**
- * Decodes a public key from `input` in `format`: the member form of `crypto::decode`.
+ * Decodes a public key from `input` in `format`: the member form of `codecs::decode`.
  *
  * @tparam Format The format's type.
  * @tparam Input The input's type.
  * @param format The format.
  * @param input The encoding.
- * @return What `crypto::decode<basic_public_key>(format, input)` returns.
+ * @return What `codecs::decode<basic_public_key>(format, input)` returns.
  */
 template <class Backend>
 template <class Format, class Input>
 auto basic_public_key<Backend>::decode(Format const& format, Input const& input) noexcept(
     detail::decode_is_noexcept<basic_public_key, Format, Input>()) {
-    return crypto::decode<basic_public_key>(format, input);
+    return codecs::decode<basic_public_key>(format, input);
 }
 
 /**
- * Encodes the key pair in `format`: the member form of `crypto::encode`.
+ * Encodes the key pair in `format`: the member form of `codecs::encode`.
  *
  * @tparam Format The format's type.
  * @param format The format.
- * @return What `crypto::encode(format, *this)` returns.
+ * @return What `codecs::encode(format, *this)` returns.
  */
 template <class Backend>
 template <class Format>
 auto basic_keypair<Backend>::encode(Format const& format) const
     noexcept(detail::encode_is_noexcept<Format, basic_keypair>()) {
-    return crypto::encode(format, *this);
+    return codecs::encode(format, *this);
 }
 
 /**
- * Decodes a key pair from `input` in `format`: the member form of `crypto::decode`.
+ * Decodes a key pair from `input` in `format`: the member form of `codecs::decode`.
  *
  * @tparam Format The format's type.
  * @tparam Input The input's type.
  * @param format The format.
  * @param input The encoding.
- * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+ * @return What `codecs::decode<basic_keypair>(format, input)` returns.
  */
 template <class Backend>
 template <class Format, class Input>
 auto basic_keypair<Backend>::decode(Format const& format, Input const& input) noexcept(
     detail::decode_is_noexcept<basic_keypair, Format, Input>()) {
-    return crypto::decode<basic_keypair>(format, input);
+    return codecs::decode<basic_keypair>(format, input);
 }
 
 }  // namespace webcpp::crypto::curves::p256

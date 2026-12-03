@@ -9,10 +9,12 @@
 #define WEBCPP_TEST_CRYPTO_TOY_FORMATS_UNDECLARED
 #include "../../support/formats_toy.hpp"
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/formats.hpp>
 
 int main() {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
-    auto const encoded = crypto::encode(crypto::formats::raw, crypto::test::toy_key{});
+    auto const encoded = codecs::encode(crypto::formats::raw, crypto::test::toy_key{});
     return encoded ? 0 : 1;
 }

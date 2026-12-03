@@ -8,10 +8,12 @@
 # lane fuzz, on webcpp::codecs' model (its test/fuzz/), one target per decoder,
 # each <name>_fuzz.cpp a libFuzzer target whose checks are target.hpp's: no
 # crash, no heap, what decodes encodes back to the input (a PEM to its lines
-# ended by line feeds), and, for a secret format, every buffer of crypto's
-# wiped. The tests' toy PEM and hash's Base58Check (hash's design D4: hash has
-# no fuzz lane of its own) come first; each curve adds one target per decoder,
-# its corpus, its line below and its name to the lane.
+# ended by line feeds), an input past its pair's decode bound input_too_long,
+# and, for a secret format, every wipe leaving zero bytes, a PEM's intermediate
+# in codecs' over wiped and none made past the bound. The tests' toy PEM and
+# hash's Base58Check (hash's design D4: hash has no fuzz lane of its own) come
+# first; each curve adds one target per decoder, its corpus, its line below and
+# its name to the lane.
 project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp regex ;
@@ -89,7 +91,8 @@ crypto-fuzz base58_with_checksum : <library>/webcpp/hash//base58_with_checksum ;
 # bytes, a key pair's seed and a signature's 64 bytes, one target for the
 # three; spki; pkcs8, its version 2 (30 51, 83 bytes, and RFC 8410's with an
 # attribute) among them; pem(spki) and pem(pkcs8), with CRLF lines, without the
-# final line feed and with explanatory text before BEGIN.
+# final line feed and with explanatory text before BEGIN, and pem(pkcs8) of 84
+# zero bytes, past the bound and the size of the armor's own wiped state.
 crypto-fuzz ed25519_raw : <library>/third_party//sodium ;
 crypto-fuzz ed25519_spki : <library>/third_party//sodium ;
 crypto-fuzz ed25519_pkcs8 : <library>/third_party//sodium ;
@@ -103,7 +106,8 @@ crypto-fuzz ed25519_pem_pkcs8 : <library>/third_party//sodium ;
 # public key's 32 bytes and a key pair's secret key, one target for the two;
 # spki; pkcs8, its version 2 (30 51, 83 bytes) among them; pem(spki) and
 # pem(pkcs8), with CRLF lines, without the final line feed and with
-# explanatory text before BEGIN.
+# explanatory text before BEGIN, and pem(pkcs8) of 84 zero bytes, past the
+# bound and the size of the armor's own wiped state.
 crypto-fuzz x25519_raw : <library>/third_party//sodium ;
 crypto-fuzz x25519_spki : <library>/third_party//sodium ;
 crypto-fuzz x25519_pkcs8 : <library>/third_party//sodium ;
@@ -121,7 +125,8 @@ crypto-fuzz x25519_pem_pkcs8 : <library>/third_party//sodium ;
 # forms; pkcs8, the 150 bytes with [0] parameters and the 67 without the public
 # key among them; der, a signature's strict DER and its raw 64 bytes; pem(spki)
 # and pem(pkcs8), with CRLF lines, without the final line feed and with
-# explanatory text before BEGIN, an RSA key's PEM among them.
+# explanatory text before BEGIN, an RSA key's PEM among them, and pem(pkcs8) of
+# 84 zero bytes, within the bound and the size of the armor's own wiped state.
 crypto-fuzz p256_raw : <library>/third_party//bearssl ;
 crypto-fuzz p256_spki : <library>/third_party//bearssl ;
 crypto-fuzz p256_pkcs8 : <library>/third_party//bearssl ;
@@ -140,9 +145,11 @@ crypto-fuzz p256_pem_pkcs8 : <library>/third_party//bearssl ;
 # the one without it and [0] parameters among them; der, a signature's strict
 # DER and the three signatures' raw; pem(spki) and pem(pkcs8), with CRLF
 # lines, without the final line feed and with explanatory text before BEGIN,
-# an RSA key's PEM among them. A key pair's signing context comes from the
-# default memory resource, which the key pair targets set to blocks of their
-# own (secp256k1_resource.hpp), so that nothing is on the heap.
+# an RSA key's PEM among them, and pem(pkcs8) of 84 zero bytes, within the
+# bound and the size of the armor's own wiped state. A key pair's signing
+# context comes from the default memory resource, which the key pair targets
+# set to blocks of their own (secp256k1_resource.hpp), so that nothing is on
+# the heap.
 crypto-fuzz secp256k1_raw : <library>/third_party//secp256k1 ;
 crypto-fuzz secp256k1_xonly_raw : <library>/third_party//secp256k1 ;
 crypto-fuzz secp256k1_spki : <library>/third_party//secp256k1 ;

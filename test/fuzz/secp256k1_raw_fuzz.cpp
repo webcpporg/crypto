@@ -6,7 +6,7 @@
 
 // The fuzz target of secp256k1's raw decoders (curves/secp256k1/formats.hpp): every input is
 // decoded as a public key's point, compressed (33 bytes) and uncompressed (65 bytes), and as a key
-// pair's secret key, a secret format, through crypto::decode, with no heap (the key pair's context
+// pair's secret key, a secret format, through codecs::decode, with no heap (the key pair's context
 // from secp256k1_resource.hpp's blocks); what decodes encodes back to the same bytes, and the key
 // pair's buffers are wiped (target.hpp's fuzz_decode); the default form decodes as the named form
 // of the input's size (its same_as_named).

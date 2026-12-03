@@ -8,16 +8,17 @@
 // test/messages/pem_decode_from_bytes.
 #include "../../support/formats_toy.hpp"
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/formats.hpp>
 
 #include <array>
 #include <cstdint>
-#include <span>
 
 int main() {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
     std::array<std::uint8_t, 4> const bytes{};
-    auto const decoded = crypto::decode<crypto::test::toy_key>(
-        crypto::formats::pem(crypto::formats::spki), std::span<std::uint8_t const>(bytes));
+    auto const decoded =
+        codecs::decode<crypto::test::toy_key>(crypto::formats::pem(crypto::formats::spki), bytes);
     return decoded ? 0 : 1;
 }

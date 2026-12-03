@@ -5,8 +5,8 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // RFC 6979's P-256 key in the files other programs read: its public key written as PEM SPKI with
-// crypto::encode, the text OpenSSL reads and whose DER a WebCrypto peer's importKey("spki") reads,
-// printed and read back with crypto::decode; its compressed point, 33 bytes, printed and read back
+// codecs::encode, the text OpenSSL reads and whose DER a WebCrypto peer's importKey("spki") reads,
+// printed and read back with codecs::decode; its compressed point, 33 bytes, printed and read back
 // with formats::raw, which takes either point; its key pair written as PEM PKCS#8 for the program's
 // own key file, a secret result never printed, and read back. The key is RFC 6979's published one,
 // so that the output is fixed: a real program draws its own.
@@ -20,7 +20,7 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace p256 = webcpp::crypto::curves::p256;
 
@@ -29,12 +29,12 @@ namespace {
 // The public key as PEM SPKI, printed as a configuration file holds it, and read back from that
 // text: the same point.
 bool public_key_to_pem(p256::public_key const& key) {
-    auto const text = crypto::encode(formats::pem(formats::spki), key);
+    auto const text = codecs::encode(formats::pem(formats::spki), key);
     if (!text) {
         return false;
     }
     std::printf("%.*s", static_cast<int>(text->view().size()), text->view().data());
-    auto const back = crypto::decode<p256::public_key>(formats::pem(formats::spki), text->view());
+    auto const back = codecs::decode<p256::public_key>(formats::pem(formats::spki), text->view());
     return back && *back == key;
 }
 
@@ -81,7 +81,7 @@ int main() {
         0x57, 0x67, 0xb1, 0xd6, 0x93, 0x4e, 0x50, 0xc3, 0xdb, 0x36, 0xe8,
         0x9b, 0x12, 0x7b, 0x8a, 0x62, 0x2b, 0x12, 0x0f, 0x67, 0x21,
     };
-    auto const key_pair = crypto::decode<p256::keypair>(formats::raw, scalar);
+    auto const key_pair = codecs::decode<p256::keypair>(formats::raw, scalar);
     auto const key = key_pair ? key_pair->public_key() : key_pair.error();
     if (!key || !public_key_to_pem(*key) || !compressed_point(*key) ||
         !key_pair_to_pem(*key_pair)) {

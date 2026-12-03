@@ -6,13 +6,15 @@
 
 // secp256k1's typed public key in both SEC1 forms and its x-only form: the generator's first
 // multiples are made and give their bytes back, compressed and uncompressed, and a key pair's
-// public key is the one made from either of its forms; every
-// length but 33 and 65, every prefix but 02, 03 and 04 (X9.62's hybrid 06 and 07 with a valid
-// point, which libsecp256k1 alone takes, among them), an x not below the field's prime and an
-// x with no y are invalid_public_key to public_key::from_bytes and to the raw format's decode;
-// the multiples go through crypto::formats::raw in each form (uncompressed by default, compressed,
-// x-only to encode) both ways; keys order as their compressed bytes.
+// public key is the one made from either of its forms; every length but 33 and 65, every prefix but
+// 02, 03 and 04 (X9.62's hybrid 06 and 07 with a valid point, which libsecp256k1 alone takes, among
+// them), an x not below the field's prime and an x with no y are invalid_public_key to
+// public_key::from_bytes and to the raw format's decode, but a length past the raw format's decode
+// bound, 65, which that decode refuses with codecs' input_too_long before the backend reads it
+// (owner decision 29); the multiples go through crypto::formats::raw in each form (uncompressed by
+// default, compressed, x-only to encode) both ways; keys order as their compressed bytes.
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/curves/secp256k1/formats.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -22,6 +24,7 @@
 #include "support/hex.hpp"
 
 #include <boost/core/lightweight_test.hpp>
+#include <boost/system/error_code.hpp>
 #include <boost/system/result.hpp>
 
 #include <secp256k1.h>
@@ -39,6 +42,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace secp = webcpp::crypto::curves::secp256k1;
 namespace test = webcpp::test;
@@ -81,9 +85,12 @@ void refused(std::string const& label, std::span<std::uint8_t const> encoded) {
         !BOOST_TEST(parsed.error() == crypto::error::invalid_public_key)) {
         BOOST_ERROR(label.c_str());
     }
-    auto const decoded = crypto::decode<secp::public_key>(formats::raw, encoded);
-    if (!BOOST_TEST(decoded.has_error()) ||
-        !BOOST_TEST(decoded.error() == crypto::error::invalid_public_key)) {
+    auto const decoded = codecs::decode<secp::public_key>(formats::raw, encoded);
+    auto const expected =
+        encoded.size() > formats::max_decode_input_size<formats::raw_t<>, secp::public_key>
+            ? boost::system::error_code{webcpp::codecs::error::input_too_long}
+            : boost::system::error_code{crypto::error::invalid_public_key};
+    if (!BOOST_TEST(decoded.has_error()) || !BOOST_TEST(decoded.error() == expected)) {
         BOOST_ERROR(label.c_str());
     }
 }
@@ -92,15 +99,15 @@ void refused(std::string const& label, std::span<std::uint8_t const> encoded) {
 // the x-only key named, and the default form's decode of both points back to the key.
 void through_raw(secp::public_key const& key, std::span<std::uint8_t const> compressed) {
     auto const uncompressed = key.uncompressed();
-    auto const by_default = crypto::encode(formats::raw, key);
+    auto const by_default = codecs::encode(formats::raw, key);
     BOOST_TEST(by_default.has_value() && std::ranges::equal(by_default->view(), uncompressed));
-    auto const named = crypto::encode(formats::raw(formats::compressed), key);
+    auto const named = codecs::encode(formats::raw(formats::compressed), key);
     BOOST_TEST(named.has_value() && std::ranges::equal(named->view(), compressed));
-    auto const xonly = crypto::encode(formats::raw(formats::xonly), key);
+    auto const xonly = codecs::encode(formats::raw(formats::xonly), key);
     BOOST_TEST(xonly.has_value() && std::ranges::equal(xonly->view(), compressed.subspan(1)));
     for (std::span<std::uint8_t const> const point :
          {compressed, std::span<std::uint8_t const>(uncompressed)}) {
-        auto const decoded = crypto::decode<secp::public_key>(formats::raw, point);
+        auto const decoded = codecs::decode<secp::public_key>(formats::raw, point);
         BOOST_TEST(decoded.has_value() && *decoded == key);
     }
 }

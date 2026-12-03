@@ -8,7 +8,7 @@
 // every backend linked here (libsodium, the default of both on every target), on Emscripten
 // under node. From a fixed seed, 200 Ed25519 cases: a key pair made from a random seed, a random
 // message (the first one empty) and its signature; WebCrypto imports the key pair's PKCS #8 and
-// its public key's raw bytes, both as crypto::encode writes them (formats::pkcs8, formats::raw),
+// its public key's raw bytes, both as codecs::encode writes them (formats::pkcs8, formats::raw),
 // and the case agrees when WebCrypto's public key and its signature (Ed25519 is
 // deterministic) equal ours and it verifies ours. Then 200 X25519 cases: two random secret keys
 // and their public keys; WebCrypto imports the first secret key (PKCS #8) and the peer's public
@@ -42,6 +42,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
 namespace x25519 = webcpp::crypto::curves::x25519;
@@ -52,7 +53,7 @@ constexpr std::uint64_t seed = 0x4f7261636c653235ULL;
 
 // Each function returns 0 when every WebCrypto call ran, -1 when one threw (the message goes to
 // the console). The inputs are copied before the first await; the heap is written after the
-// last. An Ed25519 key pair comes as its PKCS #8 of 48 bytes, crypto::encode's; an X25519 secret
+// last. An Ed25519 key pair comes as its PKCS #8 of 48 bytes, codecs::encode's; an X25519 secret
 // key of 32 bytes is a private key in PKCS #8 behind RFC 8410's 16-byte prefix, whose OID is
 // 1.3.101.110; a JWK export of a private key carries its public key, `x`, in base64url.
 // clang-format off
@@ -184,8 +185,8 @@ bool ed25519_case(std::mt19937_64& rng, std::size_t index) {
     std::array<std::uint8_t, 64> oracle_signature{};
     int verified = 0;
     auto const public_key_bytes = public_key->bytes();
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
-    auto const raw = crypto::encode(formats::raw, *public_key);
+    auto const pkcs8 = codecs::encode(formats::pkcs8, *pair);
+    auto const raw = codecs::encode(formats::raw, *public_key);
     if (!BOOST_TEST(pkcs8.has_value() && raw.has_value())) {
         return false;
     }

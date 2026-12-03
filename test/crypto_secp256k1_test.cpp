@@ -37,11 +37,11 @@ static_assert(webcpp::crypto::can_verify<webcpp::crypto::signing_schemes::ecdsa_
                                          secp::public_key>);
 static_assert(std::is_function_v<decltype(secp::secret_key_tweak_add<>)>);
 static_assert(std::is_function_v<decltype(secp::public_key_combine<>)>);
-static_assert(std::is_same_v<decltype(webcpp::crypto::decode<secp::public_key>(
+static_assert(std::is_same_v<decltype(webcpp::codecs::decode<secp::public_key>(
                                  webcpp::crypto::formats::spki,
                                  std::declval<std::span<std::uint8_t const>>())),
                              webcpp::codecs::result<secp::public_key>>);
-static_assert(std::is_same_v<decltype(webcpp::crypto::decode<secp::keypair>(
+static_assert(std::is_same_v<decltype(webcpp::codecs::decode<secp::keypair>(
                                  webcpp::crypto::formats::pkcs8,
                                  std::declval<std::span<std::uint8_t const>>())),
                              webcpp::codecs::result<secp::keypair>>);

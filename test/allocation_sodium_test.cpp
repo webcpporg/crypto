@@ -9,7 +9,7 @@
 // verification under canonical, Ed25519ph and the conversion to X25519; X25519's public key and
 // agreement, a refused one included; crypto_kx's key pairs, from a seed and from an X25519 key
 // pair, and session keys, a refused peer included; RFC 8410's SPKI and PKCS#8 of both curves and
-// their PEM, both ways, both key pairs' raw too, through crypto::encode and crypto::decode;
+// their PEM, both ways, both key pairs' raw too, through codecs::encode and codecs::decode;
 // the two boxes' from_keys, seal and open, a refused peer key and a failed open included; and the
 // sealed boxes' seal and open, a failed open included, make no call of operator new, nor of the C
 // library's allocator where the target lets a program count it; a control proves the counter moves.
@@ -45,6 +45,7 @@
 namespace {
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 
 /** Makes an AEAD, seals, opens, and opens a forged message: none of it allocates. */
 template <class Aead>
@@ -277,7 +278,7 @@ void expect_no_allocation_sealed_box() {
 }
 
 /**
- * Encodes and decodes, through crypto::encode and crypto::decode, an Ed25519 key pair's raw,
+ * Encodes and decodes, through codecs::encode and codecs::decode, an Ed25519 key pair's raw,
  * PKCS#8 and PEM and its public key's SPKI and PEM: none of it allocates.
  */
 void expect_no_allocation_formats() {
@@ -290,32 +291,32 @@ void expect_no_allocation_formats() {
         using keypair = ed25519::basic_keypair<crypto::backends::sodium>;
         auto const pair = keypair::from_secret(key);
         BOOST_TEST(pair.has_value());
-        auto const ed_pkcs8 = crypto::encode(formats::pkcs8, *pair);
+        auto const ed_pkcs8 = codecs::encode(formats::pkcs8, *pair);
         BOOST_TEST(ed_pkcs8.has_value() &&
-                   crypto::decode<keypair>(formats::pkcs8, ed_pkcs8->view()).has_value());
-        auto const ed_raw = crypto::encode(formats::raw, *pair);
+                   codecs::decode<keypair>(formats::pkcs8, ed_pkcs8->view()).has_value());
+        auto const ed_raw = codecs::encode(formats::raw, *pair);
         BOOST_TEST(ed_raw.has_value() &&
-                   crypto::decode<keypair>(formats::raw, ed_raw->view()).has_value());
-        auto const ed_text = crypto::encode(formats::pem(formats::pkcs8), *pair);
+                   codecs::decode<keypair>(formats::raw, ed_raw->view()).has_value());
+        auto const ed_text = codecs::encode(formats::pem(formats::pkcs8), *pair);
         BOOST_TEST(
             ed_text.has_value() &&
-            crypto::decode<keypair>(formats::pem(formats::pkcs8), ed_text->view()).has_value());
+            codecs::decode<keypair>(formats::pem(formats::pkcs8), ed_text->view()).has_value());
         auto const public_key = pair->public_key();
         BOOST_TEST(public_key.has_value());
-        auto const ed_spki = crypto::encode(formats::spki, *public_key);
+        auto const ed_spki = codecs::encode(formats::spki, *public_key);
         BOOST_TEST(ed_spki.has_value() &&
-                   crypto::decode<ed25519::public_key>(formats::spki, ed_spki->view()).has_value());
-        auto const ed_public_text = crypto::encode(formats::pem(formats::spki), *public_key);
+                   codecs::decode<ed25519::public_key>(formats::spki, ed_spki->view()).has_value());
+        auto const ed_public_text = codecs::encode(formats::pem(formats::spki), *public_key);
         BOOST_TEST(
             ed_public_text.has_value() &&
-            crypto::decode<ed25519::public_key>(formats::pem(formats::spki), ed_public_text->view())
+            codecs::decode<ed25519::public_key>(formats::pem(formats::spki), ed_public_text->view())
                 .has_value());
     }
     BOOST_TEST_EQ(webcpp::test::allocations(), before);
 }
 
 /**
- * Encodes and decodes, through crypto::encode and crypto::decode, an X25519 key pair's raw, PKCS#8
+ * Encodes and decodes, through codecs::encode and codecs::decode, an X25519 key pair's raw, PKCS#8
  * and PEM and its public key's SPKI and PEM; refuses its PKCS#8 as Ed25519's: none of it
  * allocates.
  */
@@ -330,27 +331,27 @@ void expect_no_allocation_x25519_formats() {
         using x_keypair = x25519::basic_keypair<crypto::backends::sodium>;
         auto const x_pair = x_keypair::from_secret(key);
         BOOST_TEST(x_pair.has_value());
-        auto const pkcs8 = crypto::encode(formats::pkcs8, *x_pair);
+        auto const pkcs8 = codecs::encode(formats::pkcs8, *x_pair);
         BOOST_TEST(pkcs8.has_value() &&
-                   crypto::decode<x_keypair>(formats::pkcs8, pkcs8->view()).has_value());
-        BOOST_TEST(crypto::decode<ed_keypair>(formats::pkcs8, pkcs8->view()).error() ==
+                   codecs::decode<x_keypair>(formats::pkcs8, pkcs8->view()).has_value());
+        BOOST_TEST(codecs::decode<ed_keypair>(formats::pkcs8, pkcs8->view()).error() ==
                    crypto::error::invalid_encoding);
-        auto const x_raw = crypto::encode(formats::raw, *x_pair);
+        auto const x_raw = codecs::encode(formats::raw, *x_pair);
         BOOST_TEST(x_raw.has_value() &&
-                   crypto::decode<x_keypair>(formats::raw, x_raw->view()).has_value());
-        auto const x_text = crypto::encode(formats::pem(formats::pkcs8), *x_pair);
+                   codecs::decode<x_keypair>(formats::raw, x_raw->view()).has_value());
+        auto const x_text = codecs::encode(formats::pem(formats::pkcs8), *x_pair);
         BOOST_TEST(
             x_text.has_value() &&
-            crypto::decode<x_keypair>(formats::pem(formats::pkcs8), x_text->view()).has_value());
+            codecs::decode<x_keypair>(formats::pem(formats::pkcs8), x_text->view()).has_value());
         auto const x_public = x_pair->public_key();
         BOOST_TEST(x_public.has_value());
-        auto const spki = crypto::encode(formats::spki, *x_public);
+        auto const spki = codecs::encode(formats::spki, *x_public);
         BOOST_TEST(spki.has_value() &&
-                   crypto::decode<x25519::public_key>(formats::spki, spki->view()).has_value());
-        auto const x_public_text = crypto::encode(formats::pem(formats::spki), *x_public);
+                   codecs::decode<x25519::public_key>(formats::spki, spki->view()).has_value());
+        auto const x_public_text = codecs::encode(formats::pem(formats::spki), *x_public);
         BOOST_TEST(
             x_public_text.has_value() &&
-            crypto::decode<x25519::public_key>(formats::pem(formats::spki), x_public_text->view())
+            codecs::decode<x25519::public_key>(formats::pem(formats::spki), x_public_text->view())
                 .has_value());
     }
     BOOST_TEST_EQ(webcpp::test::allocations(), before);

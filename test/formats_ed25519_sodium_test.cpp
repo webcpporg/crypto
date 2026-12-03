@@ -5,18 +5,22 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Ed25519's formats on libsodium (design D4, D11, D30): RFC 8410's own key pair (sections 10.1 and
-// 10.3), its private PEM decoded through crypto::decode, whose public key encodes to the RFC's
+// 10.3), its private PEM decoded through codecs::decode, whose public key encodes to the RFC's
 // public PEM, both encoded again to the same text; both bounds of every pair; every form of every
-// pair (support/format_checks.hpp: crypto::encode, codecs::encode, the members, the span form,
+// pair (support/format_checks.hpp: codecs::encode, the members, the span form,
 // codecs' token, a short span refused untouched), no heap, strictness, the secret results; a key
 // pair's raw, its secret() and from_secret; Wycheproof's EdDSA public keys through raw, spki and
 // pem(spki); round trips of random key pairs; a PEM with CRLF lines and without its final line
 // feed decoded, and one with text before BEGIN refused (Review Focus 1); a moved-from key pair
-// refused by every private format with nothing written (Review Focus 3); and every malformed DER
-// refused with invalid_encoding: the other curve's OID, a trailing byte, a length in long form,
-// PKCS#8 version 2 with the public key (30 51, 83 bytes, and RFC 8410's with an attribute), each
-// byte of a prefix changed. The armor's own faults are codecs' (formats_pem_test pins crypto's
-// pem over it); X25519's formats are formats_x25519_sodium_test's.
+// refused by every private format with nothing written (Review Focus 3); each pair's largest
+// valid input, exactly its decode bound, decoded on every path and one byte more codecs'
+// input_too_long (one-verb's R9); RFC 8410's private PEM through codecs::decode with no heap, its
+// 48-byte intermediate wiped; and every malformed DER refused: the other curve's OID, a trailing
+// byte, a length in long form, each byte of a prefix changed with invalid_encoding, PKCS#8 version
+// 2 with the public key (30 51, 83 bytes, and RFC 8410's of 116 with an attribute), past the
+// PKCS#8's decode bound, with codecs' input_too_long, directly and through PEM. The armor's own
+// faults are codecs' (formats_pem_test pins crypto's pem over it); X25519's formats are
+// formats_x25519_sodium_test's.
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -103,7 +107,7 @@ std::vector<std::uint8_t> der_of(std::string_view label, std::string_view text) 
  */
 void rfc8410_keys() {
     auto const key_pair =
-        crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private);
+        codecs::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private);
     if (!BOOST_TEST(key_pair.has_value())) {
         return;
     }
@@ -114,36 +118,41 @@ void rfc8410_keys() {
         return;
     }
     BOOST_TEST(bytes_of(public_key->bytes()) == test::from_hex(rfc8410_public_key));
-    auto const public_pem = crypto::encode(formats::pem(formats::spki), *public_key);
+    auto const public_pem = codecs::encode(formats::pem(formats::spki), *public_key);
     BOOST_TEST(public_pem.has_value() && public_pem->view() == rfc8410_public);
-    auto const private_pem = crypto::encode(formats::pem(formats::pkcs8), *key_pair);
+    auto const private_pem = codecs::encode(formats::pem(formats::pkcs8), *key_pair);
     BOOST_TEST(private_pem.has_value() && private_pem->view() == rfc8410_private);
 
     // The public PEM decodes to the same key, and the DER of each encodes to the RFC's.
     auto const decoded_public =
-        crypto::decode<ed25519::public_key>(formats::pem(formats::spki), rfc8410_public);
+        codecs::decode<ed25519::public_key>(formats::pem(formats::spki), rfc8410_public);
     BOOST_TEST(decoded_public.has_value() && *decoded_public == *public_key);
-    auto const spki = crypto::encode(formats::spki, *public_key);
+    auto const spki = codecs::encode(formats::spki, *public_key);
     BOOST_TEST(spki.has_value() && bytes_of(spki->view()) == der_of("PUBLIC KEY", rfc8410_public));
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *key_pair);
+    auto const pkcs8 = codecs::encode(formats::pkcs8, *key_pair);
     BOOST_TEST(pkcs8.has_value() &&
                bytes_of(pkcs8->view()) == der_of("PRIVATE KEY", rfc8410_private));
 
-    // Section 10.3's version 2, with an attribute and the public key: 114 bytes of DER, past
-    // the decode bound in PEM, and refused as DER.
+    // Section 10.3's version 2, with an attribute and the public key: 116 bytes of DER, past
+    // the decode bound, codecs' input_too_long in PEM, through the verb and the member, and as DER.
     auto const version2 =
-        crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private_v2);
-    BOOST_TEST(!version2.has_value() && version2.error() == crypto::error::invalid_encoding);
+        codecs::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private_v2);
+    BOOST_TEST(!version2.has_value() && version2.error() == codecs::error::input_too_long);
+    auto const version2_member =
+        ed25519::keypair::decode(formats::pem(formats::pkcs8), rfc8410_private_v2);
+    BOOST_TEST(!version2_member.has_value() &&
+               version2_member.error() == codecs::error::input_too_long);
+    auto const version2_der = der_of("PRIVATE KEY", rfc8410_private_v2);
+    BOOST_TEST_EQ(version2_der.size(), 116U);
     crypto::test::check_refused<ed25519::keypair>(
-        formats::pkcs8, der_of("PRIVATE KEY", rfc8410_private_v2), crypto::error::invalid_encoding,
-        "RFC 8410's version 2");
+        formats::pkcs8, version2_der, codecs::error::input_too_long, "RFC 8410's version 2");
 }
 
 /**
  * Both bounds of every pair, through formats::max_encoded_size and formats::max_decode_input_size
  * (owner decision 23): equal today; the deferred PKCS#8 version 2 would make pkcs8's decode bound
- * 83. The PEM results' capacity is codecs' bound of the armor over every label, their exact size
- * RFC 7468's (design D4).
+ * 83. The PEM results' capacity is exact, the armor of the inner pair's longest encoding with its
+ * own label (one-verb's D3), RFC 7468's size (design D4).
  */
 void bounds() {
     using ed25519::public_key;
@@ -159,22 +168,22 @@ void bounds() {
     static_assert(formats::max_decode_input_size<formats::pkcs8_t, key_pair> == 48);
     static_assert(formats::max_encoded_size<formats::raw_t<>, signature> == 64);
     static_assert(formats::max_decode_input_size<formats::raw_t<>, signature> == 64);
-    static_assert(formats::max_encoded_size<formats::pem_t<formats::spki_t<>>, public_key> == 221);
-    static_assert(formats::max_encoded_size<formats::pem_t<formats::pkcs8_t>, key_pair> == 225);
+    static_assert(formats::max_encoded_size<formats::pem_t<formats::spki_t<>>, public_key> == 113);
+    static_assert(formats::max_encoded_size<formats::pem_t<formats::pkcs8_t>, key_pair> == 119);
 
     // The results: public bytes and text, secret bytes and text.
-    using spki_result = decltype(crypto::encode(formats::spki, std::declval<public_key>()));
+    using spki_result = decltype(codecs::encode(formats::spki, std::declval<public_key>()));
     static_assert(std::is_same_v<spki_result, codecs::result<codecs::bytes<44>>>);
     using public_pem_result =
-        decltype(crypto::encode(formats::pem(formats::spki), std::declval<public_key>()));
-    static_assert(std::is_same_v<public_pem_result, codecs::result<codecs::text<221>>>);
-    using raw_result = decltype(crypto::encode(formats::raw, std::declval<key_pair>()));
+        decltype(codecs::encode(formats::pem(formats::spki), std::declval<public_key>()));
+    static_assert(std::is_same_v<public_pem_result, codecs::result<codecs::text<113>>>);
+    using raw_result = decltype(codecs::encode(formats::raw, std::declval<key_pair>()));
     static_assert(std::is_same_v<raw_result, codecs::result<codecs::secret_bytes<32>>>);
-    using pkcs8_result = decltype(crypto::encode(formats::pkcs8, std::declval<key_pair>()));
+    using pkcs8_result = decltype(codecs::encode(formats::pkcs8, std::declval<key_pair>()));
     static_assert(std::is_same_v<pkcs8_result, codecs::result<codecs::secret_bytes<48>>>);
     using private_pem_result =
-        decltype(crypto::encode(formats::pem(formats::pkcs8), std::declval<key_pair>()));
-    static_assert(std::is_same_v<private_pem_result, codecs::result<codecs::secret_text<225>>>);
+        decltype(codecs::encode(formats::pem(formats::pkcs8), std::declval<key_pair>()));
+    static_assert(std::is_same_v<private_pem_result, codecs::result<codecs::secret_text<119>>>);
 
     auto const pair = key_pair::from_secret(test::from_hex(rfc8410_seed));
     if (!BOOST_TEST(pair.has_value())) {
@@ -193,14 +202,13 @@ void refused_pairs() {
     namespace detail = crypto::detail;
     static_assert(detail::refusal_reason_v<formats::der_t, ed25519::signature> ==
                   detail::refusal_reason::no_der_ed25519_bip340);
-    static_assert(!detail::pair_accepted<false, formats::der_t, ed25519::signature>());
-    static_assert(!detail::pair_accepted<true, formats::der_t, ed25519::signature>());
-    static_assert(detail::pair_accepted<false, formats::pkcs8_t, ed25519::keypair>());
+    static_assert(!codecs::encodable<ed25519::signature, formats::der_t>);
+    static_assert(!codecs::decodable<ed25519::signature, formats::der_t>);
+    static_assert(codecs::encodable<ed25519::keypair, formats::pkcs8_t>);
     // The public key has no PKCS#8, the key pair no SPKI, the signature no PEM.
-    static_assert(!detail::pair_accepted<false, formats::pkcs8_t, ed25519::public_key>());
-    static_assert(!detail::pair_accepted<true, formats::spki_t<>, ed25519::keypair>());
-    static_assert(!detail::pair_accepted<false, formats::raw_t<formats::compressed_t>,
-                                         ed25519::public_key>());
+    static_assert(!codecs::encodable<ed25519::public_key, formats::pkcs8_t>);
+    static_assert(!codecs::decodable<ed25519::keypair, formats::spki_t<>>);
+    static_assert(!codecs::encodable<ed25519::public_key, formats::raw_t<formats::compressed_t>>);
 }
 
 // Every pair has the members, so that support/format_checks.hpp never skips them, and they are
@@ -229,11 +237,15 @@ static_assert(noexcept(std::declval<keypair const&>().encode(formats::pem(format
 static_assert(noexcept(keypair::decode(formats::pkcs8, std::declval<bytes_input>())));
 static_assert(noexcept(std::declval<signature const&>().encode(formats::raw)));
 static_assert(noexcept(signature::decode(formats::raw, std::declval<bytes_input>())));
+// codecs' decode of each PEM pair is noexcept (one-verb's R10).
+static_assert(noexcept(codecs::decode<public_key>(formats::pem(formats::spki),
+                                                  std::string_view{})));
+static_assert(noexcept(codecs::decode<keypair>(formats::pem(formats::pkcs8), std::string_view{})));
 }  // namespace member_checks
 
 /**
  * Every form of every pair on RFC 8410's key pair and a signature of it: the same encoding from
- * crypto::encode, codecs::encode, the members, the span form and codecs' token; the decodes; a
+ * codecs::encode, the members, the span form and codecs' token; the decodes; a
  * short span refused untouched_byte; no heap; strict decoding of the DER; the private results
  * secret.
  */
@@ -275,6 +287,31 @@ void every_form() {
     crypto::test::check_secret_result(formats::pkcs8, *key_pair);
     crypto::test::check_secret_result(formats::pem(formats::pkcs8), *key_pair);
     crypto::test::check_secret_result(formats::raw, *key_pair);
+
+    // The decode bound is each pair's acceptance contract (one-verb's R9).
+    crypto::test::check_largest_input<formats::raw_t<>, ed25519::public_key>(formats::raw,
+                                                                             public_key->bytes());
+    crypto::test::check_largest_input<formats::spki_t<>, ed25519::public_key>(formats::spki, spki);
+    crypto::test::check_largest_input<formats::raw_t<>, ed25519::keypair>(formats::raw, seed);
+    crypto::test::check_largest_input<formats::pkcs8_t, ed25519::keypair>(formats::pkcs8, pkcs8);
+    crypto::test::check_largest_input<formats::raw_t<>, ed25519::signature>(formats::raw,
+                                                                            signature->bytes());
+}
+
+/**
+ * RFC 8410's private PEM, as OpenSSL writes it, through codecs::decode: no heap, and codecs'
+ * intermediate, the PKCS#8's 48 bytes, wiped (secure's wipe record).
+ */
+void private_pem_through_codecs() {
+    webcpp::test::clear_wipes();
+    std::size_t const before = webcpp::test::allocations();
+    auto const decoded =
+        codecs::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private);
+    std::size_t const after = webcpp::test::allocations();
+    BOOST_TEST_EQ(after, before);
+    BOOST_TEST(decoded.has_value());
+    std::vector<std::size_t> const sizes = webcpp::test::wiped_sizes();
+    BOOST_TEST_EQ(std::ranges::count(sizes, std::size_t{48}), 1);
 }
 
 /** A key pair's raw is its secret() and from_secret under the format's name (design R2). */
@@ -283,22 +320,22 @@ void key_pair_raw() {
     if (!BOOST_TEST(key_pair.has_value())) {
         return;
     }
-    auto const encoded = crypto::encode(formats::raw, *key_pair);
+    auto const encoded = codecs::encode(formats::raw, *key_pair);
     auto const seed = key_pair->secret();
     if (!BOOST_TEST(encoded.has_value()) || !BOOST_TEST(seed.has_value())) {
         return;
     }
     BOOST_TEST(std::ranges::equal(encoded->view(), seed->bytes()));
-    auto const decoded = crypto::decode<ed25519::keypair>(formats::raw, seed->bytes());
+    auto const decoded = codecs::decode<ed25519::keypair>(formats::raw, seed->bytes());
     BOOST_TEST(decoded.has_value() && decoded->public_key().has_value() &&
                *decoded->public_key() == *key_pair->public_key());
     // Another size is from_secret's refusal.
     auto const short_seed =
-        crypto::decode<ed25519::keypair>(formats::raw, std::span(seed->bytes()).first(31));
+        codecs::decode<ed25519::keypair>(formats::raw, std::span(seed->bytes()).first(31));
     BOOST_TEST(!short_seed.has_value() && short_seed.error() == crypto::error::invalid_key_size);
     auto const key_bytes = key_pair->public_key()->bytes();
     auto const short_key =
-        crypto::decode<ed25519::public_key>(formats::raw, std::span(key_bytes).first(31));
+        codecs::decode<ed25519::public_key>(formats::raw, std::span(key_bytes).first(31));
     BOOST_TEST(!short_key.has_value() && short_key.error() == crypto::error::invalid_public_key);
 }
 
@@ -318,10 +355,10 @@ void wycheproof_public_keys() {
         auto const raw = test::from_hex(test::json_text(group.at("publicKey").at("pk")));
         auto const der = test::from_hex(test::json_text(group.at("publicKeyDer")));
         auto const text = test::json_text(group.at("publicKeyPem"));
-        auto const from_raw = crypto::decode<ed25519::public_key>(formats::raw, raw);
-        auto const from_der = crypto::decode<ed25519::public_key>(formats::spki, der);
+        auto const from_raw = codecs::decode<ed25519::public_key>(formats::raw, raw);
+        auto const from_der = codecs::decode<ed25519::public_key>(formats::spki, der);
         auto const from_text =
-            crypto::decode<ed25519::public_key>(formats::pem(formats::spki), text);
+            codecs::decode<ed25519::public_key>(formats::pem(formats::spki), text);
         if (!BOOST_TEST(from_raw.has_value() && from_der.has_value() && from_text.has_value())) {
             static_cast<void>(
                 std::fprintf(stderr, "Wycheproof's key refused: %s\n", test::to_hex(raw).c_str()));
@@ -329,9 +366,9 @@ void wycheproof_public_keys() {
         }
         BOOST_TEST(*from_der == *from_raw);
         BOOST_TEST(*from_text == *from_raw);
-        auto const raw_again = crypto::encode(formats::raw, *from_raw);
-        auto const der_again = crypto::encode(formats::spki, *from_raw);
-        auto const text_again = crypto::encode(formats::pem(formats::spki), *from_raw);
+        auto const raw_again = codecs::encode(formats::raw, *from_raw);
+        auto const der_again = codecs::encode(formats::spki, *from_raw);
+        auto const text_again = codecs::encode(formats::pem(formats::spki), *from_raw);
         BOOST_TEST(raw_again.has_value() && bytes_of(raw_again->view()) == raw);
         BOOST_TEST(der_again.has_value() && bytes_of(der_again->view()) == der);
         BOOST_TEST(text_again.has_value() && text_again->view() == text);
@@ -346,13 +383,13 @@ void layouts() {
         key[i] = static_cast<std::uint8_t>(i);
     }
     std::string const key_hex = test::to_hex(key);
-    auto const ed_spki = crypto::encode(formats::spki, *ed25519::public_key::from_bytes(key));
+    auto const ed_spki = codecs::encode(formats::spki, *ed25519::public_key::from_bytes(key));
     BOOST_TEST(ed_spki.has_value() &&
                test::to_hex(ed_spki->view()) == "302a300506032b6570032100" + key_hex);
     auto const pair = ed25519::keypair::from_secret(key);
     BOOST_TEST(pair.has_value());
     if (pair) {
-        auto const ed_pkcs8 = crypto::encode(formats::pkcs8, *pair);
+        auto const ed_pkcs8 = codecs::encode(formats::pkcs8, *pair);
         BOOST_TEST(ed_pkcs8.has_value() &&
                    test::to_hex(ed_pkcs8->view()) == "302e020100300506032b657004220420" + key_hex);
     }
@@ -443,12 +480,12 @@ void malformed_der() {
 /**
  * PEM as Windows and OpenSSL's tools write it (Review Focus 1): CRLF line ends and no final line
  * feed decode to the key, through codecs' armor; explanatory text before BEGIN, as `openssl pkey
- * -text` prints it, is codecs' invalid_prefix, never a key; the other label is refused, and a
- * hand-built pem_t reads and writes the inner format's label alone (support/format_checks.hpp).
+ * -text` prints it, is codecs' invalid_prefix, never a key; the other label is refused, and each
+ * PEM format reads and writes its inner format's label, in its type (support/format_checks.hpp).
  */
 void pem_variants() {
     auto const expected =
-        crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private);
+        codecs::decode<ed25519::keypair>(formats::pem(formats::pkcs8), rfc8410_private);
     if (!BOOST_TEST(expected.has_value()) || !BOOST_TEST(expected->public_key().has_value())) {
         return;
     }
@@ -487,6 +524,7 @@ int main() {
     bounds();
     refused_pairs();
     every_form();
+    private_pem_through_codecs();
     key_pair_raw();
     wycheproof_public_keys();
     layouts();

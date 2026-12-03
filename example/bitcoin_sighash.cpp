@@ -84,7 +84,7 @@ int main() {
         return 1;
     }
     // end::sign[]
-    // Its strict DER, as a script carries it: the signature's member of crypto::encode.
+    // Its strict DER, as a script carries it: the signature's member of codecs::encode.
     auto const der = signature->encode(crypto::formats::der);
     if (!der) {
         return 1;

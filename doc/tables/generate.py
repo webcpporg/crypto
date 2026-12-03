@@ -1749,7 +1749,7 @@ def ed25519_cases_page(data: Data, cases: Data) -> str:
 # The library's one list of formats, detail::all_formats, as formats.hpp declares it: the formats
 # table's columns are its formats, which crypto.json's `formats` list must name in its order.
 FORMATS_HEADER = Path('include/webcpp/crypto/formats.hpp')
-ALL_FORMATS = re.compile(r'using all_formats\s*=\s*format_list<(.*?)>;', re.S)
+ALL_FORMATS = re.compile(r'using all_formats\s*=\s*codecs::format_list<(.*?)>;', re.S)
 # A format of the list as formats.hpp writes it: `formats::raw_t<>`, `formats::pkcs8_t`,
 # `formats::pem_t<formats::spki_t<>>`.
 FORMAT_TYPE = re.compile(r'formats::([a-z0-9]+)_t(?:<>)?')
@@ -1769,7 +1769,7 @@ def compiled_formats(header: Path) -> List[str]:
     or a format the reader cannot name, is a fault."""
     found = ALL_FORMATS.search(header.read_text(encoding='utf-8'))
     if found is None:
-        raise Fault(f'{header.name} declares no `using all_formats = format_list<...>;`')
+        raise Fault(f'{header.name} declares no `using all_formats = codecs::format_list<...>;`')
     entries: List[str] = []
     depth, start = 0, 0
     text = found.group(1)

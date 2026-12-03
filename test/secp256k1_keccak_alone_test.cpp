@@ -24,6 +24,7 @@
 #endif
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace secp = webcpp::crypto::curves::secp256k1;
 
 static_assert(
@@ -49,6 +50,6 @@ int main() {
         return 1;
     }
     auto const signature_bytes = signature->encode(crypto::formats::raw);
-    auto const xonly = crypto::encode(crypto::formats::raw(crypto::formats::xonly), *recovered);
+    auto const xonly = codecs::encode(crypto::formats::raw(crypto::formats::xonly), *recovered);
     return signature_bytes && xonly ? 0 : 1;
 }

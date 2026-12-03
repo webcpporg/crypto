@@ -5,8 +5,8 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // P-256's free to_der and from_der are gone, with no alias (design D6, D8): a signature's DER is
-// written by crypto::encode(crypto::formats::der, signature) and read by
-// crypto::decode<p256::ecdsa_signature>(crypto::formats::der, bytes), or the signature's members.
+// written by codecs::encode(crypto::formats::der, signature) and read by
+// codecs::decode<p256::ecdsa_signature>(crypto::formats::der, bytes), or the signature's members.
 // A program that still calls them stops at each call, with those errors alone.
 
 #include <webcpp/crypto/curves/p256.hpp>

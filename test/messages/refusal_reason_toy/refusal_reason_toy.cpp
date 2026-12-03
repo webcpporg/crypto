@@ -4,7 +4,7 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// crypto::encode of the toy signature in der stops at the pair's reason of both directions
+// codecs::encode of the toy signature in der stops at the pair's reason of both directions
 // (refusal_reason_v), before the type's list, with Ed25519's sentence, and with that error alone.
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
@@ -15,10 +15,12 @@
 
 #include "../../support/formats_toy.hpp"
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/formats.hpp>
 
 int main() {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
-    auto const encoded = crypto::encode(crypto::formats::der, crypto::test::toy_signature{});
+    auto const encoded = codecs::encode(crypto::formats::der, crypto::test::toy_signature{});
     return encoded ? 0 : 1;
 }

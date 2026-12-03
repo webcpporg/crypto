@@ -1233,10 +1233,10 @@ def test_an_example_s_description_holding_a_tag_directive_is_a_fault(scratch: Pa
 
 # The library's list as formats.hpp declares it, the shape the reader takes.
 ALL_FORMATS_TEXT = (
-    'template <class... Formats>\nstruct format_list {};\n\n'
     '/** The library\'s one list of formats. */\nusing all_formats =\n'
-    '    format_list<formats::raw_t<>, formats::spki_t<>, formats::pkcs8_t, formats::der_t,\n'
-    '                formats::pem_t<formats::spki_t<>>, formats::pem_t<formats::pkcs8_t>>;\n')
+    '    codecs::format_list<formats::raw_t<>, formats::spki_t<>, formats::pkcs8_t,\n'
+    '                        formats::der_t, formats::pem_t<formats::spki_t<>>,\n'
+    '                        formats::pem_t<formats::pkcs8_t>>;\n')
 COMPILED = ['raw', 'spki', 'pkcs8', 'der', 'pem(spki)', 'pem(pkcs8)']
 
 
@@ -1271,7 +1271,7 @@ def test_the_compiled_list_is_read_from_formats_hpp(scratch: Path) -> None:
         assert 'formats::jwk<int>' in str(fault), fault
     else:
         raise AssertionError('a format the reader cannot name was read')
-    none = written(scratch, 'none.hpp', 'struct format_list {};\n')
+    none = written(scratch, 'none.hpp', 'using all_formats = format_list<formats::raw_t<>>;\n')
     try:
         generate.compiled_formats(none)
     except generate.Fault as fault:

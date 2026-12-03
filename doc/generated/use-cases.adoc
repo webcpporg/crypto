@@ -117,7 +117,7 @@
 |<<crypto-secp256k1-tweaks,[.keep]`+key_tweak.cpp+`>>
 
 |Store or exchange a secp256k1 key with OpenSSL, node or a config file, or publish its x-only key (the point, compressed or not, x-only, SPKI, PKCS#8, as DER or PEM text)
-|In `+curves::secp256k1+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, and `+crypto::formats::compressed+` and `+xonly+`, on secp256k1's keys
+|In `+curves::secp256k1+`: `+codecs::encode+` and `+codecs::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, and `+crypto::formats::compressed+` and `+xonly+`, on secp256k1's keys
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+`
@@ -153,7 +153,7 @@
 |<<crypto-wallets-key,[.keep]`+wallet_key.cpp+`>>
 
 |Read or write a wallet's key as WIF and its address as Base58Check text (a domain library's job)
-|In `+curves::secp256k1+`: `+crypto::decode<keypair>(crypto::formats::raw, bytes)+`, `+keypair.encode(crypto::formats::raw)+`, `+crypto::encode(crypto::formats::raw(crypto::formats::compressed), public_key)+`, with webcpp::hash's `+hash::formats::base58_with_checksum+`
+|In `+curves::secp256k1+`: `+codecs::decode<keypair>(crypto::formats::raw, bytes)+`, `+keypair.encode(crypto::formats::raw)+`, `+codecs::encode(crypto::formats::raw(crypto::formats::compressed), public_key)+`, with webcpp::hash's `+hash::formats::base58_with_checksum+`
 |libsecp256k1
 |`+/webcpp/crypto//crypto+` +
 `+/third_party//secp256k1+` +
@@ -222,7 +222,7 @@
 |<<crypto-kx,[.keep]`+kx_session.cpp+`>>
 
 |Export or import an Ed25519 or X25519 key in the standard forms OpenSSL and WebCrypto use: SPKI and PKCS#8 (RFC 8410), as DER or PEM text
-|In `+curves+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, on Ed25519's and X25519's keys
+|In `+curves+`: `+codecs::encode+` and `+codecs::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, on Ed25519's and X25519's keys
 |libsodium
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//ed25519-default+` +
@@ -274,7 +274,7 @@
 |<<crypto-p256-keys,[.keep]`+p256_keys.cpp+`>>
 
 |Sign what a browser's WebCrypto verifies and verify what it signs (ECDSA on P-256 with SHA-256), low S where a protocol requires it, as webcpp::trystero's handshakes
-|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+crypto::verify+`, `+signature.is_low_s()+`, `+signature.low_s()+`; `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::der+` for X.509
+|In `+curves::p256+`: `+keypair::sign(crypto::signing_schemes::ecdsa_sha256, message)+`, `+crypto::verify+`, `+signature.is_low_s()+`, `+signature.low_s()+`; `+codecs::encode+` and `+codecs::decode+` with `+crypto::formats::der+` for X.509
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`
@@ -288,14 +288,14 @@
 |<<crypto-p256-ecdh,[.keep]`+p256_ecdh.cpp+`>>
 
 |Export or import a P-256 key in the forms OpenSSL and WebCrypto's raw, spki and pkcs8 use (the point, compressed or not, SPKI, PKCS#8), as DER or PEM text
-|In `+curves::p256+`: `+crypto::encode+` and `+crypto::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, and `+crypto::formats::compressed+`, on P-256's keys
+|In `+curves::p256+`: `+codecs::encode+` and `+codecs::decode+` with `+crypto::formats::raw+`, `+spki+`, `+pkcs8+` and `+pem+`, and `+crypto::formats::compressed+`, on P-256's keys
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`
 |<<crypto-p256-formats,[.keep]`+p256_key_formats.cpp+`>>
 
 |Register a public key a browser or a device uploads as PEM, store it as the one SPKI, and verify its signatures, high S too
-|In `+curves::p256+`: `+crypto::decode<public_key>(crypto::formats::pem(crypto::formats::spki), text)+`, `+crypto::encode(crypto::formats::spki, key)+`, `+crypto::verify+` under `+crypto::verification_policies::any_s+`
+|In `+curves::p256+`: `+codecs::decode<public_key>(crypto::formats::pem(crypto::formats::spki), text)+`, `+codecs::encode(crypto::formats::spki, key)+`, `+crypto::verify+` under `+crypto::verification_policies::any_s+`
 |BearSSL
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+`

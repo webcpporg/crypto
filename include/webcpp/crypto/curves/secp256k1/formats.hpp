@@ -14,11 +14,11 @@
  `formats::raw`, its 32 bytes, BIP340's lift of x; a key pair's `formats::raw`, its secret key,
  and `formats::pkcs8`, RFC 5208 around RFC 5915's ECPrivateKey with its uncompressed public key
  and no parameters, 135 bytes, as OpenSSL writes it, both secret; `formats::pem` of either DER,
- through codecs' armor; an ECDSA signature's `formats::raw`, r then s, 64 bytes, and `formats::der`,
- strict DER (BIP66), 8 to 72 bytes, through libsecp256k1's own encoder and parser; and the
- recoverable signature's and the BIP340 signature's `formats::raw`, 65 and 64 bytes. Each is a
- `codecs::value_codec`, which `crypto::encode`, `crypto::decode`, codecs' verbs and the types'
- members `encode` and `decode`, defined here, call.
+ through codecs' `basic_armor`, its label in its type; an ECDSA signature's `formats::raw`, r then
+ s, 64 bytes, and `formats::der`, strict DER (BIP66), 8 to 72 bytes, through libsecp256k1's own
+ encoder and parser; and the recoverable signature's and the BIP340 signature's `formats::raw`, 65
+ and 64 bytes. Each is a `codecs::value_codec`, which codecs' verbs, `codecs::encode` and
+ `codecs::decode`, and the types' members `encode` and `decode`, defined here, call.
 
  Each decoder accepts exactly what its encoder writes (design D30); a format named without a point
  form decodes both forms, so that an SPKI stored compressed, the former default, still decodes
@@ -55,7 +55,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory_resource>
+#include <ranges>
 #include <span>
+#include <string_view>
 #include <type_traits>
 
 namespace webcpp::crypto::detail {
@@ -206,6 +208,46 @@ secp256k1_keypair_of_raw(std::span<std::uint8_t const> input_bytes,
 }
 
 /**
+ * Whether `Format` is `formats::pem(formats::pkcs8)`, its intermediate's allocator whichever: the
+ * PEM `basic_keypair::decode` with a resource decodes through its armor.
+ *
+ * @tparam Format The format's type.
+ */
+template <class Format>
+inline constexpr bool secp256k1_pem_pkcs8_v = false;
+
+/** codecs' armor with PKCS#8's label in its type over `formats::pkcs8`. */
+template <class Allocator>
+inline constexpr bool secp256k1_pem_pkcs8_v<codecs::over<
+    codecs::formats::basic_armor<pem_label<formats::pkcs8_t>>, formats::pkcs8_t, Allocator>> = true;
+
+/**
+ * Whether `Input` is a text a PEM decodes from, as codecs takes one: a type that converts to
+ * `std::string_view`, or a contiguous sized range of `char` (`std::span<char const>`,
+ * `std::vector<char>`).
+ *
+ * @tparam Input The input's type.
+ */
+template <class Input>
+inline constexpr bool secp256k1_pem_text_v =
+    std::is_convertible_v<Input const&, std::string_view> ||
+    (std::ranges::contiguous_range<Input const&> && std::ranges::sized_range<Input const&> &&
+     std::is_same_v<std::remove_cv_t<std::ranges::range_value_t<Input const&>>, char>);
+
+/**
+ * Whether `basic_keypair::decode` with a resource takes `Format`: `formats::raw`,
+ * `formats::pkcs8` or `formats::pem(formats::pkcs8)`, the formats whose detail decode takes the
+ * resource. A composition codecs converts, as `codecs::over{codecs::formats::base64,
+ * formats::pkcs8}`, is not one of them.
+ *
+ * @tparam Format The format's type.
+ */
+template <class Format>
+inline constexpr bool secp256k1_resource_format_v =
+    std::is_same_v<Format, formats::raw_t<>> || std::is_same_v<Format, formats::pkcs8_t> ||
+    secp256k1_pem_pkcs8_v<Format>;
+
+/**
  * The key pair of a PKCS#8 that is exactly what a key pair's `formats::pkcs8` writes for its
  * secret, its signing context from `memory_resource`: the decode of `formats::pkcs8`, which its
  * value codec runs with `std::pmr::get_default_resource()` and `basic_keypair::decode` with a
@@ -279,7 +321,7 @@ template <>
 struct formats_of<curves::secp256k1::public_key> {
     /** Its formats. */
     using type =
-        format_list<formats::raw_t<>, formats::spki_t<>, formats::pem_t<formats::spki_t<>>>;
+        codecs::format_list<formats::raw_t<>, formats::spki_t<>, formats::pem_t<formats::spki_t<>>>;
 };
 
 /**
@@ -316,7 +358,7 @@ inline constexpr refusal_reason
 template <>
 struct formats_of<curves::secp256k1::xonly_public_key> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>>;
+    using type = codecs::format_list<formats::raw_t<>>;
 };
 
 /** An x-only key's `raw` is its 32 bytes, by default and as `raw(xonly)`. */
@@ -334,28 +376,29 @@ struct forms_of<formats::raw_t<>, curves::secp256k1::xonly_public_key> {
 template <class Backend>
 struct formats_of<curves::secp256k1::basic_keypair<Backend>> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>, formats::pkcs8_t, formats::pem_t<formats::pkcs8_t>>;
+    using type =
+        codecs::format_list<formats::raw_t<>, formats::pkcs8_t, formats::pem_t<formats::pkcs8_t>>;
 };
 
 /** A secp256k1 ECDSA signature has `raw`, r then s, and `der` (design D6). */
 template <>
 struct formats_of<curves::secp256k1::ecdsa_signature> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>, formats::der_t>;
+    using type = codecs::format_list<formats::raw_t<>, formats::der_t>;
 };
 
 /** A recoverable signature has `raw`, r, s and the recovery id. */
 template <>
 struct formats_of<curves::secp256k1::recoverable_signature> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>>;
+    using type = codecs::format_list<formats::raw_t<>>;
 };
 
 /** A BIP340 signature has `raw`, its 64 bytes. */
 template <>
 struct formats_of<curves::secp256k1::schnorr_signature> {
     /** Its formats. */
-    using type = format_list<formats::raw_t<>>;
+    using type = codecs::format_list<formats::raw_t<>>;
 };
 
 /** A BIP340 signature has no DER form: its 64 bytes are the signature (design D3). */
@@ -453,7 +496,7 @@ struct value_codec<crypto::formats::raw_t<Form>, crypto::curves::secp256k1::publ
 /**
  * A secp256k1 public key's `formats::raw(formats::xonly)`: its BIP340 x-only key's 32 bytes,
  * `xonly().bytes()` under the format's name, to encode only: 32 bytes decode into a
- * `curves::secp256k1::xonly_public_key`, and `crypto::decode` of this pair stops the build saying
+ * `curves::secp256k1::xonly_public_key`, and `codecs::decode` of this pair stops the build saying
  * so (design D3, D4). It holds `secure::timing_guard`: libsecp256k1 drops the parity of y.
  */
 template <>
@@ -1153,95 +1196,105 @@ static_assert(::webcpp::crypto::detail::check_bounds<
 namespace webcpp::crypto::curves::secp256k1 {
 
 /**
- * Encodes the key in `format`: the member form of `crypto::encode`.
+ * Encodes the key in `format`: the member form of `codecs::encode`.
  *
  * @tparam Format The format's type.
  * @param format The format.
- * @return What `crypto::encode(format, *this)` returns.
+ * @return What `codecs::encode(format, *this)` returns.
  */
 template <class Format>
 auto public_key::encode(Format const& format) const
     noexcept(detail::encode_is_noexcept<Format, public_key>()) {
-    return crypto::encode(format, *this);
+    return codecs::encode(format, *this);
 }
 
 /**
- * Decodes a public key from `input` in `format`: the member form of `crypto::decode`.
+ * Decodes a public key from `input` in `format`: the member form of `codecs::decode`.
  *
  * @tparam Format The format's type.
  * @tparam Input The input's type.
  * @param format The format.
  * @param input The encoding.
- * @return What `crypto::decode<public_key>(format, input)` returns.
+ * @return What `codecs::decode<public_key>(format, input)` returns.
  */
 template <class Format, class Input>
 auto public_key::decode(Format const& format, Input const& input) noexcept(
     detail::decode_is_noexcept<public_key, Format, Input>()) {
-    return crypto::decode<public_key>(format, input);
+    return codecs::decode<public_key>(format, input);
 }
 
 /**
- * Encodes the x-only key in `format`: the member form of `crypto::encode`.
+ * Encodes the x-only key in `format`: the member form of `codecs::encode`.
  *
  * @tparam Format The format's type.
  * @param format The format.
- * @return What `crypto::encode(format, *this)` returns.
+ * @return What `codecs::encode(format, *this)` returns.
  */
 template <class Format>
 auto xonly_public_key::encode(Format const& format) const
     noexcept(detail::encode_is_noexcept<Format, xonly_public_key>()) {
-    return crypto::encode(format, *this);
+    return codecs::encode(format, *this);
 }
 
 /**
- * Decodes an x-only key from `input` in `format`: the member form of `crypto::decode`.
+ * Decodes an x-only key from `input` in `format`: the member form of `codecs::decode`.
  *
  * @tparam Format The format's type.
  * @tparam Input The input's type.
  * @param format The format.
  * @param input The encoding.
- * @return What `crypto::decode<xonly_public_key>(format, input)` returns.
+ * @return What `codecs::decode<xonly_public_key>(format, input)` returns.
  */
 template <class Format, class Input>
 auto xonly_public_key::decode(Format const& format, Input const& input) noexcept(
     detail::decode_is_noexcept<xonly_public_key, Format, Input>()) {
-    return crypto::decode<xonly_public_key>(format, input);
+    return codecs::decode<xonly_public_key>(format, input);
 }
 
 /**
- * Encodes the key pair in `format`: the member form of `crypto::encode`.
+ * Encodes the key pair in `format`: the member form of `codecs::encode`.
  *
  * @tparam Format The format's type.
  * @param format The format.
- * @return What `crypto::encode(format, *this)` returns.
+ * @return What `codecs::encode(format, *this)` returns.
  */
 template <class Backend>
 template <class Format>
 auto basic_keypair<Backend>::encode(Format const& format) const
     noexcept(detail::encode_is_noexcept<Format, basic_keypair>()) {
-    return crypto::encode(format, *this);
+    return codecs::encode(format, *this);
 }
 
 /**
- * Decodes a key pair from `input` in `format`: the member form of `crypto::decode`.
+ * Decodes a key pair from `input` in `format`: the member form of `codecs::decode`.
  *
  * @tparam Format The format's type.
  * @tparam Input The input's type.
  * @param format The format.
  * @param input The encoding.
- * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+ * @return What `codecs::decode<basic_keypair>(format, input)` returns.
  */
 template <class Backend>
 template <class Format, class Input>
 auto basic_keypair<Backend>::decode(Format const& format, Input const& input) noexcept(
     detail::decode_is_noexcept<basic_keypair, Format, Input>()) {
-    return crypto::decode<basic_keypair>(format, input);
+    return codecs::decode<basic_keypair>(format, input);
 }
 
 /**
  * Decodes a key pair from `input` in `format`, its signing context from `memory_resource`: the
- * pair checked as `crypto::decode` checks it, then the detail decode the value codec runs with the
- * default resource (design R2), run with the caller's.
+ * pair checked by `codecs::check_conversion`, with the diagnostics of codecs' verbs (crypto's
+ * sentence, or codecs' message with the type's list), a composition codecs converts refused with
+ * crypto's sentence that names the three formats it takes, then the detail decode the value codec
+ * runs with the default resource (design R2, R13), run with the caller's.
+ *
+ * An input longer than the pair's decode bound, `formats::max_decode_input_size`, is
+ * `codecs::error::input_too_long`, as `codecs::decode` gives it, before the detail decode reads a
+ * byte. A PEM is decoded by codecs' typed decode of its armor, `format.outer`, whose label is the
+ * inner format's, into a `codecs::secret_bytes` of the PKCS#8's decode bound (no heap, wiped when
+ * it goes, the armor's errors first, a payload past the bound `input_too_long`), then the detail
+ * decode of its DER. An input the format does not read stops the build with crypto's sentence
+ * that names what it takes: bytes for `formats::raw` and `formats::pkcs8`, a text for the PEM.
  *
  * @tparam Format The format's type.
  * @tparam Input The input's type.
@@ -1256,25 +1309,51 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input,
                                     std::pmr::memory_resource* memory_resource) {
     using result_type = boost::system::result<basic_keypair>;
     secure::timing_guard const timing_scope;
-    if constexpr (!detail::pair_accepted<true, Format, basic_keypair>()) {
-        detail::refuse_pair<true, Format, basic_keypair>();
+    codecs::check_conversion<codecs::direction::decode, basic_keypair, Format>();
+    if constexpr (!codecs::decodable<basic_keypair, Format>) {
+        // Unreachable once the check stops the build: an error, never a value.
         return result_type{error::invalid_encoding};
-    } else if constexpr (std::is_same_v<Format, formats::pem_t<formats::pkcs8_t>>) {
-        return detail::decode_pem_with<basic_keypair>(
-            format, input, [memory_resource](std::span<std::uint8_t const> der_bytes) {
-                return detail::secp256k1_keypair_of_pkcs8<Backend>(der_bytes, memory_resource);
-            });
+    } else if constexpr (!detail::secp256k1_resource_format_v<Format>) {
+        static_assert(detail::secp256k1_resource_format_v<Format>,
+                      "webcpp::crypto: a key pair decodes with a memory resource from "
+                      "formats::raw, formats::pkcs8 or formats::pem(formats::pkcs8)");
+        return result_type{error::invalid_encoding};
+    } else if constexpr (detail::secp256k1_pem_pkcs8_v<Format> &&
+                         !detail::secp256k1_pem_text_v<Input>) {
+        static_assert(detail::secp256k1_pem_text_v<Input>,
+                      "webcpp::crypto: a PEM decodes from a text: a std::string_view, or a "
+                      "contiguous sized range of char");
+        return result_type{error::invalid_encoding};
+    } else if constexpr (detail::secp256k1_pem_pkcs8_v<Format>) {
+        constexpr std::size_t bound =
+            formats::max_decode_input_size<formats::pkcs8_t, basic_keypair>;
+        auto const der_bytes = codecs::decode<codecs::secret_bytes<bound>>(format.outer, input);
+        if (!der_bytes) {
+            // A payload past the bound does not fit: the error over gives past the same bound.
+            if (der_bytes.error() == codecs::error::output_too_small) {
+                return result_type{codecs::error::input_too_long};
+            }
+            return result_type{der_bytes.error()};
+        }
+        // Read unchecked: the error was returned above.
+        return detail::secp256k1_keypair_of_pkcs8<Backend>(der_bytes.unsafe_value().view(),
+                                                           memory_resource);
     } else {
         static_assert(std::is_convertible_v<Input const&, std::span<std::uint8_t const>>,
                       "webcpp::crypto: a key pair decodes from bytes: a "
                       "std::span<std::uint8_t const>, or what converts to one");
         if constexpr (!std::is_convertible_v<Input const&, std::span<std::uint8_t const>>) {
             return result_type{error::invalid_encoding};
-        } else if constexpr (std::is_same_v<Format, formats::pkcs8_t>) {
-            return detail::secp256k1_keypair_of_pkcs8<Backend>(input, memory_resource);
         } else {
-            static_assert(std::is_same_v<Format, formats::raw_t<>>);
-            return detail::secp256k1_keypair_of_raw<Backend>(input, memory_resource);
+            std::span<std::uint8_t const> const input_bytes = input;
+            if (input_bytes.size() > formats::max_decode_input_size<Format, basic_keypair>) {
+                return result_type{codecs::error::input_too_long};
+            }
+            if constexpr (std::is_same_v<Format, formats::pkcs8_t>) {
+                return detail::secp256k1_keypair_of_pkcs8<Backend>(input_bytes, memory_resource);
+            } else {
+                return detail::secp256k1_keypair_of_raw<Backend>(input_bytes, memory_resource);
+            }
         }
     }
 }

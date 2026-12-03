@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of X25519's raw decoders (curves/x25519/formats.hpp): every input is decoded
-// as a public key's 32 bytes and a key pair's secret key, a secret format, through crypto::decode,
+// as a public key's 32 bytes and a key pair's secret key, a secret format, through codecs::decode,
 // with no heap; what decodes encodes back to the same bytes, and the key pair's buffers are wiped
 // (target.hpp's fuzz_decode).
 

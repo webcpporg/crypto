@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of the tests' toy public key in pem(spki) (support/formats_toy.hpp): every input
-// is a text decoded in place through crypto::decode, with no heap; what decodes encodes back to the
+// is a text decoded in place through codecs::decode, with no heap; what decodes encodes back to the
 // text's lines as the armor writes them (target.hpp's fuzz_decode). The toy proves the lane's PEM
 // path before any curve registers into it; each curve's pem(spki) and pem(pkcs8) targets call the
 // same check.

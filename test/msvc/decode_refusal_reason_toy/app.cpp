@@ -8,15 +8,17 @@
 // checked on clang, in test/messages/decode_refusal_reason_toy.
 #include "../../support/formats_toy.hpp"
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/formats.hpp>
 
 #include <array>
 #include <cstdint>
 
 int main() {
+    namespace codecs = webcpp::codecs;
     namespace crypto = webcpp::crypto;
     std::array<std::uint8_t, 4> const bytes{};
-    auto const decoded = crypto::decode<crypto::test::toy_point>(
+    auto const decoded = codecs::decode<crypto::test::toy_point>(
         crypto::formats::raw(crypto::formats::xonly), bytes);
     return decoded ? 0 : 1;
 }

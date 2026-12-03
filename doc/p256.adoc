@@ -51,8 +51,8 @@ Emscripten (`p256_webcrypto_oracle`, the ECDSA and ECDH that Trystero's peers
 run): it verifies the signatures of `sign`, which are low S, its own
 signatures verify with `crypto::verify` under `any_s`, whatever their S, its `deriveBits` gives
 the bytes of `agree`, and its `exportKey` of the keys it imported gives the
-bytes of `crypto::encode` in `formats::spki`, `formats::pkcs8` and
-`formats::raw`, byte for byte, which `crypto::decode` reads back.
+bytes of `codecs::encode` in `formats::spki`, `formats::pkcs8` and
+`formats::raw`, byte for byte, which `codecs::decode` reads back.
 `p256_webcrypto_oracle_corrupted` flips one bit of one signature and of one
 shared x, and passes only when WebCrypto disagrees on exactly those two.
 
@@ -230,11 +230,11 @@ ES256 carries (link:https://www.rfc-editor.org/rfc/rfc7518#section-3.4[RFC
 7518, section 3.4]). *DER*, 8 to 72 bytes: a SEQUENCE of two INTEGERs, is the
 form of X.509 certificates and OpenSSL
 (link:https://www.rfc-editor.org/rfc/rfc3279#section-2.2.3[RFC 3279, section
-2.2.3]): `crypto::encode(crypto::formats::der, signature)`, or the member
+2.2.3]): `codecs::encode(crypto::formats::der, signature)`, or the member
 `signature.encode(crypto::formats::der)`, writes it, its exact size, 6 bytes
 and the length of r and of s, known before any write, r or s 0 or not below n
 refused with `invalid_signature`; and
-`crypto::decode<ecdsa_signature>(crypto::formats::der, bytes)` reads it back,
+`codecs::decode<ecdsa_signature>(crypto::formats::der, bytes)` reads it back,
 accepting strict DER only, the encoding encoding it again writes, and refusing
 anything else with `invalid_signature` (<<crypto-p256-formats>>).
 
@@ -301,7 +301,7 @@ compile.
 * A passkey's ES256 is ECDSA on P-256 with SHA-256, and its assertion's
 signature arrives in DER
 (link:https://www.w3.org/TR/webauthn-2/#sctn-signature-attestation-types[W3C
-Web Authentication, section 6.5.5]): `crypto::decode` of `formats::der`, then
+Web Authentication, section 6.5.5]): `codecs::decode` of `formats::der`, then
 `+crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s, ...)+` of what the authenticator signed,
 which it hashes with SHA-256. Reading the COSE key and building
 those signed bytes are WebAuthn's, and stay outside crypto.
@@ -415,8 +415,8 @@ WebCrypto's `exportKey("spki")` and `exportKey("pkcs8")` produce and its
 `importKey` reads (link:https://www.w3.org/TR/WebCryptoAPI/[W3C]).
 
 `<webcpp/crypto/curves/p256/formats.hpp>` registers P-256's formats into
-webcpp::codecs, for `crypto::encode(format, value)`,
-`crypto::decode<T>(format, input)` and the types' members `encode` and
+webcpp::codecs, for `codecs::encode(format, value)`,
+`codecs::decode<T>(format, input)` and the types' members `encode` and
 `decode` (<<crypto-key-formats>>). On P-256 each has one layout, fixed bytes
 around the key's own:
 
@@ -451,7 +451,10 @@ key pair with `invalid_state` and a buffer shorter than the exact encoding with
 `codecs::error::output_too_small`, writing nothing then.
 
 The decoders are strict (design D30): they accept exactly the bytes the
-encoders write, and refuse anything else with `invalid_encoding`. The point
+encoders write, and refuse anything else with `invalid_encoding`, but an input
+longer than the pair's `formats::max_decode_input_size`, which is
+`codecs::error::input_too_long`, a DER, a raw input or a PEM's payload alike,
+before a byte is read. The point
 must be on the curve, the scalar between 1 and n - 1, and the public key inside
 a PKCS#8 the scalar's own: the decoder makes the key pair and compares its
 point with the one the file carries. Refused, too: another curve, explicit
@@ -473,8 +476,9 @@ PEM is the DER as base64 text between `-----BEGIN PUBLIC KEY-----` or
 `formats::pem(formats::pkcs8)`, 241, through codecs' armor, decoded in place
 with no heap. It reads PEM as Windows and OpenSSL's tools write it, with CRLF
 lines or without its final line feed, and refuses text before BEGIN with
-`codecs::error::invalid_prefix`, and a payload longer than the format's DER, an
-RSA key's SPKI labelled `PUBLIC KEY` among them, with `invalid_encoding`.
+`codecs::error::invalid_prefix`, and an input longer than the format's DER, an
+RSA key's SPKI labelled `PUBLIC KEY` among them, with
+`codecs::error::input_too_long`.
 
 include::generated/backends-p256_formats.adoc[]
 
@@ -519,6 +523,6 @@ that is not its scalar's, and a program that shows or checks that key, rather
 than the one the scalar gives, trusts the wrong key. `formats::pkcs8` refuses
 such a file.
 * The PKCS#8, as DER or as PEM, is the secret key in clear: base64 is an
-encoding, not encryption. Keep it in the secret result `crypto::encode` gives,
+encoding, not encryption. Keep it in the secret result `codecs::encode` gives,
 as the example does, and seal it before it is written anywhere
 (<<crypto-wallets>>).

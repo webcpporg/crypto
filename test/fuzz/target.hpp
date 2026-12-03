@@ -166,17 +166,32 @@ struct format_parts<formats::pem_t<Inner>> {
 };
 
 /**
- Checks secure's wipe record after a secret call: every wipe left only zero bytes and was kept,
- and, after a PEM's decode, its intermediate of `required_size` bytes was wiped.
+ Checks secure's wipe record after a secret call: every wipe left only zero bytes and was kept.
 
- @param required_size The size of the wipe that must be found, or 0 for none.
  @param what The call, for the message.
 */
-inline void expect_wiped(std::size_t required_size, char const* what) noexcept {
-    fuzz_wipe_summary const wipes = fuzz_wipes(required_size);
+inline void expect_wiped(char const* what) noexcept {
+    fuzz_wipe_summary const wipes = fuzz_wipes(0);
     expect(wipes.all_kept, what);
     expect(wipes.not_zero == 0, what);
-    expect(required_size == 0 || wipes.of_size != 0, what);
+}
+
+/**
+ Checks secure's wipe record after a secret PEM's decode whose payload is within its bound: every
+ wipe left only zero bytes and was kept, and the wipes of the payload's size are those of the same
+ decode of a reference text of another size within the bound, the armor's own state (a fixed size,
+ which a payload's may equal), and one more, the intermediate that held the payload.
+
+ @param payload_size The payload's size.
+ @param reference_count The wipes of that size the reference decode made.
+ @param what The call, for the message.
+*/
+inline void expect_intermediate_wiped(std::size_t payload_size, std::size_t reference_count,
+                                      char const* what) noexcept {
+    fuzz_wipe_summary const wipes = fuzz_wipes(payload_size);
+    expect(wipes.all_kept, what);
+    expect(wipes.not_zero == 0, what);
+    expect(wipes.of_size == reference_count + 1, what);
 }
 
 /**
@@ -198,8 +213,8 @@ inline void expect_no_intermediate(std::size_t payload_size, std::size_t referen
 }
 
 /**
- A PEM text of `Inner` whose payload is `size` zero bytes, made once for each size asked (onto the
- heap: called outside the counted region).
+ A PEM text of `Inner` whose payload is `size` zero bytes (onto the heap: called outside the counted
+ region).
 
  @tparam Inner The PEM's inner format.
  @param size The payload's size.
@@ -215,24 +230,28 @@ std::string pem_text_of_size(std::size_t size) {
 }
 
 /**
- The wipes of `payload_size` bytes that a secret PEM's decode of a reference text, whose payload
- is `reference_size` bytes past the bound, makes: the armor's own state's, with no intermediate.
+ The wipes of `payload_size` bytes that a secret PEM's decode of a reference text makes beside an
+ intermediate of the payload: for a payload past the bound, a text one byte past it, which makes
+ no intermediate; for one within it, a text of another size within it, whose intermediate is of
+ its own size. Either counts the armor's own state's wipes of that size alone.
 
  @tparam Value The value's type.
  @tparam Format The PEM format's type.
  @param format The format.
- @param reference_size The reference payload's size, past the bound.
- @param payload_size The size of the wipes to count.
+ @param payload_size The size of the wipes to count, the payload's, more than 0.
  @return How many wipes of that size the reference decode made.
 */
 template <class Value, class Format>
-std::size_t reference_wipes(Format const& format, std::size_t reference_size,
-                            std::size_t payload_size) {
+std::size_t reference_wipes(Format const& format, std::size_t payload_size) {
     using inner = format_parts<Format>::inner;
-    static std::string const reference = pem_text_of_size<inner>(reference_size);
+    constexpr std::size_t bound = formats::max_decode_input_size<inner, Value>;
+    bool const past_bound = payload_size > bound;
+    std::size_t const other_within = payload_size > 1 ? payload_size - 1 : 2;
+    // Zero bytes are no DER of a key: every reference decode is refused.
+    std::string const reference = pem_text_of_size<inner>(past_bound ? bound + 1 : other_within);
     auto const refused = crypto::decode<Value>(format, std::string_view{reference});
-    expect(!refused && refused.error() == codecs::error::input_too_long,
-           "the reference text past the bound is not input_too_long");
+    expect(!refused && (!past_bound || refused.error() == codecs::error::input_too_long),
+           "the reference text decodes, or past the bound is not input_too_long");
     fuzz_wipe_summary const wipes = fuzz_wipes(payload_size);
     expect(wipes.not_zero == 0, "a wipe left a byte not zero");
     return wipes.of_size;
@@ -240,8 +259,9 @@ std::size_t reference_wipes(Format const& format, std::size_t reference_size,
 
 /**
  Reads secure's wipe record before a decode, `Secret`'s alone: every wipe since the last check
- (the previous input's values', the payload's read) left zero bytes; then, for a PEM whose payload
- is past the bound, the wipes of the payload's size that a reference text past the bound makes.
+ (the previous input's values', the payload's read) left zero bytes; then, for a PEM whose armor
+ reads the text, the wipes of the payload's size that a reference text makes beside an
+ intermediate of the payload (`reference_wipes`).
 
  @tparam Value The value's type.
  @tparam Secret Whether the decode is secret.
@@ -256,10 +276,8 @@ std::size_t wipes_before_decode(Format const& format, std::optional<std::size_t>
     if constexpr (Secret) {
         expect(fuzz_wipes(0).not_zero == 0, "a wipe left a byte not zero");
         if constexpr (format_parts<Format>::pem) {
-            constexpr std::size_t bound =
-                formats::max_decode_input_size<typename format_parts<Format>::inner, Value>;
-            if (payload_size && *payload_size > bound) {
-                return reference_wipes<Value>(format, bound + 1, *payload_size);
+            if (payload_size && *payload_size != 0) {
+                return reference_wipes<Value>(format, *payload_size);
             }
         }
     }
@@ -268,7 +286,7 @@ std::size_t wipes_before_decode(Format const& format, std::optional<std::size_t>
 
 /**
  Checks secure's wipe record after a secret decode: a PEM's intermediate, the payload's bytes, wiped
- when the payload is within the bound, none made past it; every wipe leaving zero bytes.
+ once when the payload is within the bound, none made past it; every wipe leaving zero bytes.
 
  @param payload_size The PEM's payload's size, none when the armor refuses the text or for
  another format.
@@ -280,8 +298,11 @@ inline void expect_decode_wipes(std::optional<std::size_t> payload_size, std::si
     if (payload_size && *payload_size > bound) {
         expect_no_intermediate(*payload_size, reference_count,
                                "the decode made an intermediate past the bound");
+    } else if (payload_size && *payload_size != 0) {
+        expect_intermediate_wiped(*payload_size, reference_count,
+                                  "the decode left its intermediate not wiped");
     } else {
-        expect_wiped(payload_size.value_or(0), "the decode left a buffer not wiped");
+        expect_wiped("the decode left a buffer not wiped");
     }
 }
 
@@ -378,7 +399,7 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
                "what decoded encodes to other bytes than the input");
     }
     if constexpr (secret) {
-        fuzz_detail::expect_wiped(0, "the encode left a buffer not wiped");
+        fuzz_detail::expect_wiped("the encode left a buffer not wiped");
     }
 }
 

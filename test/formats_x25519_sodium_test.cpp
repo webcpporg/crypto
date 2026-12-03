@@ -314,6 +314,8 @@ struct case_counts {
     std::size_t acceptable = 0;
     /** The cases marked invalid. */
     std::size_t invalid = 0;
+    /** The invalid cases with a key longer than its pair's decode bound. */
+    std::size_t past_bound = 0;
 };
 
 /**
@@ -380,6 +382,10 @@ bool check_case(json::value const& test_case, Input const& public_input, Input c
         auto const private_expected =
             crypto::test::expected_error<formats::pkcs8_t, x25519::keypair>(
                 der_size(private_input, "PRIVATE KEY"), crypto::error::invalid_encoding);
+        if (public_expected == codecs::error::input_too_long ||
+            private_expected == codecs::error::input_too_long) {
+            ++counts.past_bound;
+        }
         return (!public_key || !key_pair) &&
                (public_key || public_key.error() == public_expected) &&
                (key_pair || key_pair.error() == private_expected);
@@ -425,6 +431,8 @@ void wycheproof_asn() {
     BOOST_TEST_EQ(counts.valid, 265U);
     BOOST_TEST_EQ(counts.acceptable, 253U);
     BOOST_TEST_EQ(counts.invalid, 19U);
+    // The input_too_long branch is taken: some invalid case is past its pair's bound.
+    BOOST_TEST_GT(counts.past_bound, 0U);
 }
 
 /**

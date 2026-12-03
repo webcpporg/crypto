@@ -125,7 +125,8 @@ crypto-fuzz x25519_pem_pkcs8 : <library>/third_party//sodium ;
 # forms; pkcs8, the 150 bytes with [0] parameters and the 67 without the public
 # key among them; der, a signature's strict DER and its raw 64 bytes; pem(spki)
 # and pem(pkcs8), with CRLF lines, without the final line feed and with
-# explanatory text before BEGIN, an RSA key's PEM among them.
+# explanatory text before BEGIN, an RSA key's PEM among them, and pem(pkcs8) of
+# 84 zero bytes, within the bound and the size of the armor's own wiped state.
 crypto-fuzz p256_raw : <library>/third_party//bearssl ;
 crypto-fuzz p256_spki : <library>/third_party//bearssl ;
 crypto-fuzz p256_pkcs8 : <library>/third_party//bearssl ;
@@ -144,9 +145,11 @@ crypto-fuzz p256_pem_pkcs8 : <library>/third_party//bearssl ;
 # the one without it and [0] parameters among them; der, a signature's strict
 # DER and the three signatures' raw; pem(spki) and pem(pkcs8), with CRLF
 # lines, without the final line feed and with explanatory text before BEGIN,
-# an RSA key's PEM among them. A key pair's signing context comes from the
-# default memory resource, which the key pair targets set to blocks of their
-# own (secp256k1_resource.hpp), so that nothing is on the heap.
+# an RSA key's PEM among them, and pem(pkcs8) of 84 zero bytes, within the
+# bound and the size of the armor's own wiped state. A key pair's signing
+# context comes from the default memory resource, which the key pair targets
+# set to blocks of their own (secp256k1_resource.hpp), so that nothing is on
+# the heap.
 crypto-fuzz secp256k1_raw : <library>/third_party//secp256k1 ;
 crypto-fuzz secp256k1_xonly_raw : <library>/third_party//secp256k1 ;
 crypto-fuzz secp256k1_spki : <library>/third_party//secp256k1 ;

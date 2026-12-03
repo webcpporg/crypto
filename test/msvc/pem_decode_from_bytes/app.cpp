@@ -12,12 +12,11 @@
 
 #include <array>
 #include <cstdint>
-#include <span>
 
 int main() {
     namespace crypto = webcpp::crypto;
     std::array<std::uint8_t, 4> const bytes{};
-    auto const decoded = crypto::decode<crypto::test::toy_key>(
-        crypto::formats::pem(crypto::formats::spki), std::span<std::uint8_t const>(bytes));
+    auto const decoded =
+        crypto::decode<crypto::test::toy_key>(crypto::formats::pem(crypto::formats::spki), bytes);
     return decoded ? 0 : 1;
 }

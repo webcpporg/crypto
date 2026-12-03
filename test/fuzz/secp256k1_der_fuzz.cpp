@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of secp256k1's DER decoder (curves/secp256k1/formats.hpp): every input is decoded
-// as an ECDSA signature's strict DER (BIP66, libsecp256k1's parser) through crypto::decode, with no
+// as an ECDSA signature's strict DER (BIP66, libsecp256k1's parser) through codecs::decode, with no
 // heap; what decodes encodes back to the same bytes, the one strict DER of its r and s
 // (target.hpp's fuzz_decode); and as the raw forms of the three signatures, 64 and 65 bytes.
 

@@ -7,8 +7,8 @@
 // The checks of the own lane fuzz (design R33, the spec's "Formats: every decoder is fuzzed"),
 // which every target's LLVMFuzzerTestOneInput calls, on webcpp::codecs' model (its
 // test/fuzz/target.hpp). An input is the decoder's input as is: bytes for a binary format, a text
-// for a PEM. fuzz_decode decodes it through crypto::decode, with no heap counted, and what decodes
-// is encoded again through crypto::encode, with no heap counted, which must give the input back: a
+// for a PEM. fuzz_decode decodes it through codecs::decode, with no heap counted, and what decodes
+// is encoded again through codecs::encode, with no heap counted, which must give the input back: a
 // binary format its bytes, a PEM its text with each carriage return before a line feed removed and
 // a final line feed added, the lines as the armor writes them (codecs' armor takes both line ends
 // and no final one, and writes line feeds). For a secret format (a secret value codec, or a secret
@@ -250,7 +250,7 @@ std::size_t reference_wipes(Format const& format, std::size_t payload_size) {
     std::size_t const other_within = payload_size > 1 ? payload_size - 1 : 2;
     // Zero bytes are no DER of a key: every reference decode is refused.
     std::string const reference = pem_text_of_size<inner>(past_bound ? bound + 1 : other_within);
-    auto const refused = crypto::decode<Value>(format, std::string_view{reference});
+    auto const refused = codecs::decode<Value>(format, std::string_view{reference});
     expect(!refused && (!past_bound || refused.error() == codecs::error::input_too_long),
            "the reference text decodes, or past the bound is not input_too_long");
     fuzz_wipe_summary const wipes = fuzz_wipes(payload_size);
@@ -338,9 +338,9 @@ std::optional<std::size_t> pem_payload_size(std::string_view text) {
 }  // namespace fuzz_detail
 
 /**
- Checks a decoder of crypto's on a fuzzer's input: `crypto::decode<Value>(format, input)`, the
+ Checks a decoder of crypto's on a fuzzer's input: `codecs::decode<Value>(format, input)`, the
  input read as a text for a PEM and as bytes otherwise, allocates nothing; what decodes encodes
- back through `crypto::encode(format, value)`, allocating nothing, to the input (a PEM to its lines
+ back through `codecs::encode(format, value)`, allocating nothing, to the input (a PEM to its lines
  as the armor writes them); for a secret format every wipe leaves zero bytes, and a PEM's decode
  wipes codecs' intermediate, the payload's bytes, when the armor reads the text and the payload is
  within the inner format's decode bound, and makes none for a payload past it.
@@ -371,9 +371,9 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
     std::size_t const before = fuzz_allocations();
     auto const decoded = [&] {
         if constexpr (parts::pem) {
-            return crypto::decode<Value>(format, text);
+            return codecs::decode<Value>(format, text);
         } else {
-            return crypto::decode<Value>(format, input);
+            return codecs::decode<Value>(format, input);
         }
     }();
     expect(fuzz_allocations() == before, "the decode allocated");
@@ -389,7 +389,7 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
     }
 
     std::size_t const before_encode = fuzz_allocations();
-    auto const encoded = crypto::encode(format, *decoded);
+    auto const encoded = codecs::encode(format, *decoded);
     expect(fuzz_allocations() == before_encode, "the encode allocated");
     expect(encoded.has_value(), "what decoded does not encode");
     if constexpr (parts::pem) {
@@ -422,10 +422,10 @@ template <class Value, class Default, class Compressed, class Uncompressed>
 void same_as_named(Default const& any_form, Compressed const& compressed,
                    Uncompressed const& uncompressed, std::span<std::uint8_t const> input,
                    std::size_t compressed_size) {
-    auto const by_default = crypto::decode<Value>(any_form, input);
+    auto const by_default = codecs::decode<Value>(any_form, input);
     auto const by_name = input.size() == compressed_size
-                             ? crypto::decode<Value>(compressed, input)
-                             : crypto::decode<Value>(uncompressed, input);
+                             ? codecs::decode<Value>(compressed, input)
+                             : codecs::decode<Value>(uncompressed, input);
     fuzz_detail::expect(
         by_default.has_value() == by_name.has_value() &&
             (by_default ? *by_default == *by_name : by_default.error() == by_name.error()),
@@ -459,9 +459,9 @@ void same_as_named_text(Default const& any_form, Compressed const& compressed,
                   formats::max_decode_input_size<uncompressed_inner, Value>);
     // The input's bytes are the text's characters.
     std::string_view const text{reinterpret_cast<char const*>(input.data()), input.size()};
-    auto const by_default = crypto::decode<Value>(any_form, text);
-    auto const by_compressed = crypto::decode<Value>(compressed, text);
-    auto const by_uncompressed = crypto::decode<Value>(uncompressed, text);
+    auto const by_default = codecs::decode<Value>(any_form, text);
+    auto const by_compressed = codecs::decode<Value>(compressed, text);
+    auto const by_uncompressed = codecs::decode<Value>(uncompressed, text);
     auto const& by_name = by_compressed ? by_compressed : by_uncompressed;
     std::optional<std::size_t> const payload_size =
         fuzz_detail::pem_payload_size<compressed_inner>(text);

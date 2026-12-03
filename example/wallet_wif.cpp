@@ -65,7 +65,7 @@ boost::system::result<secp256k1::keypair> read_wif(std::string_view wif) {
         bytes.back() != compressed_flag) {
         return crypto::error::invalid_encoding;
     }
-    return crypto::decode<secp256k1::keypair>(formats::raw, bytes.subspan(1, 32));
+    return codecs::decode<secp256k1::keypair>(formats::raw, bytes.subspan(1, 32));
 }
 
 // end::read[]
@@ -95,7 +95,7 @@ bool writes_back(secp256k1::keypair const& key_pair, std::string_view wif) {
 // The address: version byte 0, then the hash160 of the compressed public key, SHA-256 then
 // RIPEMD-160 (webcpp::hash's), written with the checksum.
 bool print_address(secp256k1::public_key const& key) {
-    auto const point = crypto::encode(formats::raw(formats::compressed), key);
+    auto const point = codecs::encode(formats::raw(formats::compressed), key);
     if (!point) {
         return false;
     }

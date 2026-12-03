@@ -6,7 +6,7 @@
 
 // X25519's formats on libsodium (design D4, D11, D30, R36): RFC 7748 section 6.1's Alice through
 // raw and pkcs8, whose key pair agrees with Bob's public key on the section's K; both bounds of
-// every pair; every form of every pair (support/format_checks.hpp: crypto::encode, codecs::encode,
+// every pair; every form of every pair (support/format_checks.hpp: codecs::encode, codecs::encode,
 // the members, the span form, codecs' token, a short span refused untouched), no heap,
 // strictness, the secret results; a key pair's raw, its secret() and from_secret; Wycheproof's
 // x25519_asn_test.json (SPKI and PKCS#8: the valid and acceptable cases decode, encode again to
@@ -92,7 +92,7 @@ constexpr std::string_view alice_private_pem =
 
 /** Alice's key pair, made from her secret key. */
 codecs::result<x25519::keypair> alice() {
-    return crypto::decode<x25519::keypair>(formats::raw, test::from_hex(alice_secret));
+    return codecs::decode<x25519::keypair>(formats::raw, test::from_hex(alice_secret));
 }
 
 /**
@@ -110,24 +110,24 @@ void rfc7748_keys() {
         return;
     }
     BOOST_TEST(bytes_of(public_key->bytes()) == test::from_hex(alice_public));
-    auto const raw = crypto::encode(formats::raw, *from_raw);
+    auto const raw = codecs::encode(formats::raw, *from_raw);
     BOOST_TEST(raw.has_value() && bytes_of(raw->view()) == test::from_hex(alice_secret));
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *from_raw);
+    auto const pkcs8 = codecs::encode(formats::pkcs8, *from_raw);
     if (!BOOST_TEST(pkcs8.has_value())) {
         return;
     }
     BOOST_TEST_EQ(test::to_hex(pkcs8->view()),
                   std::string(pkcs8_prefix) + std::string(alice_secret));
-    auto const spki = crypto::encode(formats::spki, *public_key);
+    auto const spki = codecs::encode(formats::spki, *public_key);
     BOOST_TEST(spki.has_value() &&
                test::to_hex(spki->view()) == std::string(spki_prefix) + std::string(alice_public));
-    auto const public_text = crypto::encode(formats::pem(formats::spki), *public_key);
+    auto const public_text = codecs::encode(formats::pem(formats::spki), *public_key);
     BOOST_TEST(public_text.has_value() && public_text->view() == alice_public_pem);
-    auto const private_text = crypto::encode(formats::pem(formats::pkcs8), *from_raw);
+    auto const private_text = codecs::encode(formats::pem(formats::pkcs8), *from_raw);
     BOOST_TEST(private_text.has_value() && private_text->view() == alice_private_pem);
 
-    auto const bob = crypto::decode<x25519::public_key>(formats::raw, test::from_hex(bob_public));
-    auto const from_pkcs8 = crypto::decode<x25519::keypair>(formats::pkcs8, pkcs8->view());
+    auto const bob = codecs::decode<x25519::public_key>(formats::raw, test::from_hex(bob_public));
+    auto const from_pkcs8 = codecs::decode<x25519::keypair>(formats::pkcs8, pkcs8->view());
     if (!BOOST_TEST(bob.has_value()) || !BOOST_TEST(from_pkcs8.has_value())) {
         return;
     }
@@ -159,22 +159,22 @@ void bounds() {
     static_assert(formats::max_encoded_size<formats::pem_t<formats::pkcs8_t>, key_pair> == 119);
 
     // The results: public bytes and text, secret bytes and text.
-    using raw_public_result = decltype(crypto::encode(formats::raw, std::declval<public_key>()));
+    using raw_public_result = decltype(codecs::encode(formats::raw, std::declval<public_key>()));
     static_assert(std::is_same_v<raw_public_result, codecs::result<codecs::bytes<32>>>);
-    using spki_result = decltype(crypto::encode(formats::spki, std::declval<public_key>()));
+    using spki_result = decltype(codecs::encode(formats::spki, std::declval<public_key>()));
     static_assert(std::is_same_v<spki_result, codecs::result<codecs::bytes<44>>>);
     using public_pem_result =
-        decltype(crypto::encode(formats::pem(formats::spki), std::declval<public_key>()));
+        decltype(codecs::encode(formats::pem(formats::spki), std::declval<public_key>()));
     static_assert(std::is_same_v<public_pem_result, codecs::result<codecs::text<113>>>);
-    using raw_result = decltype(crypto::encode(formats::raw, std::declval<key_pair>()));
+    using raw_result = decltype(codecs::encode(formats::raw, std::declval<key_pair>()));
     static_assert(std::is_same_v<raw_result, codecs::result<codecs::secret_bytes<32>>>);
-    using pkcs8_result = decltype(crypto::encode(formats::pkcs8, std::declval<key_pair>()));
+    using pkcs8_result = decltype(codecs::encode(formats::pkcs8, std::declval<key_pair>()));
     static_assert(std::is_same_v<pkcs8_result, codecs::result<codecs::secret_bytes<48>>>);
     using private_pem_result =
-        decltype(crypto::encode(formats::pem(formats::pkcs8), std::declval<key_pair>()));
+        decltype(codecs::encode(formats::pem(formats::pkcs8), std::declval<key_pair>()));
     static_assert(std::is_same_v<private_pem_result, codecs::result<codecs::secret_text<119>>>);
     // R36: an SPKI decodes into the typed key, no longer into an array.
-    using decoded_spki = decltype(crypto::decode<public_key>(
+    using decoded_spki = decltype(codecs::decode<public_key>(
         formats::spki, std::declval<std::span<std::uint8_t const>>()));
     static_assert(std::is_same_v<decoded_spki, codecs::result<public_key>>);
 
@@ -231,7 +231,7 @@ static_assert(noexcept(codecs::decode<keypair>(formats::pem(formats::pkcs8), std
 }  // namespace member_checks
 
 /**
- * Every form of every pair on Alice's key pair: the same encoding from crypto::encode,
+ * Every form of every pair on Alice's key pair: the same encoding from codecs::encode,
  * codecs::encode, the members, the span form and codecs' token; the decodes; a short span refused
  * untouched; no heap; strict decoding of the DER; the private results secret.
  */
@@ -284,23 +284,23 @@ void key_pair_raw() {
     if (!BOOST_TEST(key_pair.has_value())) {
         return;
     }
-    auto const encoded = crypto::encode(formats::raw, *key_pair);
+    auto const encoded = codecs::encode(formats::raw, *key_pair);
     auto const secret_key = key_pair->secret();
     if (!BOOST_TEST(encoded.has_value()) || !BOOST_TEST(secret_key.has_value())) {
         return;
     }
     BOOST_TEST(std::ranges::equal(encoded->view(), secret_key->bytes()));
-    auto const decoded = crypto::decode<x25519::keypair>(formats::raw, secret_key->bytes());
+    auto const decoded = codecs::decode<x25519::keypair>(formats::raw, secret_key->bytes());
     BOOST_TEST(decoded.has_value() && decoded->public_key().has_value() &&
                *decoded->public_key() == *key_pair->public_key());
     // Another size is from_secret's refusal, and from_bytes'.
     auto const short_secret =
-        crypto::decode<x25519::keypair>(formats::raw, std::span(secret_key->bytes()).first(31));
+        codecs::decode<x25519::keypair>(formats::raw, std::span(secret_key->bytes()).first(31));
     BOOST_TEST(!short_secret.has_value() &&
                short_secret.error() == crypto::error::invalid_key_size);
     auto const key_bytes = key_pair->public_key()->bytes();
     auto const short_key =
-        crypto::decode<x25519::public_key>(formats::raw, std::span(key_bytes).first(31));
+        codecs::decode<x25519::public_key>(formats::raw, std::span(key_bytes).first(31));
     BOOST_TEST(!short_key.has_value() && short_key.error() == crypto::error::invalid_public_key);
 }
 
@@ -370,8 +370,8 @@ bool check_case(json::value const& test_case, Input const& public_input, Input c
             return formats::pkcs8;
         }
     }();
-    auto const public_key = crypto::decode<x25519::public_key>(public_format, public_input);
-    auto const key_pair = crypto::decode<x25519::keypair>(private_format, private_input);
+    auto const public_key = codecs::decode<x25519::public_key>(public_format, public_input);
+    auto const key_pair = codecs::decode<x25519::keypair>(private_format, private_input);
     if (result == "invalid") {
         ++counts.invalid;
         auto const public_expected =
@@ -396,8 +396,8 @@ bool check_case(json::value const& test_case, Input const& public_input, Input c
     if (!public_key || !key_pair) {
         return false;
     }
-    auto const public_again = crypto::encode(public_format, *public_key);
-    auto const private_again = crypto::encode(private_format, *key_pair);
+    auto const public_again = codecs::encode(public_format, *public_key);
+    auto const private_again = codecs::encode(private_format, *key_pair);
     auto const same_input = [](auto const& encoded, Input const& input) {
         return encoded.has_value() && std::ranges::equal(encoded->view(), input);
     };
@@ -468,10 +468,10 @@ void layouts() {
     if (!BOOST_TEST(public_key.has_value()) || !BOOST_TEST(pair.has_value())) {
         return;
     }
-    auto const spki = crypto::encode(formats::spki, *public_key);
+    auto const spki = codecs::encode(formats::spki, *public_key);
     BOOST_TEST(spki.has_value() &&
                test::to_hex(spki->view()) == std::string(spki_prefix) + key_hex);
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
+    auto const pkcs8 = codecs::encode(formats::pkcs8, *pair);
     BOOST_TEST(pkcs8.has_value() &&
                test::to_hex(pkcs8->view()) == std::string(pkcs8_prefix) + key_hex);
 }
@@ -518,7 +518,7 @@ void round_trip() {
     }
     public_key_round_trip(*public_key);
     auto const text = pair->encode(formats::pem(formats::pkcs8));
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
+    auto const pkcs8 = codecs::encode(formats::pkcs8, *pair);
     auto const agreed = pair->agree(*peer_public);
     if (!BOOST_TEST(text.has_value()) || !BOOST_TEST(pkcs8.has_value()) ||
         !BOOST_TEST(agreed.has_value())) {
@@ -526,7 +526,7 @@ void round_trip() {
     }
     BOOST_TEST(agrees_again(x25519::keypair::decode(formats::pem(formats::pkcs8), text->view()),
                             *public_key, *peer_public, agreed->bytes()));
-    BOOST_TEST(agrees_again(crypto::decode<x25519::keypair>(formats::pkcs8, pkcs8->view()),
+    BOOST_TEST(agrees_again(codecs::decode<x25519::keypair>(formats::pkcs8, pkcs8->view()),
                             *public_key, *peer_public, agreed->bytes()));
 }
 

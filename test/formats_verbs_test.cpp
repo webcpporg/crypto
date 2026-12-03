@@ -4,21 +4,20 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// codecs' verbs, crypto::encode and crypto::decode (forwards to them until they are removed) and
-// the members over the tests' toy type (support/formats_toy.hpp), declared to codecs by crypto, the
-// contract every curve's formats stand on (one-verb's D1, D2, formats' D2, D3, D11, R18 to R22,
-// R34, R35, R37, owner decision 23): every form of each pair gives one encoding and decodes it
-// back, a short span untouched; nothing on the heap; strict decoding; the private results secret
-// and wiped when moved from; the two bounds, equal but on the one pair that rules otherwise, whose
-// longer form decodes and re-encodes as the shorter; each pair's largest valid input, exactly its
-// decode bound, decodes on every path and one byte more is codecs' input_too_long (one-verb's R9,
-// owner decision 29); a moved-from key pair refused with invalid_state, nothing written; crypto's
-// declaration of the type's list and reasons, through codecs' concepts; the members give what
-// codecs' verbs give, values and errors, and are noexcept exactly as codecs' verbs are; a type
-// crypto does not own passed to codecs untouched, and a format that is not crypto's refused on a
-// crypto type by its list (one-verb's R4), a value codec of the pair notwithstanding.
-// test/messages/format_refused_toy, decode_bound_missing and decode_bound_differs stop the pairs
-// this cannot compile.
+// codecs' verbs, codecs::encode and codecs::decode, and the members over the tests' toy type
+// (support/formats_toy.hpp), declared to codecs by crypto, the contract every curve's formats stand
+// on (one-verb's D1, D2, formats' D2, D3, D11, R18 to R22, R34, R35, R37, owner decision 23): every
+// form of each pair gives one encoding and decodes it back, a short span untouched; nothing on the
+// heap; strict decoding; the private results secret and wiped when moved from; the two bounds,
+// equal but on the one pair that rules otherwise, whose longer form decodes and re-encodes as the
+// shorter; each pair's largest valid input, exactly its decode bound, decodes on every path and one
+// byte more is codecs' input_too_long (one-verb's R9, owner decision 29); a moved-from key pair
+// refused with invalid_state, nothing written; crypto's declaration of the type's list and reasons,
+// through codecs' concepts; the members give what codecs' verbs give, values and errors, and are
+// noexcept exactly as codecs' verbs are; a type crypto does not own passed to codecs untouched, and
+// a format that is not crypto's refused on a crypto type by its list (one-verb's R4), a value codec
+// of the pair notwithstanding. test/messages/format_refused_toy, decode_bound_missing and
+// decode_bound_differs stop the pairs this cannot compile.
 
 #include "support/format_checks.hpp"
 #include "support/formats_toy.hpp"
@@ -230,17 +229,17 @@ static_assert(detail::refusal_reason_v<formats::der_t, toy_signature> ==
 static_assert(codecs::decodable<toy_signature, formats::raw_t<>>);
 
 // Every pair of crypto's is noexcept; a pair crypto does not own is as codecs' verb is.
-static_assert(noexcept(crypto::encode(formats::spki, std::declval<toy_key const&>())));
-static_assert(noexcept(crypto::encode(formats::pkcs8, std::declval<toy_keypair const&>())));
-static_assert(noexcept(crypto::decode<toy_key>(formats::spki,
+static_assert(noexcept(codecs::encode(formats::spki, std::declval<toy_key const&>())));
+static_assert(noexcept(codecs::encode(formats::pkcs8, std::declval<toy_keypair const&>())));
+static_assert(noexcept(codecs::decode<toy_key>(formats::spki,
                                                std::declval<std::span<std::uint8_t const>>())));
-static_assert(noexcept(crypto::decode<toy_key>(formats::pem(formats::spki),
+static_assert(noexcept(codecs::decode<toy_key>(formats::pem(formats::spki),
                                                std::declval<std::string const&>())));
-static_assert(noexcept(crypto::decode<toy_key>(formats::pem(formats::spki),
+static_assert(noexcept(codecs::decode<toy_key>(formats::pem(formats::spki),
                                                std::declval<std::span<char const>>())));
-static_assert(noexcept(crypto::decode<toy_keypair>(formats::pem(formats::pkcs8),
+static_assert(noexcept(codecs::decode<toy_keypair>(formats::pem(formats::pkcs8),
                                                    std::declval<std::vector<char> const&>())));
-static_assert(!noexcept(crypto::decode<std::vector<std::uint8_t>>(
+static_assert(!noexcept(codecs::decode<std::vector<std::uint8_t>>(
     codecs::formats::base64, std::declval<std::string const&>())));
 // The members are noexcept exactly as codecs' verbs are for the same arguments (one-verb's D1),
 // crypto's pairs and a refused one alike.
@@ -269,7 +268,7 @@ static_assert(noexcept(std::declval<toy_keypair const&>().encode(formats::pem(fo
 /** The toy point's raw(xonly), which only encodes, gives its first 4 bytes. */
 void encode_only_form() {
     toy_point const point{key_bytes};
-    auto const xonly = crypto::encode(formats::raw(formats::xonly), point);
+    auto const xonly = codecs::encode(formats::raw(formats::xonly), point);
     if (BOOST_TEST(xonly.has_value())) {
         BOOST_TEST(std::ranges::equal(xonly->view(), std::span(key_bytes).first(4)));
     }
@@ -308,7 +307,7 @@ void strict() {
     crypto::test::check_strict<formats::spki_t<>, toy_key>(formats::spki, key_spki);
     crypto::test::check_strict<formats::pkcs8_t, toy_keypair>(formats::pkcs8, key_pair_pkcs8);
     crypto::test::check_strict<formats::raw_t<>, toy_signature>(formats::raw, signature_bytes);
-    BOOST_TEST(crypto::decode<toy_key>(formats::spki, std::span(key_spki).first(11)).error() ==
+    BOOST_TEST(codecs::decode<toy_key>(formats::spki, std::span(key_spki).first(11)).error() ==
                crypto::error::invalid_encoding);
 }
 
@@ -318,11 +317,11 @@ void secret_results() {
     crypto::test::check_secret_result(formats::pkcs8, key_pair);
     crypto::test::check_secret_result(formats::raw, key_pair);
     crypto::test::check_secret_result(formats::pem(formats::pkcs8), key_pair);
-    using pkcs8_result = decltype(crypto::encode(formats::pkcs8, key_pair))::value_type;
+    using pkcs8_result = decltype(codecs::encode(formats::pkcs8, key_pair))::value_type;
     static_assert(std::is_same_v<pkcs8_result, codecs::secret_bytes<12>>);
-    using raw_result = decltype(crypto::encode(formats::raw, key_pair))::value_type;
+    using raw_result = decltype(codecs::encode(formats::raw, key_pair))::value_type;
     static_assert(std::is_same_v<raw_result, codecs::secret_bytes<8>>);
-    using public_result = decltype(crypto::encode(formats::spki, toy_key{}))::value_type;
+    using public_result = decltype(codecs::encode(formats::spki, toy_key{}))::value_type;
     static_assert(std::is_same_v<public_result, codecs::bytes<12>>);
 }
 
@@ -331,27 +330,27 @@ void secret_results() {
  * encodes the key pair it gives as the 12-byte form; a mismatching repeat is refused.
  */
 void decode_bound_past_the_encoding() {
-    auto const decoded = crypto::decode<toy_keypair>(formats::pkcs8, key_pair_pkcs8_v2);
+    auto const decoded = codecs::decode<toy_keypair>(formats::pkcs8, key_pair_pkcs8_v2);
     if (BOOST_TEST(decoded.has_value())) {
         BOOST_TEST(std::ranges::equal(decoded->secret(), secret_bytes));
-        auto const encoded = crypto::encode(formats::pkcs8, *decoded);
+        auto const encoded = codecs::encode(formats::pkcs8, *decoded);
         if (BOOST_TEST(encoded.has_value())) {
             BOOST_TEST(std::ranges::equal(encoded->view(), key_pair_pkcs8));
         }
     }
     std::array<std::uint8_t, 16> mismatching = key_pair_pkcs8_v2;
     mismatching.back() ^= 0x01U;
-    BOOST_TEST(crypto::decode<toy_keypair>(formats::pkcs8, mismatching).error() ==
+    BOOST_TEST(codecs::decode<toy_keypair>(formats::pkcs8, mismatching).error() ==
                crypto::error::invalid_encoding);
     std::array<std::uint8_t, 17> longer{};
     std::ranges::copy(key_pair_pkcs8_v2, longer.begin());
-    BOOST_TEST(crypto::decode<toy_keypair>(formats::pkcs8, longer).error() ==
+    BOOST_TEST(codecs::decode<toy_keypair>(formats::pkcs8, longer).error() ==
                codecs::error::input_too_long);
 }
 
 /**
  * An input longer than its pair's decode bound is codecs' input_too_long, before the value codec
- * reads a byte (owner decision 29), through crypto::decode, codecs::decode and the member: 9 bytes
+ * reads a byte (owner decision 29), through codecs::decode and the member: 9 bytes
  * of raw, 13 of spki, 17 of pkcs8, 5 of a signature's raw.
  */
 void past_the_bound() {
@@ -362,19 +361,19 @@ void past_the_bound() {
     std::span<std::uint8_t const> const raw_bytes = std::span(longest).first(9);
     std::span<std::uint8_t const> const spki_bytes = std::span(longest).first(13);
     std::span<std::uint8_t const> const signature_raw = std::span(longest).first(5);
-    BOOST_TEST(too_long(crypto::decode<toy_key>(formats::raw, raw_bytes)));
+    BOOST_TEST(too_long(codecs::decode<toy_key>(formats::raw, raw_bytes)));
     BOOST_TEST(too_long(codecs::decode<toy_key>(formats::raw, raw_bytes)));
     BOOST_TEST(too_long(toy_key::decode(formats::raw, raw_bytes)));
-    BOOST_TEST(too_long(crypto::decode<toy_key>(formats::spki, spki_bytes)));
+    BOOST_TEST(too_long(codecs::decode<toy_key>(formats::spki, spki_bytes)));
     BOOST_TEST(too_long(codecs::decode<toy_key>(formats::spki, spki_bytes)));
     BOOST_TEST(too_long(toy_key::decode(formats::spki, spki_bytes)));
-    BOOST_TEST(too_long(crypto::decode<toy_keypair>(formats::raw, raw_bytes)));
+    BOOST_TEST(too_long(codecs::decode<toy_keypair>(formats::raw, raw_bytes)));
     BOOST_TEST(too_long(codecs::decode<toy_keypair>(formats::raw, raw_bytes)));
     BOOST_TEST(too_long(toy_keypair::decode(formats::raw, raw_bytes)));
-    BOOST_TEST(too_long(crypto::decode<toy_keypair>(formats::pkcs8, longest)));
+    BOOST_TEST(too_long(codecs::decode<toy_keypair>(formats::pkcs8, longest)));
     BOOST_TEST(too_long(codecs::decode<toy_keypair>(formats::pkcs8, longest)));
     BOOST_TEST(too_long(toy_keypair::decode(formats::pkcs8, longest)));
-    BOOST_TEST(too_long(crypto::decode<toy_signature>(formats::raw, signature_raw)));
+    BOOST_TEST(too_long(codecs::decode<toy_signature>(formats::raw, signature_raw)));
     BOOST_TEST(too_long(codecs::decode<toy_signature>(formats::raw, signature_raw)));
 }
 
@@ -404,30 +403,30 @@ void moved_from_key_pair() {
     BOOST_TEST(moved_to.valid());
     // NOLINTBEGIN(bugprone-use-after-move): the moved-from key pair is the case
     BOOST_TEST(!key_pair.valid());
-    BOOST_TEST(crypto::encode(formats::pkcs8, key_pair).error() == crypto::error::invalid_state);
-    BOOST_TEST(crypto::encode(formats::raw, key_pair).error() == crypto::error::invalid_state);
-    BOOST_TEST(crypto::encode(formats::pem(formats::pkcs8), key_pair).error() ==
+    BOOST_TEST(codecs::encode(formats::pkcs8, key_pair).error() == crypto::error::invalid_state);
+    BOOST_TEST(codecs::encode(formats::raw, key_pair).error() == crypto::error::invalid_state);
+    BOOST_TEST(codecs::encode(formats::pem(formats::pkcs8), key_pair).error() ==
                crypto::error::invalid_state);
     BOOST_TEST(codecs::encode(formats::pkcs8, key_pair).error() == crypto::error::invalid_state);
 
     constexpr std::uint8_t untouched = 0xa5;
     std::array<std::uint8_t, 12> buffer{};
     buffer.fill(untouched);
-    BOOST_TEST(crypto::encode(formats::pkcs8, key_pair, std::span(buffer)).error() ==
+    BOOST_TEST(codecs::encode(formats::pkcs8, key_pair, std::span(buffer)).error() ==
                crypto::error::invalid_state);
-    BOOST_TEST(crypto::encode(formats::raw, key_pair, std::span(buffer)).error() ==
+    BOOST_TEST(codecs::encode(formats::raw, key_pair, std::span(buffer)).error() ==
                crypto::error::invalid_state);
     BOOST_TEST(std::ranges::all_of(buffer, [](std::uint8_t held) { return held == untouched; }));
     std::array<char, formats::max_encoded_size<formats::pem_t<formats::pkcs8_t>, toy_keypair>>
         text_buffer{};
     text_buffer.fill('x');
     BOOST_TEST(
-        crypto::encode(formats::pem(formats::pkcs8), key_pair, std::span(text_buffer)).error() ==
+        codecs::encode(formats::pem(formats::pkcs8), key_pair, std::span(text_buffer)).error() ==
         crypto::error::invalid_state);
     BOOST_TEST(std::ranges::all_of(text_buffer, [](char held) { return held == 'x'; }));
     std::vector<std::uint8_t> appended{0x3e};
     BOOST_TEST(
-        crypto::encode(formats::pkcs8, key_pair, codecs::tokens::append_to(appended)).error() ==
+        codecs::encode(formats::pkcs8, key_pair, codecs::tokens::append_to(appended)).error() ==
         crypto::error::invalid_state);
     BOOST_TEST(appended == std::vector<std::uint8_t>{0x3e});
     // NOLINTEND(bugprone-use-after-move)
@@ -436,14 +435,14 @@ void moved_from_key_pair() {
 /** A value crypto does not own, or a format crypto does not own, goes to codecs untouched. */
 void foreign_pairs() {
     std::array<std::uint8_t, 3> const bytes{0x30, 0x0a, 0x30};
-    auto const through_crypto = crypto::encode(codecs::formats::base64, bytes);
+    auto const through_crypto = codecs::encode(codecs::formats::base64, bytes);
     auto const through_codecs = codecs::encode(codecs::formats::base64, bytes);
     if (BOOST_TEST(through_crypto.has_value()) && BOOST_TEST(through_codecs.has_value())) {
         BOOST_TEST(through_crypto->view() == through_codecs->view());
         BOOST_TEST(through_crypto->view() == "MAow");
     }
     auto const decoded =
-        crypto::decode<std::vector<std::uint8_t>>(codecs::formats::base64, std::string{"MAow"});
+        codecs::decode<std::vector<std::uint8_t>>(codecs::formats::base64, std::string{"MAow"});
     if (BOOST_TEST(decoded.has_value())) {
         BOOST_TEST(std::ranges::equal(*decoded, bytes));
     }

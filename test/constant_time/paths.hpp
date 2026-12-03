@@ -297,9 +297,9 @@ int private_formats(Keypair const& pair, std::size_t pem_secret_at, std::string_
     auto const named = [&](std::string_view step) {
         return std::string(curve) + "'s " + std::string(step) + std::string(where);
     };
-    auto const pkcs8 = crypto::encode(formats::pkcs8, pair);
-    auto const raw = crypto::encode(formats::raw, pair);
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), pair);
+    auto const pkcs8 = codecs::encode(formats::pkcs8, pair);
+    auto const raw = codecs::encode(formats::raw, pair);
+    auto const text = codecs::encode(formats::pem(formats::pkcs8), pair);
     int failures =
         check(pkcs8.has_value() && carries_mark<Checker>(pkcs8->view()),
               named("pkcs8 encode").c_str()) +
@@ -318,14 +318,14 @@ int private_formats(Keypair const& pair, std::size_t pem_secret_at, std::string_
         if (!decoded) {
             return false;
         }
-        auto const encoded_again = crypto::encode(formats::pkcs8, *decoded);
+        auto const encoded_again = codecs::encode(formats::pkcs8, *decoded);
         return encoded_again.has_value() && carries_mark<Checker>(encoded_again->view());
     };
-    failures += check(traced_again(crypto::decode<Keypair>(formats::pkcs8, pkcs8->view())),
+    failures += check(traced_again(codecs::decode<Keypair>(formats::pkcs8, pkcs8->view())),
                       named("pkcs8 decode").c_str());
-    failures += check(traced_again(crypto::decode<Keypair>(formats::raw, raw->view())),
+    failures += check(traced_again(codecs::decode<Keypair>(formats::raw, raw->view())),
                       named("raw decode").c_str());
-    auto const from_text = crypto::decode<Keypair>(formats::pem(formats::pkcs8), text->view());
+    auto const from_text = codecs::decode<Keypair>(formats::pem(formats::pkcs8), text->view());
     failures +=
         check(from_text.has_value() && (!Checker::exact_subtraction || traced_again(from_text)),
               named("pem(pkcs8) decode").c_str());

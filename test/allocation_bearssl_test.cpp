@@ -44,6 +44,7 @@ namespace {
 // digest), ECDH's agree and the formats' eight.
 void p256_calls() {
     namespace crypto = webcpp::crypto;
+    namespace codecs = webcpp::codecs;
     namespace p256 = crypto::curves::p256;
     namespace data = webcpp::test::p256;
     using keypair = p256::basic_keypair<crypto::backends::bearssl>;
@@ -77,10 +78,10 @@ void p256_calls() {
     namespace formats = crypto::formats;
     std::array<std::uint8_t, formats::max_encoded_size<formats::der_t, p256::ecdsa_signature>>
         der{};
-    auto const written = crypto::encode(formats::der, *signature, std::span(der));
+    auto const written = codecs::encode(formats::der, *signature, std::span(der));
     if (BOOST_TEST(written.has_value())) {
         BOOST_TEST(
-            crypto::decode<p256::ecdsa_signature>(formats::der, std::span(der).first(*written))
+            codecs::decode<p256::ecdsa_signature>(formats::der, std::span(der).first(*written))
                 .has_value());
     }
     BOOST_TEST(signature->low_s().has_value());
@@ -89,19 +90,20 @@ void p256_calls() {
     std::array<std::uint8_t, formats::max_encoded_size<formats::spki_t<>, public_key>> spki{};
     std::array<std::uint8_t, formats::max_encoded_size<formats::pkcs8_t, keypair>> pkcs8{};
     std::array<std::uint8_t, 33> compressed{};
-    BOOST_TEST(crypto::encode(formats::spki, *key, std::span(spki)).has_value());
-    BOOST_TEST(crypto::decode<public_key>(formats::spki, spki).has_value());
+    BOOST_TEST(codecs::encode(formats::spki, *key, std::span(spki)).has_value());
+    BOOST_TEST(codecs::decode<public_key>(formats::spki, spki).has_value());
     BOOST_TEST(
-        crypto::encode(formats::raw(formats::compressed), *key, std::span(compressed)).has_value());
-    BOOST_TEST(crypto::decode<public_key>(formats::raw, compressed).has_value());
-    BOOST_TEST(crypto::encode(formats::pkcs8, *pair, std::span(pkcs8)).has_value());
-    BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, pkcs8).has_value());
+        codecs::encode(formats::raw(formats::compressed), *key, std::span(compressed)).has_value());
+    BOOST_TEST(codecs::decode<public_key>(formats::raw, compressed).has_value());
+    BOOST_TEST(codecs::encode(formats::pkcs8, *pair, std::span(pkcs8)).has_value());
+    BOOST_TEST(codecs::decode<keypair>(formats::pkcs8, pkcs8).has_value());
 }
 
 }  // namespace
 
 int main() {
     namespace crypto = webcpp::crypto;
+    namespace codecs = webcpp::codecs;
     namespace secure = webcpp::secure;
     // The control: a malloc of the C library's moves the counter where it is counted.
     std::size_t const control = webcpp::test::allocations();

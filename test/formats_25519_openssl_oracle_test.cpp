@@ -6,10 +6,10 @@
 
 // OpenSSL as an outside oracle of RFC 8410's SPKI and PKCS#8 and of PEM on libsodium (design
 // D30): for 200 seeded key pairs per curve, Ed25519 and X25519, OpenSSL's i2d_PUBKEY and
-// i2d_PrivateKey give the bytes that crypto::encode gives in formats::spki and formats::pkcs8, its
+// i2d_PrivateKey give the bytes that codecs::encode gives in formats::spki and formats::pkcs8, its
 // PEM writers PEM_write_bio_PUBKEY and PEM_write_bio_PrivateKey give the text of formats::pem, and
 // its d2i_PUBKEY, d2i_AutoPrivateKey and PEM readers decode ours to the same raw keys; and
-// crypto::decode reads OpenSSL's DER and PEM to the same keys. OpenSSL, the source-built provider,
+// codecs::decode reads OpenSSL's DER and PEM to the same keys. OpenSSL, the source-built provider,
 // is linked in this test alone: the formats run on libsodium.
 
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -44,6 +44,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
 namespace x25519 = webcpp::crypto::curves::x25519;
@@ -195,7 +196,7 @@ bool agree(int type, std::span<std::uint8_t const, 32> secret, our_encodings con
 }
 
 /**
- * crypto::decode reads what OpenSSL writes of the key pair of `seed`, of type `type`
+ * codecs::decode reads what OpenSSL writes of the key pair of `seed`, of type `type`
  * (EVP_PKEY_ED25519 or EVP_PKEY_X25519): its i2d_PUBKEY and i2d_PrivateKey, and its PEM writers'
  * texts, each to the key pair's public key and seed, Ed25519's, or secret key, X25519's.
  */
@@ -220,15 +221,15 @@ bool reads_openssl(int type, std::span<std::uint8_t const, 32> seed,
     auto const pkcs8 = der_by(key.get(), i2d_PrivateKey);
     auto const public_text = pem_by(key.get(), PEM_write_bio_PUBKEY);
     auto const private_text = pem_by(key.get(), write_private);
-    auto const from_spki = crypto::decode<public_key_type>(formats::spki, spki);
+    auto const from_spki = codecs::decode<public_key_type>(formats::spki, spki);
     auto const from_public_text =
-        crypto::decode<public_key_type>(formats::pem(formats::spki), public_text);
+        codecs::decode<public_key_type>(formats::pem(formats::spki), public_text);
     bool const read_public =
         BOOST_TEST(from_spki.has_value() && *from_spki == public_key &&
                    from_public_text.has_value() && *from_public_text == public_key);
     bool const read_private =
-        BOOST_TEST(same_pair(crypto::decode<KeyPair>(formats::pkcs8, pkcs8))) &&
-        BOOST_TEST(same_pair(crypto::decode<KeyPair>(formats::pem(formats::pkcs8), private_text)));
+        BOOST_TEST(same_pair(codecs::decode<KeyPair>(formats::pkcs8, pkcs8))) &&
+        BOOST_TEST(same_pair(codecs::decode<KeyPair>(formats::pem(formats::pkcs8), private_text)));
     return read_public && read_private;
 }
 
@@ -243,10 +244,10 @@ void ed25519_against_openssl(std::mt19937_64& generator) {
                                            test::to_hex(seed_bytes).c_str()));
             continue;
         }
-        auto const spki = crypto::encode(formats::spki, *public_key);
-        auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
-        auto const public_text = crypto::encode(formats::pem(formats::spki), *public_key);
-        auto const private_text = crypto::encode(formats::pem(formats::pkcs8), *pair);
+        auto const spki = codecs::encode(formats::spki, *public_key);
+        auto const pkcs8 = codecs::encode(formats::pkcs8, *pair);
+        auto const public_text = codecs::encode(formats::pem(formats::spki), *public_key);
+        auto const private_text = codecs::encode(formats::pem(formats::pkcs8), *pair);
         if (!BOOST_TEST(spki && pkcs8 && public_text && private_text)) {
             continue;
         }
@@ -275,10 +276,10 @@ void x25519_against_openssl(std::mt19937_64& generator) {
                                            test::to_hex(secret_key).c_str()));
             continue;
         }
-        auto const spki = crypto::encode(formats::spki, *public_key);
-        auto const pkcs8 = crypto::encode(formats::pkcs8, *key_pair);
-        auto const public_text = crypto::encode(formats::pem(formats::spki), *public_key);
-        auto const private_text = crypto::encode(formats::pem(formats::pkcs8), *key_pair);
+        auto const spki = codecs::encode(formats::spki, *public_key);
+        auto const pkcs8 = codecs::encode(formats::pkcs8, *key_pair);
+        auto const public_text = codecs::encode(formats::pem(formats::spki), *public_key);
+        auto const private_text = codecs::encode(formats::pem(formats::pkcs8), *key_pair);
         if (!BOOST_TEST(spki && pkcs8 && public_text && private_text)) {
             continue;
         }

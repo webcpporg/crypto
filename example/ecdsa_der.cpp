@@ -27,6 +27,7 @@
 #include <string_view>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace secure = webcpp::secure;
 namespace secp256k1 = webcpp::crypto::curves::secp256k1;
 
@@ -103,7 +104,7 @@ int main() {
         return 1;
     }
     // Its strict DER for the wire, at most 72 bytes, in a result that holds them.
-    auto const der = crypto::encode(crypto::formats::der, *signature);
+    auto const der = codecs::encode(crypto::formats::der, *signature);
     if (!der) {
         return 1;
     }
@@ -111,7 +112,7 @@ int main() {
     // end::sign[]
 
     auto const parsed =
-        crypto::decode<secp256k1::ecdsa_signature>(crypto::formats::der, der->view());
+        codecs::decode<secp256k1::ecdsa_signature>(crypto::formats::der, der->view());
     if (!parsed || *parsed != *signature) {
         return 1;
     }

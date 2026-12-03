@@ -313,7 +313,7 @@ found_pair probe(Value const& value) {
     if constexpr (encodes) {
         pair.secret = secret_codec<Format, Value>();
         pair.max_encoded_size = formats::max_encoded_size<Format, Value>;
-        auto const encoded = crypto::encode(made<Format>::format(), value);
+        auto const encoded = codecs::encode(made<Format>::format(), value);
         BOOST_TEST(encoded.has_value());
         pair.encoded_size = encoded ? encoded->size() : 0;
     }

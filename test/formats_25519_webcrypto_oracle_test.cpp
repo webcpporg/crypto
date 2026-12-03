@@ -6,9 +6,9 @@
 
 // WebCrypto, node's `globalThis.crypto.subtle`, as an outside oracle of RFC 8410's SPKI and
 // PKCS#8 on libsodium (design D30), on Emscripten: for 200 seeded keys per curve, importKey of
-// ours with "spki" and "pkcs8", through crypto::encode, and exportKey again give our bytes, an
+// ours with "spki" and "pkcs8", through codecs::encode, and exportKey again give our bytes, an
 // Ed25519 key signs as ours does and an X25519 key agrees as ours does; and for 200 key pairs per
-// curve that WebCrypto generates, its "spki", "pkcs8" and "raw" decode through crypto::decode to
+// curve that WebCrypto generates, its "spki", "pkcs8" and "raw" decode through codecs::decode to
 // a key pair whose public key is the SPKI's and the raw key's and that signs as WebCrypto's does
 // (Ed25519) or agrees with a peer as WebCrypto's deriveBits does, both ways (X25519), and encode
 // again to the same bytes. Each WebCrypto call is an EM_ASYNC_JS function, which suspends the
@@ -39,6 +39,7 @@
 #include <vector>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
 namespace x25519 = webcpp::crypto::curves::x25519;
@@ -175,8 +176,8 @@ void ed25519_through_webcrypto(std::mt19937_64& generator) {
                                            test::to_hex(seed_bytes).c_str()));
             continue;
         }
-        auto const pkcs8 = crypto::encode(formats::pkcs8, *pair);
-        auto const spki = crypto::encode(formats::spki, *public_key);
+        auto const pkcs8 = codecs::encode(formats::pkcs8, *pair);
+        auto const spki = codecs::encode(formats::spki, *public_key);
         if (!BOOST_TEST(pkcs8.has_value() && spki.has_value())) {
             continue;
         }
@@ -205,9 +206,9 @@ void ed25519_case_from_webcrypto(std::span<std::uint8_t const, 188> out) {
     auto const pkcs8 = out.first(48);
     auto const spki = out.subspan(48, 44);
     auto const raw = out.subspan(92, 32);
-    auto const pair = crypto::decode<ed25519::keypair>(formats::pkcs8, pkcs8);
-    auto const public_key = crypto::decode<ed25519::public_key>(formats::spki, spki);
-    auto const raw_key = crypto::decode<ed25519::public_key>(formats::raw, raw);
+    auto const pair = codecs::decode<ed25519::keypair>(formats::pkcs8, pkcs8);
+    auto const public_key = codecs::decode<ed25519::public_key>(formats::spki, spki);
+    auto const raw_key = codecs::decode<ed25519::public_key>(formats::raw, raw);
     if (!BOOST_TEST(pair.has_value() && public_key.has_value() && raw_key.has_value())) {
         return;
     }
@@ -219,9 +220,9 @@ void ed25519_case_from_webcrypto(std::span<std::uint8_t const, 188> out) {
     BOOST_TEST(*its_public == *public_key);
     BOOST_TEST(*raw_key == *public_key);
     BOOST_TEST(std::ranges::equal(signature->bytes(), out.subspan(124, 64)));
-    auto const pkcs8_again = crypto::encode(formats::pkcs8, *pair);
-    auto const spki_again = crypto::encode(formats::spki, *public_key);
-    auto const raw_again = crypto::encode(formats::raw, *raw_key);
+    auto const pkcs8_again = codecs::encode(formats::pkcs8, *pair);
+    auto const spki_again = codecs::encode(formats::spki, *public_key);
+    auto const raw_again = codecs::encode(formats::raw, *raw_key);
     BOOST_TEST(pkcs8_again.has_value() && std::ranges::equal(pkcs8_again->view(), pkcs8));
     BOOST_TEST(spki_again.has_value() && std::ranges::equal(spki_again->view(), spki));
     BOOST_TEST(raw_again.has_value() && std::ranges::equal(raw_again->view(), raw));
@@ -256,9 +257,9 @@ void x25519_case_through_webcrypto(std::array<std::uint8_t, 32> const& secret_ke
     if (!BOOST_TEST(public_key.has_value() && peer_public.has_value())) {
         return;
     }
-    auto const pkcs8 = crypto::encode(formats::pkcs8, *key_pair);
-    auto const spki = crypto::encode(formats::spki, *public_key);
-    auto const peer_spki = crypto::encode(formats::spki, *peer_public);
+    auto const pkcs8 = codecs::encode(formats::pkcs8, *key_pair);
+    auto const spki = codecs::encode(formats::spki, *public_key);
+    auto const peer_spki = codecs::encode(formats::spki, *peer_public);
     if (!BOOST_TEST(pkcs8.has_value() && spki.has_value() && peer_spki.has_value())) {
         return;
     }
@@ -299,9 +300,9 @@ void x25519_case_from_webcrypto(std::span<std::uint8_t const, 156> out,
     auto const spki = out.subspan(48, 44);
     auto const raw = out.subspan(92, 32);
     auto const derived = out.subspan(124, 32);
-    auto const pair = crypto::decode<x25519::keypair>(formats::pkcs8, pkcs8);
-    auto const public_key = crypto::decode<x25519::public_key>(formats::spki, spki);
-    auto const raw_key = crypto::decode<x25519::public_key>(formats::raw, raw);
+    auto const pair = codecs::decode<x25519::keypair>(formats::pkcs8, pkcs8);
+    auto const public_key = codecs::decode<x25519::public_key>(formats::spki, spki);
+    auto const raw_key = codecs::decode<x25519::public_key>(formats::raw, raw);
     auto const peer_public = peer.public_key();
     if (!BOOST_TEST(pair.has_value() && public_key.has_value() && raw_key.has_value() &&
                     peer_public.has_value())) {
@@ -314,9 +315,9 @@ void x25519_case_from_webcrypto(std::span<std::uint8_t const, 156> out,
     auto const peer_agreed = peer.agree(*public_key);
     BOOST_TEST(agreed.has_value() && std::ranges::equal(agreed->bytes(), derived));
     BOOST_TEST(peer_agreed.has_value() && std::ranges::equal(peer_agreed->bytes(), derived));
-    auto const pkcs8_again = crypto::encode(formats::pkcs8, *pair);
-    auto const spki_again = crypto::encode(formats::spki, *public_key);
-    auto const raw_again = crypto::encode(formats::raw, *raw_key);
+    auto const pkcs8_again = codecs::encode(formats::pkcs8, *pair);
+    auto const spki_again = codecs::encode(formats::spki, *public_key);
+    auto const raw_again = codecs::encode(formats::raw, *raw_key);
     BOOST_TEST(pkcs8_again.has_value() && std::ranges::equal(pkcs8_again->view(), pkcs8));
     BOOST_TEST(spki_again.has_value() && std::ranges::equal(spki_again->view(), spki));
     BOOST_TEST(raw_again.has_value() && std::ranges::equal(raw_again->view(), raw));

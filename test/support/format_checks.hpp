@@ -90,7 +90,7 @@ inline std::string replaced(std::string_view text, std::string_view from, std::s
 /** The bytes of a value's encoding, as a vector a malformed case changes; empty on a refusal. */
 template <class Format, class Value>
 std::vector<std::uint8_t> encoded_bytes(Format const& format, Value const& value) {
-    auto const encoding = crypto::encode(format, value);
+    auto const encoding = codecs::encode(format, value);
     BOOST_TEST(encoding.has_value());
     return encoding ? bytes_of(encoding->view()) : std::vector<std::uint8_t>{};
 }
@@ -146,13 +146,13 @@ auto as_input(std::span<std::uint8_t const> encoding) {
 }
 
 /**
- * Checks that `crypto::encode`, `codecs::encode` and the member, when the type has it, give
+ * Checks that `codecs::encode` and the member, when the type has it, give
  * `expected`.
  */
 template <class Format, class Value>
 void check_default_results(Format const& format, Value const& value,
                            std::span<std::uint8_t const> expected) {
-    auto const free_form = crypto::encode(format, value);
+    auto const free_form = codecs::encode(format, value);
     if (BOOST_TEST(free_form.has_value())) {
         BOOST_TEST(same_bytes(free_form->view(), expected));
     }
@@ -179,7 +179,7 @@ void check_caller_outputs(Format const& format, Value const& value,
     constexpr std::size_t capacity = formats::max_encoded_size<Format, Value>;
 
     std::array<element, capacity> buffer{};
-    auto const written = crypto::encode(format, value, std::span<element>(buffer));
+    auto const written = codecs::encode(format, value, std::span<element>(buffer));
     if (BOOST_TEST(written.has_value()) && BOOST_TEST_EQ(*written, expected.size())) {
         BOOST_TEST(same_bytes(std::span(buffer).first(*written), expected));
     }
@@ -187,7 +187,7 @@ void check_caller_outputs(Format const& format, Value const& value,
     // The container holds an element already: the encoding is appended after it.
     constexpr auto marker = static_cast<element>(0x3e);
     appended_container_of<Format, Value> appended(1, marker);
-    auto const token_form = crypto::encode(format, value, codecs::tokens::append_to(appended));
+    auto const token_form = codecs::encode(format, value, codecs::tokens::append_to(appended));
     if (BOOST_TEST(token_form.has_value()) && BOOST_TEST_EQ(appended.size(), expected.size() + 1)) {
         BOOST_TEST(appended.front() == marker);
         BOOST_TEST(same_bytes(std::span(appended).subspan(1), expected));
@@ -200,7 +200,7 @@ void check_caller_outputs(Format const& format, Value const& value,
     std::array<element, capacity> short_buffer{};
     short_buffer.fill(untouched);
     auto const short_written =
-        crypto::encode(format, value, std::span<element>(short_buffer).first(expected.size() - 1));
+        codecs::encode(format, value, std::span<element>(short_buffer).first(expected.size() - 1));
     if (BOOST_TEST(!short_written.has_value())) {
         BOOST_TEST(short_written.error() == codecs::error::output_too_small);
     }
@@ -214,15 +214,15 @@ void check_encodes_back(Format const& format, codecs::result<Value> const& decod
     if (!BOOST_TEST(decoded.has_value())) {
         return;
     }
-    auto const again = crypto::encode(format, *decoded);
+    auto const again = codecs::encode(format, *decoded);
     if (BOOST_TEST(again.has_value())) {
         BOOST_TEST(same_bytes(again->view(), expected));
     }
 }
 
 /**
- * Checks that `crypto::encode` of `value` in `format`, `codecs::encode`, the member when the type
- * has it, the span form and `codecs::tokens::append_to` give `expected`; that `crypto::decode`
+ * Checks that `codecs::encode` of `value` in `format`, the member when the type
+ * has it, the span form and `codecs::tokens::append_to` give `expected`; that `codecs::decode`
  * (and the member) of `expected` gives a value that encodes to it again; and that a span one
  * element short is `codecs::error::output_too_small`, written nowhere.
  */
@@ -231,7 +231,7 @@ void check_every_form(Format const& format, Value const& value,
                       std::span<std::uint8_t const> expected) {
     check_default_results(format, value, expected);
     check_caller_outputs(format, value, expected);
-    check_encodes_back(format, crypto::decode<Value>(format, as_input<Format, Value>(expected)),
+    check_encodes_back(format, codecs::decode<Value>(format, as_input<Format, Value>(expected)),
                        expected);
     if constexpr (has_members<Format, Value>) {
         check_encodes_back(format, Value::decode(format, as_input<Format, Value>(expected)),
@@ -240,7 +240,7 @@ void check_every_form(Format const& format, Value const& value,
 }
 
 /**
- * Checks that `crypto::encode` of `value` in `format`, the span form, and `crypto::decode` of the
+ * Checks that `codecs::encode` of `value` in `format`, the span form, and `codecs::decode` of the
  * encoding allocate nothing: the counter of support/counting.hpp is unchanged.
  */
 template <class Format, class Value>
@@ -249,8 +249,8 @@ void check_no_heap(Format const& format, Value const& value) {
     std::array<element, formats::max_encoded_size<Format, Value>> buffer{};
 
     std::size_t const before = webcpp::test::allocations();
-    auto const encoded = crypto::encode(format, value);
-    auto const written = crypto::encode(format, value, std::span<element>(buffer));
+    auto const encoded = codecs::encode(format, value);
+    auto const written = codecs::encode(format, value, std::span<element>(buffer));
     std::size_t const after_encode = webcpp::test::allocations();
     BOOST_TEST_EQ(after_encode, before);
     if (!BOOST_TEST(encoded.has_value()) || !BOOST_TEST(written.has_value())) {
@@ -260,13 +260,13 @@ void check_no_heap(Format const& format, Value const& value) {
     auto const bytes = std::span(buffer).first(*written);
     std::size_t const before_decode = webcpp::test::allocations();
     if constexpr (writes_bytes<Format, Value>) {
-        auto const decoded = crypto::decode<Value>(format, std::span<std::uint8_t const>(bytes));
+        auto const decoded = codecs::decode<Value>(format, std::span<std::uint8_t const>(bytes));
         std::size_t const after_decode = webcpp::test::allocations();
         BOOST_TEST_EQ(after_decode, before_decode);
         BOOST_TEST(decoded.has_value());
     } else {
         auto const decoded =
-            crypto::decode<Value>(format, std::string_view(bytes.data(), bytes.size()));
+            codecs::decode<Value>(format, std::string_view(bytes.data(), bytes.size()));
         std::size_t const after_decode = webcpp::test::allocations();
         BOOST_TEST_EQ(after_decode, before_decode);
         BOOST_TEST(decoded.has_value());
@@ -275,17 +275,17 @@ void check_no_heap(Format const& format, Value const& value) {
 
 /**
  * Checks that every change of one byte of `valid`, to each of the 255 other values, and every
- * truncation of it, is refused by `crypto::decode<Value>`, or decodes to a value that encodes back
+ * truncation of it, is refused by `codecs::decode<Value>`, or decodes to a value that encodes back
  * to the changed input: no two encodings decode to one value.
  */
 template <class Format, class Value>
 void check_strict(Format const& format, std::span<std::uint8_t const> valid) {
     auto const decodes_back = [&](std::span<std::uint8_t const> changed) {
-        auto const decoded = crypto::decode<Value>(format, as_input<Format, Value>(changed));
+        auto const decoded = codecs::decode<Value>(format, as_input<Format, Value>(changed));
         if (!decoded) {
             return true;
         }
-        auto const again = crypto::encode(format, *decoded);
+        auto const again = codecs::encode(format, *decoded);
         return again.has_value() && same_bytes(again->view(), changed);
     };
     std::vector<std::uint8_t> changed(valid.begin(), valid.end());
@@ -315,13 +315,13 @@ template <std::size_t N>
 inline constexpr bool is_secret_result<codecs::secret_text<N>> = true;
 
 /**
- * Checks that `crypto::encode` of `value` in `format`, a private format, gives a
+ * Checks that `codecs::encode` of `value` in `format`, a private format, gives a
  * `codecs::secret_bytes<N>` or `codecs::secret_text<N>`, which is not copy-constructible, and whose
  * storage, its whole capacity, secure's wipe record sees erased when it is moved from.
  */
 template <class Format, class Value>
 void check_secret_result(Format const& format, Value const& value) {
-    auto encoded = crypto::encode(format, value);
+    auto encoded = codecs::encode(format, value);
     using result_type = decltype(encoded)::value_type;
     static_assert(is_secret_result<result_type>);
     static_assert(!std::is_copy_constructible_v<result_type>);
@@ -337,20 +337,20 @@ void check_secret_result(Format const& format, Value const& value) {
 }
 
 /**
- * Checks that `crypto::decode<Value>` refuses `encoding` with `expected`, and names `what` on
+ * Checks that `codecs::decode<Value>` refuses `encoding` with `expected`, and names `what` on
  * the error stream when it does not.
  */
 template <class Value, class Format>
 void check_refused(Format const& format, std::span<std::uint8_t const> encoding,
                    boost::system::error_code expected, char const* what) {
-    auto const decoded = crypto::decode<Value>(format, encoding);
+    auto const decoded = codecs::decode<Value>(format, encoding);
     if (!BOOST_TEST(!decoded.has_value() && decoded.error() == expected)) {
         static_cast<void>(std::fprintf(stderr, "accepted, or refused otherwise: %s\n", what));
     }
 }
 
 /**
- * The error `crypto::decode<Value>` gives for a refused input of `size` bytes in `Format`: codecs'
+ * The error `codecs::decode<Value>` gives for a refused input of `size` bytes in `Format`: codecs'
  * input_too_long past the pair's decode bound, before the value codec reads a byte (owner decision
  * 29), else `within_bound`, the value codec's own.
  */
@@ -375,8 +375,8 @@ void check_member_decode(Format const& format, Input const& input, Expected cons
 
 /**
  * Checks the pair's acceptance contract (one-verb's R9): `largest`, exactly
- * `formats::max_decode_input_size<Format, Value>` bytes, decodes through `crypto::decode`,
- * `codecs::decode` and the member, and, for `spki` and `pkcs8`, as the payload of `pem(format)`
+ * `formats::max_decode_input_size<Format, Value>` bytes, decodes through `codecs::decode`
+ * and the member, and, for `spki` and `pkcs8`, as the payload of `pem(format)`
  * through `codecs::decode` and the member; `largest` with one byte appended is codecs'
  * input_too_long on every one of those paths.
  */
@@ -391,10 +391,10 @@ void check_largest_input(Format format, std::span<std::uint8_t const> largest) {
         return !decoded.has_value() && decoded.error() == codecs::error::input_too_long;
     };
 
-    BOOST_TEST(decodes(crypto::decode<Value>(format, largest)));
+    BOOST_TEST(decodes(codecs::decode<Value>(format, largest)));
     BOOST_TEST(decodes(codecs::decode<Value>(format, largest)));
     check_member_decode<Value>(format, largest, decodes);
-    BOOST_TEST(too_long(crypto::decode<Value>(format, past)));
+    BOOST_TEST(too_long(codecs::decode<Value>(format, past)));
     BOOST_TEST(too_long(codecs::decode<Value>(format, past)));
     check_member_decode<Value>(format, past, too_long);
 
@@ -417,7 +417,7 @@ void check_largest_input(Format format, std::span<std::uint8_t const> largest) {
 }
 
 /**
- * Checks that a DER whose framing is changed is refused by `crypto::decode<Value>`: `valid`, which
+ * Checks that a DER whose framing is changed is refused by `codecs::decode<Value>`: `valid`, which
  * decodes, with a byte after it, a byte short, nothing, its outer SEQUENCE's length in long form
  * (which BER allows and DER does not; `valid` is shorter than 128 bytes), and each of its first
  * `prefix_size` bytes changed. Each case's error is `expected` within the pair's decode bound and
@@ -430,7 +430,7 @@ void check_der_framing(Format const& format, std::span<std::uint8_t const> valid
         check_refused<Value>(format, input, expected_error<Format, Value>(input.size(), expected),
                              what);
     };
-    BOOST_TEST(crypto::decode<Value>(format, valid).has_value());
+    BOOST_TEST(codecs::decode<Value>(format, valid).has_value());
     std::vector<std::uint8_t> longer(valid.begin(), valid.end());
     longer.push_back(0);
     refused(longer, "a trailing byte");
@@ -459,12 +459,12 @@ template <class Value, class Format, class Same>
 void check_pem_variants(Format const& format, std::string_view text, std::string_view explanation,
                         Same const& same) {
     std::string_view const without_final_line_feed = text.substr(0, text.size() - 1);
-    BOOST_TEST(same(crypto::decode<Value>(format, replaced(text, "\n", "\r\n"))));
-    BOOST_TEST(same(crypto::decode<Value>(format, without_final_line_feed)));
+    BOOST_TEST(same(codecs::decode<Value>(format, replaced(text, "\n", "\r\n"))));
+    BOOST_TEST(same(codecs::decode<Value>(format, without_final_line_feed)));
     BOOST_TEST(
-        same(crypto::decode<Value>(format, replaced(without_final_line_feed, "\n", "\r\n"))));
+        same(codecs::decode<Value>(format, replaced(without_final_line_feed, "\n", "\r\n"))));
     std::string const explained = std::string(explanation) + std::string(text);
-    auto const refused = crypto::decode<Value>(format, explained);
+    auto const refused = codecs::decode<Value>(format, explained);
     BOOST_TEST(!refused.has_value() && refused.error() == codecs::error::invalid_prefix);
 }
 
@@ -476,7 +476,7 @@ template <class Value, class Format>
 void check_other_labels_refused(Format const& format, std::string_view text,
                                 std::string_view label) {
     for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY"}) {
-        auto const relabelled = crypto::decode<Value>(format, replaced(text, label, other));
+        auto const relabelled = codecs::decode<Value>(format, replaced(text, label, other));
         BOOST_TEST(!relabelled.has_value() && relabelled.error() == codecs::error::invalid_prefix);
     }
 }
@@ -538,17 +538,17 @@ void check_pem_label_fixed(formats::pem_t<Inner> const& format, Value const& val
  */
 template <class Keypair, class PublicKey>
 void check_pem_labels(Keypair const& pair, PublicKey const& key) {
-    auto const private_text = crypto::encode(formats::pem(formats::pkcs8), pair);
-    auto const public_text = crypto::encode(formats::pem(formats::spki), key);
+    auto const private_text = codecs::encode(formats::pem(formats::pkcs8), pair);
+    auto const public_text = codecs::encode(formats::pem(formats::spki), key);
     if (!BOOST_TEST(private_text.has_value()) || !BOOST_TEST(public_text.has_value())) {
         return;
     }
     auto const pair_of_public =
-        crypto::decode<Keypair>(formats::pem(formats::pkcs8), public_text->view());
+        codecs::decode<Keypair>(formats::pem(formats::pkcs8), public_text->view());
     BOOST_TEST(!pair_of_public.has_value() &&
                pair_of_public.error() == codecs::error::invalid_prefix);
     auto const key_of_private =
-        crypto::decode<PublicKey>(formats::pem(formats::spki), private_text->view());
+        codecs::decode<PublicKey>(formats::pem(formats::spki), private_text->view());
     BOOST_TEST(!key_of_private.has_value() &&
                key_of_private.error() == codecs::error::invalid_prefix);
     check_pem_label_fixed(formats::pem(formats::pkcs8), pair, private_text->view(), "PRIVATE KEY");
@@ -577,7 +577,7 @@ void check_moved_from_short_spans(Keypair const& source) {
         pkcs8_codec::encode(formats::pkcs8, source, std::span(pkcs8_out).first(pkcs8_size - 1));
     BOOST_TEST(!short_pkcs8.has_value() && short_pkcs8.error() == crypto::error::invalid_state);
     auto const short_span =
-        crypto::encode(formats::pkcs8, source, std::span(pkcs8_out).first(pkcs8_size - 1));
+        codecs::encode(formats::pkcs8, source, std::span(pkcs8_out).first(pkcs8_size - 1));
     BOOST_TEST(!short_span.has_value() && short_span.error() == codecs::error::output_too_small);
     BOOST_TEST(all_untouched(raw_out));
     BOOST_TEST(all_untouched(pkcs8_out));
@@ -585,14 +585,14 @@ void check_moved_from_short_spans(Keypair const& source) {
 
 /**
  * A moved-from key pair given to every private format (Review Focus 3): `whole`, a key pair,
- * given to `crypto::encode` with `std::move` is still whole (encode takes it by reference); then
+ * given to `codecs::encode` with `std::move` is still whole (encode takes it by reference); then
  * moved from, it is invalid_state in raw, pkcs8 and pem(pkcs8), through the verbs, the member and
  * the span forms, nothing written to a span, no partial secret in a result.
  */
 template <class Keypair>
 void check_moved_from_key_pair(Keypair& whole) {
     // NOLINTNEXTLINE(performance-move-const-arg,hicpp-move-const-arg): the call this pins
-    auto const not_moved = crypto::encode(formats::pkcs8, std::move(whole));
+    auto const not_moved = codecs::encode(formats::pkcs8, std::move(whole));
     BOOST_TEST(not_moved.has_value());
     // NOLINTNEXTLINE(bugprone-use-after-move,hicpp-invalid-access-moved): encode moved nothing
     BOOST_TEST(whole.public_key().has_value());
@@ -602,30 +602,30 @@ void check_moved_from_key_pair(Keypair& whole) {
     // NOLINTBEGIN(bugprone-use-after-move,hicpp-invalid-access-moved): the moved-from key pair
     // is what this case gives each private format
     Keypair const& source = whole;
-    auto const pkcs8 = crypto::encode(formats::pkcs8, source);
+    auto const pkcs8 = codecs::encode(formats::pkcs8, source);
     BOOST_TEST(!pkcs8.has_value() && pkcs8.error() == crypto::error::invalid_state);
-    auto const raw = crypto::encode(formats::raw, source);
+    auto const raw = codecs::encode(formats::raw, source);
     BOOST_TEST(!raw.has_value() && raw.error() == crypto::error::invalid_state);
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), source);
+    auto const text = codecs::encode(formats::pem(formats::pkcs8), source);
     BOOST_TEST(!text.has_value() && text.error() == crypto::error::invalid_state);
     auto const member = source.encode(formats::pkcs8);
     BOOST_TEST(!member.has_value() && member.error() == crypto::error::invalid_state);
 
     std::array<std::uint8_t, formats::max_encoded_size<formats::pkcs8_t, Keypair>> pkcs8_out{};
     pkcs8_out.fill(untouched_byte);
-    auto const pkcs8_written = crypto::encode(formats::pkcs8, source, std::span(pkcs8_out));
+    auto const pkcs8_written = codecs::encode(formats::pkcs8, source, std::span(pkcs8_out));
     BOOST_TEST(!pkcs8_written.has_value() && pkcs8_written.error() == crypto::error::invalid_state);
     BOOST_TEST(all_untouched(pkcs8_out));
     std::array<std::uint8_t, formats::max_encoded_size<formats::raw_t<>, Keypair>> raw_out{};
     raw_out.fill(untouched_byte);
-    auto const raw_written = crypto::encode(formats::raw, source, std::span(raw_out));
+    auto const raw_written = codecs::encode(formats::raw, source, std::span(raw_out));
     BOOST_TEST(!raw_written.has_value() && raw_written.error() == crypto::error::invalid_state);
     BOOST_TEST(all_untouched(raw_out));
     std::array<char, formats::max_encoded_size<formats::pem_t<formats::pkcs8_t>, Keypair>>
         text_out{};
     text_out.fill(untouched_char);
     auto const text_written =
-        crypto::encode(formats::pem(formats::pkcs8), source, std::span(text_out));
+        codecs::encode(formats::pem(formats::pkcs8), source, std::span(text_out));
     BOOST_TEST(!text_written.has_value() && text_written.error() == crypto::error::invalid_state);
     BOOST_TEST(all_untouched(text_out));
 

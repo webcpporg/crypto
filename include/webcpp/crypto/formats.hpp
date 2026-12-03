@@ -17,8 +17,8 @@
  one of its value types to codecs, `codecs::value_formats` (the type's list and the reasons of
  crypto's sentences), through which `codecs::encode` and `codecs::decode<T>` check every pair; the
  members `encode` and `decode` of every signature type (`detail::basic_signature`), which call
- codecs' verbs; and `crypto::encode` and `crypto::decode`, forwards to codecs' verbs that are
- removed in a later step of this change.
+ codecs' verbs. crypto has no verbs of its own: `codecs::encode` and `codecs::decode<T>` are the
+ one pair.
 
  Each pair of a format and a type is a `codecs::value_codec` specialization in the type's curve's
  `curves/<curve>/formats.hpp`; this header includes no curve and no backend, and is the only one,
@@ -345,7 +345,7 @@ inline constexpr pem_builder_t pem{};
 
 /**
  * The longest encoding the value codec of `Format` and `T` writes: the capacity of the default
- * result of `crypto::encode(format, value)` (design R20).
+ * result of `codecs::encode(format, value)` (design R20).
  *
  * @tparam Format The format's type.
  * @tparam T The value's type.
@@ -924,45 +924,6 @@ struct value_formats<T> {
 };
 
 }  // namespace webcpp::codecs
-
-namespace webcpp::crypto {
-
-/**
- * `codecs::encode(format, value, rest...)`: a forward to codecs' verb, which is crypto's (design
- * D1), removed in a later step of this change.
- *
- * @tparam Format The format's type.
- * @tparam Value The value's type.
- * @tparam Rest The output or the token, if any.
- * @param format The format.
- * @param value The value.
- * @param rest Nothing, a token of codecs', or the caller's output.
- * @return What `codecs::encode(format, value, rest...)` returns.
- */
-template <class Format, class Value, class... Rest>
-[[nodiscard]] auto encode(Format const& format, Value const& value, Rest&&... rest) noexcept(
-    detail::encode_is_noexcept<Format, Value, Rest...>()) {
-    return codecs::encode(format, value, std::forward<Rest>(rest)...);
-}
-
-/**
- * `codecs::decode<Value>(format, input)`: a forward to codecs' verb, which is crypto's (design
- * D1), removed in a later step of this change.
- *
- * @tparam Value The value's type.
- * @tparam Format The format's type.
- * @tparam Input The input's type.
- * @param format The format.
- * @param input The bytes, or the text.
- * @return What `codecs::decode<Value>(format, input)` returns.
- */
-template <class Value, class Format, class Input>
-[[nodiscard]] auto decode(Format const& format, Input const& input) noexcept(
-    detail::decode_is_noexcept<Value, Format, Input>()) {
-    return codecs::decode<Value>(format, input);
-}
-
-}  // namespace webcpp::crypto
 
 namespace webcpp::crypto::detail {
 

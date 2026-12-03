@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of secp256k1's PKCS#8 decoder (curves/secp256k1/formats.hpp): every input is
-// decoded as a key pair's PKCS#8, a secret format, through crypto::decode, with no heap (the key
+// decoded as a key pair's PKCS#8, a secret format, through codecs::decode, with no heap (the key
 // pair's context from secp256k1_resource.hpp's blocks); what decodes encodes back to the same
 // bytes, and the key pair's buffers are wiped (target.hpp's fuzz_decode).
 

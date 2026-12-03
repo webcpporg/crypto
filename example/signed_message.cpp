@@ -27,6 +27,7 @@
 #include <string_view>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace secure = webcpp::secure;
 namespace secp256k1 = webcpp::crypto::curves::secp256k1;
 
@@ -104,8 +105,8 @@ int main() {
     // A Nostr event names its author by 32 bytes, the key's x alone: the reader makes the typed
     // x-only key of them, which checks that they are a point's x, and verifies under it.
     auto const published =
-        crypto::encode(crypto::formats::raw(crypto::formats::xonly), *public_key);
-    auto const event_key = published ? crypto::decode<secp256k1::xonly_public_key>(
+        codecs::encode(crypto::formats::raw(crypto::formats::xonly), *public_key);
+    auto const event_key = published ? codecs::decode<secp256k1::xonly_public_key>(
                                            crypto::formats::raw, published->view())
                                      : published.error();
     if (!event_key || !event_key->verify(crypto::signing_schemes::schnorr,

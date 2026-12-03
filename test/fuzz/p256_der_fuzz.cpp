@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of P-256's DER decoder (curves/p256/formats.hpp): every input is decoded as an
-// ECDSA signature's strict DER through crypto::decode, with no heap; what decodes encodes back to
+// ECDSA signature's strict DER through codecs::decode, with no heap; what decodes encodes back to
 // the same bytes, the one strict DER of its r and s (target.hpp's fuzz_decode); and its raw form,
 // 64 bytes, as well.
 

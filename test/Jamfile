@@ -233,7 +233,7 @@ crypto-run formats_verbs : formats_verbs_test.cpp
   : <define>WEBCPP_SECURE_TEST_WIPE_RECORD ;
 # PEM over the toy through codecs' over, in place: the text OpenSSL writes,
 # its CRLF form and one without the final line feed, no heap through
-# crypto::decode, codecs::decode or the member, the armor's refusals, a payload
+# codecs::decode or the member, the armor's refusals, a payload
 # past the decode bound (an RSA key's) input_too_long as its DER is, codecs'
 # intermediate wiped after a pkcs8 and none made past the bound, codecs' guard
 # held for a private format alone, the same values and errors on every path,

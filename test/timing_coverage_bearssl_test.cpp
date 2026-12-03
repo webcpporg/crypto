@@ -25,7 +25,7 @@
 //   message and of a digest), from_bytes of a compressed point too, refused once before BearSSL (an
 //   x not below p); crypto::verify (ecdsa_sha256, of a message and of a digest); the value codecs
 //   of formats::der both ways, spki's and raw's decodes in every point form, the key pair's raw
-//   and pkcs8 both ways, each refused once before BearSSL, and crypto::encode and crypto::decode
+//   and pkcs8 both ways, each refused once before BearSSL, and codecs::encode and codecs::decode
 //   of the guarded pairs, which enter a guard of crypto's; the free synchronous forms of the
 //   members, crypto::from_secret, crypto::generate, crypto::sign and crypto::agree, which enter
 //   their own guard before the member's, and crypto::from_bytes, which holds none (the member's is
@@ -73,6 +73,7 @@
 namespace {
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 using crypto::backends::bearssl;
 
 // Runs `call` and reports an error when it entered no guard of crypto's: a verb that calls a value
@@ -329,7 +330,7 @@ void cover_p256_free_forms() {
 }
 
 // P-256's DER both ways, the value codec's as codecs calls it, each refused once before BearSSL
-// (r = 0, an empty DER), and crypto::encode and crypto::decode of it, which enter a guard of
+// (r = 0, an empty DER), and codecs::encode and codecs::decode of it, which enter a guard of
 // crypto's.
 void cover_p256_der() {
     namespace p256 = crypto::curves::p256;
@@ -369,11 +370,11 @@ void cover_p256_der() {
                               BOOST_TEST(der_codec::decode<bearssl>(formats::der, {}).error() ==
                                          crypto::error::invalid_signature);
                           });
-    enters_crypto("p256 crypto::encode of der on bearssl",
-                  [&test] { BOOST_TEST(crypto::encode(formats::der, *test).has_value()); });
-    enters_crypto("p256 crypto::decode of der on bearssl", [&der, &encoded] {
+    enters_crypto("p256 codecs::encode of der on bearssl",
+                  [&test] { BOOST_TEST(codecs::encode(formats::der, *test).has_value()); });
+    enters_crypto("p256 codecs::decode of der on bearssl", [&der, &encoded] {
         BOOST_TEST(
-            crypto::decode<p256::ecdsa_signature>(formats::der, std::span(der).first(*encoded))
+            codecs::decode<p256::ecdsa_signature>(formats::der, std::span(der).first(*encoded))
                 .has_value());
     });
 }
@@ -433,7 +434,6 @@ namespace p256_formats {
 namespace p256 = crypto::curves::p256;
 namespace data = webcpp::test::p256;
 namespace formats = crypto::formats;
-namespace codecs = webcpp::codecs;
 using keypair = p256::basic_keypair<bearssl>;
 using public_key = p256::basic_public_key<bearssl>;
 using raw_codec = codecs::value_codec<formats::raw_t<>, keypair>;
@@ -570,28 +570,28 @@ void cover_from_bytes(buffers const& values) {
         });
 }
 
-/** crypto::encode and crypto::decode of the guarded pairs, each entering a guard of crypto's. */
+/** codecs::encode and codecs::decode of the guarded pairs, each entering a guard of crypto's. */
 void cover_verbs(buffers const& values) {
-    enters_crypto("p256 crypto::encode of pkcs8 on bearssl",
-                  [&] { BOOST_TEST(crypto::encode(formats::pkcs8, values.made).has_value()); });
-    enters_crypto("p256 crypto::decode of pkcs8 on bearssl", [&] {
-        BOOST_TEST(crypto::decode<keypair>(formats::pkcs8, values.pkcs8).has_value());
+    enters_crypto("p256 codecs::encode of pkcs8 on bearssl",
+                  [&] { BOOST_TEST(codecs::encode(formats::pkcs8, values.made).has_value()); });
+    enters_crypto("p256 codecs::decode of pkcs8 on bearssl", [&] {
+        BOOST_TEST(codecs::decode<keypair>(formats::pkcs8, values.pkcs8).has_value());
     });
-    enters_crypto("p256 crypto::encode of pem(pkcs8) on bearssl", [&] {
-        BOOST_TEST(crypto::encode(formats::pem(formats::pkcs8), values.made).has_value());
+    enters_crypto("p256 codecs::encode of pem(pkcs8) on bearssl", [&] {
+        BOOST_TEST(codecs::encode(formats::pem(formats::pkcs8), values.made).has_value());
     });
-    enters_crypto("p256 crypto::decode of pem(pkcs8) on bearssl", [&] {
-        auto const text = crypto::encode(formats::pem(formats::pkcs8), values.made);
+    enters_crypto("p256 codecs::decode of pem(pkcs8) on bearssl", [&] {
+        auto const text = codecs::encode(formats::pem(formats::pkcs8), values.made);
         BOOST_TEST(text.has_value() &&
-                   crypto::decode<keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
+                   codecs::decode<keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
     });
-    enters_crypto("p256 crypto::decode of spki on bearssl", [&] {
-        BOOST_TEST(crypto::decode<public_key>(formats::spki, values.spki).has_value());
+    enters_crypto("p256 codecs::decode of spki on bearssl", [&] {
+        BOOST_TEST(codecs::decode<public_key>(formats::spki, values.spki).has_value());
     });
-    enters_crypto("p256 crypto::encode of raw of a key pair on bearssl",
-                  [&] { BOOST_TEST(crypto::encode(formats::raw, values.made).has_value()); });
-    enters_crypto("p256 crypto::decode of raw of a key pair on bearssl", [&] {
-        BOOST_TEST(crypto::decode<keypair>(formats::raw, values.scalar).has_value());
+    enters_crypto("p256 codecs::encode of raw of a key pair on bearssl",
+                  [&] { BOOST_TEST(codecs::encode(formats::raw, values.made).has_value()); });
+    enters_crypto("p256 codecs::decode of raw of a key pair on bearssl", [&] {
+        BOOST_TEST(codecs::decode<keypair>(formats::raw, values.scalar).has_value());
     });
 }
 
@@ -600,7 +600,7 @@ void cover_verbs(buffers const& values) {
 // P-256's formats (design R35): the value codecs as codecs calls them, spki's and raw's decodes in
 // every point form and every function of the key pair's raw and pkcs8, each with an encoding and
 // one refused before BearSSL, inside their own guards (from_secret's and from_bytes', which they
-// call, are entered after theirs); crypto::encode and crypto::decode of the guarded pairs, which
+// call, are entered after theirs); codecs::encode and codecs::decode of the guarded pairs, which
 // enter a guard of crypto's; and the encodes of the public pairs, which copy what the key holds and
 // enter no guard.
 void cover_p256_formats() {

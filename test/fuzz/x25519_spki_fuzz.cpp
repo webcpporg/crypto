@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of X25519's SPKI decoder (curves/x25519/formats.hpp): every input is decoded as
-// RFC 8410's SPKI of a public key through crypto::decode, with no heap; what decodes encodes back
+// RFC 8410's SPKI of a public key through codecs::decode, with no heap; what decodes encodes back
 // to the same bytes (target.hpp's fuzz_decode).
 
 #include "target.hpp"

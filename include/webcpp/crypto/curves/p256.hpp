@@ -300,7 +300,7 @@ public:
     }
 
     /**
-     * Encodes the key in `format`, as `crypto::encode(format, key)` does.
+     * Encodes the key in `format`, as `codecs::encode(format, key)` does.
      *
      * The formats are `formats::raw`, the uncompressed point, 65 bytes (`raw(formats::compressed)`
      * 33), `formats::spki`, RFC 5480's 91 bytes (`spki(formats::compressed)` 59), and
@@ -310,14 +310,14 @@ public:
      *
      * @tparam Format The format's type.
      * @param format The format.
-     * @return What `crypto::encode(format, key)` returns.
+     * @return What `codecs::encode(format, key)` returns.
      */
     template <class Format>
     [[nodiscard]] auto encode(Format const& format) const
         noexcept(detail::encode_is_noexcept<Format, basic_public_key>());
 
     /**
-     * Decodes a public key from `input` in `format`, as `crypto::decode<basic_public_key>` does.
+     * Decodes a public key from `input` in `format`, as `codecs::decode<basic_public_key>` does.
      *
      * Defined by `<webcpp/crypto/curves/p256/formats.hpp>`, as `encode` is.
      *
@@ -325,7 +325,7 @@ public:
      * @tparam Input The input's type: bytes, or a text for a PEM.
      * @param format The format.
      * @param input The encoding.
-     * @return What `crypto::decode<basic_public_key>(format, input)` returns.
+     * @return What `codecs::decode<basic_public_key>(format, input)` returns.
      */
     template <class Format, class Input>
     [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
@@ -844,7 +844,7 @@ public:
                      CompletionToken&& completion_token) const;
 
     /**
-     * Encodes the key pair in `format`, as `crypto::encode(format, key_pair)` does.
+     * Encodes the key pair in `format`, as `codecs::encode(format, key_pair)` does.
      *
      * The formats are `formats::raw`, its secret scalar (`secret()` under the format's name),
      * `formats::pkcs8`, RFC 5208's 138 bytes around RFC 5915's ECPrivateKey, and
@@ -854,14 +854,14 @@ public:
      *
      * @tparam Format The format's type.
      * @param format The format.
-     * @return What `crypto::encode(format, key_pair)` returns.
+     * @return What `codecs::encode(format, key_pair)` returns.
      */
     template <class Format>
     [[nodiscard]] auto encode(Format const& format) const
         noexcept(detail::encode_is_noexcept<Format, basic_keypair>());
 
     /**
-     * Decodes a key pair from `input` in `format`, as `crypto::decode<basic_keypair>` does.
+     * Decodes a key pair from `input` in `format`, as `codecs::decode<basic_keypair>` does.
      *
      * Defined by `<webcpp/crypto/curves/p256/formats.hpp>`, as `encode` is.
      *
@@ -869,7 +869,7 @@ public:
      * @tparam Input The input's type: bytes, or a text for a PEM.
      * @param format The format.
      * @param input The encoding.
-     * @return What `crypto::decode<basic_keypair>(format, input)` returns.
+     * @return What `codecs::decode<basic_keypair>(format, input)` returns.
      */
     template <class Format, class Input>
     [[nodiscard]] static auto decode(Format const& format, Input const& input) noexcept(
@@ -938,7 +938,7 @@ namespace webcpp::crypto {
  * @param verification_policy `crypto::verification_policies::low_s_only` or `any_s`.
  * @param signature_value The signature, r then s (IEEE P1363, WebCrypto's form); bytes from a
  * peer are made into one by `curves::p256::ecdsa_signature::from_bytes`, and DER by
- * `crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)`.
+ * `codecs::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)`.
  * @param signing_input The signed message, hashed with SHA-256 inside the call; or
  * `crypto::signing_schemes::prehashed{digest}`, its 32-byte SHA-256 digest.
  * @param public_key The signer's public key.

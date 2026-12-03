@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of Ed25519's PEM of an SPKI (curves/ed25519/formats.hpp): every input is a text
-// decoded in place through crypto::decode, with no heap; what decodes encodes back to the text's
+// decoded in place through codecs::decode, with no heap; what decodes encodes back to the text's
 // lines as the armor writes them (target.hpp's fuzz_decode).
 
 #include "target.hpp"

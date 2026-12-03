@@ -293,6 +293,18 @@ The fix: Name a backend of `+webcpp::crypto::backends+` that has the family, as 
 
 The fix: Call `+webcpp::secure::constant_time_equal+`, from `+<webcpp/secure/constant_time_equal.hpp>+`, the same comparison in constant time; `+crypto::constant_time_equal+` moved to webcpp::secure, with no alias.
 
+|`+crypto_decode_removed+`
+|native, wasip2, wasip3
+|`+no matching function for call to 'decode'+`
+
+The fix: Read a key or a signature with `+codecs::decode<T>(format, input)+` (`+webcpp/codecs.hpp+`) or the type's member `+T::decode(format, input)+`; `+crypto::decode+` is gone, with no alias.
+
+|`+crypto_encode_removed+`
+|native, wasip2, wasip3
+|`+no member named 'encode' in namespace 'webcpp::crypto'+`
+
+The fix: Write a key or a signature with `+codecs::encode(format, value)+` (`+webcpp/codecs.hpp+`) or the type's member `+value.encode(format)+`; `+crypto::encode+` is gone, with no alias.
+
 |`+ctaes_not_linked+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: the backend ctaes is used and not linked. In the program's Jamfile, add /third_party//ctaes beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_CTAES=1 and link ctaes.c with webcpp's src/canary_ctaes.c)+`
@@ -353,7 +365,7 @@ The fix: Encode a BIP340 signature with `+crypto::formats::raw+`, or its member 
 
 `+no member named 'from_der' in namespace 'webcpp::crypto::curves::p256'+`
 
-The fix: Write a P-256 signature's DER with `+crypto::encode(crypto::formats::der, signature)+` or its member `+signature.encode(crypto::formats::der)+`, and read it with `+crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)+`; the free `+to_der+` and `+from_der+` are gone, with no alias.
+The fix: Write a P-256 signature's DER with `+codecs::encode(crypto::formats::der, signature)+` or its member `+signature.encode(crypto::formats::der)+`, and read it with `+codecs::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)+`; the free `+to_der+` and `+from_der+` are gone, with no alias.
 
 |`+ed25519_default_not_linked+`
 |native, wasip2, wasip3
@@ -621,13 +633,13 @@ The fix: Give a PEM to `+codecs::decode+`, or a type's member `+decode+`, as a t
 |native, wasip2, wasip3
 |`+'webcpp/crypto/pem.hpp' file not found+`
 
-The fix: Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, in `+<webcpp/crypto/formats.hpp>+`, codecs' armor over the key's DER; `+pem.hpp+` is gone, with no header left at its path.
+The fix: Write and read PEM with `+codecs::encode+` and `+codecs::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, in `+<webcpp/crypto/formats.hpp>+`, codecs' armor over the key's DER; `+pem.hpp+` is gone, with no header left at its path.
 
 |`+pem_namespace_removed+`
 |native, wasip2, wasip3
 |`+no member named 'pem' in namespace 'webcpp::crypto'+`
 
-The fix: Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, which take the label from the inner format; `+crypto::pem+`, its `+armour+`, `+unarmour+`, labels and `+armoured_size+`, is gone, with no alias.
+The fix: Write and read PEM with `+codecs::encode+` and `+codecs::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, which take the label from the inner format; `+crypto::pem+`, its `+armour+`, `+unarmour+`, labels and `+armoured_size+`, is gone, with no alias.
 
 |`+pem_of_der+`
 |native, wasip2, wasip3
@@ -2016,6 +2028,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Call `+webcpp::secure::constant_time_equal+`, from `+<webcpp/secure/constant_time_equal.hpp>+`, the same comparison in constant time; `+crypto::constant_time_equal+` moved to webcpp::secure, with no alias.
 
+|`+crypto_decode_removed+`
+|the compile
+|Read a key or a signature with `+codecs::decode<T>(format, input)+` (`+webcpp/codecs.hpp+`) or the type's member `+T::decode(format, input)+`; `+crypto::decode+` is gone, with no alias.
+
+|`+crypto_encode_removed+`
+|the compile
+|Write a key or a signature with `+codecs::encode(format, value)+` (`+webcpp/codecs.hpp+`) or the type's member `+value.encode(format)+`; `+crypto::encode+` is gone, with no alias.
+
 |`+ctaes_not_linked+`
 |the compile
 |Add `+/third_party//ctaes+`.
@@ -2054,7 +2074,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+der_short_name_removed_p256+`
 |the compile
-|Write a P-256 signature's DER with `+crypto::encode(crypto::formats::der, signature)+` or its member `+signature.encode(crypto::formats::der)+`, and read it with `+crypto::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)+`; the free `+to_der+` and `+from_der+` are gone, with no alias.
+|Write a P-256 signature's DER with `+codecs::encode(crypto::formats::der, signature)+` or its member `+signature.encode(crypto::formats::der)+`, and read it with `+codecs::decode<curves::p256::ecdsa_signature>(crypto::formats::der, bytes)+`; the free `+to_der+` and `+from_der+` are gone, with no alias.
 
 |`+ed25519_default_not_linked+`
 |the compile
@@ -2230,11 +2250,11 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+pem_header_removed+`
 |the compile
-|Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, in `+<webcpp/crypto/formats.hpp>+`, codecs' armor over the key's DER; `+pem.hpp+` is gone, with no header left at its path.
+|Write and read PEM with `+codecs::encode+` and `+codecs::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, in `+<webcpp/crypto/formats.hpp>+`, codecs' armor over the key's DER; `+pem.hpp+` is gone, with no header left at its path.
 
 |`+pem_namespace_removed+`
 |the compile
-|Write and read PEM with `+crypto::encode+` and `+crypto::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, which take the label from the inner format; `+crypto::pem+`, its `+armour+`, `+unarmour+`, labels and `+armoured_size+`, is gone, with no alias.
+|Write and read PEM with `+codecs::encode+` and `+codecs::decode+` and `+crypto::formats::pem(crypto::formats::spki)+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`, which take the label from the inner format; `+crypto::pem+`, its `+armour+`, `+unarmour+`, labels and `+armoured_size+`, is gone, with no alias.
 
 |`+pem_of_der+`
 |the compile

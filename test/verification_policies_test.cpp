@@ -89,6 +89,7 @@ namespace {
 
 namespace asio = webcpp::asio;
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
 namespace p256 = webcpp::crypto::curves::p256;
 namespace secp = webcpp::crypto::curves::secp256k1;
@@ -305,7 +306,7 @@ void secp256k1_bitcoin() {
         for (auto const& tested : group.at("tests").as_array()) {
             ++cases;
             auto const message = test::from_hex(str(tested.at("msg")));
-            auto const decoded = crypto::decode<secp::ecdsa_signature>(
+            auto const decoded = codecs::decode<secp::ecdsa_signature>(
                 crypto::formats::der, test::from_hex(str(tested.at("sig"))));
             bool const verified =
                 decoded.has_value() &&

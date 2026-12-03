@@ -7,7 +7,7 @@
 /**
  The curve of each value type of crypto's that has formats (design D3): `detail::curve_id` and
  `detail::curve_of_v`, which each curve's own header specializes for its types, so that a call of
- `crypto::encode` or `crypto::decode` whose curve's formats header is not included names the header
+ `codecs::encode` or `codecs::decode` whose curve's formats header is not included names the header
  to include. It includes no codecs header, so that a curve's own header, which never includes its
  formats header (design D2), declares its types' curve.
 */

@@ -178,6 +178,8 @@ build-project der_on_ed25519 ;
 build-project ed25519_formats_header_missing ;
 build-project x25519_formats_header_missing ;
 build-project der_short_name_removed_p256 ;
+build-project crypto_encode_removed ;
+build-project crypto_decode_removed ;
 build-project pkcs8_on_asynchronous_p256 ;
 build-project pem_header_removed ;
 build-project pem_namespace_removed ;

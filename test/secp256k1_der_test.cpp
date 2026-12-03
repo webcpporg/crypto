@@ -7,7 +7,7 @@
 // secp256k1's ECDSA encodings, each taking or giving a secp256k1::ecdsa_signature: compact to
 // strict DER and back through crypto::formats::der for signatures of
 // sign(crypto::signing_schemes::ecdsa_sha256, message), the strict decoder,
-// crypto::decode<ecdsa_signature>(formats::der, ...), against every case of Wycheproof's Bitcoin
+// codecs::decode<ecdsa_signature>(formats::der, ...), against every case of Wycheproof's Bitcoin
 // ECDSA vectors (BIP66's verdicts, counted per flag; past 72 bytes, der's decode bound, codecs'
 // input_too_long), every refusal of the DER encode, low-S normalization of a high-S signature, and
 // is_low_s's answer on each form and on numbers out of range.
@@ -107,7 +107,7 @@ void round_trips() {
         auto const signature = key.sign(crypto::signing_schemes::ecdsa_sha256, message);
         BOOST_TEST(signature.has_value());
         std::array<std::uint8_t, longest_der> der{};
-        auto const written = crypto::encode(formats::der, *signature, std::span(der));
+        auto const written = codecs::encode(formats::der, *signature, std::span(der));
         BOOST_TEST(written.has_value());
         if (!written) {
             continue;
@@ -119,7 +119,7 @@ void round_trips() {
         BOOST_TEST(*written <= longest_der);
         BOOST_TEST_EQ(*written, codecs::encoded_size(formats::der, *signature));
         BOOST_TEST(strict(encoded));
-        auto const decoded = crypto::decode<secp::ecdsa_signature>(formats::der, encoded);
+        auto const decoded = codecs::decode<secp::ecdsa_signature>(formats::der, encoded);
         BOOST_TEST(decoded.has_value() && *decoded == *signature);
     }
     std::cout << "round trips: " << signed_count << ", DER of " << shortest << " to " << longest
@@ -143,7 +143,7 @@ void der_refusals() {
     std::array<std::uint8_t, longest_der> short_out{};
     short_out.fill(0xa5);
     BOOST_TEST(
-        crypto::encode(formats::der, signature, std::span(short_out).first(exact - 1)).error() ==
+        codecs::encode(formats::der, signature, std::span(short_out).first(exact - 1)).error() ==
         codecs::error::output_too_small);
     BOOST_TEST(std::ranges::all_of(short_out, [](std::uint8_t b) { return b == 0xa5; }));
 
@@ -152,18 +152,18 @@ void der_refusals() {
     out.fill(0xa5);
     auto overflowing = signature.bytes();
     std::ranges::fill(std::span(overflowing).first(32), std::uint8_t{0xff});
-    BOOST_TEST(crypto::encode(formats::der, typed(overflowing), std::span(out)).error() ==
+    BOOST_TEST(codecs::encode(formats::der, typed(overflowing), std::span(out)).error() ==
                crypto::error::invalid_signature);
     auto zero_s = signature.bytes();
     std::ranges::fill(std::span(zero_s).last(32), std::uint8_t{0});
-    BOOST_TEST(crypto::encode(formats::der, typed(zero_s), std::span(out)).error() ==
+    BOOST_TEST(codecs::encode(formats::der, typed(zero_s), std::span(out)).error() ==
                crypto::error::invalid_signature);
-    BOOST_TEST(crypto::encode(formats::der, typed(zero_s)).error() ==
+    BOOST_TEST(codecs::encode(formats::der, typed(zero_s)).error() ==
                crypto::error::invalid_signature);
     BOOST_TEST(std::ranges::all_of(out, [](std::uint8_t b) { return b == 0xa5; }));
 
     // The decoder refuses the empty input, which has no data to give libsecp256k1.
-    BOOST_TEST(crypto::decode<secp::ecdsa_signature>(formats::der, bytes{}).error() ==
+    BOOST_TEST(codecs::decode<secp::ecdsa_signature>(formats::der, bytes{}).error() ==
                crypto::error::invalid_signature);
 }
 
@@ -256,7 +256,7 @@ std::string str(json::value const& v) {
 // (owner decision 29), derived from its length.
 void decode_case(json::value const& t, tallies& per_flag, tally& all, int& past_bound) {
     auto const der = test::from_hex(str(t.at("sig")));
-    auto const strict_result = crypto::decode<secp::ecdsa_signature>(formats::der, der);
+    auto const strict_result = codecs::decode<secp::ecdsa_signature>(formats::der, der);
     if (str(t.at("result")) == "valid") {
         BOOST_TEST(strict_result.has_value());
     }
@@ -270,7 +270,7 @@ void decode_case(json::value const& t, tallies& per_flag, tally& all, int& past_
     }
     // What the strict decoder accepts is the DER its encoder writes again, byte for byte.
     if (strict_result) {
-        auto const again = crypto::encode(formats::der, *strict_result);
+        auto const again = codecs::encode(formats::der, *strict_result);
         BOOST_TEST(again.has_value() && std::ranges::equal(again->view(), der));
     }
     auto const count = [&](tally& c) {

@@ -42,7 +42,7 @@
 // each form, raw(xonly), spki in each form, the x-only key's raw, the key pair's raw and pkcs8,
 // the ECDSA signature's der, each with an encoding and one refused, inside their own guards;
 // basic_keypair::decode with a memory resource of raw, pkcs8 and pem(pkcs8), likewise;
-// crypto::encode and crypto::decode of them, which enter a guard of crypto's; not guarded (no
+// codecs::encode and codecs::decode of them, which enter a guard of crypto's; not guarded (no
 // libsecp256k1 call): the three signatures' raw. Its tweaks: secret_key_tweak_add,
 // secret_key_tweak_mul, secret_key_negate, public_key_tweak_add, public_key_tweak_mul,
 // public_key_negate, public_key_combine.
@@ -96,6 +96,7 @@
 namespace {
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace secp = crypto::curves::secp256k1;
 namespace musig = secp::musig;
 namespace sp = secp::silent_payments;
@@ -742,7 +743,6 @@ void cover_ellswift() {
 namespace formats_coverage {
 
 namespace formats = crypto::formats;
-namespace codecs = webcpp::codecs;
 using point_codec = codecs::value_codec<formats::raw_t<>, secp::public_key>;
 using compressed_codec =
     codecs::value_codec<formats::raw_t<formats::compressed_t>, secp::public_key>;
@@ -928,7 +928,7 @@ void cover_resource_decodes(buffers const& values) {
                                                  resource)
                                .error() == crypto::error::invalid_encoding);
             });
-    auto const text = crypto::encode(formats::pem(formats::pkcs8), values.made);
+    auto const text = codecs::encode(formats::pem(formats::pkcs8), values.made);
     if (!BOOST_TEST(text.has_value())) {
         return;
     }
@@ -981,57 +981,57 @@ void cover_der() {
                 BOOST_TEST(der_codec::decode(formats::der, std::span(der).first(0)).error() ==
                            crypto::error::invalid_signature);
             });
-    enters_crypto("secp256k1 crypto::encode of der on secp256k1",
-                  [&] { BOOST_TEST(crypto::encode(formats::der, *ecdsa).has_value()); });
-    enters_crypto("secp256k1 crypto::decode of der on secp256k1", [&] {
+    enters_crypto("secp256k1 codecs::encode of der on secp256k1",
+                  [&] { BOOST_TEST(codecs::encode(formats::der, *ecdsa).has_value()); });
+    enters_crypto("secp256k1 codecs::decode of der on secp256k1", [&] {
         BOOST_TEST(
-            crypto::decode<secp::ecdsa_signature>(formats::der, std::span(der).first(der_size))
+            codecs::decode<secp::ecdsa_signature>(formats::der, std::span(der).first(der_size))
                 .has_value());
     });
     // The three signatures' raw: their bytes, with no libsecp256k1 call.
     webcpp::test::uncovered(
         "secp256k1 value_codec::encode of raw of an ECDSA signature on secp256k1",
-        [&] { BOOST_TEST(crypto::encode(formats::raw, *ecdsa).has_value()); });
+        [&] { BOOST_TEST(codecs::encode(formats::raw, *ecdsa).has_value()); });
     webcpp::test::uncovered(
         "secp256k1 value_codec::decode of raw of an ECDSA signature on secp256k1", [&] {
             BOOST_TEST(
-                crypto::decode<secp::ecdsa_signature>(formats::raw, ecdsa->bytes()).has_value());
+                codecs::decode<secp::ecdsa_signature>(formats::raw, ecdsa->bytes()).has_value());
         });
 }
 
-/** crypto::encode and crypto::decode of the guarded pairs, each entering a guard of crypto's. */
+/** codecs::encode and codecs::decode of the guarded pairs, each entering a guard of crypto's. */
 void cover_verbs(buffers const& values) {
-    enters_crypto("secp256k1 crypto::encode of pkcs8 on secp256k1",
-                  [&] { BOOST_TEST(crypto::encode(formats::pkcs8, values.made).has_value()); });
-    enters_crypto("secp256k1 crypto::decode of pkcs8 on secp256k1", [&] {
-        BOOST_TEST(crypto::decode<secp::keypair>(formats::pkcs8, values.pkcs8).has_value());
+    enters_crypto("secp256k1 codecs::encode of pkcs8 on secp256k1",
+                  [&] { BOOST_TEST(codecs::encode(formats::pkcs8, values.made).has_value()); });
+    enters_crypto("secp256k1 codecs::decode of pkcs8 on secp256k1", [&] {
+        BOOST_TEST(codecs::decode<secp::keypair>(formats::pkcs8, values.pkcs8).has_value());
     });
-    enters_crypto("secp256k1 crypto::encode of pem(pkcs8) on secp256k1", [&] {
-        BOOST_TEST(crypto::encode(formats::pem(formats::pkcs8), values.made).has_value());
+    enters_crypto("secp256k1 codecs::encode of pem(pkcs8) on secp256k1", [&] {
+        BOOST_TEST(codecs::encode(formats::pem(formats::pkcs8), values.made).has_value());
     });
-    enters_crypto("secp256k1 crypto::decode of pem(pkcs8) on secp256k1", [&] {
-        auto const text = crypto::encode(formats::pem(formats::pkcs8), values.made);
+    enters_crypto("secp256k1 codecs::decode of pem(pkcs8) on secp256k1", [&] {
+        auto const text = codecs::encode(formats::pem(formats::pkcs8), values.made);
         BOOST_TEST(
             text.has_value() &&
-            crypto::decode<secp::keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
+            codecs::decode<secp::keypair>(formats::pem(formats::pkcs8), text->view()).has_value());
     });
-    enters_crypto("secp256k1 crypto::encode of spki on secp256k1",
-                  [&] { BOOST_TEST(crypto::encode(formats::spki, values.key).has_value()); });
-    enters_crypto("secp256k1 crypto::decode of spki on secp256k1", [&] {
-        BOOST_TEST(crypto::decode<secp::public_key>(formats::spki, values.spki).has_value());
+    enters_crypto("secp256k1 codecs::encode of spki on secp256k1",
+                  [&] { BOOST_TEST(codecs::encode(formats::spki, values.key).has_value()); });
+    enters_crypto("secp256k1 codecs::decode of spki on secp256k1", [&] {
+        BOOST_TEST(codecs::decode<secp::public_key>(formats::spki, values.spki).has_value());
     });
-    enters_crypto("secp256k1 crypto::encode of raw(xonly) on secp256k1", [&] {
-        BOOST_TEST(crypto::encode(formats::raw(formats::xonly), values.key).has_value());
+    enters_crypto("secp256k1 codecs::encode of raw(xonly) on secp256k1", [&] {
+        BOOST_TEST(codecs::encode(formats::raw(formats::xonly), values.key).has_value());
     });
-    enters_crypto("secp256k1 crypto::decode of an x-only key's raw on secp256k1", [&] {
+    enters_crypto("secp256k1 codecs::decode of an x-only key's raw on secp256k1", [&] {
         BOOST_TEST(
-            crypto::decode<secp::xonly_public_key>(formats::raw(formats::xonly), values.xonly)
+            codecs::decode<secp::xonly_public_key>(formats::raw(formats::xonly), values.xonly)
                 .has_value());
     });
-    enters_crypto("secp256k1 crypto::encode of raw of a key pair on secp256k1",
-                  [&] { BOOST_TEST(crypto::encode(formats::raw, values.made).has_value()); });
-    enters_crypto("secp256k1 crypto::decode of raw of a key pair on secp256k1", [&] {
-        BOOST_TEST(crypto::decode<secp::keypair>(formats::raw, values.secret).has_value());
+    enters_crypto("secp256k1 codecs::encode of raw of a key pair on secp256k1",
+                  [&] { BOOST_TEST(codecs::encode(formats::raw, values.made).has_value()); });
+    enters_crypto("secp256k1 codecs::decode of raw of a key pair on secp256k1", [&] {
+        BOOST_TEST(codecs::decode<secp::keypair>(formats::raw, values.secret).has_value());
     });
 }
 
@@ -1040,7 +1040,7 @@ void cover_verbs(buffers const& values) {
 /**
  * secp256k1's formats (design R35): the value codecs as codecs calls them, each with an encoding
  * and one refused, inside their own guards (from_bytes', from_secret's and the members', which
- * they call, are entered after theirs); crypto::encode and crypto::decode of the guarded pairs,
+ * they call, are entered after theirs); codecs::encode and codecs::decode of the guarded pairs,
  * which enter a guard of crypto's; and the signatures' raw, which enter none.
  */
 void cover_formats() {
@@ -1554,7 +1554,7 @@ bool throws_bad_alloc(Call const& call) {
 void throwing_resource_restores_state() {
     throwing_resource resource;
     auto const secret_key = secret_bytes(0xc1);
-    auto const pkcs8 = crypto::encode(crypto::formats::pkcs8, keypair_of(0xc1));
+    auto const pkcs8 = codecs::encode(crypto::formats::pkcs8, keypair_of(0xc1));
     if (!BOOST_TEST(pkcs8.has_value())) {
         return;
     }
@@ -1569,7 +1569,7 @@ void throwing_resource_restores_state() {
         static_cast<void>(pkcs8_codec::decode(crypto::formats::pkcs8, pkcs8->view()));
     };
     auto const text =
-        crypto::encode(crypto::formats::pem(crypto::formats::pkcs8), keypair_of(0xc1));
+        codecs::encode(crypto::formats::pem(crypto::formats::pkcs8), keypair_of(0xc1));
     if (!BOOST_TEST(text.has_value())) {
         return;
     }

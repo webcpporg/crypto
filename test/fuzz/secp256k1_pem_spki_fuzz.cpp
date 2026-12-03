@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The fuzz target of secp256k1's PEM of an SPKI (curves/secp256k1/formats.hpp): every input is a
-// text decoded in place through crypto::decode, around the compressed and the uncompressed point,
+// text decoded in place through codecs::decode, around the compressed and the uncompressed point,
 // with no heap; what decodes encodes back to the text's lines as the armor writes them
 // (target.hpp's fuzz_decode); the default form decodes as the named form does.
 

@@ -22,6 +22,7 @@
 #include <memory_resource>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace secure = webcpp::secure;
 namespace secp256k1 = webcpp::crypto::curves::secp256k1;
 
@@ -89,7 +90,7 @@ int main() {
     // The key pair stored as PKCS#8, a secret result wiped when it goes, and read back with its
     // signing context in the same arena: decode without a resource would take it from
     // std::pmr::get_default_resource().
-    auto const stored = crypto::encode(crypto::formats::pkcs8, *key);
+    auto const stored = codecs::encode(crypto::formats::pkcs8, *key);
     if (!stored) {
         return 1;
     }

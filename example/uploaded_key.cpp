@@ -23,6 +23,7 @@
 #include <string_view>
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace p256 = webcpp::crypto::curves::p256;
 
@@ -57,7 +58,7 @@ int main() {
     auto const device = p256::keypair::from_secret(device_scalar);
     auto const device_key = device ? device->public_key() : device.error();
     auto const uploaded =
-        device_key ? crypto::encode(formats::pem(formats::spki), *device_key) : device_key.error();
+        device_key ? codecs::encode(formats::pem(formats::spki), *device_key) : device_key.error();
     if (!uploaded) {
         std::printf("failed\n");
         return 1;
@@ -66,10 +67,10 @@ int main() {
     // tag::register[]
     // The server reads the uploaded text: P-256's SPKI, and a point of the curve, or an error.
     auto const registered =
-        crypto::decode<p256::public_key>(formats::pem(formats::spki), uploaded->view());
+        codecs::decode<p256::public_key>(formats::pem(formats::spki), uploaded->view());
     // It stores the one encoding crypto writes, 91 bytes, not the text it was sent.
     auto const stored =
-        registered ? crypto::encode(formats::spki, *registered) : registered.error();
+        registered ? codecs::encode(formats::spki, *registered) : registered.error();
     // end::register[]
     if (!stored) {
         std::printf("failed\n");
@@ -82,7 +83,7 @@ int main() {
     // verifies under any_s, and either form verifies.
     auto const challenge = bytes_of("challenge 7f3a");
     auto const signature = device->sign(crypto::signing_schemes::ecdsa_sha256, challenge);
-    auto const key = crypto::decode<p256::public_key>(formats::spki, stored->view());
+    auto const key = codecs::decode<p256::public_key>(formats::spki, stored->view());
     bool const low_form =
         signature && key &&
         crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
@@ -96,9 +97,9 @@ int main() {
                 high_form ? "yes" : "no");
 
     // The same key as a compressed SPKI: other bytes, the same key once decoded.
-    auto const compressed = crypto::encode(formats::spki(formats::compressed), *registered);
+    auto const compressed = codecs::encode(formats::spki(formats::compressed), *registered);
     auto const read_back = compressed
-                               ? crypto::decode<p256::public_key>(formats::spki, compressed->view())
+                               ? codecs::decode<p256::public_key>(formats::spki, compressed->view())
                                : compressed.error();
     bool const same_bytes = compressed && std::ranges::equal(compressed->view(), stored->view());
     std::printf("compressed SPKI: %zu bytes, the same bytes: %s, the same key: %s\n",

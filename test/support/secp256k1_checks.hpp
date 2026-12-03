@@ -150,7 +150,7 @@ inline void expect_empty_keypair(webcpp::crypto::curves::secp256k1::keypair& key
     BOOST_TEST(webcpp::crypto::curves::secp256k1::ellswift_xdh(
                    key, noise, noise, webcpp::crypto::curves::secp256k1::ellswift_party::initiator)
                    .error() == webcpp::crypto::error::invalid_state);
-    BOOST_TEST(webcpp::crypto::encode(webcpp::crypto::formats::pkcs8, key).error() ==
+    BOOST_TEST(webcpp::codecs::encode(webcpp::crypto::formats::pkcs8, key).error() ==
                webcpp::crypto::error::invalid_state);
     if (BOOST_TEST(live.has_value())) {
         auto const peer = *live->public_key();

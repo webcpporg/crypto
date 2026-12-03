@@ -524,13 +524,13 @@ void der_round_trip() {
              std::pair{data::rfc6979_sample_low_s, low_der},
          }) {
         std::array<std::uint8_t, longest_der> output{};
-        auto const written = crypto::encode(crypto::formats::der, typed(value), std::span(output));
+        auto const written = codecs::encode(crypto::formats::der, typed(value), std::span(output));
         if (!BOOST_TEST(written.has_value())) {
             continue;
         }
         BOOST_TEST_EQ(*written, expected.size());
         BOOST_TEST(std::ranges::equal(std::span(output).first(*written), expected));
-        auto const decoded = crypto::decode<signature>(crypto::formats::der, expected);
+        auto const decoded = codecs::decode<signature>(crypto::formats::der, expected);
         static_assert(std::is_same_v<std::remove_cvref_t<decltype(*decoded)>, signature>);
         if (BOOST_TEST(decoded.has_value())) {
             BOOST_TEST(*decoded == typed(value));
@@ -543,24 +543,24 @@ void der_round_trip() {
     // one of the exact size takes it.
     for (std::size_t const size : {std::size_t{70}, std::size_t{69}}) {
         bytes buffer(size, 0xa5);
-        BOOST_TEST(crypto::encode(crypto::formats::der, typed(data::rfc6979_sample_low_s),
+        BOOST_TEST(codecs::encode(crypto::formats::der, typed(data::rfc6979_sample_low_s),
                                   std::span(buffer))
                        .error() == codecs::error::output_too_small);
         BOOST_TEST(std::ranges::all_of(buffer, [](std::uint8_t byte) { return byte == 0xa5; }));
     }
     bytes exact(low_der.size());
     BOOST_TEST(
-        crypto::encode(crypto::formats::der, typed(data::rfc6979_sample_low_s), std::span(exact))
+        codecs::encode(crypto::formats::der, typed(data::rfc6979_sample_low_s), std::span(exact))
             .has_value() &&
         exact == low_der);
 
     std::array<std::uint8_t, 32> const zero{};
     std::array<std::uint8_t, longest_der> output{};
-    BOOST_TEST(crypto::encode(crypto::formats::der, typed(joined(zero, s_of(data::rfc6979_test))),
+    BOOST_TEST(codecs::encode(crypto::formats::der, typed(joined(zero, s_of(data::rfc6979_test))),
                               std::span(output))
                    .error() == error::invalid_signature);
     BOOST_TEST(
-        crypto::encode(crypto::formats::der, typed(joined(r, data::order)), std::span(output))
+        codecs::encode(crypto::formats::der, typed(joined(r, data::order)), std::span(output))
             .error() == error::invalid_signature);
 }
 
@@ -569,10 +569,10 @@ void der_strict() {
     auto const low = s_of(data::rfc6979_sample_low_s);
     auto const high = r_of(data::rfc6979_sample);
     bytes const strict = concat({header({0x30, 0x44, 0x02, 0x20}), low, header({0x02, 0x20}), low});
-    BOOST_TEST(crypto::decode<signature>(crypto::formats::der, strict).has_value());
+    BOOST_TEST(codecs::decode<signature>(crypto::formats::der, strict).has_value());
 
     auto const refused = [](bytes const& der) {
-        auto const decoded = crypto::decode<signature>(crypto::formats::der, der);
+        auto const decoded = codecs::decode<signature>(crypto::formats::der, der);
         return !decoded.has_value() && decoded.error() == error::invalid_signature;
     };
     // A needless leading zero in r.
@@ -604,11 +604,11 @@ void der_short_integers() {
     for (auto const& [value, expected] :
          {std::pair{joined(one, two), both_short}, std::pair{joined(one, low), r_short}}) {
         std::array<std::uint8_t, longest_der> output{};
-        auto const written = crypto::encode(crypto::formats::der, typed(value), std::span(output));
+        auto const written = codecs::encode(crypto::formats::der, typed(value), std::span(output));
         if (BOOST_TEST(written.has_value())) {
             BOOST_TEST(std::ranges::equal(std::span(output).first(*written), expected));
         }
-        auto const decoded = crypto::decode<signature>(crypto::formats::der, expected);
+        auto const decoded = codecs::decode<signature>(crypto::formats::der, expected);
         if (BOOST_TEST(decoded.has_value())) {
             BOOST_TEST(decoded->bytes() == value);
         }

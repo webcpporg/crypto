@@ -6,7 +6,7 @@
 
 // The fuzz target of Ed25519's raw decoders (curves/ed25519/formats.hpp): every input is decoded
 // as a public key's 32 bytes, a key pair's seed, a secret format, and a signature's 64 bytes,
-// through crypto::decode, with no heap; what decodes encodes back to the same bytes, and the key
+// through codecs::decode, with no heap; what decodes encodes back to the same bytes, and the key
 // pair's buffers are wiped (target.hpp's fuzz_decode).
 
 #include "target.hpp"

@@ -6,7 +6,7 @@
 
 // P-256 ECDSA on BearSSL against Wycheproof (spec 8.1): the SHA-256 vectors in the raw form, IEEE
 // P1363's r || s, through crypto::verify(ecdsa_sha256, any_s, ...), and in DER through
-// crypto::decode<p256::ecdsa_signature>(crypto::formats::der, ...) then crypto::verify, each case
+// codecs::decode<p256::ecdsa_signature>(crypto::formats::der, ...) then crypto::verify, each case
 // verified from its message and from its digest, with the same verdict; a DER longer than 72 bytes,
 // der's decode bound, codecs' input_too_long. A valid case verifies, an invalid one is refused, and
 // an acceptable one, which neither file has at its pinned commit, fails the test so that it is
@@ -42,6 +42,7 @@
 namespace {
 
 namespace crypto = webcpp::crypto;
+namespace codecs = webcpp::codecs;
 namespace p256 = webcpp::crypto::curves::p256;
 namespace test = webcpp::test;
 namespace json = boost::json;
@@ -166,7 +167,7 @@ void der() {
     int past_bound = 0;
     auto const seen =
         run("ecdsa_secp256r1_sha256_test", [&](std::vector<std::uint8_t> const& encoded) {
-            auto decoded = crypto::decode<signature>(crypto::formats::der, encoded);
+            auto decoded = codecs::decode<signature>(crypto::formats::der, encoded);
             if (encoded.size() >
                 crypto::formats::max_decode_input_size<crypto::formats::der_t, signature>) {
                 ++past_bound;

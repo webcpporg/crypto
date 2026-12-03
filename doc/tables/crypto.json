@@ -1455,7 +1455,7 @@
         "format_without_header": "Include `<webcpp/crypto/formats.hpp>`, or the curve's `<webcpp/crypto/curves/<curve>/formats.hpp>`, which includes it: `crypto::formats` is declared by `config.hpp` and filled by the formats headers alone.",
         "decode_refusal_reason_toy": "Decode the x-only form into the type that holds it, as secp256k1's `curves::secp256k1::xonly_public_key`; the type this refuses has the form to encode only.",
         "refusal_reason_toy": "Encode the signature with `crypto::formats::raw`: an Ed25519 or BIP340 signature has no DER form, its 64 bytes are the signature.",
-        "pem_decode_from_bytes": "Give a PEM to `crypto::decode` as a text: a `std::string_view`, a `std::string`, or a contiguous range of `char` such as `std::span<char const>`; DER bytes decode with `crypto::formats::spki` or `crypto::formats::pkcs8` themselves.",
+        "pem_decode_from_bytes": "Give a PEM to `crypto::decode` or `codecs::decode` as a text: a `std::string_view`, a `std::string`, or a contiguous sized range of `char` such as `std::span<char const>`; DER bytes decode with `crypto::formats::spki` or `crypto::formats::pkcs8` themselves.",
         "forms_without_default": "List `crypto::formats::default_form_t` in each `detail::forms_of` specialization, with the other point forms the type accepts.",
         "der_on_ed25519": "Encode an Ed25519 signature with `crypto::formats::raw`, or its member `signature.encode(crypto::formats::raw)`: its 64 bytes are the signature, and it has no DER form.",
         "ed25519_formats_header_missing": "Include `<webcpp/crypto/curves/ed25519/formats.hpp>`, which registers Ed25519's formats, beside `<webcpp/crypto/curves/ed25519.hpp>`.",

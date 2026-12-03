@@ -8,9 +8,9 @@
 // strict DER and back through crypto::formats::der for signatures of
 // sign(crypto::signing_schemes::ecdsa_sha256, message), the strict decoder,
 // crypto::decode<ecdsa_signature>(formats::der, ...), against every case of Wycheproof's Bitcoin
-// ECDSA vectors (BIP66's verdicts, counted per flag), every refusal of the DER encode, low-S
-// normalization of a high-S signature, and is_low_s's answer on each form and on numbers out of
-// range.
+// ECDSA vectors (BIP66's verdicts, counted per flag; past 72 bytes, der's decode bound, codecs'
+// input_too_long), every refusal of the DER encode, low-S normalization of a high-S signature, and
+// is_low_s's answer on each form and on numbers out of range.
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
@@ -26,6 +26,7 @@
 #include <boost/core/lightweight_test.hpp>
 #include <boost/hash2/sha2.hpp>
 #include <boost/json.hpp>
+#include <boost/system/error_code.hpp>
 
 #include <algorithm>
 #include <array>
@@ -250,12 +251,22 @@ std::string str(json::value const& v) {
     return std::string(std::string_view(v.as_string()));
 }
 
-// One case through the strict decoder, counted in all and under each of its flags.
-void decode_case(json::value const& t, tallies& per_flag, tally& all) {
+// One case through the strict decoder, counted in all and under each of its flags; a refusal is
+// invalid_signature, or codecs' input_too_long for a DER longer than der's decode bound, 72 bytes
+// (owner decision 29), derived from its length.
+void decode_case(json::value const& t, tallies& per_flag, tally& all, int& past_bound) {
     auto const der = test::from_hex(str(t.at("sig")));
     auto const strict_result = crypto::decode<secp::ecdsa_signature>(formats::der, der);
     if (str(t.at("result")) == "valid") {
         BOOST_TEST(strict_result.has_value());
+    }
+    bool const too_long =
+        der.size() > formats::max_decode_input_size<formats::der_t, secp::ecdsa_signature>;
+    past_bound += too_long ? 1 : 0;
+    if (!strict_result) {
+        BOOST_TEST(strict_result.error() ==
+                   (too_long ? boost::system::error_code{codecs::error::input_too_long}
+                             : boost::system::error_code{crypto::error::invalid_signature}));
     }
     // What the strict decoder accepts is the DER its encoder writes again, byte for byte.
     if (strict_result) {
@@ -305,11 +316,13 @@ void wycheproof() {
     BOOST_TEST(!ec);
     tallies per_flag;
     tally all;
+    int past_bound = 0;
     for (auto const& group : doc.at("testGroups").as_array()) {
         for (auto const& t : group.at("tests").as_array()) {
-            decode_case(t, per_flag, all);
+            decode_case(t, per_flag, all, past_bound);
         }
     }
+    BOOST_TEST_GT(past_bound, 0);
     for (auto const& [flag, c] : per_flag) {
         std::cout << "wycheproof " << flag << ": cases=" << c.cases << " strict=" << c.strict
                   << '\n';

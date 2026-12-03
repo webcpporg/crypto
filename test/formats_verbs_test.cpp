@@ -9,7 +9,9 @@
 // decision 23): every form of each pair gives one encoding and decodes it back, a short span
 // untouched; nothing on the heap; strict decoding; the private results secret and wiped when moved
 // from; the two bounds, equal but on the one pair that rules otherwise, whose longer form decodes
-// and re-encodes as the shorter; a moved-from key pair refused with invalid_state, nothing written;
+// and re-encodes as the shorter; each pair's largest valid input, exactly its decode bound, decodes
+// on every path and one byte more is codecs' input_too_long (one-verb's R9, owner decision 29); a
+// moved-from key pair refused with invalid_state, nothing written;
 // crypto's check of the type's list, and a type crypto does not own passed to codecs untouched.
 // test/messages/format_refused_toy, decode_bound_missing and decode_bound_differs stop the pairs
 // this cannot compile.
@@ -179,12 +181,6 @@ static_assert(detail::refusal_reason_v<formats::der_t, toy_signature> ==
               detail::refusal_reason::no_der_ed25519_bip340);
 static_assert(detail::pair_accepted<true, formats::raw_t<>, toy_signature>());
 
-// The secrecy decode_pem reads through a requires check: absent on the public value codecs.
-static_assert(!detail::value_codec_secret_v<formats::spki_t<>, toy_key>);
-static_assert(detail::value_codec_secret_v<formats::pkcs8_t, toy_keypair>);
-static_assert(detail::value_codec_secret_v<formats::raw_t<>, toy_keypair>);
-static_assert(!detail::value_codec_secret_v<formats::der_t, toy_key>);
-
 // Every pair of crypto's is noexcept; a pair crypto does not own is as codecs' verb is.
 static_assert(noexcept(crypto::encode(formats::spki, std::declval<toy_key const&>())));
 static_assert(noexcept(crypto::encode(formats::pkcs8, std::declval<toy_keypair const&>())));
@@ -289,7 +285,52 @@ void decode_bound_past_the_encoding() {
     std::array<std::uint8_t, 17> longer{};
     std::ranges::copy(key_pair_pkcs8_v2, longer.begin());
     BOOST_TEST(crypto::decode<toy_keypair>(formats::pkcs8, longer).error() ==
-               crypto::error::invalid_encoding);
+               codecs::error::input_too_long);
+}
+
+/**
+ * An input longer than its pair's decode bound is codecs' input_too_long, before the value codec
+ * reads a byte (owner decision 29), through crypto::decode, codecs::decode and the member: 9 bytes
+ * of raw, 13 of spki, 17 of pkcs8, 5 of a signature's raw.
+ */
+void past_the_bound() {
+    auto const too_long = [](auto const& decoded) {
+        return !decoded.has_value() && decoded.error() == codecs::error::input_too_long;
+    };
+    std::array<std::uint8_t, 17> const longest{};
+    std::span<std::uint8_t const> const raw_bytes = std::span(longest).first(9);
+    std::span<std::uint8_t const> const spki_bytes = std::span(longest).first(13);
+    std::span<std::uint8_t const> const signature_raw = std::span(longest).first(5);
+    BOOST_TEST(too_long(crypto::decode<toy_key>(formats::raw, raw_bytes)));
+    BOOST_TEST(too_long(codecs::decode<toy_key>(formats::raw, raw_bytes)));
+    BOOST_TEST(too_long(toy_key::decode(formats::raw, raw_bytes)));
+    BOOST_TEST(too_long(crypto::decode<toy_key>(formats::spki, spki_bytes)));
+    BOOST_TEST(too_long(codecs::decode<toy_key>(formats::spki, spki_bytes)));
+    BOOST_TEST(too_long(toy_key::decode(formats::spki, spki_bytes)));
+    BOOST_TEST(too_long(crypto::decode<toy_keypair>(formats::raw, raw_bytes)));
+    BOOST_TEST(too_long(codecs::decode<toy_keypair>(formats::raw, raw_bytes)));
+    BOOST_TEST(too_long(toy_keypair::decode(formats::raw, raw_bytes)));
+    BOOST_TEST(too_long(crypto::decode<toy_keypair>(formats::pkcs8, longest)));
+    BOOST_TEST(too_long(codecs::decode<toy_keypair>(formats::pkcs8, longest)));
+    BOOST_TEST(too_long(toy_keypair::decode(formats::pkcs8, longest)));
+    BOOST_TEST(too_long(crypto::decode<toy_signature>(formats::raw, signature_raw)));
+    BOOST_TEST(too_long(codecs::decode<toy_signature>(formats::raw, signature_raw)));
+}
+
+/**
+ * Each pair of the toy that decodes takes its largest valid input, exactly its decode bound, on
+ * every path, and refuses one byte more with input_too_long (one-verb's R9): the key pair's pkcs8
+ * through its 16-byte "version 2".
+ */
+void largest_inputs() {
+    crypto::test::check_largest_input<formats::raw_t<>, toy_key>(formats::raw, key_bytes);
+    crypto::test::check_largest_input<formats::spki_t<>, toy_key>(formats::spki, key_spki);
+    crypto::test::check_largest_input<formats::raw_t<>, toy_keypair>(formats::raw, secret_bytes);
+    crypto::test::check_largest_input<formats::pkcs8_t, toy_keypair>(formats::pkcs8,
+                                                                     key_pair_pkcs8_v2);
+    crypto::test::check_largest_input<formats::raw_t<>, toy_point>(formats::raw, key_bytes);
+    crypto::test::check_largest_input<formats::raw_t<>, toy_signature>(formats::raw,
+                                                                       signature_bytes);
 }
 
 /**
@@ -362,6 +403,8 @@ int main() {
     strict();
     secret_results();
     decode_bound_past_the_encoding();
+    past_the_bound();
+    largest_inputs();
     moved_from_key_pair();
     foreign_pairs();
     return webcpp::test::exit_status(boost::report_errors());

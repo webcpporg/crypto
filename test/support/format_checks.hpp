@@ -9,13 +9,16 @@
 // the value back, a short span is refused untouched (check_every_form); nothing is allocated
 // (check_no_heap); every change of a valid encoding is refused or is the encoding of what it
 // decodes to (check_strict); a private result is a secret type, move-only and wiped when moved from
-// (check_secret_result). The checks every curve's key pairs and keys share follow: a DER's framing
-// refused (check_der_framing), a PEM as Windows and OpenSSL's tools write it (check_pem_variants),
-// the label a PEM is read and written with (check_pem_labels), and a moved-from key pair given to
-// every private format (check_moved_from_key_pair), with the small helpers they need (bytes_of,
-// all_untouched, replaced, encoded_bytes). A program that includes this header is built with
-// WEBCPP_SECURE_TEST_WIPE_RECORD, and includes it once: it defines the allocation counter
-// (support/counting.hpp) and the wipe record (support/wipe_record.hpp).
+// (check_secret_result); the pair's decode bound is its acceptance contract, its largest valid
+// input decoding on every path and one byte more codecs' input_too_long (check_largest_input,
+// one-verb's R9). The checks every curve's key pairs and keys share follow: a DER's framing
+// refused, each case's error derived from its length against the pair's decode bound
+// (check_der_framing, expected_error), a PEM as Windows and OpenSSL's tools write it
+// (check_pem_variants), the label a PEM is read and written with (check_pem_labels), and a
+// moved-from key pair given to every private format (check_moved_from_key_pair), with the small
+// helpers they need (bytes_of, all_untouched, replaced, encoded_bytes). A program that includes
+// this header is built with WEBCPP_SECURE_TEST_WIPE_RECORD, and includes it once: it defines the
+// allocation counter (support/counting.hpp) and the wipe record (support/wipe_record.hpp).
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_FORMAT_CHECKS_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_FORMAT_CHECKS_HPP
@@ -24,6 +27,7 @@
 #include "wipe_record.hpp"
 
 #include <webcpp/codecs.hpp>
+#include <webcpp/codecs/armor.hpp>
 #include <webcpp/crypto/formats.hpp>
 
 #include <boost/core/lightweight_test.hpp>
@@ -346,30 +350,102 @@ void check_refused(Format const& format, std::span<std::uint8_t const> encoding,
 }
 
 /**
- * Checks that a DER whose framing is changed is refused by `crypto::decode<Value>` with
- * `expected`: `valid`, which decodes, with a byte after it, a byte short, nothing, its outer
- * SEQUENCE's length in long form (which BER allows and DER does not; `valid` is shorter than 128
- * bytes), and each of its first `prefix_size` bytes changed.
+ * The error `crypto::decode<Value>` gives for a refused input of `size` bytes in `Format`: codecs'
+ * input_too_long past the pair's decode bound, before the value codec reads a byte (owner decision
+ * 29), else `within_bound`, the value codec's own.
+ */
+template <class Format, class Value>
+boost::system::error_code expected_error(std::size_t size, boost::system::error_code within_bound) {
+    if (size > formats::max_decode_input_size<Format, Value>) {
+        return codecs::error::input_too_long;
+    }
+    return within_bound;
+}
+
+/**
+ * Checks that `Value::decode(format, input)` gives what `expected` takes, when `Value` has the
+ * member decode for the input; nothing otherwise.
+ */
+template <class Value, class Format, class Input, class Expected>
+void check_member_decode(Format const& format, Input const& input, Expected const& expected) {
+    if constexpr (requires { Value::decode(format, input); }) {
+        BOOST_TEST(expected(Value::decode(format, input)));
+    }
+}
+
+/**
+ * Checks the pair's acceptance contract (one-verb's R9): `largest`, exactly
+ * `formats::max_decode_input_size<Format, Value>` bytes, decodes through `crypto::decode`,
+ * `codecs::decode` and the member, and, for `spki` and `pkcs8`, as the payload of `pem(format)`
+ * through `codecs::decode` and the member; `largest` with one byte appended is codecs'
+ * input_too_long on every one of those paths.
+ */
+template <class Format, class Value>
+void check_largest_input(Format format, std::span<std::uint8_t const> largest) {
+    BOOST_TEST_EQ(largest.size(), (formats::max_decode_input_size<Format, Value>));
+    std::vector<std::uint8_t> longer(largest.begin(), largest.end());
+    longer.push_back(0);
+    std::span<std::uint8_t const> const past(longer);
+    auto const decodes = [](auto const& decoded) { return decoded.has_value(); };
+    auto const too_long = [](auto const& decoded) {
+        return !decoded.has_value() && decoded.error() == codecs::error::input_too_long;
+    };
+
+    BOOST_TEST(decodes(crypto::decode<Value>(format, largest)));
+    BOOST_TEST(decodes(codecs::decode<Value>(format, largest)));
+    check_member_decode<Value>(format, largest, decodes);
+    BOOST_TEST(too_long(crypto::decode<Value>(format, past)));
+    BOOST_TEST(too_long(codecs::decode<Value>(format, past)));
+    check_member_decode<Value>(format, past, too_long);
+
+    if constexpr (crypto::detail::is_pem_inner_v<Format>) {
+        auto const pem = formats::pem(format);
+        auto const armored = [](std::span<std::uint8_t const> der) {
+            auto const text =
+                codecs::encode(codecs::formats::armor(crypto::detail::pem_label_v<Format>), der,
+                               codecs::tokens::return_string);
+            BOOST_TEST(text.has_value());
+            return text ? *text : std::string{};
+        };
+        std::string const largest_text = armored(largest);
+        std::string const past_text = armored(past);
+        BOOST_TEST(decodes(codecs::decode<Value>(pem, std::string_view{largest_text})));
+        check_member_decode<Value>(pem, std::string_view{largest_text}, decodes);
+        BOOST_TEST(too_long(codecs::decode<Value>(pem, std::string_view{past_text})));
+        check_member_decode<Value>(pem, std::string_view{past_text}, too_long);
+    }
+}
+
+/**
+ * Checks that a DER whose framing is changed is refused by `crypto::decode<Value>`: `valid`, which
+ * decodes, with a byte after it, a byte short, nothing, its outer SEQUENCE's length in long form
+ * (which BER allows and DER does not; `valid` is shorter than 128 bytes), and each of its first
+ * `prefix_size` bytes changed. Each case's error is `expected` within the pair's decode bound and
+ * codecs' input_too_long past it (`expected_error`).
  */
 template <class Value, class Format>
 void check_der_framing(Format const& format, std::span<std::uint8_t const> valid,
                        std::size_t prefix_size, boost::system::error_code expected) {
+    auto const refused = [&](std::span<std::uint8_t const> input, char const* what) {
+        check_refused<Value>(format, input, expected_error<Format, Value>(input.size(), expected),
+                             what);
+    };
     BOOST_TEST(crypto::decode<Value>(format, valid).has_value());
     std::vector<std::uint8_t> longer(valid.begin(), valid.end());
     longer.push_back(0);
-    check_refused<Value>(format, longer, expected, "a trailing byte");
-    check_refused<Value>(format, valid.first(valid.size() - 1), expected, "a byte short");
-    check_refused<Value>(format, {}, expected, "nothing");
+    refused(longer, "a trailing byte");
+    refused(valid.first(valid.size() - 1), "a byte short");
+    refused({}, "nothing");
     if (BOOST_TEST(valid.size() >= 2 && valid[1] < 0x80U)) {
         std::vector<std::uint8_t> long_form(valid.begin(), valid.end());
         long_form[1] = 0x81;
         long_form.insert(long_form.begin() + 2, valid[1]);
-        check_refused<Value>(format, long_form, expected, "a length in long form");
+        refused(long_form, "a length in long form");
     }
     for (std::size_t at = 0; at < prefix_size; ++at) {
         std::vector<std::uint8_t> changed(valid.begin(), valid.end());
         changed[at] ^= 0x01U;
-        check_refused<Value>(format, changed, expected, "a prefix byte changed");
+        refused(changed, "a prefix byte changed");
     }
 }
 

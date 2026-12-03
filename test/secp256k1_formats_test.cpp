@@ -9,22 +9,24 @@
 // around the uncompressed point by default (88 bytes, secp256k1's default changed, R1) and the
 // compressed one (56); PKCS#8 with RFC 5915's ECPrivateKey; PEM around both through codecs' armor;
 // the typed x-only key's raw; a key pair's raw secret; the ECDSA signature's raw r || s and its
-// strict DER (BIP66); the recoverable and the Schnorr signatures' raw. The header's constants
-// equal the DER a small builder writes here from the ASN.1; the generator's key (secret 1) through
-// every form; both bounds of every pair; every form of every pair (support/format_checks.hpp), no
-// heap (a key pair's signing context from a resource lent as the default), strictness, the secret
-// results; a stored compressed SPKI decoding by default (R1); 64 seeded key pairs round-trip; a
-// Nostr key of BIP340's row 0 through raw(xonly) and back; every malformed input refused;
-// Wycheproof's ECDH SPKIs (WEBCPP_TEST_WYCHEPROOF) and the keys of
-// ecdsa_secp256k1_sha256_test.json through raw, spki and pem(spki); PEM with CRLF lines and
-// without its final line feed decoded, with text before BEGIN refused; an RSA key's PEM and an
-// empty armor refused; DER of r or s 0 or not below n refused and a short span refused untouched;
-// a moved-from key pair refused by every private format with nothing written; the key pair's
-// decode with a memory resource into an arena, none from the default resource, the same key and
-// the same refusals as the decode without one; a pem(pkcs8) decode whose resource throws, every
-// secret buffer wiped on the unwinding (the wipe record). The outside oracle:
-// OpenSSL's keys, encodings and PEM text (WEBCPP_TEST_OPENSSL_ORACLE: natively and on WASI); node's
-// crypto module is secp256k1_node_oracle_test.cpp's.
+// strict DER (BIP66); the recoverable and the Schnorr signatures' raw. The header's constants equal
+// the DER a small builder writes here from the ASN.1; the generator's key (secret 1) through every
+// form; both bounds of every pair; every form of every pair (support/format_checks.hpp), no heap (a
+// key pair's signing context from a resource lent as the default), strictness, the secret results;
+// a stored compressed SPKI decoding by default (R1); 64 seeded key pairs round-trip; a Nostr key of
+// BIP340's row 0 through raw(xonly) and back; every malformed input refused, an input past its
+// pair's decode bound with codecs' input_too_long; each pair's largest valid input, exactly its
+// decode bound, decoded on every path and one byte more input_too_long (one-verb's R9);
+// Wycheproof's ECDH SPKIs (WEBCPP_TEST_WYCHEPROOF) and the keys of ecdsa_secp256k1_sha256_test.json
+// through raw, spki and pem(spki); PEM with CRLF lines and without its final line feed decoded,
+// with text before BEGIN refused; an RSA key's PEM and its DER codecs' input_too_long, an empty
+// armor refused; DER of r or s 0 or not below n refused and a short span refused untouched; a
+// moved-from key pair refused by every private format with nothing written; the key pair's decode
+// with a memory resource into an arena, none from the default resource, the same key and the same
+// refusals as the decode without one, at its bounds as codecs::decode (one-verb's Review Focus 5);
+// a pem(pkcs8) decode whose resource throws, every secret buffer wiped on the unwinding (the wipe
+// record). The outside oracle: OpenSSL's keys, encodings and PEM text (WEBCPP_TEST_OPENSSL_ORACLE:
+// natively and on WASI); node's crypto module is secp256k1_node_oracle_test.cpp's.
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/secp256k1.hpp>
@@ -281,6 +283,11 @@ void constants() {
                   test::to_hex(signed_values.schnorr.bytes()));
 }
 
+/** Whether the value codec of `Format` and `Value` states its decode bound. */
+template <class Format, class Value>
+concept states_decode_bound =
+    requires { codecs::value_codec<Format, Value>::max_decode_input_size; };
+
 // Both bounds of every pair, through formats::max_encoded_size and formats::max_decode_input_size
 // (owner decision 23), equal; raw(xonly) of a public key encodes only and states the first alone;
 // the results' types; the PEM results' capacity, codecs' bound of the armor over every label, and
@@ -303,7 +310,7 @@ void bounds() {
     static_assert(max_encoded_size<raw_t<uncompressed_t>, public_key> == 65);
     static_assert(max_decode_input_size<raw_t<uncompressed_t>, public_key> == 65);
     static_assert(max_encoded_size<raw_t<xonly_t>, public_key> == 32);
-    static_assert(!crypto::detail::states_decode_bound_v<raw_t<xonly_t>, public_key>);
+    static_assert(!states_decode_bound<raw_t<xonly_t>, public_key>);
     static_assert(max_encoded_size<spki_t<>, public_key> == 88);
     static_assert(max_decode_input_size<spki_t<>, public_key> == 88);
     static_assert(max_encoded_size<spki_t<compressed_t>, public_key> == 56);
@@ -466,6 +473,11 @@ static_assert(
                    decltype(keypair::decode(formats::pkcs8, std::declval<bytes_input>()))>);
 static_assert(noexcept(std::declval<ecdsa_signature const&>().encode(formats::der)));
 static_assert(noexcept(ecdsa_signature::decode(formats::der, std::declval<bytes_input>())));
+// codecs' decode of a PEM pair is noexcept but for a key pair's, whose context the default
+// resource allocates (one-verb's R10).
+static_assert(noexcept(codecs::decode<public_key>(formats::pem(formats::spki),
+                                                  std::string_view{})));
+static_assert(!noexcept(codecs::decode<keypair>(formats::pem(formats::pkcs8), std::string_view{})));
 }  // namespace member_checks
 
 // Every form of every pair on the generator's key pair and its signatures: the same encoding from
@@ -564,6 +576,34 @@ void every_form() {
     crypto::test::check_secret_result(formats::raw, pair);
     crypto::test::check_secret_result(formats::pkcs8, pair);
     crypto::test::check_secret_result(formats::pem(formats::pkcs8), pair);
+
+    // The decode bound is each pair's acceptance contract (one-verb's R9): a public key's largest
+    // raw and spki are its uncompressed forms; a DER signature's, r and s of 33 bytes each.
+    using formats::compressed_t;
+    using formats::uncompressed_t;
+    crypto::test::check_largest_input<formats::raw_t<>, public_key>(formats::raw, point);
+    crypto::test::check_largest_input<formats::raw_t<uncompressed_t>, public_key>(
+        formats::raw(formats::uncompressed), point);
+    crypto::test::check_largest_input<formats::raw_t<compressed_t>, public_key>(
+        formats::raw(formats::compressed), compressed);
+    crypto::test::check_largest_input<formats::spki_t<>, public_key>(formats::spki, spki);
+    crypto::test::check_largest_input<formats::spki_t<uncompressed_t>, public_key>(
+        formats::spki(formats::uncompressed), spki);
+    crypto::test::check_largest_input<formats::spki_t<compressed_t>, public_key>(
+        formats::spki(formats::compressed), compressed_spki);
+    crypto::test::check_largest_input<formats::raw_t<>, xonly_public_key>(formats::raw, x);
+    crypto::test::check_largest_input<formats::raw_t<formats::xonly_t>, xonly_public_key>(
+        formats::raw(formats::xonly), x);
+    crypto::test::check_largest_input<formats::raw_t<>, keypair>(formats::raw, secret_one());
+    crypto::test::check_largest_input<formats::pkcs8_t, keypair>(formats::pkcs8, pkcs8);
+    crypto::test::check_largest_input<formats::raw_t<>, ecdsa_signature>(formats::raw, ecdsa_bytes);
+    auto const largest_der = crypto::test::largest_der<ecdsa_signature>();
+    BOOST_TEST_EQ(largest_der.size(), 72U);
+    crypto::test::check_largest_input<formats::der_t, ecdsa_signature>(formats::der, largest_der);
+    crypto::test::check_largest_input<formats::raw_t<>, recoverable_signature>(
+        formats::raw, bytes_of(signed_values.recoverable.bytes()));
+    crypto::test::check_largest_input<formats::raw_t<>, schnorr_signature>(
+        formats::raw, bytes_of(signed_values.schnorr.bytes()));
 }
 
 // The default forms decode the compressed point too: a stored compressed SPKI of 56 bytes, as the
@@ -617,8 +657,9 @@ void xonly_forms() {
     auto const short_key =
         crypto::decode<xonly_public_key>(formats::raw, std::span(nostr).first(31));
     BOOST_TEST(!short_key && short_key.error() == error::invalid_public_key);
+    // Past raw's decode bound, 32 bytes: codecs' input_too_long (owner decision 29).
     auto const long_key = crypto::decode<xonly_public_key>(formats::raw, cat({nostr, {0x00}}));
-    BOOST_TEST(!long_key && long_key.error() == error::invalid_public_key);
+    BOOST_TEST(!long_key && long_key.error() == codecs::error::input_too_long);
 }
 
 // One public key: its raw, SPKI and PEM in both forms and its x-only key, through the free verbs
@@ -699,26 +740,31 @@ void round_trips() {
     }
 }
 
+// Each refusal below is the value codec's error within the pair's decode bound and codecs'
+// input_too_long past it (owner decision 29), derived from the input's length.
 void refused_spki(std::string const& label, bytes const& encoding) {
     auto const decoded = crypto::decode<public_key>(formats::spki, encoding);
-    if (!BOOST_TEST(decoded.has_error()) ||
-        !BOOST_TEST(decoded.error() == error::invalid_encoding)) {
+    auto const expected = crypto::test::expected_error<formats::spki_t<>, public_key>(
+        encoding.size(), error::invalid_encoding);
+    if (!BOOST_TEST(decoded.has_error()) || !BOOST_TEST(decoded.error() == expected)) {
         BOOST_ERROR(label.c_str());
     }
 }
 
 void refused_pkcs8(std::string const& label, bytes const& encoding) {
     auto const decoded = crypto::decode<keypair>(formats::pkcs8, encoding);
-    if (!BOOST_TEST(decoded.has_error()) ||
-        !BOOST_TEST(decoded.error() == error::invalid_encoding)) {
+    auto const expected = crypto::test::expected_error<formats::pkcs8_t, keypair>(
+        encoding.size(), error::invalid_encoding);
+    if (!BOOST_TEST(decoded.has_error()) || !BOOST_TEST(decoded.error() == expected)) {
         BOOST_ERROR(label.c_str());
     }
 }
 
 void refused_raw(std::string const& label, bytes const& point) {
     auto const decoded = crypto::decode<public_key>(formats::raw, point);
-    if (!BOOST_TEST(decoded.has_error()) ||
-        !BOOST_TEST(decoded.error() == error::invalid_public_key)) {
+    auto const expected = crypto::test::expected_error<formats::raw_t<>, public_key>(
+        point.size(), error::invalid_public_key);
+    if (!BOOST_TEST(decoded.has_error()) || !BOOST_TEST(decoded.error() == expected)) {
         BOOST_ERROR(label.c_str());
     }
 }
@@ -962,6 +1008,65 @@ void decode_into_arena() {
     }
 }
 
+// The key pair's decode with a memory resource at its bounds (one-verb's Review Focus 5, design
+// R13): a valid PEM takes its context from the arena and nothing from the heap, the DER its armor
+// wrote (135 bytes) wiped; a payload of 136 bytes is codecs' input_too_long, as codecs::decode
+// gives it, with nothing taken from the arena; a bad base64 symbol is the armor's
+// invalid_character; a raw of 33 bytes and a pkcs8 of 136 are input_too_long, before the detail
+// decode reads them.
+void resource_member_bounds() {
+    auto const pair = generator_pair();
+    auto const pkcs8 = encoded_bytes(formats::pkcs8, pair);
+    auto const text = crypto::encode(formats::pem(formats::pkcs8), pair);
+    if (!BOOST_TEST(text.has_value()) || !BOOST_TEST_EQ(pkcs8.size(), 135U)) {
+        return;
+    }
+    {
+        counting_arena arena;
+        test::clear_wipes();
+        std::size_t const before = test::allocations();
+        auto const decoded = keypair::decode(formats::pem(formats::pkcs8), text->view(), &arena);
+        BOOST_TEST_EQ(test::allocations(), before);
+        BOOST_TEST_EQ(arena.allocated, 1U);
+        BOOST_TEST(same_pair(decoded, pair, secret_one()));
+        // The codecs::secret_bytes<135> the armor wrote, wiped when it goes and by each move
+        // that hands it out of codecs' decode, every wipe leaving zero bytes.
+        std::vector<std::size_t> const sizes = test::wiped_sizes();
+        BOOST_TEST_GE(std::ranges::count(sizes, std::size_t{135}), 1);
+    }
+    auto const refused_as_codecs = [](std::string const& label, std::string_view input,
+                                      boost::system::error_code expected) {
+        counting_arena arena;
+        std::size_t const before = test::allocations();
+        auto const with_resource = keypair::decode(formats::pem(formats::pkcs8), input, &arena);
+        BOOST_TEST_EQ(test::allocations(), before);
+        auto const through_codecs = codecs::decode<keypair>(formats::pem(formats::pkcs8), input);
+        if (!BOOST_TEST(!with_resource.has_value() && with_resource.error() == expected &&
+                        !through_codecs.has_value() && through_codecs.error() == expected)) {
+            std::cerr << "refused otherwise: " << label << '\n';
+        }
+        BOOST_TEST_EQ(arena.allocated, 0U);
+    };
+    bytes longer = pkcs8;
+    longer.push_back(0);
+    auto const longer_text = codecs::encode(codecs::formats::armor("PRIVATE KEY"), longer,
+                                            codecs::tokens::return_string);
+    if (BOOST_TEST(longer_text.has_value())) {
+        refused_as_codecs("a payload of 136 bytes", *longer_text, codecs::error::input_too_long);
+    }
+    std::string bad_symbol(text->view());
+    constexpr std::size_t first_symbol = std::string_view{"-----BEGIN PRIVATE KEY-----\n"}.size();
+    bad_symbol[first_symbol] = '*';
+    refused_as_codecs("a bad base64 symbol", bad_symbol, codecs::error::invalid_character);
+
+    counting_arena arena;
+    auto const raw = keypair::decode(formats::raw, bytes(33, 1), &arena);
+    BOOST_TEST(!raw.has_value() && raw.error() == codecs::error::input_too_long);
+    auto const direct = keypair::decode(formats::pkcs8, longer, &arena);
+    BOOST_TEST(!direct.has_value() && direct.error() == codecs::error::input_too_long);
+    BOOST_TEST_EQ(arena.allocated, 0U);
+}
+
 // What the decode without a resource refuses, the decode with one refuses with the same error,
 // every block it took given back.
 template <class Format, class Input>
@@ -1009,8 +1114,8 @@ void arena_refusals() {
 #ifndef WEBCPP_CRYPTO_NO_EXCEPTIONS
 // A pem(pkcs8) decode whose resource throws std::bad_alloc, the default one and one given: the
 // exception reaches the caller, and every secret buffer was wiped on the unwinding: the DER the
-// armor wrote (135 bytes, crypto's RAII buffer), the secret's copy and the context's seed (32
-// each), every wipe leaving zero bytes.
+// armor wrote (135 bytes: codecs' intermediate, or the member's codecs::secret_bytes), the
+// secret's copy and the context's seed (32 each), every wipe leaving zero bytes.
 void pem_pkcs8_throwing_resource() {
     auto const pair = generator_pair();
     auto const text = crypto::encode(formats::pem(formats::pkcs8), pair);
@@ -1035,7 +1140,13 @@ void pem_pkcs8_throwing_resource() {
         }
         BOOST_TEST(threw);
         std::vector<std::size_t> const sizes = test::wiped_sizes();
-        BOOST_TEST_EQ(std::ranges::count(sizes, std::size_t{135}), 1);
+        // codecs' intermediate is wiped once; the member's codecs::secret_bytes<135> is wiped by
+        // each move that hands it out of codecs' decode too, every one leaving zero bytes.
+        if (lent) {
+            BOOST_TEST_EQ(std::ranges::count(sizes, std::size_t{135}), 1);
+        } else {
+            BOOST_TEST_GE(std::ranges::count(sizes, std::size_t{135}), 1);
+        }
         BOOST_TEST_GE(std::ranges::count(sizes, std::size_t{32}), 2);
     }
 }
@@ -1050,7 +1161,8 @@ struct spki_counts {
 };
 
 // One SPKI of the ECDH file: refused unless it is in one of the two forms and its point parses
-// with libsecp256k1's parser; decoded, it encodes again to the same bytes in its form.
+// with libsecp256k1's parser, with invalid_encoding, or codecs' input_too_long past spki's decode
+// bound, 88 bytes; decoded, it encodes again to the same bytes in its form.
 void ecdh_spki_case(std::string const& label, std::string_view hex, spki_counts& counts) {
     constexpr std::string_view uncompressed_prefix =
         "3056301006072a8648ce3d020106052b8104000a034200";
@@ -1076,8 +1188,12 @@ void ecdh_spki_case(std::string const& label, std::string_view hex, spki_counts&
         if (!BOOST_TEST(again == encoding)) {
             BOOST_ERROR(label.c_str());
         }
-    } else if (!BOOST_TEST(result.has_error() && result.error() == error::invalid_encoding)) {
-        BOOST_ERROR(label.c_str());
+    } else {
+        auto const expected = crypto::test::expected_error<formats::spki_t<>, public_key>(
+            encoding.size(), error::invalid_encoding);
+        if (!BOOST_TEST(result.has_error() && result.error() == expected)) {
+            BOOST_ERROR(label.c_str());
+        }
     }
 }
 
@@ -1287,6 +1403,7 @@ int main() {
     moved_from_key_pair();
     decode_into_arena();
     arena_refusals();
+    resource_member_bounds();
 #ifndef WEBCPP_CRYPTO_NO_EXCEPTIONS
     pem_pkcs8_throwing_resource();
 #endif

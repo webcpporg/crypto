@@ -8,10 +8,11 @@
 // that writes RFC 5480's SPKI, RFC 5915's ECPrivateKey inside PKCS#8 and an ECDSA-Sig-Value from
 // the ASN.1, so that a curve's constants are checked against something they were not copied from;
 // the default point forms taking both sizes (check_default_forms_take_both); a PEM payload larger
-// than the type's longest DER (check_pem_payload_refused, Review Focus 5); and the DER of an ECDSA
-// signature, parameterised by the curve's order (check_der_signature, Review Focus 4): out of
-// range, a short span, every length of r and s. It includes support/format_checks.hpp, whose rule
-// it keeps: a program includes it once.
+// than the type's longest DER, codecs' input_too_long on every path as the same DER given directly
+// is (check_pem_payload_refused, one-verb's Review Focus 4); and the DER of an ECDSA signature,
+// parameterised by the curve's order (check_der_signature, Review Focus 4): out of range, a short
+// span, every length of r and s, a DER past 72 bytes input_too_long. It includes
+// support/format_checks.hpp, whose rule it keeps: a program includes it once.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_EC_FORMATS_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_EC_FORMATS_HPP
@@ -186,7 +187,8 @@ Signature signature_of(std::span<std::uint8_t const> signature_bytes) {
 /**
  * The default forms decode the compressed point too: raw of 33 bytes, `compressed_spki` (an SPKI
  * around `key`'s compressed point) and the PEM of the compressed form give `key`, through the
- * verbs, `from_bytes` and the member; the named forms take their own size alone.
+ * verbs, `from_bytes` and the member; the named forms take their own size alone, the
+ * uncompressed form past the compressed form's decode bound codecs' input_too_long.
  */
 template <class PublicKey>
 void check_default_forms_take_both(PublicKey const& key, bytes const& compressed_spki) {
@@ -208,28 +210,33 @@ void check_default_forms_take_both(PublicKey const& key, bytes const& compressed
     auto const spki = encoded_bytes(formats::spki, key);
     auto const named_compressed =
         crypto::decode<PublicKey>(formats::raw(formats::compressed), point);
-    BOOST_TEST(!named_compressed && named_compressed.error() == crypto::error::invalid_public_key);
+    BOOST_TEST(!named_compressed && named_compressed.error() == codecs::error::input_too_long);
     auto const named_uncompressed =
         crypto::decode<PublicKey>(formats::raw(formats::uncompressed), compressed);
     BOOST_TEST(!named_uncompressed &&
                named_uncompressed.error() == crypto::error::invalid_public_key);
     auto const spki_compressed =
         crypto::decode<PublicKey>(formats::spki(formats::compressed), spki);
-    BOOST_TEST(!spki_compressed && spki_compressed.error() == crypto::error::invalid_encoding);
+    BOOST_TEST(!spki_compressed && spki_compressed.error() == codecs::error::input_too_long);
     auto const spki_uncompressed =
         crypto::decode<PublicKey>(formats::spki(formats::uncompressed), compressed_spki);
     BOOST_TEST(!spki_uncompressed && spki_uncompressed.error() == crypto::error::invalid_encoding);
 }
 
 /**
- * A PEM whose payload is larger than the type's longest DER (Review Focus 5): an RSA key's SPKI
- * of 294 bytes labelled PUBLIC KEY, and an armor with no payload, are invalid_encoding, with
- * nothing on the heap.
+ * A PEM whose payload is larger than the type's longest DER (one-verb's Review Focus 4): an RSA
+ * key's SPKI of 294 bytes labelled PUBLIC KEY is codecs' input_too_long through crypto::decode,
+ * codecs::decode and the member, with nothing on the heap, and so is the same DER given directly
+ * to codecs::decode; no intermediate holds it, so nothing is written past the bound (the fuzz
+ * lane's address sanitizer reads that). An armor with no payload reaches the value codec: its
+ * invalid_encoding.
  */
 template <class PublicKey, class Keypair>
 void check_pem_payload_refused() {
     std::size_t const before = webcpp::test::allocations();
     auto const rsa = crypto::decode<PublicKey>(formats::pem(formats::spki), rsa_pem);
+    auto const rsa_codecs = codecs::decode<PublicKey>(formats::pem(formats::spki), rsa_pem);
+    auto const rsa_member = PublicKey::decode(formats::pem(formats::spki), rsa_pem);
     std::string_view const empty = "-----BEGIN PUBLIC KEY-----\n-----END PUBLIC KEY-----\n";
     auto const nothing = crypto::decode<PublicKey>(formats::pem(formats::spki), empty);
     std::string_view const empty_private =
@@ -237,13 +244,31 @@ void check_pem_payload_refused() {
     auto const no_pair = crypto::decode<Keypair>(formats::pem(formats::pkcs8), empty_private);
     std::size_t const after = webcpp::test::allocations();
     BOOST_TEST_EQ(after, before);
-    BOOST_TEST(!rsa.has_value() && rsa.error() == crypto::error::invalid_encoding);
+    BOOST_TEST(!rsa.has_value() && rsa.error() == codecs::error::input_too_long);
+    BOOST_TEST(!rsa_codecs.has_value() && rsa_codecs.error() == codecs::error::input_too_long);
+    BOOST_TEST(!rsa_member.has_value() && rsa_member.error() == codecs::error::input_too_long);
     BOOST_TEST(!nothing.has_value() && nothing.error() == crypto::error::invalid_encoding);
     BOOST_TEST(!no_pair.has_value() && no_pair.error() == crypto::error::invalid_encoding);
     auto const rsa_der = codecs::decode(codecs::formats::armor("PUBLIC KEY"), rsa_pem);
     if (BOOST_TEST(rsa_der.has_value())) {
         BOOST_TEST_EQ(rsa_der->size(), 294U);
+        std::span<std::uint8_t const> const der(*rsa_der);
+        std::size_t const before_direct = webcpp::test::allocations();
+        auto const direct = codecs::decode<PublicKey>(formats::spki, der);
+        BOOST_TEST_EQ(webcpp::test::allocations(), before_direct);
+        BOOST_TEST(!direct.has_value() && direct.error() == codecs::error::input_too_long);
     }
+}
+
+/**
+ * The DER of a signature whose r and s both have their high bit set, so that each takes 33 bytes:
+ * 72 bytes, the longest strict DER of an ECDSA signature over a 256-bit curve, its `der` pair's
+ * decode bound.
+ */
+template <class Signature>
+bytes largest_der() {
+    return encoded_bytes(formats::der,
+                         signature_of<Signature>(joined(bytes(32, 0x80), bytes(32, 0x80))));
 }
 
 /**
@@ -324,8 +349,9 @@ inline bytes signature_of_length(std::size_t significant, std::uint8_t top) {
 
 /**
  * Every length of r and s, from 1 byte to 33 with the leading zero: the exact size is 6 + len(r)
- * + len(s), from 8 to 72, and the DER the builder's; nothing, more than 72 bytes, a needless zero
- * byte and a byte after the SEQUENCE are refused.
+ * + len(s), from 8 to 72, and the DER the builder's; nothing, a needless zero byte and a byte
+ * after the SEQUENCE are refused with invalid_signature, more than 72 bytes with codecs'
+ * input_too_long.
  */
 template <class Signature>
 void check_der_lengths() {
@@ -354,7 +380,7 @@ void check_der_lengths() {
     BOOST_TEST(crypto::decode<Signature>(formats::der, bytes{}).error() ==
                crypto::error::invalid_signature);
     BOOST_TEST(crypto::decode<Signature>(formats::der, bytes(73, 0x30)).error() ==
-               crypto::error::invalid_signature);
+               codecs::error::input_too_long);
     auto padded = der_of(joined(one, one));
     padded = cat({{0x30, 0x07, 0x02, 0x02, 0x00, 0x01}, bytes(padded.begin() + 4, padded.end())});
     BOOST_TEST(crypto::decode<Signature>(formats::der, padded).error() ==

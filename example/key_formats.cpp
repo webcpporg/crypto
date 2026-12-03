@@ -11,11 +11,11 @@
 // carries the public key too. Prints the PEM texts and each verdict.
 //
 // tag::program[]
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/curves/x25519/formats.hpp>
-#include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/signing.hpp>
 
@@ -24,6 +24,7 @@
 #include <cstdio>
 #include <string_view>
 
+namespace codecs = webcpp::codecs;
 namespace crypto = webcpp::crypto;
 namespace formats = webcpp::crypto::formats;
 namespace ed25519 = webcpp::crypto::curves::ed25519;
@@ -91,11 +92,12 @@ bool x25519_to_pem() {
     return true;
 }
 
-// Version 2 is refused: strict decoding takes one form, and its PKCS#8 is longer than version 1's.
+// Version 2 is refused: strict decoding takes one form, and its PKCS#8 is longer than version 1's,
+// past the format's decode bound, so codecs refuses it before the value codec reads it.
 bool version2_refused() {
     auto const pair = crypto::decode<ed25519::keypair>(formats::pem(formats::pkcs8), version2_pem);
-    if (!pair && pair.error() == crypto::error::invalid_encoding) {
-        std::printf("version 2 refused: invalid_encoding\n");
+    if (!pair && pair.error() == codecs::error::input_too_long) {
+        std::printf("version 2 refused: input_too_long\n");
         return true;
     }
     return false;

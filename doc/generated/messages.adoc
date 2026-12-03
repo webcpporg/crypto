@@ -595,9 +595,9 @@ The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backe
 
 |`+pem_decode_from_bytes+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a PEM decodes from a text: a std::string_view, or a contiguous range of char+`
+|`+static assertion failed due to requirement 'webcpp::codecs::detail::converts<std::span<const unsigned char, 18446744073709551615>, webcpp::codecs::over<webcpp::codecs::formats::armor_t, webcpp::crypto::formats::spki_t<webcpp::crypto::formats::default_form_t>, std::allocator<unsigned char>>>': webcpp::codecs: this value codec decodes from text: a std::string_view, or a contiguous sized range of char+`
 
-The fix: Give a PEM to `+crypto::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
+The fix: Give a PEM to `+crypto::decode+` or `+codecs::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous sized range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
 
 |`+pem_header_removed+`
 |native, wasip2, wasip3
@@ -2184,7 +2184,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+pem_decode_from_bytes+`
 |the compile
-|Give a PEM to `+crypto::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
+|Give a PEM to `+crypto::decode+` or `+codecs::decode+` as a text: a `+std::string_view+`, a `+std::string+`, or a contiguous sized range of `+char+` such as `+std::span<char const>+`; DER bytes decode with `+crypto::formats::spki+` or `+crypto::formats::pkcs8+` themselves.
 
 |`+pem_header_removed+`
 |the compile

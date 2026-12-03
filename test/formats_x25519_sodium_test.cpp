@@ -11,14 +11,18 @@
 // strictness, the secret results; a key pair's raw, its secret() and from_secret; Wycheproof's
 // x25519_asn_test.json (SPKI and PKCS#8: the valid and acceptable cases decode, encode again to
 // the same bytes and agree on the file's shared secret, or are refused with weak_public_key where
-// it is all zero; the invalid ones are invalid_encoding) and x25519_pem_test.json the same way
+// it is all zero; the invalid ones are invalid_encoding, or codecs' input_too_long where longer
+// than the pair's decode bound, 44 or 48 bytes) and x25519_pem_test.json the same way
 // through pem(spki) and pem(pkcs8); round trips of random key pairs; a PEM with CRLF lines and
 // without its final line feed decoded, and one with text before BEGIN refused; a moved-from key
-// pair refused by every private format with nothing written; and every malformed DER refused with
-// invalid_encoding: Ed25519's OID, a trailing byte, a length in long form, PKCS#8 version 2 with
-// the public key, each byte of a prefix changed.
+// pair refused by every private format with nothing written; each pair's largest valid input,
+// exactly its decode bound, decoded on every path and one byte more codecs' input_too_long
+// (one-verb's R9); and every malformed DER refused: Ed25519's OID, a trailing byte, a length in
+// long form, each byte of a prefix changed with invalid_encoding, PKCS#8 version 2 with the public
+// key, past the PKCS#8's decode bound, with codecs' input_too_long.
 
 #include <webcpp/codecs.hpp>
+#include <webcpp/codecs/armor.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
@@ -222,6 +226,10 @@ static_assert(noexcept(public_key::decode(formats::pem(formats::spki), std::stri
 static_assert(noexcept(std::declval<keypair const&>().encode(formats::pem(formats::pkcs8))));
 static_assert(noexcept(keypair::decode(formats::pkcs8, std::declval<bytes_input>())));
 static_assert(noexcept(keypair::decode(formats::raw, std::declval<bytes_input>())));
+// codecs' decode of each PEM pair is noexcept (one-verb's R10).
+static_assert(noexcept(codecs::decode<public_key>(formats::pem(formats::spki),
+                                                  std::string_view{})));
+static_assert(noexcept(codecs::decode<keypair>(formats::pem(formats::pkcs8), std::string_view{})));
 }  // namespace member_checks
 
 /**
@@ -263,6 +271,13 @@ void every_form() {
     crypto::test::check_secret_result(formats::pkcs8, *key_pair);
     crypto::test::check_secret_result(formats::pem(formats::pkcs8), *key_pair);
     crypto::test::check_secret_result(formats::raw, *key_pair);
+
+    // The decode bound is each pair's acceptance contract (one-verb's R9).
+    crypto::test::check_largest_input<formats::raw_t<>, x25519::public_key>(formats::raw,
+                                                                            public_key->bytes());
+    crypto::test::check_largest_input<formats::spki_t<>, x25519::public_key>(formats::spki, spki);
+    crypto::test::check_largest_input<formats::raw_t<>, x25519::keypair>(formats::raw, secret_key);
+    crypto::test::check_largest_input<formats::pkcs8_t, x25519::keypair>(formats::pkcs8, pkcs8);
 }
 
 /** A key pair's raw is its secret() and from_secret under the format's name (design R2). */
@@ -316,9 +331,24 @@ bool agrees_as_the_file(x25519::keypair const& key_pair, x25519::public_key cons
 }
 
 /**
+ * The size of the DER a case gives: its bytes, or the payload of its PEM read with `label` (0 when
+ * the armor refuses it).
+ */
+template <class Input>
+std::size_t der_size(Input const& input, std::string_view label) {
+    if constexpr (std::is_same_v<Input, std::string>) {
+        auto const der = codecs::decode(codecs::formats::armor(label), input);
+        return der ? der->size() : 0;
+    } else {
+        return input.size();
+    }
+}
+
+/**
  * Counts one case under its result; for an invalid one, checks that a key was refused and every
- * refusal is `invalid_encoding`; for the others, that both keys decoded, encode again to the
- * case's input and agree as the file says.
+ * refusal is `invalid_encoding`, or codecs' input_too_long for a DER longer than its pair's decode
+ * bound (owner decision 29, derived from its length, never from a list of cases); for the others,
+ * that both keys decoded, encode again to the case's input and agree as the file says.
  */
 template <class Input>
 bool check_case(json::value const& test_case, Input const& public_input, Input const& private_input,
@@ -344,9 +374,15 @@ bool check_case(json::value const& test_case, Input const& public_input, Input c
     auto const key_pair = crypto::decode<x25519::keypair>(private_format, private_input);
     if (result == "invalid") {
         ++counts.invalid;
+        auto const public_expected =
+            crypto::test::expected_error<formats::spki_t<>, x25519::public_key>(
+                der_size(public_input, "PUBLIC KEY"), crypto::error::invalid_encoding);
+        auto const private_expected =
+            crypto::test::expected_error<formats::pkcs8_t, x25519::keypair>(
+                der_size(private_input, "PRIVATE KEY"), crypto::error::invalid_encoding);
         return (!public_key || !key_pair) &&
-               (public_key || public_key.error() == crypto::error::invalid_encoding) &&
-               (key_pair || key_pair.error() == crypto::error::invalid_encoding);
+               (public_key || public_key.error() == public_expected) &&
+               (key_pair || key_pair.error() == private_expected);
     }
     if (result == "valid") {
         ++counts.valid;
@@ -369,7 +405,8 @@ bool check_case(json::value const& test_case, Input const& public_input, Input c
  * Wycheproof's x25519_asn_test.json: each case's SPKI and PKCS#8 (ruling F24): 265 valid and 253
  * acceptable cases decode, encode again to the same bytes and agree on the file's shared secret,
  * or refuse a public key of low order with weak_public_key; the 19 invalid ones, another curve's
- * public key and a PKCS#8 without its inner OCTET STRING, are invalid_encoding.
+ * public key and a PKCS#8 without its inner OCTET STRING, are invalid_encoding, or codecs'
+ * input_too_long where longer than the pair's decode bound.
  */
 void wycheproof_asn() {
     auto const document = test::wycheproof_file("/testvectors_v1/x25519_asn_test.json");

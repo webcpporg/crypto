@@ -12,12 +12,14 @@
 // binary format its bytes, a PEM its text with each carriage return before a line feed removed and
 // a final line feed added, the lines as the armor writes them (codecs' armor takes both line ends
 // and no final one, and writes line feeds). For a secret format (a secret value codec, or a secret
-// value), every wipe secure's record holds must have left only zero bytes, and a PEM's decode must
-// have wiped its buffer of the inner format's decode bound, on success and on error. A mismatch
-// prints what failed and ends the program by a trap, which libFuzzer reports with the input and
-// the replay with the test's failure. same_as_named checks a public key's default point form
-// against the named form of the input's size, and same_as_named_text a PEM's against both named
-// forms, for the targets of curves with point forms.
+// value), every wipe secure's record holds must have left only zero bytes, and a PEM's decode
+// through codecs' over must have wiped its intermediate, the payload's bytes, when the armor reads
+// the text and the payload is within the inner format's decode bound, on success and on the value
+// codec's refusal, and must have made none for a payload past the bound (codecs' input_too_long).
+// A mismatch prints what failed and ends the program by a trap, which libFuzzer reports with the
+// input and the replay with the test's failure. same_as_named checks a public key's default point
+// form against the named form of the input's size, and same_as_named_text a PEM's against both
+// named forms, for the targets of curves with point forms.
 //
 // The heap is counted by fuzz_allocations, which this header declares and each program defines
 // once: the replay, on every lane, through support/counting.hpp's replaced allocation functions
@@ -30,6 +32,7 @@
 #define WEBCPP_CRYPTO_TEST_FUZZ_TARGET_HPP
 
 #include <webcpp/codecs.hpp>
+#include <webcpp/codecs/armor.hpp>
 #include <webcpp/crypto/formats.hpp>
 
 #include <algorithm>
@@ -37,6 +40,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -161,16 +165,59 @@ struct format_parts<formats::pem_t<Inner>> {
 
 /**
  Checks secure's wipe record after a secret call: every wipe left only zero bytes and was kept,
- and, after a PEM's decode, its buffer of the inner format's decode bound was wiped.
+ and, after a PEM's decode, its intermediate of `required_size` bytes was wiped.
 
- @param buffer_size The size of the buffer whose wipe is required, or 0 for none.
+ @param required_size The size of the wipe that must be found, or 0 for none.
  @param what The call, for the message.
 */
-inline void expect_wiped(std::size_t buffer_size, char const* what) noexcept {
-    fuzz_wipe_summary const wipes = fuzz_wipes(buffer_size);
+inline void expect_wiped(std::size_t required_size, char const* what) noexcept {
+    fuzz_wipe_summary const wipes = fuzz_wipes(required_size);
     expect(wipes.all_kept, what);
     expect(wipes.not_zero == 0, what);
-    expect(buffer_size == 0 || wipes.of_size != 0, what);
+    expect(required_size == 0 || wipes.of_size != 0, what);
+}
+
+/**
+ Checks secure's wipe record after a secret PEM's decode refused for a payload past its bound:
+ every wipe left only zero bytes and was kept, and none was of the payload's size, so no
+ intermediate held it.
+
+ @param payload_size The payload's size.
+ @param what The call, for the message.
+*/
+inline void expect_no_intermediate(std::size_t payload_size, char const* what) noexcept {
+    fuzz_wipe_summary const wipes = fuzz_wipes(payload_size);
+    expect(wipes.all_kept, what);
+    expect(wipes.not_zero == 0, what);
+    expect(wipes.of_size == 0, what);
+}
+
+/**
+ Whether the value codec of `Format` and `Value` is secret: it states `secret`, and it is true.
+
+ @tparam Format The format's type.
+ @tparam Value The value's type.
+*/
+template <class Format, class Value>
+inline constexpr bool value_codec_secret =
+    requires { requires static_cast<bool>(codecs::value_codec<Format, Value>::secret); };
+
+/**
+ The size of the payload of the PEM `text` of `Inner`, read with `Inner`'s label by codecs' armor
+ (onto the heap: called outside the counted region), or none when the armor refuses the text.
+
+ @tparam Inner The PEM's inner format.
+ @param text The text.
+ @return The payload's size, or none.
+*/
+template <class Inner>
+std::optional<std::size_t> pem_payload_size(std::string_view text) {
+    auto const payload =
+        codecs::decode(codecs::formats::armor(crypto::detail::pem_label_v<Inner>), text);
+    if (!payload) {
+        return std::nullopt;
+    }
+    return payload->size();
 }
 
 }  // namespace fuzz_detail
@@ -180,7 +227,8 @@ inline void expect_wiped(std::size_t buffer_size, char const* what) noexcept {
  input read as a text for a PEM and as bytes otherwise, allocates nothing; what decodes encodes
  back through `crypto::encode(format, value)`, allocating nothing, to the input (a PEM to its lines
  as the armor writes them); for a secret format every wipe leaves zero bytes, and a PEM's decode
- wipes its buffer.
+ wipes codecs' intermediate, the payload's bytes, when the armor reads the text and the payload is
+ within the inner format's decode bound, and makes none for a payload past it.
 
  @tparam Value The value's type.
  @tparam Format The format's type.
@@ -191,13 +239,20 @@ template <class Value, class Format>
 void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
     using fuzz_detail::expect;
     using parts = fuzz_detail::format_parts<Format>;
-    constexpr bool secret = crypto::detail::value_codec_secret_v<typename parts::inner, Value> ||
-                            codecs::is_secret_v<Value>;
-    constexpr std::size_t pem_buffer_size =
-        parts::pem && secret ? formats::max_decode_input_size<typename parts::inner, Value> : 0;
+    constexpr bool secret =
+        fuzz_detail::value_codec_secret<typename parts::inner, Value> || codecs::is_secret_v<Value>;
     std::string_view const text{reinterpret_cast<char const*>(input.data()), input.size()};
+    // The payload a PEM holds, read before the counted region (the armor's heap form).
+    std::optional<std::size_t> payload_size;
+    if constexpr (parts::pem) {
+        payload_size = fuzz_detail::pem_payload_size<typename parts::inner>(text);
+    }
+    constexpr std::size_t bound = formats::max_decode_input_size<typename parts::inner, Value>;
+    bool const past_bound = payload_size.has_value() && *payload_size > bound;
+    std::size_t const intermediate_size = payload_size && !past_bound ? *payload_size : 0;
     if constexpr (secret) {
-        // The wipes since the last check, the previous input's values' among them.
+        // The wipes since the last check, the previous input's values' and the payload's read
+        // among them: every one left zero bytes.
         expect(fuzz_wipes(0).not_zero == 0, "a wipe left a byte not zero");
     }
 
@@ -210,8 +265,17 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
         }
     }();
     expect(fuzz_allocations() == before, "the decode allocated");
+    // An input past the bound, the payload of a PEM the armor reads, is codecs' input_too_long.
+    bool const input_past_bound = parts::pem ? past_bound : input.size() > bound;
+    expect(!input_past_bound || (!decoded && decoded.error() == codecs::error::input_too_long),
+           "an input past the bound is not input_too_long");
     if constexpr (secret) {
-        fuzz_detail::expect_wiped(pem_buffer_size, "the decode left a buffer not wiped");
+        if (past_bound) {
+            fuzz_detail::expect_no_intermediate(*payload_size,
+                                                "the decode made an intermediate past the bound");
+        } else {
+            fuzz_detail::expect_wiped(intermediate_size, "the decode left a buffer not wiped");
+        }
     }
     if (!decoded) {
         return;
@@ -264,8 +328,10 @@ void same_as_named(Default const& any_form, Compressed const& compressed,
 /**
  Checks that a public key's default point form decodes a PEM text as the named forms do (design
  R1): a text's size names no form, so the default gives the key the named form that decodes the
- text gives, or, refused by both, the error both give, the armor's own or the SPKI's
- invalid_encoding, whatever the payload.
+ text gives, or, refused, the error the uncompressed form gives, whose decode bound is the
+ default's: the armor's own, the SPKI's invalid_encoding, or codecs' input_too_long past the bound.
+ The compressed form gives that error too, but for a payload past its own, shorter, bound, which
+ is its input_too_long.
 
  @tparam Value The public key's type.
  @tparam Default The default form's PEM format.
@@ -279,16 +345,30 @@ void same_as_named(Default const& any_form, Compressed const& compressed,
 template <class Value, class Default, class Compressed, class Uncompressed>
 void same_as_named_text(Default const& any_form, Compressed const& compressed,
                         Uncompressed const& uncompressed, std::span<std::uint8_t const> input) {
+    using compressed_inner = fuzz_detail::format_parts<Compressed>::inner;
+    using default_inner = fuzz_detail::format_parts<Default>::inner;
+    using uncompressed_inner = fuzz_detail::format_parts<Uncompressed>::inner;
+    static_assert(formats::max_decode_input_size<default_inner, Value> ==
+                  formats::max_decode_input_size<uncompressed_inner, Value>);
     // The input's bytes are the text's characters.
     std::string_view const text{reinterpret_cast<char const*>(input.data()), input.size()};
     auto const by_default = crypto::decode<Value>(any_form, text);
     auto const by_compressed = crypto::decode<Value>(compressed, text);
     auto const by_uncompressed = crypto::decode<Value>(uncompressed, text);
     auto const& by_name = by_compressed ? by_compressed : by_uncompressed;
+    std::optional<std::size_t> const payload_size =
+        fuzz_detail::pem_payload_size<compressed_inner>(text);
+    bool const past_compressed_bound =
+        payload_size.has_value() &&
+        *payload_size > formats::max_decode_input_size<compressed_inner, Value>;
+    bool const compressed_agrees =
+        past_compressed_bound
+            ? !by_compressed && by_compressed.error() == codecs::error::input_too_long
+            : by_default.has_value() || by_default.error() == by_compressed.error();
     fuzz_detail::expect(by_default.has_value() == by_name.has_value() &&
                             (by_default ? *by_default == *by_name
-                                        : by_default.error() == by_compressed.error() &&
-                                              by_default.error() == by_uncompressed.error()),
+                                        : by_default.error() == by_uncompressed.error()) &&
+                            compressed_agrees,
                         "the default form decodes otherwise than the named one");
 }
 

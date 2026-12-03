@@ -8,8 +8,9 @@
 # lane fuzz, on webcpp::codecs' model (its test/fuzz/), one target per decoder,
 # each <name>_fuzz.cpp a libFuzzer target whose checks are target.hpp's: no
 # crash, no heap, what decodes encodes back to the input (a PEM to its lines
-# ended by line feeds), and, for a secret format, every buffer of crypto's
-# wiped. The tests' toy PEM and hash's Base58Check (hash's design D4: hash has
+# ended by line feeds), an input past its pair's decode bound input_too_long,
+# and, for a secret format, every wipe leaving zero bytes, a PEM's intermediate
+# in codecs' over wiped and none made past the bound. The tests' toy PEM and hash's Base58Check (hash's design D4: hash has
 # no fuzz lane of its own) come first; each curve adds one target per decoder,
 # its corpus, its line below and its name to the lane.
 project : requirements <library>/webcpp/crypto//crypto ;

@@ -1243,6 +1243,12 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input) no
  * pair checked as `crypto::decode` checks it, then the detail decode the value codec runs with the
  * default resource (design R2), run with the caller's.
  *
+ * An input longer than the pair's decode bound, `formats::max_decode_input_size`, is
+ * `codecs::error::input_too_long`, as `codecs::decode` gives it, before the detail decode reads a
+ * byte. A PEM is decoded by codecs' typed decode of its armor, with the inner format's label, into
+ * a `codecs::secret_bytes` of the PKCS#8's decode bound (no heap, wiped when it goes, the armor's
+ * errors first, a payload past the bound `input_too_long`), then the detail decode of its DER.
+ *
  * @tparam Format The format's type.
  * @tparam Input The input's type.
  * @param format The format.
@@ -1260,21 +1266,37 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input,
         detail::refuse_pair<true, Format, basic_keypair>();
         return result_type{error::invalid_encoding};
     } else if constexpr (std::is_same_v<Format, formats::pem_t<formats::pkcs8_t>>) {
-        return detail::decode_pem_with<basic_keypair>(
-            format, input, [memory_resource](std::span<std::uint8_t const> der_bytes) {
-                return detail::secp256k1_keypair_of_pkcs8<Backend>(der_bytes, memory_resource);
-            });
+        constexpr std::size_t bound =
+            formats::max_decode_input_size<formats::pkcs8_t, basic_keypair>;
+        auto const der_bytes = codecs::decode<codecs::secret_bytes<bound>>(
+            detail::pem_armor_of<basic_keypair>(format), input);
+        if (!der_bytes) {
+            // A payload past the bound does not fit: the error over gives past the same bound.
+            if (der_bytes.error() == codecs::error::output_too_small) {
+                return result_type{codecs::error::input_too_long};
+            }
+            return result_type{der_bytes.error()};
+        }
+        // Read unchecked: the error was returned above.
+        return detail::secp256k1_keypair_of_pkcs8<Backend>(der_bytes.unsafe_value().view(),
+                                                           memory_resource);
     } else {
         static_assert(std::is_convertible_v<Input const&, std::span<std::uint8_t const>>,
                       "webcpp::crypto: a key pair decodes from bytes: a "
                       "std::span<std::uint8_t const>, or what converts to one");
         if constexpr (!std::is_convertible_v<Input const&, std::span<std::uint8_t const>>) {
             return result_type{error::invalid_encoding};
-        } else if constexpr (std::is_same_v<Format, formats::pkcs8_t>) {
-            return detail::secp256k1_keypair_of_pkcs8<Backend>(input, memory_resource);
         } else {
-            static_assert(std::is_same_v<Format, formats::raw_t<>>);
-            return detail::secp256k1_keypair_of_raw<Backend>(input, memory_resource);
+            std::span<std::uint8_t const> const input_bytes = input;
+            if (input_bytes.size() > formats::max_decode_input_size<Format, basic_keypair>) {
+                return result_type{codecs::error::input_too_long};
+            }
+            if constexpr (std::is_same_v<Format, formats::pkcs8_t>) {
+                return detail::secp256k1_keypair_of_pkcs8<Backend>(input_bytes, memory_resource);
+            } else {
+                static_assert(std::is_same_v<Format, formats::raw_t<>>);
+                return detail::secp256k1_keypair_of_raw<Backend>(input_bytes, memory_resource);
+            }
         }
     }
 }

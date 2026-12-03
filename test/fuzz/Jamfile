@@ -10,9 +10,10 @@
 # crash, no heap, what decodes encodes back to the input (a PEM to its lines
 # ended by line feeds), an input past its pair's decode bound input_too_long,
 # and, for a secret format, every wipe leaving zero bytes, a PEM's intermediate
-# in codecs' over wiped and none made past the bound. The tests' toy PEM and hash's Base58Check (hash's design D4: hash has
-# no fuzz lane of its own) come first; each curve adds one target per decoder,
-# its corpus, its line below and its name to the lane.
+# in codecs' over wiped and none made past the bound. The tests' toy PEM and
+# hash's Base58Check (hash's design D4: hash has no fuzz lane of its own) come
+# first; each curve adds one target per decoder, its corpus, its line below and
+# its name to the lane.
 project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp regex ;

@@ -296,18 +296,22 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
     constexpr std::size_t bound = formats::max_decode_input_size<typename parts::inner, Value>;
     bool const past_bound = payload_size.has_value() && *payload_size > bound;
     std::size_t const intermediate_size = payload_size && !past_bound ? *payload_size : 0;
-    std::size_t reference_count = 0;
     if constexpr (secret) {
         // The wipes since the last check, the previous input's values' and the payload's read
         // among them: every one left zero bytes.
         expect(fuzz_wipes(0).not_zero == 0, "a wipe left a byte not zero");
-        if constexpr (parts::pem) {
-            if (past_bound) {
-                reference_count =
-                    fuzz_detail::reference_wipes<Value>(format, bound + 1, *payload_size);
-            }
-        }
     }
+    // A secret PEM past the bound: the wipes of the payload's size its decode makes with no
+    // intermediate, read before the counted region.
+    std::size_t const reference_count = [&]() -> std::size_t {
+        if constexpr (secret && parts::pem) {
+            return past_bound
+                       ? fuzz_detail::reference_wipes<Value>(format, bound + 1, *payload_size)
+                       : 0;
+        } else {
+            return 0;
+        }
+    }();
 
     std::size_t const before = fuzz_allocations();
     auto const decoded = [&] {

@@ -45,8 +45,8 @@ bytes) or 04 (65 bytes), or not a point of the curve.
 DER, or an r or an s that is zero or not below the group order.
 |12 |`backend_failure` |A backend failed where its contract says it does not.
 |13 |`memory_functions_refused` |OpenSSL's memory functions could not be installed: OpenSSL has
-already allocated, or another party installed its own. From `backends::openssl::install_memory_functions`,
-with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`.
+already allocated, or another party installed its own. From
+`backends::openssl::install_memory_functions`, with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`.
 |14 |`memory_functions_not_installed` |OpenSSL's memory functions are not webcpp::crypto's. From
 every `from_key` of the OpenSSL backend, with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`.
 |15 |`weak_public_key` |A public key of small order, or one that gives an all-zero shared secret.

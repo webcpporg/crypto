@@ -127,7 +127,7 @@ key's DER, `codecs::over<codecs::formats::armor_t, Inner>` or a
 ("a key's PEM is formats::pem(formats::spki) or formats::pem(formats::pkcs8),
 whose label is the inner format's"); `pem` of another format than `spki` and
 `pkcs8` is refused by `pem` itself, the build's only error also where the format
-then reaches a verb or a member.
+then reaches a verb or a member on a type of crypto's.
 <<crypto-jamfile-messages,The table of messages>> gives each with its fix. A
 type that is not crypto's is left to codecs, whose own diagnostic says the pair
 has no value codec.

@@ -21,7 +21,6 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace crypto = webcpp::crypto;
 namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace secp256k1 = webcpp::crypto::curves::secp256k1;

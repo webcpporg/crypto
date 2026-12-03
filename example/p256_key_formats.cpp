@@ -20,7 +20,6 @@
 #include <cstdint>
 #include <cstdio>
 
-namespace crypto = webcpp::crypto;
 namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace p256 = webcpp::crypto::curves::p256;

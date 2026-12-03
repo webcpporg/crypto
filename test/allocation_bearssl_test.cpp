@@ -103,7 +103,6 @@ void p256_calls() {
 
 int main() {
     namespace crypto = webcpp::crypto;
-    namespace codecs = webcpp::codecs;
     namespace secure = webcpp::secure;
     // The control: a malloc of the C library's moves the counter where it is counted.
     std::size_t const control = webcpp::test::allocations();

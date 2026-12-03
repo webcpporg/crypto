@@ -41,7 +41,6 @@
 
 namespace {
 
-namespace crypto = webcpp::crypto;
 namespace codecs = webcpp::codecs;
 namespace formats = webcpp::crypto::formats;
 namespace secp = webcpp::crypto::curves::secp256k1;

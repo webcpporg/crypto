@@ -151,9 +151,9 @@ server stores it and later checks what the device signs.
 
 *The idea.* The browser exports the key with `exportKey("spki")`, or as PEM
 text, and the server reads it with
-`crypto::decode<curves::p256::public_key>(crypto::formats::pem(crypto::formats::spki), text)`,
+`codecs::decode<curves::p256::public_key>(crypto::formats::pem(crypto::formats::spki), text)`,
 or `crypto::formats::spki` for the bytes, which checks that it is P-256's SPKI
-and a point of the curve; it stores the bytes `crypto::encode` writes back, the
+and a point of the curve; it stores the bytes `codecs::encode` writes back, the
 one encoding (<<crypto-key-formats>>, <<crypto-p256-formats>>). Nothing of it
 allocates.
 
@@ -177,7 +177,7 @@ include::{examples}/uploaded_key.expected[]
 ----
 
 *Mistakes to avoid.* Storing what the browser sent rather than what
-`crypto::encode` writes back: a key uploaded as a compressed SPKI, 59 bytes,
+`codecs::encode` writes back: a key uploaded as a compressed SPKI, 59 bytes,
 and the same key uncompressed, 91, compare unequal as bytes, though both decode
 to the one key; the strict decode refuses every other second encoding.
 Reading an SPKI as another algorithm's key: the decode of the type the program

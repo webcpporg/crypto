@@ -86,7 +86,7 @@ signed this way, with BIP 340 over the event's SHA-256
 (link:https://github.com/nostr-protocol/nips/blob/master/01.md[NIP-01]), and
 name their author by the 32 bytes of the key's x coordinate alone, BIP 340's
 x-only key. The reader makes the typed key of them,
-`crypto::decode<curves::secp256k1::xonly_public_key>(crypto::formats::raw, bytes)`,
+`codecs::decode<curves::secp256k1::xonly_public_key>(crypto::formats::raw, bytes)`,
 which refuses 32 bytes that are no point's x, and verifies under
 `crypto::verification_policies::canonical`, the policy BIP 340's verification
 takes (<<crypto-secp256k1-xonly>>, <<crypto-curves-policies>>).

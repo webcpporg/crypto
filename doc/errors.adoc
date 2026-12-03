@@ -55,9 +55,9 @@ every `from_key` of the OpenSSL backend, with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESO
 |18 |`invalid_padding` |Padding that cannot be removed, whatever the cause: one value for every
 cause, so that no padding oracle is built from it.
 |19 |`invalid_encoding` |A key's `spki` or `pkcs8` that does not decode, or is not the one encoding
-the format allows, or a PEM whose payload is longer than its inner format's longest encoding. A
-`raw` or a `der` gives the key's or the signature's own error, and the armor's own faults are
-codecs' (below).
+the format allows. An input longer than the pair's bound is codecs'
+`input_too_long`, not this. A `raw` or a `der` gives the key's or the signature's own error, and the
+armor's own faults are codecs' (below).
 |20 |`invalid_ciphertext_size` |A KEM or RSA ciphertext of another size than the key's.
 |===
 
@@ -73,8 +73,8 @@ include::generated/backends-error.adoc[]
 
 [#crypto-errors-categories]
 *Two categories: crypto's and codecs'.* The key formats are formats of
-webcpp::codecs (<<crypto-key-formats>>), so a call of `crypto::encode` or
-`crypto::decode` reports either category, and a program that tells refusals
+webcpp::codecs (<<crypto-key-formats>>), so a call of `codecs::encode` or
+`codecs::decode` reports either category, and a program that tells refusals
 apart compares with the enumeration of the category it is in
 (`error_code::category()` says which; each enumeration compares equal only to
 its own):
@@ -87,9 +87,6 @@ its own):
 identifier, BER where DER is required, a byte left over, PKCS#8 version 2, a
 point or a scalar the key refuses, a PKCS#8 whose public key is not its
 scalar's
-|`crypto::error::invalid_encoding` |`webcpp.crypto`
-|A PEM whose payload is longer than its inner format's longest encoding (an RSA
-key's SPKI read as P-256's)
 |`crypto::error::invalid_encoding` |`webcpp.crypto`
 |A public key's `raw` of a size its form does not have, a point that is not on
 the curve, a compressed x that is no point's or not below p
@@ -115,7 +112,13 @@ encoding
 |`codecs::error::invalid_character`, `invalid_padding` |`webcpp.codecs`
 |A span or a fixed token shorter than the exact encoding
 |`codecs::error::output_too_small` |`webcpp.codecs`
-|An input past a bound codecs checks
+|An input longer than the pair's bound, `formats::max_decode_input_size<Format, T>`,
+on every path: a DER or a raw input past it (an RSA key's SPKI given to P-256's `spki`), and a
+PEM whose payload is past its inner format's bound (the same key as `pem(spki)`), checked before
+the value codec reads a byte. The bounds are the pair's longest encoding: 65 for a
+public key's `raw` on P-256 and secp256k1, 91 and 88 for their `spki`, 138 and 135 for their
+`pkcs8`, 44 and 48 for Ed25519's and X25519's `spki` and `pkcs8`, 72 for an ECDSA signature's
+`der`, 64 for a signature's `raw`, and 32 for a key pair's `raw`
 |`codecs::error::input_too_long` |`webcpp.codecs`
 |A Base58Check text (a WIF key, an address) whose checksum differs, through
 webcpp::hash's `base58_with_checksum`

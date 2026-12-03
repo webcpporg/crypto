@@ -44,7 +44,7 @@ derivation and of watch-only wallets: `secret_key_tweak_add`,
 `public_key_tweak_mul`, `public_key_negate` and `public_key_combine`
 (<<crypto-secp256k1-tweaks>>);
 * `secp256k1/formats.hpp`, the formats of its keys and signatures for
-`crypto::encode` and `crypto::decode`: a public key's point (uncompressed by
+`codecs::encode` and `codecs::decode`: a public key's point (uncompressed by
 default, compressed, and its x-only key), the SPKI and PKCS#8 files that
 OpenSSL and node exchange, their PEM, the x-only key's 32 bytes and an ECDSA
 signature's strict DER (<<crypto-secp256k1-formats>>);
@@ -199,9 +199,9 @@ key, `curves::secp256k1::xonly_public_key`, made by its `from_bytes`, which lift
 the 32 bytes to the point of even y and refuses those that are no point's x, so
 that a key is never unset (design D12). It is also a format's value: a Nostr
 event's 32-byte key decodes with
-`crypto::decode<curves::secp256k1::xonly_public_key>(crypto::formats::raw, bytes)`,
+`codecs::decode<curves::secp256k1::xonly_public_key>(crypto::formats::raw, bytes)`,
 and a `public_key` writes its x-only key with
-`crypto::encode(crypto::formats::raw(crypto::formats::xonly), key)`
+`codecs::encode(crypto::formats::raw(crypto::formats::xonly), key)`
 (<<crypto-key-formats-point-forms>>). Its `tweak_add(tweak)` is BIP 341's output
 key and parity, a `tweaked_xonly_key`, and `verify_tweak(tweak, tweaked)` checks
 an output key against its internal key, so that Taproot's arithmetic needs no
@@ -367,9 +367,9 @@ passes the same scheme to `sign` and to `verify`.
 
 DER, low S and the 64-byte form are forms of a signature, not schemes, and
 they need the curve's order. DER and the 64-byte form are formats:
-`crypto::encode(crypto::formats::der, signature)` writes strict DER, 8 to 72
+`codecs::encode(crypto::formats::der, signature)` writes strict DER, 8 to 72
 bytes, allocating nothing, and
-`crypto::decode<ecdsa_signature>(crypto::formats::der, der)` reads strict DER
+`codecs::decode<ecdsa_signature>(crypto::formats::der, der)` reads strict DER
 back into the curve's `ecdsa_signature` (each curve's `formats.hpp`,
 <<crypto-key-formats>>).
 

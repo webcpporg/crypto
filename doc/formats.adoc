@@ -28,11 +28,11 @@ Every one of them is a format of webcpp::codecs
 tag of `webcpp::crypto::formats`, in `<webcpp/crypto/formats.hpp>`, and, for
 each pair of a format and a type, a `codecs::value_codec` specialization in the
 type's curve's formats header, `<webcpp/crypto/curves/<curve>/formats.hpp>`.
-crypto's verbs, `crypto::encode` and `crypto::decode`, check the pair against
-the type's formats and call codecs' verbs; a program may call
-`codecs::encode` and `codecs::decode<T>` with the same formats and gets the same
-bytes. A program that uses one curve's formats includes that curve's formats
-header, and pulls no other curve and no other backend.
+crypto has no verbs of its own: `codecs::encode` and `codecs::decode<T>` are the
+verbs, and check every pair against crypto's declaration of the type to codecs,
+`codecs::value_formats`; the types' members call the same verbs. A program that
+uses one curve's formats includes that curve's formats header, and pulls no
+other curve and no other backend.
 
 [#crypto-key-formats-forms]
 ==== The four forms of a call
@@ -42,17 +42,17 @@ header, and pulls no other curve and no other backend.
 | | Encode | Decode
 
 | Free, the main form
-| `crypto::encode(format, value)`: a result held on the stack, `codecs::bytes<N>`
+| `codecs::encode(format, value)`: a result held on the stack, `codecs::bytes<N>`
 or `codecs::text<N>`, or their secret forms
-| `crypto::decode<T>(format, input)`: `boost::system::result<T>`
+| `codecs::decode<T>(format, input)`: `boost::system::result<T>`
 
 | Free, a token
-| `crypto::encode(format, value, token)`: any token of codecs', such as
+| `codecs::encode(format, value, token)`: any token of codecs', such as
 `codecs::tokens::append_to(text)`, or of Boost.URL's
 | (the typed decode builds `T`)
 
 | Free, the caller's memory
-| `crypto::encode(format, value, output)`: the size written, into a span the
+| `codecs::encode(format, value, output)`: the size written, into a span the
 caller sized with `formats::max_encoded_size<Format, T>`
 |
 
@@ -61,7 +61,7 @@ caller sized with `formats::max_encoded_size<Format, T>`
 | `T::decode(format, input)`
 |===
 
-The four give the same bytes. The members call the free verbs, and are defined
+The four give the same bytes. The members call codecs' verbs, and are defined
 by the curve's formats header: a curve's own header declares them and includes
 no format, so that calling `key.encode(formats::spki)` without
 `<webcpp/crypto/curves/<curve>/formats.hpp>` is the compiler's "function with
@@ -84,8 +84,8 @@ or `pkcs8` (<<crypto-key-formats-pem>>). The library holds one list of them,
 `detail::all_formats`: `raw`, `spki`, `pkcs8`, `der`, `pem(spki)` and
 `pem(pkcs8)`, each of its default form. Each type declares the formats it has in
 one place, beside its value codecs, a list of formats of that list, and crypto's
-check, the tests and the table below derive from it. A format added later, JWK,
-is one more tag, one line of the list, and its value codecs, with no change to
+declaration to codecs, the tests and the table below derive from it. A format
+added later, JWK, is one more tag, one line of the list, and its value codecs, with no change to
 any call (<<crypto-key-formats-jwk>>).
 
 The valid pairs, each cell the exact size `encode` writes, in bytes for the
@@ -98,27 +98,34 @@ The table is generated from `doc/tables/crypto.json`, whose list of formats
 generate.py checks against `detail::all_formats` as `formats.hpp` declares it;
 the test `formats_table` takes every format of `detail::all_formats` with every
 point form over every type, and asserts that codecs' own concepts,
-`codecs::encodable` and `codecs::decodable`, and crypto's check are true for
-the table's pairs and no other, and that each binary size is the value codec's
+`codecs::encodable` and `codecs::decodable`, and codecs' check of crypto's
+declaration are true for the table's pairs and no other, and that each binary size is the value codec's
 `max_encoded_size`. A key pair is on a backend that holds its secret: one whose
 key pairs live in WebCrypto has no private format (<<crypto-key-formats-webcrypto>>).
 A PEM's size is RFC 7468's: for P-256's SPKI of 91 bytes, 124 base64 characters
 in 2 lines of at most 64, each ended by a line feed, 27 characters before them
 and 25 after, 178 in all.
 
-A pair the type does not have stops the build in crypto's check, before codecs
-is reached, with a fixed sentence and, in the failed requirement the compiler
-prints, the type's list of formats, so that the diagnostic names what the type
-has with no text written by hand. Some pairs add a sentence of their own: `der`
+A pair the type does not have stops the build with one error, from codecs'
+verbs. crypto declares each of its types to codecs, `codecs::value_formats`, with
+the type's list of formats and the reasons that are crypto's. A pair the list
+lacks gets codecs' message with the type's list in the failed requirement the
+compiler prints, so that the diagnostic names what the type has with no text
+written by hand; a pair that has a reason of crypto's gets crypto's own sentence
+instead, which codecs reports as the declaration states it. The reasons are: `der`
 of an Ed25519 or BIP340 signature ("their 64 bytes are the signature"), `der` of
 a recoverable signature, `raw(formats::xonly)` decoded into a
 `secp256k1::public_key` ("an x-only key decodes into
 curves::secp256k1::xonly_public_key"), a private format of a key pair whose
 secret lives in WebCrypto, a type whose curve's formats header is not included
-("include <webcpp/crypto/curves/<curve>/formats.hpp>"), and `pem` of another
-format than `spki` and `pkcs8`. <<crypto-jamfile-messages,The table of
-messages>> gives each with its fix. A type that is not crypto's is left to
-codecs, whose own diagnostic says the pair has no value codec.
+("include <webcpp/crypto/curves/<curve>/formats.hpp>"), `pem` of another
+format than `spki` and `pkcs8`, and an armor of codecs' built by hand over a
+key's DER, `codecs::over<codecs::formats::armor_t, Inner>` or a
+`codecs::formats::basic_armor` of another label's value than the inner format's
+("a key's PEM is formats::pem(formats::spki) or formats::pem(formats::pkcs8)").
+<<crypto-jamfile-messages,The table of messages>> gives each with its fix. A
+type that is not crypto's is left to codecs, whose own diagnostic says the pair
+has no value codec.
 
 [#crypto-key-formats-point-forms]
 ==== Point forms
@@ -157,7 +164,8 @@ parity is not the prefix's, on public data only. Then the point is checked as
 `from_bytes` checks it. An x not below p, an x that is no point's, a prefix `02`
 or `03` with 65 bytes and a prefix `04` with 33 are `invalid_public_key` in
 `raw`, and `invalid_encoding` in `spki`, whose decoder refuses every input that
-is not the one encoding with that error
+is not the one encoding with that error, but one longer than the key's SPKI,
+which is `codecs::error::input_too_long`
 (<<crypto-p256-formats>>, <<crypto-secp256k1-formats>>). Ed25519's and X25519's
 keys have one form, their 32 bytes, and take no modifier.
 
@@ -169,25 +177,31 @@ they are the value's own bytes, which `raw` calls, not a second format API.
 ==== PEM over codecs' armor
 
 `formats::pem(formats::spki)` and `formats::pem(formats::pkcs8)` are codecs'
-armor over the key's DER, `codecs::over<codecs::formats::armor_t, Inner>`
-(link:{webcpp-libs}/codecs/{webcpp-page}#codecs-armor[codecs' armor]): RFC 7468's
-text, its label `PUBLIC KEY` for every point form of `spki` and `PRIVATE KEY`
-for `pkcs8`, taken from the inner format, never from the caller, so that no
-call writes a public key under a private key's label. `pem` of any other format
-stops the build: "PEM carries a DER key: pem(formats::spki) or
-pem(formats::pkcs8)". Its base64 is codecs', constant time on every call, a
-private key's included, and needs no backend.
+armor over the key's DER, with the label in the format's type:
+`codecs::over<codecs::formats::basic_armor<detail::pem_label<Inner>>, Inner>`
+(link:{webcpp-libs}/codecs/{webcpp-page}#codecs-armor[codecs' armor]). The
+label is RFC 7468's, `PUBLIC KEY` for every point form of `spki` and
+`PRIVATE KEY` for `pkcs8`, the inner format's, never the caller's, so that no
+value of the type holds another and no call writes a public key under a private
+key's label. `pem` of any other format stops the build: "PEM carries a DER key:
+pem(formats::spki) or pem(formats::pkcs8)". An armor built by hand over a key's
+DER does not build either: codecs' `armor_t` of any label, or a `basic_armor`
+whose label is not the inner format's, stops with "a key's PEM is
+formats::pem(formats::spki) or formats::pem(formats::pkcs8), whose label is the
+inner format's"; a `basic_armor` of the same label's value composes. Its base64
+is codecs', constant time on every call, a private key's included, and needs no
+backend.
 
-`crypto::decode` of a PEM decodes in place, in two steps: the armor's payload
-into a buffer on the stack of the inner format's decode bound,
+A PEM decodes in place through codecs' `over`, in two steps: the armor's
+payload into a buffer on the stack of the inner format's decode bound,
 `formats::max_decode_input_size<Inner, T>` (at most 138 bytes, P-256's
 PKCS#8), then the inner format's value codec; the buffer is wiped after a
-PKCS#8, on every path. Nothing is allocated. A payload longer than the inner
-format's longest encoding, an RSA key's SPKI labelled `PUBLIC KEY` among them,
-is crypto's `invalid_encoding`, found before the buffer is written past.
-`codecs::decode<T>` of the same text, from a text of dynamic size, takes the
-armor's intermediate from its allocator: the result is the same, and only
-crypto's verb avoids the heap.
+PKCS#8, on every path. Nothing is allocated, from a text of dynamic size too,
+`codecs::decode<T>` and the member alike. An input longer than the inner
+format's bound, a DER or a payload, an RSA key's SPKI labelled `PUBLIC KEY`
+among them, is `codecs::error::input_too_long`, as it is on every path and in
+every format, after the armor's own errors and before the buffer is written
+past; the inner value codec reads no byte of it.
 
 PEM is read as Windows and OpenSSL's tools write it: lines ended by a line feed
 or by a carriage return and a line feed, the last line's end optional. Text
@@ -199,7 +213,7 @@ encoding of its bytes, are codecs' errors (<<crypto-errors-categories>>).
 [#crypto-key-formats-results]
 ==== codecs' results and tokens
 
-The result of `crypto::encode` is codecs': `codecs::bytes<N>` for a binary format and
+The result of `codecs::encode` is codecs': `codecs::bytes<N>` for a binary format and
 `codecs::text<N>` for PEM, held in place, N the value codec's
 `max_encoded_size`, so that nothing is allocated; `size()` is the encoding's
 length, `capacity()` N, and `view()` the bytes or the characters, a view of the
@@ -210,16 +224,18 @@ copied by `clone()` alone, with no `==`, and wiped by `secure::erase_secret`
 when destroyed or moved from
 (link:{webcpp-libs}/codecs/{webcpp-page}#codecs-results[codecs' results],
 link:{webcpp-libs}/codecs/{webcpp-page}#codecs-secrecy[codecs' secrecy]). A
-PEM result's capacity is codecs' bound of the armor for the longest label, 64
-characters: 221 for Ed25519's SPKI of 44 bytes, 286 for P-256's of 91, 347 for
-P-256's PKCS#8 of 138, while its size is the table's.
+PEM result is exactly as long as its longest text, the armor of the inner
+format's `max_encoded_size` bytes under the format's own label: 113 characters
+for Ed25519's SPKI of 44 bytes, 178 for P-256's of 91, 241 for P-256's PKCS#8
+of 138, and its size is the table's.
 
 Two bounds size a program's own buffers: `formats::max_encoded_size<Format, T>`,
 the longest encoding `encode` writes, and
 `formats::max_decode_input_size<Format, T>`, the longest input `decode` accepts;
 the two are equal for every pair of this version, and an encode-only pair,
-`raw(formats::xonly)` of a `secp256k1::public_key`, states the first alone. The
-span form, `crypto::encode(format, value, output)`, takes
+`raw(formats::xonly)` of a `secp256k1::public_key`, states the first alone. An
+input longer than the second is `codecs::error::input_too_long`, on every path.
+The span form, `codecs::encode(format, value, output)`, takes
 `std::span<std::uint8_t>` for a binary format and `std::span<char>` for PEM,
 writes at the start of the span, and refuses one shorter than the exact
 encoding with `codecs::error::output_too_small`, writing nothing; it writes
@@ -237,7 +253,7 @@ What each call costs in memory:
 
 | `encode` of every format, the default result
 | none
-| the result, at most 347 characters (P-256's `pem(pkcs8)` capacity), and for a
+| the result, at most 241 characters (P-256's `pem(pkcs8)`), and for a
 PEM the armor's intermediate of the inner format's bound, at most 138 bytes,
 wiped for `pkcs8`
 
@@ -253,13 +269,9 @@ wiped for `pkcs8`
 | none
 | a re-encoding to check that the input is the one encoding, wiped for `pkcs8`
 
-| `crypto::decode` of `pem(F)`
+| `codecs::decode` of `pem(F)`, from a text of any size
 | none
 | the DER, at most `max_decode_input_size` of the inner format, wiped for `pkcs8`
-
-| `codecs::decode` of `pem(F)` from a text of dynamic size
-| the armor's intermediate, from its allocator
-| the result
 |===
 
 secp256k1's key pair is the exception it is everywhere: decoding one makes its
@@ -274,8 +286,8 @@ key pair given to a private format, with nothing written; a key pair's decode
 also gives the errors of its `from_secret`, `entropy_unavailable` and
 `backend_failure` (secp256k1's signing context, P-256's PKCS#8 on BearSSL).
 The armor's faults,
-a short output and an input past a bound codecs checks are codecs' errors, in
-the category `webcpp.codecs`: <<crypto-errors-categories>> lists which category
+a short output and an input past the pair's bound, `input_too_long`, are
+codecs' errors, in the category `webcpp.codecs`: <<crypto-errors-categories>> lists which category
 each refusal is in.
 
 [#crypto-key-formats-before]
@@ -291,17 +303,17 @@ of crypto's own. What a program wrote before, and writes now:
 | `p256::encode_spki(public_key, der)` into an array of `p256::max_spki_size`,
 then `+pem::armour(pem::public_key_label, der, text)+` into an array of
 `+pem::armoured_size(...)+`
-| `crypto::encode(formats::pem(formats::spki), public_key)`, or
+| `codecs::encode(formats::pem(formats::spki), public_key)`, or
 `public_key.encode(formats::pem(formats::spki))`
 
 | `+pem::unarmour(pem::private_key_label, pem_text, der)+`, then
 `p256::decode_pkcs8(der)`
-| `crypto::decode<p256::keypair>(formats::pem(formats::pkcs8), pem_text)`, or
+| `codecs::decode<p256::keypair>(formats::pem(formats::pkcs8), pem_text)`, or
 `p256::keypair::decode(formats::pem(formats::pkcs8), pem_text)`
 
 | `key.sign(crypto::ecdsa_sha256, message)`, then `p256::to_der(signature, der)`
 | `key.sign(signing_schemes::ecdsa_sha256, message)`, then
-`crypto::encode(formats::der, signature)`
+`codecs::encode(formats::der, signature)`
 
 | `crypto::verify(crypto::ecdsa_sha256, signature, message, key)`
 | `crypto::verify(signing_schemes::ecdsa_sha256, verification_policies::any_s,
@@ -332,7 +344,7 @@ replacement:
 | Removed | Its replacement
 
 | each curve's `encode_spki`, `decode_spki`, `encode_pkcs8`, `decode_pkcs8`
-| `crypto::encode` and `crypto::decode` with `formats::spki` and
+| `codecs::encode` and `codecs::decode` with `formats::spki` and
 `formats::pkcs8`, or the members
 
 | secp256k1's `decode_pkcs8(bytes, resource)`
@@ -340,8 +352,8 @@ replacement:
 `pem(pkcs8)`
 
 | P-256's and secp256k1's `to_der`, `from_der`
-| `crypto::encode(formats::der, signature)`,
-`crypto::decode<ecdsa_signature>(formats::der, bytes)`
+| `codecs::encode(formats::der, signature)`,
+`codecs::decode<ecdsa_signature>(formats::der, bytes)`
 
 | `max_spki_size`, `max_pkcs8_size`, `max_der_size`, secp256k1's
 `spki_compressed_size` and `spki_uncompressed_size`
@@ -374,7 +386,7 @@ pair's `tweak_xonly` stays
 
 | secp256k1's `crypto::verify` of a Schnorr signature over a 32-byte span
 | `crypto::verify` with a `secp256k1::xonly_public_key`, made from the 32 bytes
-by `from_bytes` or `crypto::decode`
+by `from_bytes` or `codecs::decode`
 
 | secp256k1's `public_key::xonly()`, MuSig2's
 `aggregate_key::xonly_public_key()` and `tweaked_xonly_key::key`, each
@@ -412,7 +424,7 @@ tests compare every byte with OpenSSL's natively and on WASI
 bytes. A public key, which names no backend, is encoded and decoded on its
 family's default, libsodium on every target (`/webcpp/crypto//ed25519-default`
 and `/webcpp/crypto//x25519-default` link it);
-`crypto::decode<x25519::public_key>(formats::spki, bytes)` gives the typed key
+`codecs::decode<x25519::public_key>(formats::spki, bytes)` gives the typed key
 a key pair's `agree` takes.
 
 For P-256, RFC 5480's SPKI and a PKCS#8 holding RFC 5915's ECPrivateKey with
@@ -447,8 +459,8 @@ include::generated/backends-ed25519_formats.adoc[]
 
 include::generated/backends-x25519_formats.adoc[]
 
-*Example.* RFC 8410's own Ed25519 key pair read from PEM with `crypto::decode`,
-its public key written back as PEM with `crypto::encode`, which is the RFC's to
+*Example.* RFC 8410's own Ed25519 key pair read from PEM with `codecs::decode`,
+its public key written back as PEM with `codecs::encode`, which is the RFC's to
 the character, and a signature; an X25519 public key's PEM, with its member
 `encode`; and the RFC's version 2 of the same private key refused:
 
@@ -470,7 +482,7 @@ backend whose key pairs live in a WebCrypto `CryptoKey` (the asynchronous
 family's browser backend, <<crypto-async-webcrypto>>) holds no secret bytes, and
 a non-extractable key has none to give. The private formats, a key pair's
 `raw`, `pkcs8` and `pem(pkcs8)`, have no value codec for such a backend, and
-`crypto::encode` says so, naming WebCrypto's `exportKey`; its public key keeps
+`codecs::encode` says so, naming WebCrypto's `exportKey`; its public key keeps
 `raw`, `spki` and `pem(spki)`, computed from the public key the backend keeps.
 
 [#crypto-key-formats-jwk]
@@ -508,7 +520,7 @@ keeps writing version 1, and no call changes.
 ==== Pitfalls
 
 * A PKCS#8, as DER or as PEM, is the secret key: kept in the secret result
-`crypto::encode` gives, or decoded in place as the example does, it is wiped
+`codecs::encode` gives, or decoded in place as the example does, it is wiped
 when it goes; written to a file or a database, it is sealed first, as any
 secret at rest (<<crypto-wallets>>). A secret result's `clone()` is a second
 copy to look after.
@@ -521,9 +533,11 @@ does.
 * SPKI names the algorithm, the raw 32 bytes do not: an Ed25519 key and an
 X25519 key of the same bytes are different keys, and the identifier keeps a
 program from using one as the other.
-* `codecs::decode<T>` of a PEM from a `std::string` allocates the armor's
-intermediate; `crypto::decode<T>` of the same text does not. A program that
-must not allocate calls crypto's verb.
+* An input longer than the pair's bound, `formats::max_decode_input_size`, is
+`codecs::error::input_too_long` whatever its format: an RSA key's SPKI given to
+P-256's decoder, as DER or as PEM, is not `invalid_encoding`, and a program that
+tells the refusals apart compares with codecs' category
+(<<crypto-errors-categories>>). It allocates nothing.
 * A decode with the default form reads both points; a program that must store
 one form encodes with that form named, as secp256k1's `spki` changed its
 default in this version.

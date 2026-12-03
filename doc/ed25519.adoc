@@ -41,15 +41,15 @@ policy's to judge, so a key that `crypto::verify` refuses can still be made.
 
 `<webcpp/crypto/curves/ed25519/formats.hpp>` gives the three types their
 formats (<<crypto-key-formats>>), synchronous on every backend:
-`crypto::encode(crypto::formats::spki, public_key)` and
-`crypto::decode<public_key>(crypto::formats::spki, bytes)`, or the members
+`codecs::encode(crypto::formats::spki, public_key)` and
+`codecs::decode<public_key>(crypto::formats::spki, bytes)`, or the members
 `public_key.encode(format)` and `public_key::decode(format, input)`, with
 `formats::raw`, `formats::spki` and `formats::pem(formats::spki)` for a public
 key; `formats::raw` (the seed, secret), `formats::pkcs8` and
 `formats::pem(formats::pkcs8)` for a key pair, whose results are secret and
 wiped; and `formats::raw` for a signature, which has no DER form. Without that
 header, a member's call is the compiler's "deduced return type used before it
-is defined", and `crypto::encode` names the header to include.
+is defined", and `codecs::encode` names the header to include.
 
 Each operation has its four forms, the member and its free form, synchronous
 and asynchronous, with the same work, errors and refusals

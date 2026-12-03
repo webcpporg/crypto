@@ -111,7 +111,7 @@ of the ECDSA signatures;
 its `combine_workspace_size`: the tweaks, negation and combination of whole keys
 (<<crypto-secp256k1-tweaks>>);
 * `<webcpp/crypto/curves/secp256k1/formats.hpp>`: the formats of the keys and
-signatures for `crypto::encode`, `crypto::decode` and the types' members
+signatures for `codecs::encode`, `codecs::decode` and the types' members
 `encode` and `decode`: a public key's point, uncompressed by default,
 compressed, or its x-only key; its SPKI; the x-only key's 32 bytes; a key
 pair's secret key and PKCS#8; the PEM of either; the signatures' bytes and
@@ -596,8 +596,8 @@ curve holds RFC 5915's ECPrivateKey: the secret, and optionally the curve and
 the public key (link:https://www.rfc-editor.org/rfc/rfc5915[RFC 5915]).
 
 `<webcpp/crypto/curves/secp256k1/formats.hpp>` registers secp256k1's formats
-into webcpp::codecs, for `crypto::encode(format, value)`,
-`crypto::decode<T>(format, input)` and the types' members `encode` and
+into webcpp::codecs, for `codecs::encode(format, value)`,
+`codecs::decode<T>(format, input)` and the types' members `encode` and
 `decode` (<<crypto-key-formats>>). Each has one layout, fixed bytes around the
 key's own:
 
@@ -614,7 +614,7 @@ decodes, and `spki(formats::compressed)` writes it again.
 the format's name, with the errors of `from_bytes`. `formats::raw(formats::xonly)`
 writes the key's BIP 340 x-only key, `xonly().bytes()`, 32 bytes, as Nostr
 publishes a key; it encodes only, since 32 bytes are an `xonly_public_key`,
-which `crypto::decode<xonly_public_key>(formats::raw(formats::xonly), bytes)`
+which `codecs::decode<xonly_public_key>(formats::raw(formats::xonly), bytes)`
 gives (BIP 340's lift of x, the point of even y). Decoding them into a
 `public_key` stops the build with a message that names `xonly_public_key`.
 * `formats::pkcs8` writes 135 bytes: version 0, the same algorithm, and an
@@ -634,7 +634,9 @@ secret buffer wiped. A program that keeps its allocations in its own arena
 (<<crypto-memory>>) decodes with
 `keypair::decode(format, input, resource)`, `raw`, `pkcs8` or
 `pem(formats::pkcs8)`, its context from that resource, as
-`from_secret(secret, resource)` takes it, with the same errors.
+`from_secret(secret, resource)` takes it, with the same errors, and an input past
+the bound is `codecs::error::input_too_long` there too; any other format stops
+the build with one sentence of crypto's that names those three.
 * An ECDSA signature's `formats::raw` is its 64 bytes, r then s, and
 `formats::der` its strict DER, BIP 66's, 8 to 72 bytes, written by
 libsecp256k1's `secp256k1_ecdsa_signature_serialize_der` and read by its
@@ -650,7 +652,10 @@ moved-from key pair with `invalid_state` and a buffer shorter than the exact
 encoding with `codecs::error::output_too_small`, writing nothing then.
 
 The decoders are strict (design D30): they accept exactly the bytes the
-encoders write, and refuse anything else, each with its error: `spki` and
+encoders write, and refuse anything else, an input longer than the pair's
+`formats::max_decode_input_size` with `codecs::error::input_too_long` (a DER, a
+raw input or a PEM's payload alike) before a byte is read, the rest each with
+its error: `spki` and
 `pkcs8` with `invalid_encoding`; a public key's and an x-only key's `raw` with
 `invalid_public_key`, as `from_bytes` refuses it; a key pair's `raw` with
 `invalid_key_size` or `invalid_secret_key`, as `from_secret` refuses it; `der`
@@ -675,8 +680,8 @@ DER in base64 between a `-----BEGIN PUBLIC KEY-----` or
 armor, in a time that does not depend on the bytes, decoded in place with no
 heap. It reads PEM as Windows and OpenSSL's tools write it, with CRLF lines or
 without its final line feed, and refuses text before BEGIN with
-`codecs::error::invalid_prefix`, and a payload longer than the format's DER, an
-RSA key's SPKI labelled `PUBLIC KEY` among them, with `invalid_encoding`. The
+`codecs::error::invalid_prefix`, and an input longer than the format's DER, an
+RSA key's SPKI labelled `PUBLIC KEY` among them, with `codecs::error::input_too_long`. The
 tests compare the text crypto writes with that of OpenSSL's
 `PEM_write_bio_PUBKEY` and `PEM_write_bio_PrivateKey`, character for character.
 

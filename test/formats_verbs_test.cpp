@@ -482,9 +482,11 @@ void members_as_verbs() {
     std::array<std::uint8_t, 12> refused_spki = key_spki;
     refused_spki[0] = 0x31;
     std::array<std::uint8_t, 13> const past_spki{};
-    for (std::span<std::uint8_t const> const input :
-         {std::span<std::uint8_t const>(key_spki), std::span<std::uint8_t const>(refused_spki),
-          std::span<std::uint8_t const>(past_spki)}) {
+    for (std::span<std::uint8_t const> const input : {
+             std::span<std::uint8_t const>(key_spki),
+             std::span<std::uint8_t const>(refused_spki),
+             std::span<std::uint8_t const>(past_spki),
+         }) {
         BOOST_TEST(same(toy_key::decode(formats::spki, input),
                         codecs::decode<toy_key>(formats::spki, input)));
     }

@@ -192,7 +192,6 @@ void bounds() {
  * formats_asynchronous_test's, on the shared stand-in).
  */
 void refused_pairs() {
-    namespace detail = crypto::detail;
     static_assert(codecs::encodable<x25519::keypair, formats::pkcs8_t>);
     static_assert(codecs::decodable<x25519::public_key, formats::spki_t<>>);
     // The public key has no PKCS#8, the key pair no SPKI, neither a DER nor a point form.

@@ -158,9 +158,7 @@ void encode_private() {
 
 /**
  * Each PEM pair writes its inner format's label through codecs::encode and the member, the label
- * in the format's type, its default result exactly as long as its PEM (codecs' R24); a text under
- * another label, the other key's among them, is codecs' invalid_prefix through crypto::decode,
- * codecs::decode and the member.
+ * in the format's type, its default result exactly as long as its PEM (codecs' R24).
  */
 void labels_in_the_type() {
     toy_key const key{key_bytes};
@@ -182,22 +180,31 @@ void labels_in_the_type() {
     // The 12 bytes of each DER fill the exact capacity of its label's armor.
     BOOST_TEST_EQ(public_text->size(), public_text->capacity());
     BOOST_TEST_EQ(private_text->size(), private_text->capacity());
+}
 
-    auto const refused = [](auto const& decoded) {
-        return !decoded.has_value() && decoded.error() == codecs::error::invalid_prefix;
-    };
+/** Whether `decoded` is codecs' invalid_prefix. */
+template <class Decoded>
+bool invalid_prefix(Decoded const& decoded) {
+    return !decoded.has_value() && decoded.error() == codecs::error::invalid_prefix;
+}
+
+/**
+ * A text under another label than its pair's, the other key's among them, is codecs'
+ * invalid_prefix through crypto::decode, codecs::decode and the member.
+ */
+void other_labels_refused() {
     for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY", "PRIVATE KEY"}) {
         std::string const text = armored(other, key_spki);
-        BOOST_TEST(refused(crypto::decode<toy_key>(formats::pem(formats::spki), text)));
-        BOOST_TEST(refused(codecs::decode<toy_key>(formats::pem(formats::spki), text)));
-        BOOST_TEST(refused(toy_key::decode(formats::pem(formats::spki), text)));
+        BOOST_TEST(invalid_prefix(crypto::decode<toy_key>(formats::pem(formats::spki), text)));
+        BOOST_TEST(invalid_prefix(codecs::decode<toy_key>(formats::pem(formats::spki), text)));
+        BOOST_TEST(invalid_prefix(toy_key::decode(formats::pem(formats::spki), text)));
     }
+    auto const pkcs8 = joined(std::array<std::uint8_t, 4>{0x30, 0x0a, 0x02, 0x00}, secret_bytes);
     for (std::string_view const other : {"CERTIFICATE", "EC PRIVATE KEY", "PUBLIC KEY"}) {
-        std::string const text = armored(
-            other, joined(std::array<std::uint8_t, 4>{0x30, 0x0a, 0x02, 0x00}, secret_bytes));
-        BOOST_TEST(refused(crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), text)));
-        BOOST_TEST(refused(codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), text)));
-        BOOST_TEST(refused(toy_keypair::decode(formats::pem(formats::pkcs8), text)));
+        std::string const text = armored(other, pkcs8);
+        BOOST_TEST(invalid_prefix(crypto::decode<toy_keypair>(formats::pem(formats::pkcs8), text)));
+        BOOST_TEST(invalid_prefix(codecs::decode<toy_keypair>(formats::pem(formats::pkcs8), text)));
+        BOOST_TEST(invalid_prefix(toy_keypair::decode(formats::pem(formats::pkcs8), text)));
     }
 }
 
@@ -518,6 +525,7 @@ int main() {
     encode_public();
     encode_private();
     labels_in_the_type();
+    other_labels_refused();
     decode_variants();
     decode_in_place();
     armor_refusals();

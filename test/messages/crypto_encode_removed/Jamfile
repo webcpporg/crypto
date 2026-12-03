@@ -9,6 +9,9 @@ project : requirements <library>/webcpp/crypto//crypto <library>/third_party//be
 import webcpp ;
 
 # alone: the refusal is the compile's only error, so a regression that puts
-# another error before or after it fails the test.
+# another error before or after it fails the test. Without spell checking: the
+# clang of each toolchain suggests codecs' verb for the missing name, and a newer one
+# calls the suggestion, which adds an error of its own that the older one does not
+# print; with it off, every toolchain prints the same errors.
 webcpp.compile-diagnostic crypto_encode_removed : crypto_encode_removed.cpp
-  : : native wasip2 wasip3 : alone ;
+  : <cxxflags>-fno-spell-checking : native wasip2 wasip3 : alone ;

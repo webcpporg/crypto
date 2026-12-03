@@ -9,9 +9,8 @@
 //
 // crypto::decode is gone, with no alias (owner decision 29): a key is read by codecs::decode, or by
 // the key type's member decode. A program that still calls crypto::decode stops at the call.
-// clang names the missing template twice, and suggests codecs' verb; it then calls that
-// suggestion with the arguments crypto's call had, which does not match: a third error for the
-// line, as a program that still calls it sees them.
+// With the name unknown, clang reads `<` as a comparison and the key's type where a value goes:
+// two errors for the line, as a program that still calls it sees them.
 
 #include <webcpp/crypto/curves/p256/formats.hpp>
 
@@ -22,6 +21,6 @@ int main() {
     namespace crypto = webcpp::crypto;
     using public_key = crypto::curves::p256::public_key;
     std::array<std::uint8_t, 91> const bytes{};
-    auto const read = crypto::decode<public_key>(crypto::formats::spki, bytes);
+    auto const read = crypto::decode<public_key>(bytes);
     return read ? 0 : 1;
 }

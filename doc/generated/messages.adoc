@@ -295,7 +295,7 @@ The fix: Call `+webcpp::secure::constant_time_equal+`, from `+<webcpp/secure/con
 
 |`+crypto_decode_removed+`
 |native, wasip2, wasip3
-|`+no matching function for call to 'decode'+`
+|`+no member named 'decode' in namespace 'webcpp::crypto'+`
 
 The fix: Read a key or a signature with `+codecs::decode<T>(format, input)+` (`+webcpp/codecs.hpp+`) or the type's member `+T::decode(format, input)+`; `+crypto::decode+` is gone, with no alias.
 

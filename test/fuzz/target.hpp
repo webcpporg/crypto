@@ -42,7 +42,9 @@
 #include <cstdlib>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
+#include <vector>
 
 /**
  The fuzz target, libFuzzer's entry point, which each `<name>_fuzz.cpp` defines and the replay
@@ -179,17 +181,37 @@ inline void expect_wiped(std::size_t required_size, char const* what) noexcept {
 
 /**
  Checks secure's wipe record after a secret PEM's decode refused for a payload past its bound:
- every wipe left only zero bytes and was kept, and none was of the payload's size, so no
- intermediate held it.
+ every wipe left only zero bytes and was kept, and the wipes of the payload's size are those of
+ the same decode of a reference text past the bound, the armor's own state (a fixed size, which
+ a payload's may equal), so no intermediate held the payload.
 
  @param payload_size The payload's size.
+ @param reference_count The wipes of that size the reference decode made.
  @param what The call, for the message.
 */
-inline void expect_no_intermediate(std::size_t payload_size, char const* what) noexcept {
+inline void expect_no_intermediate(std::size_t payload_size, std::size_t reference_count,
+                                   char const* what) noexcept {
     fuzz_wipe_summary const wipes = fuzz_wipes(payload_size);
     expect(wipes.all_kept, what);
     expect(wipes.not_zero == 0, what);
-    expect(wipes.of_size == 0, what);
+    expect(wipes.of_size == reference_count, what);
+}
+
+/**
+ A PEM text of `Inner` whose payload is `size` zero bytes, made once for each size asked (onto the
+ heap: called outside the counted region).
+
+ @tparam Inner The PEM's inner format.
+ @param size The payload's size.
+ @return The text.
+*/
+template <class Inner>
+std::string pem_text_of_size(std::size_t size) {
+    std::vector<std::uint8_t> const payload(size);
+    auto const text = codecs::encode(codecs::formats::armor(crypto::detail::pem_label_v<Inner>),
+                                     payload, codecs::tokens::return_string);
+    expect(text.has_value(), "the reference text does not encode");
+    return text ? *text : std::string{};
 }
 
 /**
@@ -250,10 +272,25 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
     constexpr std::size_t bound = formats::max_decode_input_size<typename parts::inner, Value>;
     bool const past_bound = payload_size.has_value() && *payload_size > bound;
     std::size_t const intermediate_size = payload_size && !past_bound ? *payload_size : 0;
+    std::size_t reference_count = 0;
     if constexpr (secret) {
         // The wipes since the last check, the previous input's values' and the payload's read
         // among them: every one left zero bytes.
         expect(fuzz_wipes(0).not_zero == 0, "a wipe left a byte not zero");
+        if constexpr (parts::pem) {
+            if (past_bound) {
+                // The wipes of the payload's size that a decode past the bound makes with no
+                // intermediate: a reference text's, one byte past the bound.
+                static std::string const reference =
+                    fuzz_detail::pem_text_of_size<typename parts::inner>(bound + 1);
+                auto const refused = crypto::decode<Value>(format, std::string_view{reference});
+                expect(!refused && refused.error() == codecs::error::input_too_long,
+                       "the reference text past the bound is not input_too_long");
+                fuzz_wipe_summary const wipes = fuzz_wipes(*payload_size);
+                expect(wipes.not_zero == 0, "a wipe left a byte not zero");
+                reference_count = wipes.of_size;
+            }
+        }
     }
 
     std::size_t const before = fuzz_allocations();
@@ -271,7 +308,7 @@ void fuzz_decode(Format format, std::span<std::uint8_t const> input) {
            "an input past the bound is not input_too_long");
     if constexpr (secret) {
         if (past_bound) {
-            fuzz_detail::expect_no_intermediate(*payload_size,
+            fuzz_detail::expect_no_intermediate(*payload_size, reference_count,
                                                 "the decode made an intermediate past the bound");
         } else {
             fuzz_detail::expect_wiped(intermediate_size, "the decode left a buffer not wiped");

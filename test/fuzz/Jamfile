@@ -91,7 +91,8 @@ crypto-fuzz base58_with_checksum : <library>/webcpp/hash//base58_with_checksum ;
 # bytes, a key pair's seed and a signature's 64 bytes, one target for the
 # three; spki; pkcs8, its version 2 (30 51, 83 bytes, and RFC 8410's with an
 # attribute) among them; pem(spki) and pem(pkcs8), with CRLF lines, without the
-# final line feed and with explanatory text before BEGIN.
+# final line feed and with explanatory text before BEGIN, and pem(pkcs8) of 84
+# zero bytes, past the bound and the size of the armor's own wiped state.
 crypto-fuzz ed25519_raw : <library>/third_party//sodium ;
 crypto-fuzz ed25519_spki : <library>/third_party//sodium ;
 crypto-fuzz ed25519_pkcs8 : <library>/third_party//sodium ;
@@ -105,7 +106,8 @@ crypto-fuzz ed25519_pem_pkcs8 : <library>/third_party//sodium ;
 # public key's 32 bytes and a key pair's secret key, one target for the two;
 # spki; pkcs8, its version 2 (30 51, 83 bytes) among them; pem(spki) and
 # pem(pkcs8), with CRLF lines, without the final line feed and with
-# explanatory text before BEGIN.
+# explanatory text before BEGIN, and pem(pkcs8) of 84 zero bytes, past the
+# bound and the size of the armor's own wiped state.
 crypto-fuzz x25519_raw : <library>/third_party//sodium ;
 crypto-fuzz x25519_spki : <library>/third_party//sodium ;
 crypto-fuzz x25519_pkcs8 : <library>/third_party//sodium ;

@@ -94,11 +94,13 @@ RUN_RULES = ('crypto-run', 'memory-run', 'webcpp.run', 'webcpp.compile',
              'webcpp.compile-diagnostic', 'webcpp.compile-fail', 'webcpp.link-fail',
              'webcpp.example')
 # A message test's text: clang's -verify directive, with the count it takes when two calls raise
-# the same text (`expected-error@<file>:* 2 {{text}}`). A directive that ends with `(knock-on)`
-# after its text pins an error clang adds because of another (an undeclared name the first error
-# left, a call it corrected): the test checks it, and the page leaves it out. clang's -verify
-# ignores the words after a directive.
-EXPECTED_ERROR = re.compile(r'expected-error@\S+(?: \d+)? \{\{(.*)\}\}(\s*\(knock-on\))?')
+# the same text (`expected-error@<file>:* 2 {{text}}`), or a range of counts (`1+`, or `0-1` for a
+# knock-on error that one clang version reports and another does not). A directive that ends with
+# `(knock-on)` after its text pins an error clang adds because of another (an undeclared name the
+# first error left, a call it corrected): the test checks it, and the page leaves it out. clang's
+# -verify ignores the words after a directive.
+EXPECTED_ERROR = re.compile(
+    r'expected-error@\S+(?: \d+(?:\+|-\d+)?)? \{\{(.*)\}\}(\s*\(knock-on\))?')
 SOURCE = re.compile(r'\{([a-z0-9-]+)\}')
 # A comparison table's cell that the data writes: {speed:<family>}, the family's throughput from
 # doc/performance.json, or {constant_time:<family>}, its measured constant time from crypto.json.

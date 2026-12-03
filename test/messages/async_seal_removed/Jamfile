@@ -8,10 +8,12 @@ project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp ;
 
-# alone: the two missing names and the corrected calls of the box forms are
-# the compile's only errors, so a regression that puts another error before or
-# after them fails the test.
-# The pinned "did you mean" texts are clang's typo correction, which names the
-# box forms and may drift with clang updates.
+# alone: the two missing names, and on Clang 22 the corrected calls of the box
+# forms, are the compile's only errors, so a regression that puts another error
+# before or after them fails the test. clang's "did you mean" is its typo
+# correction, which differs by version, and is not pinned. AES-GCM's default
+# backend is linked, as a program that calls it links it: where clang corrects
+# the calls to the AEAD forms (Clang 18, Apple Clang 17), they compile.
 webcpp.compile-diagnostic async_seal_removed : async_seal_removed.cpp
-  : <library>/webcpp/asio//asio : native wasip2 wasip3 : alone ;
+  : <library>/webcpp/asio//asio <library>/webcpp/crypto//gcm-default
+  : native wasip2 wasip3 : alone ;

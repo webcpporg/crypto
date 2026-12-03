@@ -6,8 +6,10 @@
 
 // What a program that still calls crypto::seal and crypto::open as it did sees, natively (design
 // D11): each call stops the build, with those two errors alone, although the cipher's header,
-// which brings secret_key_encryption::aead::seal and open, is included. On WASI clang offers the C
-// library's fopen for open: seal_removed_call_wasi.
+// which brings secret_key_encryption::aead::seal and open, is included. Clang 18 and Apple Clang 17
+// offer those, and compile the corrected calls, which instantiate the cipher's engine: the program
+// links ChaCha20-Poly1305's default backend, as a program that calls it does. On WASI clang offers
+// the C library's fopen for open: seal_removed_call_wasi.
 
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 

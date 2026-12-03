@@ -141,11 +141,11 @@ The fix: As `+async_seal_xchacha+`: name a native backend, such as `+backends::s
 
 |`+async_seal_removed+`
 |native, wasip2, wasip3
-|`+no member named 'async_seal' in namespace 'webcpp::crypto'; did you mean 'webcpp::crypto::secret_key_encryption::async_seal'?+`
+|`+no member named 'async_seal' in namespace 'webcpp::crypto'+`
 
-`+no member named 'async_open' in namespace 'webcpp::crypto'; did you mean 'webcpp::crypto::secret_key_encryption::async_open'?+`
+`+no member named 'async_open' in namespace 'webcpp::crypto'+`
 
-The fix: Call crypto::secret_key_encryption::aead::async_seal and async_open. clang's suggestion, `+secret_key_encryption::async_seal+` and `+async_open+`, is the box form, which takes no associated data and is wrong for an AES-GCM or ChaCha20-Poly1305 user.
+The fix: Call crypto::secret_key_encryption::aead::async_seal and async_open. What clang suggests depends on its version: Clang 18 and Apple Clang 17 offer those; Clang 22 offers `+secret_key_encryption::async_seal+` and `+async_open+`, the box form, which takes no associated data and is wrong for an AES-GCM or ChaCha20-Poly1305 user.
 
 |`+async_seal_removed_declaration+`
 |native, wasip2, wasip3
@@ -1908,7 +1908,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+async_seal_removed+`
 |the compile
-|Call crypto::secret_key_encryption::aead::async_seal and async_open. clang's suggestion, `+secret_key_encryption::async_seal+` and `+async_open+`, is the box form, which takes no associated data and is wrong for an AES-GCM or ChaCha20-Poly1305 user.
+|Call crypto::secret_key_encryption::aead::async_seal and async_open. What clang suggests depends on its version: Clang 18 and Apple Clang 17 offer those; Clang 22 offers `+secret_key_encryption::async_seal+` and `+async_open+`, the box form, which takes no associated data and is wrong for an AES-GCM or ChaCha20-Poly1305 user.
 
 |`+async_seal_removed_declaration+`
 |the compile

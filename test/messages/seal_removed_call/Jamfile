@@ -10,6 +10,8 @@ import webcpp ;
 
 # alone: the two removed calls are the compile's only errors. Native only: on
 # WASI clang offers fopen for open and adds an error, which
-# seal_removed_call_wasi pins.
+# seal_removed_call_wasi pins. ChaCha20-Poly1305's default backend is linked, as
+# a program that calls it links it: Clang 18 and Apple Clang 17 correct the
+# calls to the AEAD forms, which then compile.
 webcpp.compile-diagnostic seal_removed_call : seal_removed_call.cpp
-  : : native : alone ;
+  : <library>/webcpp/crypto//chacha20_poly1305-default : native : alone ;

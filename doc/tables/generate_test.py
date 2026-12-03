@@ -101,6 +101,19 @@ def test_a_message_test_s_first_error_is_its_message(scratch: Path) -> None:
     assert found == {'alias': (["no template named 'old' in namespace 'n'"], ['native'])}, found
 
 
+def test_a_directive_s_range_of_counts_is_read(scratch: Path) -> None:
+    # A text that a range of counts states is listed as any other (`1+`), and a knock-on error that
+    # one clang reports and another does not (`0-1`) is left out as any knock-on.
+    written(scratch, 'test/messages/ranges/Jamfile',
+            'webcpp.compile-diagnostic ranges : ranges.cpp : : native : alone ;\n')
+    written(scratch, 'test/messages/ranges/ranges.cpp', (
+        "// expected-error@+2 1+ {{no member named 'old' in namespace 'n'}}\n"
+        "// expected-error@+1 0-1 {{no matching function for call to 'old'}} (knock-on)\n"
+        'n::old(1);\n'))
+    found = generate.messages(scratch)
+    assert found == {'ranges': (["no member named 'old' in namespace 'n'"], ['native'])}, found
+
+
 def test_a_test_of_several_removed_names_lists_each(scratch: Path) -> None:
     # A test that pins several removed names lists every one, in the source's order, each once.
     written(scratch, 'test/messages/names/Jamfile',
@@ -1824,6 +1837,10 @@ CASES: list[Callable[[Path], None]] = [
     test_a_program_inside_an_if_is_a_fault,
     test_the_memory_option_s_tests_are_declared,
     test_a_message_expected_more_than_once_is_read,
+    test_a_message_test_s_first_error_is_its_message,
+    test_a_directive_s_range_of_counts_is_read,
+    test_a_test_of_several_removed_names_lists_each,
+    test_a_function_is_read_in_the_header_the_operation_maps_it_to,
     test_a_backend_says_why_it_is_missing_elsewhere,
     test_a_reason_elsewhere_is_openssl_s_alone,
     test_an_outcome_reads_each_directive,

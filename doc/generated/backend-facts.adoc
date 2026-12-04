@@ -54,7 +54,7 @@ The library behind each, and what it costs a program:
 |Backend |Library |Licence |Its own API, reachable |Allocation
 
 |BearSSL
-|BearSSL at webcpporg/bearssl commit ae63032d, upstream commit 7bea48e5 plus exactly the ECDSA nonce fix submitted upstream, until upstream applies it, built from source
+|BearSSL at webcpporg/bearssl commit f8a2f3d9, upstream commit 7bea48e5 plus exactly the two fixes submitted upstream (the ECDSA nonce's and P-256's scalar check's), until upstream applies them, built from source
 |MIT
 |`+<bearssl.h>+`, all of it
 |none: the key schedule and GCM's state live inside the object

@@ -647,7 +647,7 @@ public:
      * Sets up a sender, asynchronously: `begin_sending` run with the arguments between the
      * executor and the token when the operation is initiated, its result posted to
      * `completion_executor`; the member form of
-     * `hpke::async_begin_sending<suite>(completion_executor, ..., completion_token)`.
+     * `hpke::async_begin_sending<suite>`.
      *
      * The keys and the bytes the arguments view are the caller's until the completion. Declared
      * here and defined in `<webcpp/crypto/async.hpp>`, which a program includes to call it, with
@@ -776,7 +776,7 @@ public:
      * Sets up a recipient, asynchronously: `begin_receiving` run with the arguments between the
      * executor and the token when the operation is initiated, its result posted to
      * `completion_executor`; the member form of
-     * `hpke::async_begin_receiving<suite>(completion_executor, ..., completion_token)`.
+     * `hpke::async_begin_receiving<suite>`.
      *
      * Declared here and defined in `<webcpp/crypto/async.hpp>`, as `async_begin_sending` is.
      *
@@ -923,7 +923,7 @@ public:
      * Seals one message, asynchronously: the single-shot `seal` run with the arguments between
      * the executor and the token when the operation is initiated, its result posted to
      * `completion_executor`; the member form of
-     * `hpke::async_seal<suite>(completion_executor, ..., completion_token)`.
+     * `hpke::async_seal<suite>`.
      *
      * Declared here and defined in `<webcpp/crypto/async.hpp>`, as `async_begin_sending` is.
      *
@@ -939,8 +939,8 @@ public:
                            Arguments&&... arguments_then_token);
 
     /**
-     * Opens one message in base mode (RFC 9180's `OpenBase`): `begin_receiving(encapsulated_key,
-     * recipient_keypair, application_info)`, then one `open`.
+     * Opens one message in base mode, RFC 9180's `OpenBase`: `begin_receiving` with the
+     * encapsulated key, the recipient's key pair and the application info, then one `open`.
      *
      * `plaintext` may be the first bytes of `ciphertext`; it overlaps it in no other way.
      *
@@ -1078,7 +1078,7 @@ public:
      * Opens one message, asynchronously: the single-shot `open` run with the arguments between
      * the executor and the token when the operation is initiated, its result posted to
      * `completion_executor`; the member form of
-     * `hpke::async_open<suite>(completion_executor, ..., completion_token)`.
+     * `hpke::async_open<suite>`.
      *
      * Declared here and defined in `<webcpp/crypto/async.hpp>`, as `async_begin_sending` is.
      *

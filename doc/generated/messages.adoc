@@ -515,7 +515,7 @@ The fix: A sender's context only seals: open with the recipient's context, which
 |native, wasip2, wasip3
 |`+webcpp::crypto: hpke begin_sending takes one of four argument lists, the mode following from them: (recipient_public_key, application_info) for base; (recipient_public_key, application_info, pre_shared_key) for psk; (recipient_public_key, application_info, sender_keypair) for auth; (recipient_public_key, application_info, pre_shared_key, sender_keypair) for auth_psk; each key of the suite's own types, the pre-shared key written hpke::pre_shared_key{key, id}.+`
 
-The fix: A suite takes the keys of its key encapsulation's curve, `+Suite::public_key_type+`: an X25519 suite X25519 keys, `+p256_hkdf_sha256+`'s P-256 keys.
+The fix: A suite takes the keys of its key encapsulation's curve, `+Suite::public_key_type+`: an X25519 suite takes X25519 keys, and a P-256 suite such as `+p256_hkdf_sha256+` takes P-256 keys.
 
 |`+hpke_psk_after_sender+`
 |native, wasip2, wasip3
@@ -2252,7 +2252,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+hpke_p256_key_x25519_suite+`
 |the compile
-|A suite takes the keys of its key encapsulation's curve, `+Suite::public_key_type+`: an X25519 suite X25519 keys, `+p256_hkdf_sha256+`'s P-256 keys.
+|A suite takes the keys of its key encapsulation's curve, `+Suite::public_key_type+`: an X25519 suite takes X25519 keys, and a P-256 suite such as `+p256_hkdf_sha256+` takes P-256 keys.
 
 |`+hpke_psk_after_sender+`
 |the compile

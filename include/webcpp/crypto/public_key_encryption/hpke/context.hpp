@@ -734,7 +734,7 @@ namespace webcpp::crypto::public_key_encryption::hpke {
  * `invalid_state`. It wipes its secrets when moved from and destroyed. It is not thread-safe:
  * one context serves one ordered stream of messages.
  *
- * @tparam Suite The suite, `hpke::suite<...>`.
+ * @tparam Suite The suite, a specialisation of `hpke::suite`.
  */
 template <class Suite>
 class sender_context {
@@ -901,7 +901,7 @@ private:
  * sequence number where it was, so the next message is still expected; a lost message ends the
  * stream (RFC 9180 section 5.2).
  *
- * @tparam Suite The suite, `hpke::suite<...>`.
+ * @tparam Suite The suite, a specialisation of `hpke::suite`.
  */
 template <class Suite>
 class recipient_context {

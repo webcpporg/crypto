@@ -178,8 +178,8 @@ key*), does the same with its key pair. Each side's *context* seals or opens the
 messages in order and exports secrets for other uses, the same on both sides.
 
 HPKE is composed from crypto's primitives and has no backend of its own: the key
-pairs are `curves::x25519`'s (<<crypto-x25519>>) or `curves::p256`'s
-(<<crypto-p256>>), HKDF is webcpp::hash's, over the labeled inputs as pieces with
+pairs are those of `curves::x25519` (<<crypto-x25519>>) or of `curves::p256`
+(<<crypto-p256>>), HKDF is that of webcpp::hash, over the labeled inputs as pieces with
 no copy, and the AEAD is `ciphers::gcm` (<<crypto-gcm>>) or
 `ciphers::chacha20_poly1305` (<<crypto-chacha>>). Its values are RFC 9180's
 byte for byte: every test vector of the CFRG's file for these suites passes, on
@@ -278,11 +278,11 @@ its id (a C string) and an export's purpose at 66. Nothing is allocated on the
 {cpp} heap.
 
 *The four forms.* Every operation that calls a backend has a member, a free
-function in `hpke` (`hpke::begin_sending<Suite>(...)`, `hpke::seal<Suite>(...)`,
-`hpke::seal(sender, ...)`, `hpke::derive_from_seed<Suite>(seed)`, ...), and
+function in `hpke` (`+hpke::begin_sending<Suite>(...)+`, `+hpke::seal<Suite>(...)+`,
+`+hpke::seal(sender, ...)+`, `hpke::derive_from_seed<Suite>(seed)`, ...), and
 their asynchronous forms in `<webcpp/crypto/async.hpp>`
-(`hpke::async_begin_sending<Suite>(executor, ..., token)`,
-`sender.async_seal(executor, ..., token)`, ...), completing through a post on a
+(`+hpke::async_begin_sending<Suite>(executor, ..., token)+`,
+`+sender.async_seal(executor, ..., token)+`, ...), completing through a post on a
 native backend (<<crypto-async>>). WebCrypto has no HPKE: on the browser's
 backend the asynchronous forms stop the build. `export_secret` calls no
 backend and has the synchronous forms alone.
@@ -369,13 +369,13 @@ RFC 9180's name for each:
 |`SerializePublicKey`, `DeserializePublicKey` |`public_key.bytes()` (X25519), `uncompressed()` (P-256); `from_bytes`
 |`SerializePrivateKey`, `DeserializePrivateKey` |`keypair.secret()`, `from_secret`
 |`Encap`, `Decap`, `AuthEncap`, `AuthDecap` |internal, reached through `begin_sending` and `begin_receiving`
-|`SetupBaseS`, `SetupPSKS`, `SetupAuthS`, `SetupAuthPSKS` |`Suite::begin_sending(...)`
-|`SetupBaseR`, `SetupPSKR`, `SetupAuthR`, `SetupAuthPSKR` |`Suite::begin_receiving(...)`; `SetupAuthPSKR` is `begin_receiving(encapsulated_key, recipient_keypair, application_info, pre_shared_key, sender_public_key)`
+|`SetupBaseS`, `SetupPSKS`, `SetupAuthS`, `SetupAuthPSKS` |`+Suite::begin_sending(...)+`
+|`SetupBaseR`, `SetupPSKR`, `SetupAuthR`, `SetupAuthPSKR` |`+Suite::begin_receiving(...)+`; `SetupAuthPSKR` is `begin_receiving(encapsulated_key, recipient_keypair, application_info, pre_shared_key, sender_public_key)`
 |`Context<S>`, `Context<R>` |`hpke::sender_context<Suite>`, `hpke::recipient_context<Suite>`
 |`ContextS.Seal(aad, pt)` |`sender.seal(associated_data, plaintext, ciphertext)`
 |`ContextR.Open(aad, ct)` |`recipient.open(associated_data, ciphertext, plaintext)`
 |`Context.Export(exporter_context, L)` |`context.export_secret<L>(purpose)`, `export_secret(purpose, output)`
-|`Seal<MODE>`, `Open<MODE>` |`Suite::seal(...)`, `Suite::open(...)`
+|`Seal<MODE>`, `Open<MODE>` |`+Suite::seal(...)+`, `+Suite::open(...)+`
 |`SendExport<MODE>`, `ReceiveExport<MODE>` |`begin_sending` or `begin_receiving`, then `export_secret`
 |`seq`, `ComputeNonce`, `IncrementSeq` |internal
 |`suite_id`, `LabeledExtract`, `LabeledExpand`, `ExtractAndExpand` |internal

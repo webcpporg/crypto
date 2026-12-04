@@ -1601,7 +1601,7 @@
         "hpke_receiving_sender_keypair": "Give the recipient the sender's public key, `sender_keypair.public_key()`, never the sender's key pair.",
         "hpke_sending_sender_public_key": "Auth mode authenticates the sender by its key pair: pass `sender_keypair` to `begin_sending`, its public key to `begin_receiving`.",
         "hpke_psk_after_sender": "The pre-shared key comes before the sender's key, as RFC 9180's `SetupAuthPSKS(pkR, info, psk, psk_id, skS)`.",
-        "hpke_p256_key_x25519_suite": "A suite takes the keys of its key encapsulation's curve, `Suite::public_key_type`: an X25519 suite X25519 keys, `p256_hkdf_sha256`'s P-256 keys.",
+        "hpke_p256_key_x25519_suite": "A suite takes the keys of its key encapsulation's curve, `Suite::public_key_type`: an X25519 suite takes X25519 keys, and a P-256 suite such as `p256_hkdf_sha256` takes P-256 keys.",
         "hpke_context_copied": "A context is moved, never copied: a copy would reuse its nonces. Keep one context per stream and `std::move` it.",
         "hpke_span_as_pre_shared_key": "Write the pre-shared key with its id, `hpke::pre_shared_key{key, id}`.",
         "hpke_export_length": "An export is 1 to `Suite::max_export_size` bytes (255 times the hash size); for a length known at run time, `export_secret(purpose, output)`.",

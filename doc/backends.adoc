@@ -62,14 +62,19 @@ is BearSSL's `br_ecdsa_i31_sign_raw` and `br_ecdsa_i31_vrfy_raw` on every
 target, over the curve code chosen.
 
 [#crypto-backends-bearssl-fix]
-webcpp's BearSSL is `ae63032` of its fork's branch
-`upstream/ecdsa-bits2int-constant-time`
+webcpp's BearSSL is `f8a2f3d` of its fork's branch `webcpp-pin`
+(link:https://github.com/webcpporg/bearssl/commit/f8a2f3d96fc6e3ce8c7b626fec4fc506fef2b0ce[webcpporg/bearssl
+f8a2f3d]): upstream's commit `7bea48e` and exactly two patches, the fixes below,
+each on a branch of its own on top of `7bea48e`, which the owner submits
+upstream: `ae63032` on `upstream/ecdsa-bits2int-constant-time`
 (link:https://github.com/webcpporg/bearssl/commit/ae63032d9f30bf53674db5445875adf71b8626b7[webcpporg/bearssl
-ae63032]): upstream's commit `7bea48e` and exactly one patch, the fix below,
-which the owner submits upstream. webcpp never modifies third-party code: a
-defect found in a dependency is reported to the owner, who submits the fix
-upstream, and the pin returns to upstream once upstream applies it
-(CODING-GUIDELINES.md chapter 5, rule 1). Upstream's ECDSA signing reads RFC 6979's nonce through
+ae63032]) and `ec57f88` on `upstream/ec-p256-check-scalar-constant-time`
+(link:https://github.com/webcpporg/bearssl/commit/ec57f886ee0a0783acfca1b465b43ccd62b71046[webcpporg/bearssl
+ec57f88]). webcpp never modifies third-party code: a defect found in a
+dependency is reported to the owner, who submits the fix upstream, and the pin
+returns to upstream once upstream applies it (CODING-GUIDELINES.md chapter 5,
+rule 1); both patches are carried by the owner's explicit exception to that
+rule. Upstream's ECDSA signing reads RFC 6979's nonce through
 `br_ecdsa_i31_bits2int`
 (link:https://www.bearssl.org/gitweb/?p=BearSSL;a=blob;f=src/ec/ecdsa_i31_bits.c;hb=7bea48e5e850ab4cafbe68d3765cdaba13a86d6f#l44[ecdsa_i31_bits.c,
 lines 44 and 45]): `br_i31_decode` writes the nonce's actual bit length into
@@ -89,6 +94,27 @@ constant-time lane found the leak on 2026-11-21 under memcheck and
 MemorySanitizer; dudect, which would see one measurement in about 256 differ
 by a few instructions, did not. At the pin both checkers find nothing in
 P-256's `sign` (<<crypto-backends-constant-time>>).
+
+The second patch is in P-256's check of the scalar, `check_scalar` in
+the `mul` of `br_ec_p256_m62`, which ECDH (`agree`) calls on the secret scalar
+(link:https://www.bearssl.org/gitweb/?p=BearSSL;a=blob;f=src/ec/ec_p256_m62.c;hb=7bea48e5e850ab4cafbe68d3765cdaba13a86d6f#l1623[ec_p256_m62.c,
+lines 1623 to 1627]). Its C compares the scalar with the order byte by byte
+through masks, without a branch, but the compiler reads the mask as a select,
+and Clang on x86-64 turns that select into a conditional jump on the running
+comparison: Clang 18 in its pass that converts a `cmov` in a loop into a
+jump, Clang 22 and Apple Clang 21 earlier, in CodeGenPrepare. The jump tells
+how many leading bytes of the scalar equal the order's, a prefix about one
+scalar in 256 has; under callgrind the instructions `mul` executes differ with
+that prefix. GCC, and Clang on arm64, keep the select. The patch computes
+0 < k < n as k - 1 < n - 1, two borrow chains in one loop with no test of an
+intermediate value, which every compiler tried keeps without a jump: Clang 18
+and 22 and GCC 13 on x86-64, Clang 18 and GCC 13 on arm64, from `-O0` to `-O3`
+and `-Os`, and Apple Clang 21. It changes `check_scalar` in `ec_p256_m62.c`
+and its copy in `ec_p256_m64.c` alone, and gives the same verdict as before on
+11 million scalars. The constant-time lane found the jump on 2026-12-03 under
+memcheck on the x86-64 runner (MemorySanitizer, which checks the select before
+the code generator, cannot see it, and the lane's arm64 runs had none); at
+the pin memcheck finds nothing in `agree`.
 
 A program has one copy of each library: libsecp256k1's tables and OpenSSL's
 state are global symbols, so webcpp's build is never linked with another copy.
@@ -188,7 +214,11 @@ Apple M5 Max, while webcpp's BearSSL carried a fix of its own on its mirror's
 `webcpp` branch, replaced on 2026-12-02 by the same fix submitted upstream
 (<<crypto-backends-bearssl-fix>>). Every path above passed under both, P-256's
 signing with its low-S step included, and again on 2026-12-02 at the pin
-`ae63032`. The run of 2026-11-21 on upstream's BearSSL, without the fix,
+`ae63032`. On 2026-12-03 memcheck's two programs, `ctgrind` and
+`ctgrind_space`, ran on x86-64 too (Ubuntu 24.04's image `linux-lint:amd64`,
+under emulation, clang 18): at `ae63032` they reported the jump of P-256's
+scalar check above, as the CI's x86-64 runner did, and at the pin `f8a2f3d`
+they passed. The run of 2026-11-21 on upstream's BearSSL, without the fix,
 reported the nonce's leak under both. Each planted program failed where it must, and the
 lane's dudect programs passed there too, with `dudect_planted` at 34.89 on the
 2026-11-21 run.

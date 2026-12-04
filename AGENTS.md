@@ -71,9 +71,11 @@ specific to crypto.
 - Every C library is upstream code (CODING-GUIDELINES.md chapter 5 rule 1): never modify
   third-party code; a defect found in a dependency is reported to the owner, who submits the fix
   upstream, and until upstream applies it the pin may point at our fork's branch carrying exactly
-  that patch. BearSSL is ae63032 of webcpporg/bearssl's branch
-  upstream/ecdsa-bits2int-constant-time: upstream 7bea48e and the ECDSA nonce fix submitted
-  upstream (bits2int, a Minerva-class leak); the pin returns to upstream once the patch is
-  applied. A moved pin is a change of its own (rule 12).
+  that patch. BearSSL is f8a2f3d of webcpporg/bearssl's branch webcpp-pin: upstream 7bea48e
+  and two fixes, each submitted upstream on a branch of its own: the ECDSA nonce fix (ae63032,
+  upstream/ecdsa-bits2int-constant-time; bits2int, a Minerva-class leak) and P-256's scalar
+  check (ec57f88, upstream/ec-p256-check-scalar-constant-time; clang made a jump on the secret
+  scalar on x86-64), carried by the owner's explicit exception to the rule; the pin returns to
+  upstream once upstream applies them. A moved pin is a change of its own (rule 12).
 - X25519's constant time on wasip2 is an open finding (the page's constant-time table): do not
   describe it as a pass.

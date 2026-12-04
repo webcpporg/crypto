@@ -15,7 +15,7 @@
 |`box`
 |`box_xchacha20poly1305`
 |`sealed_box`
-|`hpke::suite<...>`
+|`hpke::suite`
 
 |What it does
 |Authenticated encryption between two key pairs: X25519 agrees a key once per pair, then XSalsa20-Poly1305 seals each message; either party can have written it

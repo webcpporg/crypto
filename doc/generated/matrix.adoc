@@ -59,22 +59,22 @@
 |`+ciphers::aes128+`, `+aes192+`, `+aes256+`
 |OpenSSL
 |native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
-|`+aes_openssl+`, `+agreement_aes+`
+|`+aes_openssl+`, `+agreement_aes+`, `+quic_rfc9001_openssl+`
 
 |`+ciphers::aes128+`, `+aes192+`, `+aes256+`
 |ctaes
 |native, wasip2, wasip3, emscripten
-|`+aes_ctaes+`, `+agreement_aes+`
+|`+aes_ctaes+`, `+agreement_aes+`, `+quic_rfc9001_bearssl+`
 
 |`+ciphers::gcm+`, `+aes128_gcm+`, `+aes256_gcm+`
 |BearSSL
 |native, wasip2, wasip3, emscripten
-|`+gcm_bearssl+`, `+gcm_wycheproof_bearssl+`, `+agreement_gcm+`, `+agreement_gcm_portable+`
+|`+gcm_bearssl+`, `+gcm_wycheproof_bearssl+`, `+agreement_gcm+`, `+agreement_gcm_portable+`, `+quic_rfc9001_bearssl+`
 
 |`+ciphers::gcm+`, `+aes128_gcm+`, `+aes256_gcm+`
 |OpenSSL
 |native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
-|`+gcm_openssl+`, `+gcm_wycheproof_openssl+`, `+agreement_gcm+`, `+agreement_gcm_portable+`
+|`+gcm_openssl+`, `+gcm_wycheproof_openssl+`, `+agreement_gcm+`, `+agreement_gcm_portable+`, `+quic_rfc9001_openssl+`
 
 |`+ciphers::gcm+`, `+aes128_gcm+`, `+aes256_gcm+`
 |ctaes

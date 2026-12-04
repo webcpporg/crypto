@@ -923,6 +923,19 @@ crypto-run agreement_chacha_portable_emscripten : agreement_chacha_portable_test
     <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE
   : emscripten ;
 
+# RFC 9001 Appendix A.1 to A.4, QUIC version 1's packet protection
+# (support/quic_rfc9001.hpp; the change rfc9001-tests): the Initial keys
+# through webcpp::hash's HKDF, both Initial packets protected and unprotected,
+# a tampered one refused, the Retry integrity tag. On OpenSSL for AES-128-GCM
+# and the header protection's block; on BearSSL, which has no block cipher,
+# with ctaes for it; and on the defaults, aes128_gcm and aes128<>.
+crypto-run quic_rfc9001_openssl : quic_rfc9001_openssl_test.cpp
+  : <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
+crypto-run quic_rfc9001_bearssl : quic_rfc9001_bearssl_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//ctaes ;
+crypto-run quic_rfc9001_default : quic_rfc9001_default_test.cpp
+  : <library>/webcpp/crypto//gcm-default <library>/webcpp/crypto//aes_block-default ;
+
 # <windows.h> before and after every public header (spec sections 2.2 and 8.6),
 # with every backend linked: on MSVC (the CI's msvc lanes) the headers beside a
 # bare <windows.h>; elsewhere the headers alone.

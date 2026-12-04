@@ -21,12 +21,12 @@ The backends of `+ciphers::aes128+`, `+aes192+`, `+aes256+`, from the test progr
 |OpenSSL
 |`+/webcpp/crypto//openssl+`
 |`+<webcpp/crypto/backends/openssl.hpp>+`
-|native, wasip2, wasip3 (tested by `+aes_openssl+`, `+agreement_aes+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|native, wasip2, wasip3 (tested by `+aes_openssl+`, `+agreement_aes+`, `+quic_rfc9001_openssl+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
 
 |ctaes
 |`+/third_party//ctaes+`
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
-|native, wasip2, wasip3, emscripten (tested by `+aes_ctaes+`, `+agreement_aes+`)
+|native, wasip2, wasip3, emscripten (tested by `+aes_ctaes+`, `+agreement_aes+`, `+quic_rfc9001_bearssl+`)
 |===
 
 `+aes128<>+`, `+aes192<>+` and `+aes256<>+` name the default backend; `+gcm<aes256<>>+` names AES-GCM's. The default per target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

@@ -324,8 +324,8 @@
             "section": "crypto-block",
             "default": "`aes128<>`, `aes192<>` and `aes256<>` name the default backend; `gcm<aes256<>>` names AES-GCM's.",
             "backends": {
-                "openssl": {"tests": ["aes_openssl", "agreement_aes"]},
-                "ctaes": {"tests": ["aes_ctaes", "agreement_aes"]},
+                "openssl": {"tests": ["aes_openssl", "agreement_aes", "quic_rfc9001_openssl"]},
+                "ctaes": {"tests": ["aes_ctaes", "agreement_aes", "quic_rfc9001_bearssl"]},
                 "bearssl": {"refused": "aes_on_bearssl"}
             }
         },
@@ -343,9 +343,9 @@
             "default": "`aes128_gcm` and `aes256_gcm` name the default backend.",
             "backends": {
                 "bearssl": {"tests": ["gcm_bearssl", "gcm_wycheproof_bearssl", "agreement_gcm",
-                                      "agreement_gcm_portable"]},
+                                      "agreement_gcm_portable", "quic_rfc9001_bearssl"]},
                 "openssl": {"tests": ["gcm_openssl", "gcm_wycheproof_openssl", "agreement_gcm",
-                                      "agreement_gcm_portable"]},
+                                      "agreement_gcm_portable", "quic_rfc9001_openssl"]},
                 "ctaes": {"refused": "gcm_on_ctaes"}
             }
         },

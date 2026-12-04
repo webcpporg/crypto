@@ -7,9 +7,9 @@
 # Valgrind's suppressions for valgrind.mjs: BearSSL's own branches on a verdict, public by design,
 # in a function webcpp calls with a secret, where webcpp cannot mark the verdict public as it does
 # in its engines. The entry is a conditional jump whose innermost frame is that function, and the
-# function's body branches on nothing else that is secret (BearSSL at webcpp's pin ae63032,
-# upstream 7bea48e and the ECDSA nonce fix submitted upstream, which does not touch these
-# functions; the lines given). Nothing here covers the nonce's decoding, br_ecdsa_i31_bits2int,
+# function's body branches on nothing else that is secret (BearSSL at webcpp's pin f8a2f3d,
+# upstream 7bea48e and the two fixes submitted upstream, the ECDSA nonce's and P-256's scalar
+# check's, which do not touch these functions; the lines given). Nothing here covers the nonce's decoding, br_ecdsa_i31_bits2int,
 # whose shift runs over a public length at the pin. MemorySanitizer needs none: it
 # approximates a subtraction's shadow by its operands' without the carry (msan_test.cpp's head
 # comment), and each of these verdicts is the top bit of a word computed from BearSSL's 31-bit

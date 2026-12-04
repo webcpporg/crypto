@@ -475,6 +475,78 @@ The fix: Call the synchronous operation the message names, or build with threads
 
 The fix: As `+heavy_without_threads+`.
 
+|`+hpke_async_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no HPKE; the asynchronous HPKE calls run on a native backend.+`
+
+The fix: WebCrypto has no HPKE: name a native backend for the suite, as `+hpke::suite<..., backends::sodium>+`, or call the synchronous forms.
+
+|`+hpke_ciphers_type_as_cipher+`
+|native, wasip2, wasip3
+|`+constraints not satisfied for class template 'suite'+`
+
+The fix: Name the cipher by its HPKE tag, `+hpke::cipher::aes128_gcm+`, which wraps `+ciphers::aes128_gcm+`.
+
+|`+hpke_context_copied+`
+|native, wasip2, wasip3
+|`+call to deleted constructor of+`
+
+The fix: A context is moved, never copied: a copy would reuse its nonces. Keep one context per stream and `+std::move+` it.
+
+|`+hpke_context_seal_export_only+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: an export-only HPKE suite only exports: it has no seal or open. Call export_secret, or name a cipher that seals (hpke::cipher::aes128_gcm, aes256_gcm or chacha20_poly1305).+`
+
+The fix: As `+hpke_seal_export_only+`: an export-only suite's contexts only export.
+
+|`+hpke_export_length+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: an HPKE export is 1 to 255 times the key derivation's hash size bytes (Suite::max_export_size).+`
+
+The fix: An export is 1 to `+Suite::max_export_size+` bytes (255 times the hash size); for a length known at run time, `+export_secret(purpose, output)+`.
+
+|`+hpke_open_on_sender+`
+|native, wasip2, wasip3
+|`+no member named 'open' in+`
+
+The fix: A sender's context only seals: open with the recipient's context, which `+begin_receiving+` makes from the sender's `+encapsulated_key()+`.
+
+|`+hpke_p256_key_x25519_suite+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: hpke begin_sending takes one of four argument lists, the mode following from them: (recipient_public_key, application_info) for base; (recipient_public_key, application_info, pre_shared_key) for psk; (recipient_public_key, application_info, sender_keypair) for auth; (recipient_public_key, application_info, pre_shared_key, sender_keypair) for auth_psk; each key of the suite's own types, the pre-shared key written hpke::pre_shared_key{key, id}.+`
+
+The fix: A suite takes the keys of its key encapsulation's curve, `+Suite::public_key_type+`: an X25519 suite takes X25519 keys, and a P-256 suite such as `+p256_hkdf_sha256+` takes P-256 keys.
+
+|`+hpke_psk_after_sender+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: hpke begin_sending takes one of four argument lists, the mode following from them: (recipient_public_key, application_info) for base; (recipient_public_key, application_info, pre_shared_key) for psk; (recipient_public_key, application_info, sender_keypair) for auth; (recipient_public_key, application_info, pre_shared_key, sender_keypair) for auth_psk; each key of the suite's own types, the pre-shared key written hpke::pre_shared_key{key, id}.+`
+
+The fix: The pre-shared key comes before the sender's key, as RFC 9180's `+SetupAuthPSKS(pkR, info, psk, psk_id, skS)+`.
+
+|`+hpke_receiving_sender_keypair+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: hpke begin_receiving takes one of four argument lists, the mode following from them: (encapsulated_key, recipient_keypair, application_info) for base; (encapsulated_key, recipient_keypair, application_info, pre_shared_key) for psk; (encapsulated_key, recipient_keypair, application_info, sender_public_key) for auth; (encapsulated_key, recipient_keypair, application_info, pre_shared_key, sender_public_key) for auth_psk; each key of the suite's own types, the pre-shared key written hpke::pre_shared_key{key, id}.+`
+
+The fix: Give the recipient the sender's public key, `+sender_keypair.public_key()+`, never the sender's key pair.
+
+|`+hpke_seal_export_only+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: an export-only HPKE suite only exports: it has no seal or open. Call export_secret, or name a cipher that seals (hpke::cipher::aes128_gcm, aes256_gcm or chacha20_poly1305).+`
+
+The fix: An export-only suite only exports: call `+begin_sending+` and `+export_secret+`, or name a cipher that seals, `+hpke::cipher::aes128_gcm+`, `+aes256_gcm+` or `+chacha20_poly1305+`.
+
+|`+hpke_sending_sender_public_key+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: hpke begin_sending takes one of four argument lists, the mode following from them: (recipient_public_key, application_info) for base; (recipient_public_key, application_info, pre_shared_key) for psk; (recipient_public_key, application_info, sender_keypair) for auth; (recipient_public_key, application_info, pre_shared_key, sender_keypair) for auth_psk; each key of the suite's own types, the pre-shared key written hpke::pre_shared_key{key, id}.+`
+
+The fix: Auth mode authenticates the sender by its key pair: pass `+sender_keypair+` to `+begin_sending+`, its public key to `+begin_receiving+`.
+
+|`+hpke_span_as_pre_shared_key+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: hpke begin_sending takes one of four argument lists, the mode following from them: (recipient_public_key, application_info) for base; (recipient_public_key, application_info, pre_shared_key) for psk; (recipient_public_key, application_info, sender_keypair) for auth; (recipient_public_key, application_info, pre_shared_key, sender_keypair) for auth_psk; each key of the suite's own types, the pre-shared key written hpke::pre_shared_key{key, id}.+`
+
+The fix: Write the pre-shared key with its id, `+hpke::pre_shared_key{key, id}+`.
+
 |`+hybrid_header_removed+`
 |native, wasip2, wasip3
 |`+'webcpp/crypto/hybrid/box.hpp' file not found+`
@@ -2153,6 +2225,54 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+heavy_without_threads_first+`
 |the compile
 |As `+heavy_without_threads+`.
+
+|`+hpke_async_asynchronous_backend+`
+|the compile
+|WebCrypto has no HPKE: name a native backend for the suite, as `+hpke::suite<..., backends::sodium>+`, or call the synchronous forms.
+
+|`+hpke_ciphers_type_as_cipher+`
+|the compile
+|Name the cipher by its HPKE tag, `+hpke::cipher::aes128_gcm+`, which wraps `+ciphers::aes128_gcm+`.
+
+|`+hpke_context_copied+`
+|the compile
+|A context is moved, never copied: a copy would reuse its nonces. Keep one context per stream and `+std::move+` it.
+
+|`+hpke_context_seal_export_only+`
+|the compile
+|As `+hpke_seal_export_only+`: an export-only suite's contexts only export.
+
+|`+hpke_export_length+`
+|the compile
+|An export is 1 to `+Suite::max_export_size+` bytes (255 times the hash size); for a length known at run time, `+export_secret(purpose, output)+`.
+
+|`+hpke_open_on_sender+`
+|the compile
+|A sender's context only seals: open with the recipient's context, which `+begin_receiving+` makes from the sender's `+encapsulated_key()+`.
+
+|`+hpke_p256_key_x25519_suite+`
+|the compile
+|A suite takes the keys of its key encapsulation's curve, `+Suite::public_key_type+`: an X25519 suite takes X25519 keys, and a P-256 suite such as `+p256_hkdf_sha256+` takes P-256 keys.
+
+|`+hpke_psk_after_sender+`
+|the compile
+|The pre-shared key comes before the sender's key, as RFC 9180's `+SetupAuthPSKS(pkR, info, psk, psk_id, skS)+`.
+
+|`+hpke_receiving_sender_keypair+`
+|the compile
+|Give the recipient the sender's public key, `+sender_keypair.public_key()+`, never the sender's key pair.
+
+|`+hpke_seal_export_only+`
+|the compile
+|An export-only suite only exports: call `+begin_sending+` and `+export_secret+`, or name a cipher that seals, `+hpke::cipher::aes128_gcm+`, `+aes256_gcm+` or `+chacha20_poly1305+`.
+
+|`+hpke_sending_sender_public_key+`
+|the compile
+|Auth mode authenticates the sender by its key pair: pass `+sender_keypair+` to `+begin_sending+`, its public key to `+begin_receiving+`.
+
+|`+hpke_span_as_pre_shared_key+`
+|the compile
+|Write the pre-shared key with its id, `+hpke::pre_shared_key{key, id}+`.
 
 |`+hybrid_header_removed+`
 |the compile

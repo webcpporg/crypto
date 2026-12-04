@@ -15,13 +15,16 @@ encrypts a message to a contact whose public key it knows; a feedback form
 encrypts a report to a key whose owner alone may read it. The namespace
 `webcpp::crypto::public_key_encryption` holds NaCl's and libsodium's
 constructions in this version: the box, between two key pairs, and the sealed
-box, from anyone to a public key. Both agree with X25519 (<<crypto-x25519>>) and
-seal with XSalsa20-Poly1305, the secret box's cipher (<<crypto-secretbox>>), or,
-for `box_xchacha20poly1305`, XChaCha20-Poly1305, on libsodium, their default on
-every target. The namespace is named by the problem it solves: the word hybrid
-now names the post-quantum hybrids, as X25519MLKEM768 and X-Wing, for which
-`webcpp::crypto::hybrid` is kept free, and a later HPKE
-(link:https://www.rfc-editor.org/rfc/rfc9180[RFC 9180]) joins the boxes here.
+box, from anyone to a public key, both of which agree with X25519
+(<<crypto-x25519>>) and seal with XSalsa20-Poly1305, the secret box's cipher
+(<<crypto-secretbox>>), or, for `box_xchacha20poly1305`, XChaCha20-Poly1305, on
+libsodium, their default on every target; and HPKE
+(link:https://www.rfc-editor.org/rfc/rfc9180[RFC 9180]), the standard
+encryption to a public key that MLS and TLS's Encrypted Client Hello use,
+composed from crypto's own X25519 or P-256 agreement, webcpp::hash's HKDF and
+crypto's AES-GCM or ChaCha20-Poly1305 (<<crypto-hpke>>). The namespace is named
+by the problem it solves: the word hybrid now names the post-quantum hybrids, as
+X25519MLKEM768 and X-Wing, for which `webcpp::crypto::hybrid` is kept free.
 The namespaces of crypto are named by purpose, as
 <<crypto-namespaces-by-purpose,the table of the namespaces>> lists them: what
 encrypts under one secret key is in `secret_key_encryption`, what encrypts
@@ -33,7 +36,9 @@ contacts. A sealed box when anyone may write and the recipient alone reads: a
 feedback form, a drop box, a file key sent to a recipient known by a public key
 (<<crypto-everyday-files>>). `box_xchacha20poly1305` only when the peer uses
 libsodium's XChaCha20 form; otherwise `box`, NaCl's format, which libsodium
-and its bindings in every language read. Without either, a program that
+and its bindings in every language read. HPKE when the peer speaks RFC 9180
+(MLS, Marmot, an HPKE library in another language), or when one setup carries
+several ordered messages and exported keys. Without one of them, a program that
 encrypts to a public key by hand, an agreement and a cipher of its own
 choosing, risks the mistakes these constructions settle: a shared secret used
 as a key, a nonce reused, a weak public key accepted.
@@ -153,3 +158,244 @@ Parts of this chapter, the boxes' and the sealed boxes' descriptions and
 pitfalls, are adapted from libsodium's documentation
 (link:https://github.com/jedisct1/libsodium-doc/tree/6d1ea27b79b853b2a04f09ae9e1a8231c90e3b56[jedisct1/libsodium-doc]
 at `6d1ea27`, ISC, `LICENSE-LIBSODIUM-DOC.txt`).
+
+[#crypto-hpke]
+=== HPKE (RFC 9180)
+
+`public_key_encryption::hpke`, in
+`<webcpp/crypto/public_key_encryption/hpke.hpp>`, is RFC 9180's Hybrid Public
+Key Encryption (link:https://www.rfc-editor.org/rfc/rfc9180[RFC 9180]): the
+standard way to encrypt to a public key, which MLS
+(link:https://www.rfc-editor.org/rfc/rfc9420#section-5.1[RFC 9420]) uses for every
+Welcome and every UpdatePath node secret, and Marmot, MLS over Nostr, for its
+backups. The sender draws an ephemeral key pair and agrees a shared secret with
+the recipient's public key (the *key encapsulation*); a key schedule over HKDF
+turns it, the application's info and the mode's inputs into an AEAD key, a base
+nonce and an exporter secret (the *key derivation*); the AEAD seals each message
+under the base nonce combined with the message's sequence number (the
+*cipher*). The recipient, given the ephemeral public key (the *encapsulated
+key*), does the same with its key pair. Each side's *context* seals or opens the
+messages in order and exports secrets for other uses, the same on both sides.
+
+HPKE is composed from crypto's primitives and has no backend of its own: the key
+pairs are those of `curves::x25519` (<<crypto-x25519>>) or of `curves::p256`
+(<<crypto-p256>>), HKDF is that of webcpp::hash, over the labeled inputs as pieces with
+no copy, and the AEAD is `ciphers::gcm` (<<crypto-gcm>>) or
+`ciphers::chacha20_poly1305` (<<crypto-chacha>>). Its values are RFC 9180's
+byte for byte: every test vector of the CFRG's file for these suites passes, on
+every target, and OpenSSL's HPKE agrees with it in both directions.
+
+*Suites as types.* A suite is `hpke::suite<KeyEncapsulation, KeyDerivation,
+Cipher[, Backend]>`, its three parameters tags checked by their concepts
+(`key_encapsulation_mechanism`, `key_derivation_function`, `suite_cipher`), in
+any of RFC 9180's combinations:
+
+[cols="2,1,3",options="header"]
+|===
+|Tag |RFC 9180 |What it is
+
+|`key_encapsulation::x25519_hkdf_sha256` |0x0020 |DHKEM(X25519, HKDF-SHA256): 32-byte keys and encapsulated key
+|`key_encapsulation::p256_hkdf_sha256` |0x0010 |DHKEM(P-256, HKDF-SHA256): 65-byte uncompressed points
+|`key_derivation::hkdf_sha256` |0x0001 |HKDF-SHA256, exports up to 8,160 bytes
+|`key_derivation::hkdf_sha512` |0x0003 |HKDF-SHA512, exports up to 16,320 bytes
+|`cipher::aes128_gcm` |0x0001 |`ciphers::gcm<ciphers::aes128<Backend>>`
+|`cipher::aes256_gcm` |0x0002 |`ciphers::gcm<ciphers::aes256<Backend>>`
+|`cipher::chacha20_poly1305` |0x0003 |`ciphers::chacha20_poly1305<Backend>`
+|`cipher::export_only` |0xFFFF |no AEAD: the contexts only export
+|===
+
+MLS's mandatory suite, 0x0001, which Marmot requires, is
+`suite<key_encapsulation::x25519_hkdf_sha256, key_derivation::hkdf_sha256,
+cipher::aes128_gcm>`. P-384, P-521, X448, HKDF-SHA384 and the post-quantum key
+encapsulations are not offered: crypto has none of those curves. `Backend` is
+`hpke::default_backends`, each family's default (X25519 and ChaCha20-Poly1305 on
+libsodium, P-256 on BearSSL, AES-GCM on its default per target); one backend
+that serves the curve and the cipher both (`backends::bearssl` for a P-256
+suite); or `hpke::backends<KeyBackend, CipherBackend>`, as
+`backends<backends::sodium, backends::bearssl>` for MLS's suite natively without
+OpenSSL.
+
+*The mode follows from the arguments.* There is no mode tag: the inputs a mode
+needs are the arguments it takes, in RFC 9180's order, so that no mode can be
+given the wrong ones.
+
+[cols="1,3,3",options="header"]
+|===
+|Mode |Sender |Recipient
+
+|base |`begin_sending(recipient_public_key, application_info)` |`begin_receiving(encapsulated_key, recipient_keypair, application_info)`
+|psk |`begin_sending(recipient_public_key, application_info, pre_shared_key)` |`begin_receiving(encapsulated_key, recipient_keypair, application_info, pre_shared_key)`
+|auth |`begin_sending(recipient_public_key, application_info, sender_keypair)` |`begin_receiving(encapsulated_key, recipient_keypair, application_info, sender_public_key)`
+|auth_psk |`begin_sending(recipient_public_key, application_info, pre_shared_key, sender_keypair)` |`begin_receiving(encapsulated_key, recipient_keypair, application_info, pre_shared_key, sender_public_key)`
+|===
+
+The pre-shared key is written `hpke::pre_shared_key{key, id}`; a key of fewer
+than 32 bytes is refused, as RFC 9180 requires 32 bytes of entropy, and so is
+an empty id. An argument list that is none of the four, a sender's key pair
+given to `begin_receiving` for instance, a P-256 key given to an X25519 suite, or
+the pre-shared key after the sender's key, stops the build with one message
+listing the four. `begin_sending` returns the sender's context, whose
+`encapsulated_key()` the recipient needs: send its `bytes()` with the
+ciphertexts, and read them back with `encapsulated_key_type::from_bytes`.
+
+*Contexts.* `sender_context::seal(associated_data, plaintext, ciphertext)`
+writes the ciphertext followed by the 16-byte tag, `plaintext.size() +
+Suite::tag_size` bytes; `recipient_context::open(associated_data, ciphertext,
+plaintext)` checks the tag and writes the plaintext, zeroing it when the tag
+does not match. Each uses the nonce of the context's sequence number and
+increments it, the recipient's only when the message opened: messages are
+opened in the order they were sealed, and a lost message ends the stream (RFC
+9180 section 5.2). Both contexts export the same secret for a purpose,
+`export_secret<Length>(purpose)` returning a `secure::secret<Length>`, or
+`export_secret(purpose, output)` for a length known at run time. The contexts
+are moved and never copied, since a copy would reuse its nonces; moved from,
+every member refuses with `invalid_state`; they wipe their secrets. The
+sequence number is internal: after `2^64 - 1` messages the context refuses with
+`message_limit_reached`. An export-only suite's contexts have no `seal` and no
+`open`: the call stops the build.
+
+*Single-shot calls.* `suite::seal(recipient_public_key, application_info,
+associated_data, plaintext, ciphertext[, pre_shared_key][, sender_keypair])`
+sets up a sender, seals one message and returns the encapsulated key;
+`suite::open(encapsulated_key, recipient_keypair, application_info,
+associated_data, ciphertext, plaintext[, pre_shared_key][, sender_public_key])`
+opens it. MLS's `SealBase` and `OpenBase` are these, in base mode.
+
+*Key pairs.* A suite's key pairs are its curve's, `suite::recipient_keypair_type`:
+`generate()` draws one, and `suite::derive_from_seed(seed)` is RFC 9180's
+`DeriveKeyPair`, as MLS derives every tree key pair from a path secret and
+Marmot its recovery key from a BIP-39 entropy (through HKDF, the program's): a
+seed of at least 32 bytes. An X25519 key pair derived so keeps its secret key
+unclamped, as RFC 9180's test vectors print it; X25519 clamps it where it is
+used, and `from_secret(key_pair.secret())` gives the same key pair.
+
+*No size caps, no allocation.* The application info, the associated data, the
+pre-shared key and its id, an export's purpose and a seed are taken at any
+length: the labeled HKDF reads them in place as pieces of webcpp::hash's HKDF.
+MLS puts the serialized group context, kilobytes for a Welcome, into the
+application info; OpenSSL's HPKE caps it at 1,024 bytes, and a pre-shared key,
+its id (a C string) and an export's purpose at 66. Nothing is allocated on the
+{cpp} heap.
+
+*The four forms.* Every operation that calls a backend has a member, a free
+function in `hpke` (`+hpke::begin_sending<Suite>(...)+`, `+hpke::seal<Suite>(...)+`,
+`+hpke::seal(sender, ...)+`, `hpke::derive_from_seed<Suite>(seed)`, ...), and
+their asynchronous forms in `<webcpp/crypto/async.hpp>`
+(`+hpke::async_begin_sending<Suite>(executor, ..., token)+`,
+`+sender.async_seal(executor, ..., token)+`, ...), completing through a post on a
+native backend (<<crypto-async>>). WebCrypto has no HPKE: on the browser's
+backend the asynchronous forms stop the build. `export_secret` calls no
+backend and has the synchronous forms alone.
+
+include::generated/backends-hpke.adoc[]
+
+[cols="3,1"]
+|===
+|Condition |Error
+
+|a pre-shared key shorter than 32 bytes |`invalid_key_size`
+|an empty pre-shared key id; a seed shorter than 32 bytes; an encapsulated key of another size; a `ciphertext` or `plaintext` of the wrong size; an export of no byte or longer than `255 * Nh` |`invalid_input_size`
+|an X25519 key of small order, the recipient's, the sender's or the encapsulated key |`weak_public_key`
+|a P-256 encapsulated key that is no point of the curve |`invalid_public_key`
+|`open`: the message, its associated data, its order, the pre-shared key or the sender differs |`authentication_failed`
+|a context that sealed or opened `2^64 - 1` messages |`message_limit_reached`
+|a context or a key pair moved from |`invalid_state`
+|`begin_sending`: the system's generator fails |`entropy_unavailable`
+|===
+
+*Example.* MLS's suite in base mode: the recipient's key pair derived from a
+seed; two messages sealed on one context and opened in order, a message out of
+its order refused; and a secret both contexts export:
+
+[source,cpp]
+----
+include::{examples}/hpke_base.cpp[tag=suite,indent=0]
+----
+
+[source,cpp]
+----
+include::{examples}/hpke_base.cpp[tag=send,indent=0]
+----
+
+[source,cpp]
+----
+include::{examples}/hpke_base.cpp[tag=receive,indent=0]
+----
+
+[source,cpp]
+----
+include::{examples}/hpke_base.cpp[tag=export,indent=0]
+----
+
+[listing]
+----
+include::{examples}/hpke_base.expected[]
+----
+
+The whole program:
+
+[source,cpp]
+----
+include::{examples}/hpke_base.cpp[tag=program]
+----
+
+*RFC 9180's names.* crypto names each piece by what it is; this table gives
+RFC 9180's name for each:
+
+[cols="1,2",options="header"]
+|===
+|RFC 9180 |crypto
+
+|KEM, KDF, AEAD |key encapsulation (`key_encapsulation::`), key derivation (`key_derivation::`), cipher (`cipher::`)
+|`DHKEM(X25519, HKDF-SHA256)`, `DHKEM(P-256, HKDF-SHA256)` |`key_encapsulation::x25519_hkdf_sha256`, `p256_hkdf_sha256`
+|`HKDF-SHA256`, `HKDF-SHA512` |`key_derivation::hkdf_sha256`, `hkdf_sha512`
+|`AES-128-GCM`, `AES-256-GCM`, `ChaCha20Poly1305`, `Export-only` |`cipher::aes128_gcm`, `aes256_gcm`, `chacha20_poly1305`, `export_only`
+|`kem_id`, `kdf_id`, `aead_id` |`key_encapsulation_type::id`, `key_derivation_type::id`, `cipher_type::id`
+|`Nsecret`, `Nenc`, `Npk`, `Nsk` |`shared_secret_size`, `encapsulated_key_size`, `public_key_size`, `secret_key_size`
+|`Nh` |`hash_size`
+|`Nk`, `Nn`, `Nt` |`key_size`, `nonce_size`, `tag_size`
+|`mode_base`, `mode_psk`, `mode_auth`, `mode_auth_psk` |implied by the arguments
+|`pkR`, `skR` |`recipient_public_key`, `recipient_keypair`
+|`pkS`, `skS` |`sender_public_key`, `sender_keypair`
+|`pkE`, `skE` |the ephemeral key pair, internal
+|`enc` |`encapsulated_key` (`Suite::encapsulated_key_type`, `sender.encapsulated_key()`)
+|`info` |`application_info`
+|`aad` |`associated_data`
+|`pt`, `ct` |`plaintext`, `ciphertext`
+|`psk`, `psk_id` |`pre_shared_key{key, id}`
+|`exporter_context`, `L` |`purpose`, `Length` or the output's size
+|`GenerateKeyPair()` |`Suite::recipient_keypair_type::generate()`
+|`DeriveKeyPair(ikm)` |`Suite::derive_from_seed(seed)`, `KeyEncapsulation::derive_from_seed<Backend>(seed)`
+|`SerializePublicKey`, `DeserializePublicKey` |`public_key.bytes()` (X25519), `uncompressed()` (P-256); `from_bytes`
+|`SerializePrivateKey`, `DeserializePrivateKey` |`keypair.secret()`, `from_secret`
+|`Encap`, `Decap`, `AuthEncap`, `AuthDecap` |internal, reached through `begin_sending` and `begin_receiving`
+|`SetupBaseS`, `SetupPSKS`, `SetupAuthS`, `SetupAuthPSKS` |`+Suite::begin_sending(...)+`
+|`SetupBaseR`, `SetupPSKR`, `SetupAuthR`, `SetupAuthPSKR` |`+Suite::begin_receiving(...)+`; `SetupAuthPSKR` is `begin_receiving(encapsulated_key, recipient_keypair, application_info, pre_shared_key, sender_public_key)`
+|`Context<S>`, `Context<R>` |`hpke::sender_context<Suite>`, `hpke::recipient_context<Suite>`
+|`ContextS.Seal(aad, pt)` |`sender.seal(associated_data, plaintext, ciphertext)`
+|`ContextR.Open(aad, ct)` |`recipient.open(associated_data, ciphertext, plaintext)`
+|`Context.Export(exporter_context, L)` |`context.export_secret<L>(purpose)`, `export_secret(purpose, output)`
+|`Seal<MODE>`, `Open<MODE>` |`+Suite::seal(...)+`, `+Suite::open(...)+`
+|`SendExport<MODE>`, `ReceiveExport<MODE>` |`begin_sending` or `begin_receiving`, then `export_secret`
+|`seq`, `ComputeNonce`, `IncrementSeq` |internal
+|`suite_id`, `LabeledExtract`, `LabeledExpand`, `ExtractAndExpand` |internal
+|`ValidationError`, `DeserializeError` |`invalid_public_key`
+|`EncapError`, `DecapError` |`weak_public_key`
+|`OpenError` |`authentication_failed`
+|`MessageLimitReachedError` |`message_limit_reached`
+|`DeriveKeyPairError` |`invalid_secret_key`
+|===
+
+*Pitfalls.*
+
+* The recipient opens the messages in the order they were sealed: HPKE defines
+no wire format and no sequence numbers on the wire (RFC 9180 section 10). A
+transport that can reorder or lose messages sets up a context per message, or
+numbers them and keeps one context per stream.
+* Auth mode authenticates the sender's key pair, nothing more: who the sender is
+belongs in the application info (RFC 9180 section 5.1.3). A wrong sender's
+public key is found only at `open`, as `authentication_failed`.
+* A pre-shared key is a secret of at least 32 bytes of entropy, never a
+password: HPKE does not stretch it.
+* Exported secrets are compared with `secure::constant_time_equal`, never with
+`==`.

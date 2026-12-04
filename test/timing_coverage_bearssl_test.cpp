@@ -38,6 +38,10 @@
 //   of a digest) and async_agree, all but async_generate (which takes no input) also refused once
 //   before BearSSL, both free and as the members basic_keypair::async_from_secret, async_generate,
 //   async_sign, async_agree and basic_public_key::async_verify, which the free ones call.
+// - HPKE wholly on BearSSL (P-256, HKDF-SHA512, AES-128-GCM, support/hpke_coverage.hpp): the
+//   suite's begin_sending, begin_receiving, seal and open in every mode, derive_from_seed, the key
+//   encapsulation's derive_from_seed, the contexts' seal, open and export_secret, the free forms,
+//   and the asynchronous forms, member and free.
 
 #include "support/timing_seam.hpp"
 
@@ -52,9 +56,11 @@
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/keypair.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include "support/hpke_coverage.hpp"
 #include "support/p256_data.hpp"
 #include "support/timing_coverage.hpp"
 
@@ -783,5 +789,9 @@ int main() {
     cover_p256_ecdh();
     cover_p256_formats();
     cover_async_p256();
+    namespace hpke = crypto::public_key_encryption::hpke;
+    webcpp::test::cover_hpke<
+        hpke::suite<hpke::key_encapsulation::p256_hkdf_sha256, hpke::key_derivation::hkdf_sha512,
+                    hpke::cipher::aes128_gcm, bearssl>>(" on bearssl");
     return webcpp::test::exit_status(boost::report_errors());
 }

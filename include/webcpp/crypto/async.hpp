@@ -118,6 +118,7 @@
 #include <webcpp/crypto/detail/heavy.hpp>
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/crypto/secret_key_encryption/aead.hpp>
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
@@ -134,8 +135,11 @@
 
 #include <array>
 #include <concepts>
+#include <cstddef>
 #include <cstdint>
+#include <functional>
 #include <span>
+#include <tuple>
 #include <type_traits>
 #include <utility>
 
@@ -1728,6 +1732,397 @@ auto curves::p256::basic_public_key<Backend>::async_verify(
                 return verify(signing_schemes::ecdsa_sha256, verification_policy, signature_value,
                               kept);
             });
+    }
+}
+
+namespace detail {
+
+/**
+ * The refusal of HPKE's asynchronous forms on a backend that completes by itself (ruling R8):
+ * WebCrypto has no HPKE, and composing one from its X25519, P-256, HKDF and AES-GCM is part B's.
+ *
+ * @tparam Backend The backend that completes by itself.
+ */
+template <class Backend>
+void refuse_hpke_on_asynchronous_backend() noexcept {
+    static_assert(dependent_false<Backend>,
+                  "webcpp::crypto: WebCrypto has no HPKE; the asynchronous HPKE calls run on a "
+                  "native backend.");
+}
+
+/**
+ * Whether a suite's key pairs or AEAD are on a backend that completes by itself.
+ *
+ * @tparam Suite The suite.
+ */
+template <class Suite>
+inline constexpr bool hpke_on_asynchronous_backend_v =
+    asynchronous_backend_v<typename hpke_backends_t<Suite>::key_backend> ||
+    asynchronous_backend_v<typename hpke_backends_t<Suite>::cipher_backend>;
+
+/**
+ * What an HPKE asynchronous call keeps of one argument until it runs the synchronous call: a
+ * view of bytes as a view (writable where the argument is), a key, an encapsulated key or a
+ * pre-shared key's views by value, and a key pair, which cannot be copied, by reference; each is
+ * the caller's until the completion.
+ *
+ * @param argument The argument.
+ * @return What is kept.
+ */
+template <class Argument>
+[[nodiscard]] auto hpke_kept(Argument& argument) noexcept {
+    using argument_type = std::remove_cv_t<Argument>;
+    if constexpr (!std::is_const_v<Argument> &&
+                  std::is_convertible_v<Argument&, std::span<std::uint8_t>>) {
+        return std::span<std::uint8_t>(argument);
+    } else if constexpr (std::is_convertible_v<Argument&, std::span<std::uint8_t const>>) {
+        return std::span<std::uint8_t const>(argument);
+    } else if constexpr (std::is_nothrow_copy_constructible_v<argument_type>) {
+        return argument_type(argument);
+    } else {
+        return std::cref(argument);
+    }
+}
+
+/**
+ * A kept argument as the synchronous call takes it: a copy of the view or value.
+ *
+ * @param kept_argument The kept argument.
+ * @return A copy.
+ */
+template <class Kept>
+[[nodiscard]] Kept hpke_unwrapped(Kept const& kept_argument) noexcept {
+    return kept_argument;
+}
+
+/**
+ * A kept key pair as the synchronous call takes it: the object its reference refers to.
+ *
+ * @param kept_argument The kept reference.
+ * @return The object.
+ */
+template <class Referred>
+[[nodiscard]] Referred& hpke_unwrapped(
+    std::reference_wrapper<Referred> const& kept_argument) noexcept {
+    return kept_argument.get();
+}
+
+/**
+ * Initiates an HPKE call whose arguments end with the completion token (design D8): the
+ * arguments before it kept (`hpke_kept`), then `synchronous_call` run on them when the operation
+ * is initiated and its result posted to `completion_executor`, as every cheap function's.
+ *
+ * @param completion_executor The executor the completion is posted to.
+ * @param synchronous_call The synchronous call, taking the kept arguments.
+ * @param arguments_then_token The synchronous call's arguments, then the completion token.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Executor, class Call, class... Arguments>
+auto hpke_complete(Executor const& completion_executor, Call synchronous_call,
+                   Arguments&&... arguments_then_token) {
+    constexpr std::size_t argument_count = sizeof...(Arguments);
+    static_assert(argument_count >= 1,
+                  "webcpp::crypto: an asynchronous HPKE call takes its completion token last.");
+    auto forwarded = std::forward_as_tuple(std::forward<Arguments>(arguments_then_token)...);
+    auto& completion_token = std::get<argument_count - 1>(forwarded);
+    return [&]<std::size_t... Index>(std::index_sequence<Index...>) {
+        // Not make_tuple, which would turn a key pair's std::reference_wrapper into a reference.
+        std::tuple<decltype(hpke_kept(std::get<Index>(forwarded)))...> kept{
+            hpke_kept(std::get<Index>(forwarded))...};
+        return complete_by_post(
+            completion_executor, completion_token,
+            [kept = std::move(kept), synchronous_call]() mutable noexcept {
+                return std::apply(
+                    [&synchronous_call](auto const&... kept_arguments) noexcept {
+                        return synchronous_call(hpke_unwrapped(kept_arguments)...);
+                    },
+                    kept);
+            });
+    }(std::make_index_sequence<argument_count - 1>{});
+}
+
+}  // namespace detail
+
+namespace public_key_encryption::hpke {
+
+/**
+ * Sets up a sender of `Suite`, asynchronously: the free form of `Suite::async_begin_sending`,
+ * which it calls with the same arguments.
+ *
+ * @tparam Suite An `hpke::suite`.
+ * @tparam Executor The executor's type, an Asio executor.
+ * @tparam Arguments One of `Suite::begin_sending`'s four argument lists, then the completion
+ * token's type.
+ * @param completion_executor The executor the completion is posted to.
+ * @param arguments_then_token `begin_sending`'s arguments, then the completion token, of
+ * signature `void(boost::system::error_code, Suite::sender_context_type)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Suite, class Executor, class... Arguments>
+    requires detail::is_hpke_suite_v<Suite>
+auto async_begin_sending(Executor const& completion_executor, Arguments&&... arguments_then_token) {
+    secure::timing_guard const timing_scope;
+    return Suite::async_begin_sending(completion_executor,
+                                      std::forward<Arguments>(arguments_then_token)...);
+}
+
+/**
+ * Sets up a recipient of `Suite`, asynchronously: the free form of
+ * `Suite::async_begin_receiving`.
+ *
+ * @tparam Suite An `hpke::suite`.
+ * @tparam Executor The executor's type, an Asio executor.
+ * @tparam Arguments One of `Suite::begin_receiving`'s four argument lists, then the completion
+ * token's type.
+ * @param completion_executor The executor the completion is posted to.
+ * @param arguments_then_token `begin_receiving`'s arguments, then the completion token, of
+ * signature `void(boost::system::error_code, Suite::recipient_context_type)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Suite, class Executor, class... Arguments>
+    requires detail::is_hpke_suite_v<Suite>
+auto async_begin_receiving(Executor const& completion_executor,
+                           Arguments&&... arguments_then_token) {
+    secure::timing_guard const timing_scope;
+    return Suite::async_begin_receiving(completion_executor,
+                                        std::forward<Arguments>(arguments_then_token)...);
+}
+
+/**
+ * Seals one message to a public key with `Suite`, asynchronously: the free form of the
+ * single-shot `Suite::async_seal`.
+ *
+ * @tparam Suite An `hpke::suite` that seals.
+ * @tparam Executor The executor's type, an Asio executor.
+ * @tparam Arguments One of `Suite::seal`'s four argument lists, then the completion token's type.
+ * @param completion_executor The executor the completion is posted to.
+ * @param arguments_then_token `seal`'s arguments, then the completion token, of signature
+ * `void(boost::system::error_code, Suite::encapsulated_key_type)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Suite, class Executor, class... Arguments>
+    requires detail::is_hpke_suite_v<Suite>
+auto async_seal(Executor const& completion_executor, Arguments&&... arguments_then_token) {
+    secure::timing_guard const timing_scope;
+    return Suite::async_seal(completion_executor, std::forward<Arguments>(arguments_then_token)...);
+}
+
+/**
+ * Opens one message with `Suite`, asynchronously: the free form of the single-shot
+ * `Suite::async_open`.
+ *
+ * @tparam Suite An `hpke::suite` that seals.
+ * @tparam Executor The executor's type, an Asio executor.
+ * @tparam Arguments One of `Suite::open`'s four argument lists, then the completion token's type.
+ * @param completion_executor The executor the completion is posted to.
+ * @param arguments_then_token `open`'s arguments, then the completion token, of signature
+ * `void(boost::system::error_code)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Suite, class Executor, class... Arguments>
+    requires detail::is_hpke_suite_v<Suite>
+auto async_open(Executor const& completion_executor, Arguments&&... arguments_then_token) {
+    secure::timing_guard const timing_scope;
+    return Suite::async_open(completion_executor, std::forward<Arguments>(arguments_then_token)...);
+}
+
+/**
+ * Seals the next message on a sender's context, asynchronously: the free form of
+ * `sender.async_seal`, which it calls with the arguments after `sender`.
+ *
+ * @tparam Executor The executor's type, an Asio executor.
+ * @tparam Suite The context's suite, deduced.
+ * @tparam CompletionToken Any completion token for the signature `void(boost::system::error_code)`.
+ * @param completion_executor The executor the completion is posted to.
+ * @param sender The sender's context, the caller's until the completion.
+ * @param associated_data Authenticated, not encrypted.
+ * @param plaintext The message.
+ * @param ciphertext `plaintext.size() + Suite::tag_size` bytes.
+ * @param completion_token The completion token, of signature `void(boost::system::error_code)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Executor, class Suite, class CompletionToken>
+auto async_seal(Executor const& completion_executor, sender_context<Suite>& sender,
+                std::span<std::uint8_t const> associated_data,
+                std::span<std::uint8_t const> plaintext, std::span<std::uint8_t> ciphertext,
+                CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    return sender.async_seal(completion_executor, associated_data, plaintext, ciphertext,
+                             std::forward<CompletionToken>(completion_token));
+}
+
+/**
+ * Opens the next message on a recipient's context, asynchronously: the free form of
+ * `recipient.async_open`, which it calls with the arguments after `recipient`.
+ *
+ * @tparam Executor The executor's type, an Asio executor.
+ * @tparam Suite The context's suite, deduced.
+ * @tparam CompletionToken Any completion token for the signature `void(boost::system::error_code)`.
+ * @param completion_executor The executor the completion is posted to.
+ * @param recipient The recipient's context, the caller's until the completion.
+ * @param associated_data The associated data of the seal.
+ * @param ciphertext The ciphertext then the tag.
+ * @param plaintext `ciphertext.size() - Suite::tag_size` bytes.
+ * @param completion_token The completion token, of signature `void(boost::system::error_code)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Executor, class Suite, class CompletionToken>
+auto async_open(Executor const& completion_executor, recipient_context<Suite>& recipient,
+                std::span<std::uint8_t const> associated_data,
+                std::span<std::uint8_t const> ciphertext, std::span<std::uint8_t> plaintext,
+                CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    return recipient.async_open(completion_executor, associated_data, ciphertext, plaintext,
+                                std::forward<CompletionToken>(completion_token));
+}
+
+/**
+ * Derives a key pair of `Suite` from a seed, asynchronously: the free form of
+ * `Suite::async_derive_from_seed`.
+ *
+ * @tparam Suite An `hpke::suite`.
+ * @tparam Executor The executor's type, an Asio executor.
+ * @tparam CompletionToken Any completion token for the signature `completion_token` states.
+ * @param completion_executor The executor the completion is posted to.
+ * @param seed The seed, the caller's until the completion.
+ * @param completion_token The completion token, of signature
+ * `void(boost::system::error_code, Suite::recipient_keypair_type)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Suite, class Executor, class CompletionToken>
+    requires detail::is_hpke_suite_v<Suite>
+auto async_derive_from_seed(Executor const& completion_executor, std::span<std::uint8_t const> seed,
+                            CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    return Suite::async_derive_from_seed(completion_executor, seed,
+                                         std::forward<CompletionToken>(completion_token));
+}
+
+}  // namespace public_key_encryption::hpke
+
+template <public_key_encryption::hpke::key_encapsulation_mechanism KeyEncapsulation,
+          public_key_encryption::hpke::key_derivation_function KeyDerivation,
+          public_key_encryption::hpke::suite_cipher Cipher, class Backend>
+template <class Executor, class... Arguments>
+auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher, Backend>::
+    async_begin_sending(Executor const& completion_executor, Arguments&&... arguments_then_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
+        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::hpke_complete(
+            completion_executor,
+            [](auto const&... setup_arguments) noexcept {
+                return suite::begin_sending(setup_arguments...);
+            },
+            std::forward<Arguments>(arguments_then_token)...);
+    }
+}
+
+template <public_key_encryption::hpke::key_encapsulation_mechanism KeyEncapsulation,
+          public_key_encryption::hpke::key_derivation_function KeyDerivation,
+          public_key_encryption::hpke::suite_cipher Cipher, class Backend>
+template <class Executor, class... Arguments>
+auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher, Backend>::
+    async_begin_receiving(Executor const& completion_executor,
+                          Arguments&&... arguments_then_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
+        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::hpke_complete(
+            completion_executor,
+            [](auto const&... setup_arguments) noexcept {
+                return suite::begin_receiving(setup_arguments...);
+            },
+            std::forward<Arguments>(arguments_then_token)...);
+    }
+}
+
+template <public_key_encryption::hpke::key_encapsulation_mechanism KeyEncapsulation,
+          public_key_encryption::hpke::key_derivation_function KeyDerivation,
+          public_key_encryption::hpke::suite_cipher Cipher, class Backend>
+template <class Executor, class... Arguments>
+auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher,
+                                        Backend>::async_seal(Executor const& completion_executor,
+                                                             Arguments&&... arguments_then_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
+        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::hpke_complete(
+            completion_executor,
+            [](auto const&... seal_arguments) noexcept { return suite::seal(seal_arguments...); },
+            std::forward<Arguments>(arguments_then_token)...);
+    }
+}
+
+template <public_key_encryption::hpke::key_encapsulation_mechanism KeyEncapsulation,
+          public_key_encryption::hpke::key_derivation_function KeyDerivation,
+          public_key_encryption::hpke::suite_cipher Cipher, class Backend>
+template <class Executor, class... Arguments>
+auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher,
+                                        Backend>::async_open(Executor const& completion_executor,
+                                                             Arguments&&... arguments_then_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
+        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::hpke_complete(
+            completion_executor,
+            [](auto const&... open_arguments) noexcept { return suite::open(open_arguments...); },
+            std::forward<Arguments>(arguments_then_token)...);
+    }
+}
+
+template <public_key_encryption::hpke::key_encapsulation_mechanism KeyEncapsulation,
+          public_key_encryption::hpke::key_derivation_function KeyDerivation,
+          public_key_encryption::hpke::suite_cipher Cipher, class Backend>
+template <class Executor, class CompletionToken>
+auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher, Backend>::
+    async_derive_from_seed(Executor const& completion_executor, std::span<std::uint8_t const> seed,
+                           CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
+        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::complete_by_post(completion_executor, completion_token, [seed]() noexcept {
+            return suite::derive_from_seed(seed);
+        });
+    }
+}
+
+template <class Suite>
+template <class Executor, class CompletionToken>
+auto public_key_encryption::hpke::sender_context<Suite>::async_seal(
+    Executor const& completion_executor, std::span<std::uint8_t const> associated_data,
+    std::span<std::uint8_t const> plaintext, std::span<std::uint8_t> ciphertext,
+    CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::hpke_on_asynchronous_backend_v<Suite>) {
+        detail::refuse_hpke_on_asynchronous_backend<typename Suite::backend_type>();
+    } else {
+        return detail::complete_by_post(completion_executor, completion_token,
+                                        [this, associated_data, plaintext, ciphertext]() noexcept {
+                                            return seal(associated_data, plaintext, ciphertext);
+                                        });
+    }
+}
+
+template <class Suite>
+template <class Executor, class CompletionToken>
+auto public_key_encryption::hpke::recipient_context<Suite>::async_open(
+    Executor const& completion_executor, std::span<std::uint8_t const> associated_data,
+    std::span<std::uint8_t const> ciphertext, std::span<std::uint8_t> plaintext,
+    CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::hpke_on_asynchronous_backend_v<Suite>) {
+        detail::refuse_hpke_on_asynchronous_backend<typename Suite::backend_type>();
+    } else {
+        return detail::complete_by_post(completion_executor, completion_token,
+                                        [this, associated_data, ciphertext, plaintext]() noexcept {
+                                            return open(associated_data, ciphertext, plaintext);
+                                        });
     }
 }
 

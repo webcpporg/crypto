@@ -11,8 +11,9 @@
  formats, `crypto_kx`, boxes and sealed boxes), `ciphers/aes256_gcm.hpp`, whose `aes128_gcm` and
  `aes256_gcm` name AES-GCM's default backend, `ciphers/aes_block.hpp`, whose `aes256<>` names the
  block cipher's, `ciphers/chacha20_poly1305.hpp` and `secret_key_encryption/secretbox.hpp`, whose
- AEADs and secret boxes name libsodium, and `curves/p256.hpp` with its key formats, whose key pairs
- name BearSSL: a program that does not link the default names another in the type, as
+ AEADs and secret boxes name libsodium, `curves/p256.hpp` with its key formats, whose key pairs
+ name BearSSL, and `public_key_encryption/hpke.hpp`, RFC 9180's HPKE, whose suites take each
+ family's default: a program that does not link the default names another in the type, as
  `ciphers::gcm<ciphers::aes256<backends::openssl>>` on WebAssembly or
  `ciphers::chacha20_poly1305<backends::bearssl>`, or, for the original ChaCha20-Poly1305,
  XChaCha20-Poly1305 and the secret boxes, which libsodium alone has, links libsodium.
@@ -37,6 +38,7 @@
 #include <webcpp/crypto/factories.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/keypair.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/crypto/random_device.hpp>  // lint-world: the system's entropy, a purpose of crypto
 #include <webcpp/crypto/secret_key_encryption/aead.hpp>
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>

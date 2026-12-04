@@ -262,9 +262,9 @@ if [ os.environ RUNNER_ENVIRONMENT ] = github-hosted
 {
     DUDECT += <define>WEBCPP_TEST_DUDECT_UNJUDGED ;
 }
-# On wasip2, hash's Base58Check secret decode (base58_decode) is measured and
-# printed but not judged: an open finding of codecs' secret base58 conversion
-# under wasmtime, which dudect_test.cpp's header describes.
+# On a WASI target every case of dudect_bearssl is measured and printed but
+# none is judged, by the owner's decision of 2026-12-04: under wasmtime their
+# timing follows the runner's processor (dudect_test.cpp, unjudged_here).
 webcpp.run dudect_bearssl : dudect_test.cpp
   : <library>/third_party//bearssl <library>/third_party//ctaes
     <library>/webcpp/hash//base58_with_checksum $(DUDECT)

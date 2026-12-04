@@ -48,6 +48,10 @@
 // - crypto_kx, kx_keypair: from_keypair, derive_from_seed, generate, client_session_keys,
 //   server_session_keys, each of a moved-from key pair too where it applies; keypair and
 //   public_key, which call no backend and enter none.
+// - HPKE on libsodium alone (X25519, HKDF-SHA256, ChaCha20-Poly1305, support/hpke_coverage.hpp):
+//   the suite's begin_sending, begin_receiving, seal and open in every mode, derive_from_seed, the
+//   key encapsulation's derive_from_seed, the contexts' seal, open and export_secret, the free
+//   forms, and the asynchronous forms, member and free.
 
 #include "support/timing_seam.hpp"
 
@@ -64,6 +68,7 @@
 #include <webcpp/crypto/key_exchange/kx.hpp>
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
@@ -71,6 +76,7 @@
 #include <webcpp/hash/algorithms.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include "support/hpke_coverage.hpp"
 #include "support/timing_coverage.hpp"
 
 #include <webcpp/asio/io_context.hpp>
@@ -437,6 +443,10 @@ void cover_boxes() {
         crypto::public_key_encryption::basic_box<crypto::families::box_xchacha20poly1305, sodium>>(
         "box_xchacha20poly1305");
     cover_sealed_box();
+    namespace hpke = crypto::public_key_encryption::hpke;
+    webcpp::test::cover_hpke<
+        hpke::suite<hpke::key_encapsulation::x25519_hkdf_sha256, hpke::key_derivation::hkdf_sha256,
+                    hpke::cipher::chacha20_poly1305, sodium>>(" on sodium");
 }
 
 // ---------------------------------------------------------------------------------------------

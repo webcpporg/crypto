@@ -43,7 +43,11 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/factories.hpp crypto/detail/asynchronous.hpp
   crypto/detail/signature.hpp crypto/detail/curve_of.hpp
   crypto/detail/format_members.hpp crypto/formats.hpp
-  crypto/detail/bearssl_i31.hpp ;
+  crypto/detail/bearssl_i31.hpp
+  crypto/public_key_encryption/hpke.hpp
+  crypto/public_key_encryption/hpke/key_derivation.hpp
+  crypto/public_key_encryption/hpke/key_encapsulation.hpp
+  crypto/public_key_encryption/hpke/context.hpp ;
 # detail/heavy.hpp compiles alone only with webcpp::asio, which it includes
 # where the build has threads; async.hpp, which includes it, only with
 # webcpp::asio on every target.
@@ -175,6 +179,12 @@ crypto-run async_gcm_openssl : async_gcm_test.cpp
 # never inline, a wrong tag, a refused key.
 crypto-run async_aead : async_aead_test.cpp
   : <library>/third_party//sodium <library>/webcpp/asio//asio ;
+# HPKE's asynchronous forms on libsodium (X25519, ChaCha20-Poly1305) and on
+# BearSSL (P-256, AES-128-GCM), every target: setups, contexts and single-shot
+# calls in a coroutine, member and free, never inline, errors.
+crypto-run hpke_async : hpke_async_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/asio//asio ;
 # Ed25519's and X25519's asynchronous functions on libsodium, every target:
 # RFC 8032's and RFC 7748's cases, a changed byte, a generated key pair, a
 # refused seed, a weak peer key, a coroutine.
@@ -842,6 +852,11 @@ crypto-run chacha_wycheproof_sodium : chacha_wycheproof_sodium_test.cpp
   : <library>/third_party//sodium <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
 crypto-run allocation_sodium : allocation_sodium_test.cpp : <library>/third_party//sodium ;
+# HPKE allocates nothing on libsodium and BearSSL, every suite, and caps no
+# input: long inputs round-trip and match webcpp::hash's HKDF on the joined
+# labeled inputs.
+crypto-run hpke_allocation : hpke_allocation_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl ;
 
 # libsodium's boxes, its default on every target: crypto_secretbox and its
 # XChaCha20 twin, secret_key_encryption's, libsodium's cases, its detached
@@ -855,6 +870,33 @@ crypto-run allocation_sodium : allocation_sodium_test.cpp : <library>/third_part
 # alone and refused, the output zeroed, otherwise.
 crypto-run secretbox_sodium : secretbox_sodium_test.cpp : <library>/third_party//sodium ;
 crypto-run box_sodium : box_sodium_test.cpp : <library>/third_party//sodium ;
+
+# HPKE (RFC 9180) against the CFRG test vectors, every entry of the suites
+# crypto has, on every target: on the default backends of X25519, P-256,
+# AES-GCM and ChaCha20-Poly1305, and with BearSSL's AEADs (P-256 wholly on
+# BearSSL, X25519 on libsodium beside BearSSL's AEAD).
+crypto-run hpke_vectors_default : hpke_vectors_default_test.cpp
+  : <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+    <library>/webcpp/crypto//gcm-default
+    <library>/webcpp/crypto//chacha20_poly1305-default
+    <library>/third_party//hpke <library>/webcpp//boost_json ;
+crypto-run hpke_vectors_bearssl : hpke_vectors_bearssl_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/third_party//hpke <library>/webcpp//boost_json ;
+# HPKE against OpenSSL's OSSL_HPKE_* within OpenSSL's limits, every suite and
+# mode, both directions, the same encapsulated key and ciphertexts for the
+# same ephemeral seed, where the superproject builds OpenSSL.
+crypto-run hpke_openssl : hpke_openssl_test.cpp
+  : <library>/webcpp/crypto//openssl <library>/third_party//sodium
+    <library>/third_party//bearssl
+  : native wasip2 wasip3 ;
+# HPKE's four modes, single-shot calls, free forms, refusals, minimum lengths,
+# sequence limit and Marmot's recovery key, on the default backends, on every
+# target.
+crypto-run hpke : hpke_test.cpp
+  : <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+    <library>/webcpp/crypto//gcm-default
+    <library>/webcpp/crypto//chacha20_poly1305-default ;
 
 # ChaCha20-Poly1305 on BearSSL, on every target, and on OpenSSL, on native,
 # wasip2 and wasip3: every check of support/aead_checks.hpp against RFC 8439's
@@ -922,6 +964,19 @@ crypto-run agreement_chacha_portable_emscripten : agreement_chacha_portable_test
   : <library>/third_party//sodium <library>/third_party//bearssl
     <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE
   : emscripten ;
+
+# RFC 9001 Appendix A.1 to A.4, QUIC version 1's packet protection
+# (support/quic_rfc9001.hpp; the change rfc9001-tests): the Initial keys
+# through webcpp::hash's HKDF, both Initial packets protected and unprotected,
+# a tampered one refused, the Retry integrity tag. On OpenSSL for AES-128-GCM
+# and the header protection's block; on BearSSL, which has no block cipher,
+# with ctaes for it; and on the defaults, aes128_gcm and aes128<>.
+crypto-run quic_rfc9001_openssl : quic_rfc9001_openssl_test.cpp
+  : <library>/webcpp/crypto//openssl : native wasip2 wasip3 ;
+crypto-run quic_rfc9001_bearssl : quic_rfc9001_bearssl_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//ctaes ;
+crypto-run quic_rfc9001_default : quic_rfc9001_default_test.cpp
+  : <library>/webcpp/crypto//gcm-default <library>/webcpp/crypto//aes_block-default ;
 
 # <windows.h> before and after every public header (spec sections 2.2 and 8.6),
 # with every backend linked: on MSVC (the CI's msvc lanes) the headers beside a

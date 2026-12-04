@@ -98,8 +98,8 @@ and signatures, X25519's key pairs and agreement, and the conversion between
 them (<<crypto-ed25519>>, <<crypto-x25519>>);
 * `webcpp::crypto::curves::p256`: key pairs, ECDSA, ECDH and the encodings on
 P-256 (<<crypto-p256>>);
-* `webcpp::crypto::public_key_encryption`: `box`, `box_xchacha20poly1305` and
-`sealed_box` (<<crypto-public-key-encryption>>);
+* `webcpp::crypto::public_key_encryption`: `box`, `box_xchacha20poly1305`,
+`sealed_box` and RFC 9180's HPKE, `hpke::suite` (<<crypto-public-key-encryption>>);
 * `webcpp::crypto::key_exchange`: `kx_keypair`, libsodium's `crypto_kx`
 (<<crypto-key-exchange>>);
 * `webcpp::crypto::backends`: the backends (<<crypto-backends>>).

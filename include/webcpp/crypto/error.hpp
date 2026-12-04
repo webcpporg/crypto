@@ -108,6 +108,11 @@ enum class error : int {
     invalid_encoding = 19,
     /** A KEM or RSA ciphertext of another size than the key's. */
     invalid_ciphertext_size = 20,
+    /**
+     * An HPKE context has sealed or opened as many messages as its nonce allows: its 64-bit
+     * sequence number reached 2^64 - 1 (RFC 9180's `MessageLimitReachedError`).
+     */
+    message_limit_reached = 21,
 };
 
 namespace detail {
@@ -145,6 +150,8 @@ inline const char* message_of(int error_value) noexcept {
         case error::invalid_padding: return "the padding is not valid";
         case error::invalid_encoding: return "the encoding does not decode";
         case error::invalid_ciphertext_size: return "the ciphertext is not of the key's size";
+        case error::message_limit_reached:
+            return "the context has sealed or opened as many messages as its nonce allows";
     }
     return "unknown webcpp.crypto error";
 }

@@ -51,6 +51,7 @@
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/key_exchange/kx.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
@@ -1107,6 +1108,110 @@ int base58_with_checksum_path() {
            traced_and_equal(decoded->view(), plain_payload, "Base58Check's secret decode");
 }
 
+/**
+ * HPKE (RFC 9180) on one suite (design B6), in base and auth_psk mode: the recipient's and the
+ * sender's key pairs made from secret bytes, their public keys marked public (they are
+ * published); the pre-shared key, the plaintext and the ephemeral seed secret (the sender is set up
+ * through the test seam, so that the ephemeral key pair is derived from a secret seed rather than
+ * drawn from the system's generator, which the checker does not mark). The ciphertext and the
+ * export are traced; the encapsulated key, which travels in clear, is marked public before the
+ * recipient reads it; the setups' verdicts and the open's must be public: the library marks the
+ * one verdict HPKE adds, P-256's candidate scalar's, and the curves and the AEAD theirs.
+ *
+ * @tparam Suite The suite: X25519 with ChaCha20-Poly1305 on libsodium, or P-256 with AES-128-GCM
+ * on BearSSL.
+ */
+template <class Checker, class Suite>
+int hpke_path(char const* what) {
+    namespace hpke = crypto::public_key_encryption::hpke;
+    using access = crypto::detail::hpke_access;
+    std::array<std::uint8_t, 32> recipient_secret{};
+    std::array<std::uint8_t, 32> sender_secret{};
+    std::array<std::uint8_t, 32> psk_key{};
+    std::array<std::uint8_t, 32> ephemeral_seed{};
+    std::array<std::uint8_t, 64> plaintext{};
+    recipient_secret.fill(0x42);
+    sender_secret.fill(0x24);
+    psk_key.fill(0x55);
+    ephemeral_seed.fill(0x66);
+    plaintext.fill(0x17);
+    Checker::mark_secret(recipient_secret);
+    Checker::mark_secret(sender_secret);
+    Checker::mark_secret(psk_key);
+    Checker::mark_secret(ephemeral_seed);
+    Checker::mark_secret(plaintext);
+    std::array<std::uint8_t, 4> const psk_id{'p', 's', 'k', '1'};
+    std::array<std::uint8_t, 4> const info{'i', 'n', 'f', 'o'};
+    hpke::pre_shared_key const pre_shared_key{.key = psk_key, .id = psk_id};
+    auto const recipient = Suite::recipient_keypair_type::from_secret(recipient_secret);
+    auto const sender = Suite::sender_keypair_type::from_secret(sender_secret);
+    // Not const: the mark changes the object in the checker's shadow, so it is read again.
+    bool made = recipient.has_value() && sender.has_value();  // NOLINT(misc-const-correctness)
+    Checker::verdict(made);
+    if (!made) {
+        return check(false, what);
+    }
+    // The public keys are published.
+    auto recipient_public_key = recipient->public_key();
+    auto sender_public_key = sender->public_key();
+    if (!recipient_public_key || !sender_public_key) {
+        return check(false, what);
+    }
+    Checker::mark_public(bytes_of(*recipient_public_key));
+    Checker::mark_public(bytes_of(*sender_public_key));
+    int failures = 0;
+    for (bool const authenticated : {false, true}) {
+        auto sending = access::begin_sending_with_ephemeral_seed<Suite>(
+            ephemeral_seed, *recipient_public_key, info, authenticated ? &pre_shared_key : nullptr,
+            authenticated ? &*sender : nullptr);
+        // Not const: the mark changes the object in the checker's shadow, so it is read again.
+        bool sent = sending.has_value();  // NOLINT(misc-const-correctness)
+        Checker::verdict(sent);
+        if (!sent) {
+            return failures + check(false, what);
+        }
+        std::array<std::uint8_t, 64 + Suite::tag_size> ciphertext{};
+        bool const sealed = sending->seal(info, plaintext, ciphertext).has_value();
+        auto const exported = sending->template export_secret<32>(info);
+        failures += check(sealed && carries_mark<Checker>(ciphertext) && exported.has_value() &&
+                              carries_mark<Checker>(exported->bytes()),
+                          what);
+        // The encapsulated key travels in clear.
+        auto const encapsulated_key = sending->encapsulated_key();
+        Checker::mark_public(bytes_of(encapsulated_key));
+        auto receiving = authenticated ? Suite::begin_receiving(encapsulated_key, *recipient, info,
+                                                                pre_shared_key, *sender_public_key)
+                                       : Suite::begin_receiving(encapsulated_key, *recipient, info);
+        // Not const: the mark changes the object in the checker's shadow, so it is read again.
+        bool received = receiving.has_value();  // NOLINT(misc-const-correctness)
+        Checker::verdict(received);
+        if (!received) {
+            return failures + check(false, what);
+        }
+        std::array<std::uint8_t, 64> opened{};
+        // Not const: the mark changes the object in the checker's shadow, so it is read again.
+        bool opened_verdict =  // NOLINT(misc-const-correctness)
+            receiving->open(info, ciphertext, opened).has_value();
+        Checker::verdict(opened_verdict);
+        failures += check(opened_verdict && carries_mark<Checker>(opened), what);
+    }
+    return failures;
+}
+
+/** HPKE's two paths, one per key encapsulation (design B6). */
+template <class Checker>
+int hpke_paths() {
+    namespace hpke = crypto::public_key_encryption::hpke;
+    return hpke_path<Checker, hpke::suite<hpke::key_encapsulation::x25519_hkdf_sha256,
+                                          hpke::key_derivation::hkdf_sha256,
+                                          hpke::cipher::chacha20_poly1305, sodium>>(
+               "HPKE, X25519 and ChaCha20-Poly1305 on libsodium") +
+           hpke_path<Checker, hpke::suite<hpke::key_encapsulation::p256_hkdf_sha256,
+                                          hpke::key_derivation::hkdf_sha256,
+                                          hpke::cipher::aes128_gcm, crypto::backends::bearssl>>(
+               "HPKE, P-256 and AES-128-GCM on BearSSL");
+}
+
 /** Every path above, on the checker: the number of failed checks. */
 template <class Checker>
 int common_paths() {
@@ -1136,7 +1241,8 @@ int common_paths() {
                                    crypto::families::box_xchacha20poly1305, sodium>>(
                "box_xchacha20poly1305 on libsodium") +
            sodium_sealed_box<Checker>() + sodium_kx<Checker>() + secp256k1_paths<Checker>() +
-           bearssl_p256_paths<Checker>() + base58_with_checksum_path<Checker>();
+           bearssl_p256_paths<Checker>() + base58_with_checksum_path<Checker>() +
+           hpke_paths<Checker>();
 }
 
 }  // namespace webcpp::test::constant_time

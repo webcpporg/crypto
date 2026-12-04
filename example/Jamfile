@@ -189,6 +189,11 @@ webcpp.example file_share.cpp
     <library>/webcpp/crypto//sealed_box-default
     <library>/webcpp/crypto//x25519-default ;
 
+# HPKE in base mode with MLS's suite 0x0001 on the defaults: two messages
+# sealed to a derived key pair, opened in order, and an exported secret.
+webcpp.example hpke_base.cpp
+  : <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//gcm-default ;
+
 # Two people's boxes from each other's X25519 public keys, on the defaults.
 webcpp.example box_messages.cpp
   : <library>/webcpp/crypto//box_xsalsa20poly1305-default

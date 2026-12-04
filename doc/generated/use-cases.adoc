@@ -257,6 +257,14 @@
 `+/webcpp/crypto//sealed_box-default+`
 |<<crypto-sealed-box,[.keep]`+file_share.cpp+`>>
 
+|Encrypt to a public key as RFC 9180 says, byte for byte, as MLS's Welcome and UpdatePath and Marmot's backups do
+|In `+public_key_encryption::hpke+`: `+suite<...>::begin_sending+`, `+begin_receiving+`, `+seal+`, `+open+`, `+derive_from_seed+`; the contexts' `+seal+`, `+open+` and `+export_secret+`
+|the defaults of X25519, P-256, AES-GCM and ChaCha20-Poly1305
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//x25519-default+` +
+`+/webcpp/crypto//gcm-default+`
+|<<crypto-hpke,[.keep]`+hpke_base.cpp+`>>
+
 |Share a file with someone known only by a public key, as a file-sharing app does
 |`+secret_key_encryption::secretbox<>+` for the file under a key drawn for it, `+public_key_encryption::sealed_box::seal+` for that key
 |libsodium

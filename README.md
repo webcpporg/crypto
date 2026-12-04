@@ -30,8 +30,10 @@ MSVC), wasip2, wasip3 and Emscripten.
   and PKCS#8, `formats::pem`, codecs' armor over the DER with its label in its type, each decoded
   strictly, and an input past a format's bound refused as `codecs::error::input_too_long`.
 - `webcpp::crypto::public_key_encryption`: NaCl's and libsodium's boxes between two key pairs
-  (`box`, `box_xchacha20poly1305`), refusing a peer key of small order, and sealed boxes
-  (`sealed_box`), anonymous encryption to a public key.
+  (`box`, `box_xchacha20poly1305`), refusing a peer key of small order, sealed boxes
+  (`sealed_box`), anonymous encryption to a public key, and RFC 9180's HPKE
+  (`hpke::suite`), composed from X25519 or P-256, webcpp::hash's HKDF and AES-GCM or
+  ChaCha20-Poly1305, in its four modes, as MLS and Marmot use it.
 - `webcpp::crypto::key_exchange`: `kx_keypair`, libsodium's `crypto_kx`, a session key for each
   direction of a client and a server.
 

@@ -59,6 +59,8 @@ the format allows. An input longer than the pair's bound is codecs'
 `input_too_long`, not this. A `raw` or a `der` gives the key's or the signature's own error, and the
 armor's own faults are codecs' (below).
 |20 |`invalid_ciphertext_size` |A KEM or RSA ciphertext of another size than the key's.
+|21 |`message_limit_reached` |An HPKE context has sealed or opened as many messages as its nonce
+allows: its 64-bit sequence number reached 2^64^ - 1 (RFC 9180's `MessageLimitReachedError`).
 |===
 
 A value that `error` does not define

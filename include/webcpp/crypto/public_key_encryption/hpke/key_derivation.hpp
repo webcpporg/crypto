@@ -13,7 +13,7 @@
  `hash::hkdf_extract` and `hash::hkdf_expand` as pieces, so that no input is copied, capped or
  allocated (design D4, ruling R1). It calls no backend of crypto's.
 
- @see "HPKE", in the guide.
+ @see "HPKE (RFC 9180)", in the guide.
 */
 #ifndef WEBCPP_CRYPTO_PUBLIC_KEY_ENCRYPTION_HPKE_KEY_DERIVATION_HPP
 #define WEBCPP_CRYPTO_PUBLIC_KEY_ENCRYPTION_HPKE_KEY_DERIVATION_HPP

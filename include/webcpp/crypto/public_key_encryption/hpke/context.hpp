@@ -14,7 +14,7 @@
  64-bit sequence number that no member reads or sets. It is move-only, since a copy would reuse
  nonces, and wipes its secrets when it is moved from or destroyed (design D6).
 
- @see "HPKE", in the guide.
+ @see "HPKE (RFC 9180)", in the guide.
 */
 #ifndef WEBCPP_CRYPTO_PUBLIC_KEY_ENCRYPTION_HPKE_CONTEXT_HPP
 #define WEBCPP_CRYPTO_PUBLIC_KEY_ENCRYPTION_HPKE_CONTEXT_HPP

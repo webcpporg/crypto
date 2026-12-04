@@ -33,7 +33,7 @@
  // sender->encapsulated_key() goes to the recipient with each sender->seal(...)'s output.
  @endcode
 
- @see "HPKE", in the guide.
+ @see "HPKE (RFC 9180)", in the guide.
 */
 #ifndef WEBCPP_CRYPTO_PUBLIC_KEY_ENCRYPTION_HPKE_HPP
 #define WEBCPP_CRYPTO_PUBLIC_KEY_ENCRYPTION_HPKE_HPP

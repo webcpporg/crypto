@@ -15,7 +15,7 @@
  is the typed keys': a P-256 point is on the curve when it is made, and an X25519 agreement that
  is all zero is `weak_public_key`.
 
- @see "HPKE", in the guide.
+ @see "HPKE (RFC 9180)", in the guide.
 */
 #ifndef WEBCPP_CRYPTO_PUBLIC_KEY_ENCRYPTION_HPKE_KEY_ENCAPSULATION_HPP
 #define WEBCPP_CRYPTO_PUBLIC_KEY_ENCRYPTION_HPKE_KEY_ENCAPSULATION_HPP

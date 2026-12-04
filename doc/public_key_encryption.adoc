@@ -275,7 +275,7 @@ length: the labeled HKDF reads them in place as pieces of webcpp::hash's HKDF.
 MLS puts the serialized group context, kilobytes for a Welcome, into the
 application info; OpenSSL's HPKE caps it at 1,024 bytes, and a pre-shared key,
 its id (a C string) and an export's purpose at 66. Nothing is allocated on the
-C++ heap.
+{cpp} heap.
 
 *The four forms.* Every operation that calls a backend has a member, a free
 function in `hpke` (`hpke::begin_sending<Suite>(...)`, `hpke::seal<Suite>(...)`,

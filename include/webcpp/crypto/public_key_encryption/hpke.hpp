@@ -626,7 +626,6 @@ public:
      * them (design B2).
      *
      * @tparam Arguments The arguments' types.
-     * @param arguments The arguments.
      * @return Never: the build stops.
      */
     template <class... Arguments>
@@ -755,7 +754,6 @@ public:
      * them (design B2).
      *
      * @tparam Arguments The arguments' types.
-     * @param arguments The arguments.
      * @return Never: the build stops.
      */
     template <class... Arguments>
@@ -898,7 +896,6 @@ public:
      * (design B2, D7).
      *
      * @tparam Arguments The arguments' types.
-     * @param arguments The arguments.
      * @return Never: the build stops.
      */
     template <class... Arguments>
@@ -1054,7 +1051,6 @@ public:
      * build with the message that lists the four, or that says an export-only suite only exports.
      *
      * @tparam Arguments The arguments' types.
-     * @param arguments The arguments.
      * @return Never: the build stops.
      */
     template <class... Arguments>

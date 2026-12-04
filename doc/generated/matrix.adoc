@@ -221,6 +221,16 @@
 |native, wasip2, wasip3, emscripten
 |`+box_sodium+`, `+allocation_sodium+`
 
+|`+public_key_encryption::hpke::suite+`
+|BearSSL
+|native, wasip2, wasip3, emscripten
+|`+hpke_vectors_bearssl+`, `+hpke_async+`, `+hpke_allocation+`, `+timing_coverage_bearssl+`
+
+|`+public_key_encryption::hpke::suite+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+hpke_vectors_default+`, `+hpke+`, `+hpke_async+`, `+hpke_allocation+`, `+timing_coverage_sodium+`
+
 |`+curves::secp256k1::recover+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
@@ -498,6 +508,12 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 |libsodium
+
+|`+public_key_encryption::hpke::suite+`
+|BearSSL, libsodium
+|BearSSL, libsodium
+|BearSSL, libsodium
+|BearSSL, libsodium
 
 |`+curves::secp256k1::recover+`
 |libsecp256k1

@@ -170,6 +170,10 @@ extern int const encrypt;
 #include <webcpp/crypto/key_exchange/kx.hpp>
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke/context.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke/key_derivation.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke/key_encapsulation.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
 #include <webcpp/crypto/random_device.hpp>
 #include <webcpp/crypto/secret_key_encryption/aead.hpp>

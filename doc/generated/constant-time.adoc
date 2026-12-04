@@ -55,8 +55,8 @@
 
 |no backend
 |webcpp::secure's `+secure::constant_time_equal+`, which crypto's code calls, is constant time in the contents: every byte is read, no branch and no index depends on one
-|Valgrind's memcheck (Linux): `+secure::constant_time_equal+`, `+is_all_zero+` and the wipe of `+secure::secret<N>+`; MemorySanitizer (Linux, clang): `+secure::constant_time_equal+`, `+is_all_zero+` and the wipe of `+secure::secret<N>+`; dudect (judged; on a runner GitHub hosts, by two of three runs): `+secure::constant_time_equal+`
-|dudect (judged; on a runner GitHub hosts, by two of three runs): `+secure::constant_time_equal+`
+|Valgrind's memcheck (Linux): `+secure::constant_time_equal+`, `+is_all_zero+` and the wipe of `+secure::secret<N>+`, HPKE's composition, `+public_key_encryption::hpke+`: its key schedule over webcpp::hash's HKDF, the setups in base and auth_psk mode, seal, open and export, on X25519 with ChaCha20-Poly1305 (libsodium) and P-256 with AES-128-GCM (BearSSL); MemorySanitizer (Linux, clang): `+secure::constant_time_equal+`, `+is_all_zero+` and the wipe of `+secure::secret<N>+`, HPKE's composition, `+public_key_encryption::hpke+`: its key schedule over webcpp::hash's HKDF, the setups in base and auth_psk mode, seal, open and export, on X25519 with ChaCha20-Poly1305 (libsodium) and P-256 with AES-128-GCM (BearSSL); dudect (judged; on a runner GitHub hosts, by two of three runs): `+secure::constant_time_equal+`, HPKE's composition, `+public_key_encryption::hpke+`: its key schedule over webcpp::hash's HKDF, the setups in base and auth_psk mode, seal, open and export, on X25519 with ChaCha20-Poly1305 (libsodium) and P-256 with AES-128-GCM (BearSSL)
+|dudect (judged; on a runner GitHub hosts, by two of three runs): `+secure::constant_time_equal+`, HPKE's composition, `+public_key_encryption::hpke+`: its key schedule over webcpp::hash's HKDF, the setups in base and auth_psk mode, seal, open and export, on X25519 with ChaCha20-Poly1305 (libsodium) and P-256 with AES-128-GCM (BearSSL)
 |not measured yet
 |not measured yet
 |===

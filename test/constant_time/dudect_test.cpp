@@ -16,7 +16,13 @@
 // hash's design D4) is measured against its text: two fixed texts of one length, two compressed
 // WIF keys of Bitcoin Core's key_io_valid.json, decoded into a codecs::secret_bytes, codecs'
 // constant-time conversion, with its A/A control (base58_decode_aa); on wasip2 the decode is
-// printed and not judged, an open finding. `--case <name>` measures one case alone.
+// printed and not judged, an open finding. HPKE's key schedule (case hpke_key_schedule, design
+// B6), the composition HPKE adds to its curves and AEADs, which their own cases measure: RFC
+// 9180's KeySchedule of a P-256, HKDF-SHA256 and AES-128-GCM suite on BearSSL in auth_psk mode,
+// its labeled HKDF over pieces (webcpp::hash's) and the AEAD keyed from it, against the shared
+// secret (all zero, against random ones), the pre-shared key and the info fixed; with its A/A
+// control (hpke_key_schedule_aa), both classes the all-zero secret. `--case <name>` measures one
+// case alone.
 
 #include "dudect.hpp"
 
@@ -26,6 +32,7 @@
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/hash/base58_with_checksum.hpp>
 #include <webcpp/secure/constant_time_equal.hpp>
@@ -179,6 +186,56 @@ bool measure_p256(test::case_results& results, test::case_selection const& selec
 }
 
 /**
+ * Times HPKE's key schedule against its shared secret (case hpke_key_schedule): all zero, against
+ * random ones, the info, the pre-shared key and its id fixed; and its A/A control
+ * (hpke_key_schedule_aa), both classes the all-zero secret, prepared by the same instructions. The
+ * schedule computes two labeled extracts of public inputs, the secret's extract under the shared
+ * secret, three labeled expands under it, and keys the AEAD.
+ * @param results Where each case measured is recorded.
+ * @param selection The cases to measure.
+ */
+void measure_hpke(test::case_results& results, test::case_selection const& selection) {
+    namespace hpke = webcpp::crypto::public_key_encryption::hpke;
+    using suite =
+        hpke::suite<hpke::key_encapsulation::p256_hkdf_sha256, hpke::key_derivation::hkdf_sha256,
+                    hpke::cipher::aes128_gcm, webcpp::crypto::backends::bearssl>;
+    // A schedule takes about 20 microseconds natively: a tenth of the AEADs' measurements.
+    constexpr std::size_t hpke_count = count / 10;
+    std::array<std::uint8_t, 32> const zero{};
+    std::array<std::uint8_t, 32> shared_secret{};
+    std::array<std::uint8_t, 32> psk_key{};
+    psk_key.fill(0x55);
+    std::array<std::uint8_t, 4> const psk_id{'p', 's', 'k', '1'};
+    std::array<std::uint8_t, 4> const info{'i', 'n', 'f', 'o'};
+    auto const schedule = [&] {
+        auto values = webcpp::crypto::detail::hpke_key_schedule<suite>(0x03, shared_secret, info,
+                                                                       psk_key, psk_id);
+        auto const core = webcpp::crypto::detail::hpke_context_core<suite>::from_schedule(*values);
+        static_cast<void>(core);
+    };
+    if (selection.runs("hpke_key_schedule")) {
+        auto const schedule_t = test::twice(
+            hpke_count,
+            [&](int which, auto& generator) {
+                test::choose(which, generator, zero, shared_secret);
+            },
+            schedule);
+        results.record("hpke_key_schedule", "HPKE key schedule", schedule_t, true,
+                       {{"shared_secret", shared_secret.data()}, {"psk", psk_key.data()}});
+    }
+    if (selection.runs("hpke_key_schedule_aa")) {
+        auto const control_t = test::twice(
+            hpke_count,
+            [&](int which, auto& generator) {
+                test::choose<true>(which, generator, zero, shared_secret);
+            },
+            schedule);
+        results.record("hpke_key_schedule_aa", "HPKE key schedule A/A", control_t, true,
+                       {{"shared_secret", shared_secret.data()}, {"psk", psk_key.data()}});
+    }
+}
+
+/**
  * Times hash's Base58Check's secret decode of a WIF key's text into a codecs::secret_bytes (case
  * base58_decode), the two classes two fixed texts of one length, both valid: two compressed WIF
  * keys of Bitcoin Core's key_io_valid.json on the main chain, whose payloads are 34 bytes; and its
@@ -271,6 +328,8 @@ int main(int argc, char** argv) {
                                                  "p256_ecdh_x",
                                                  "base58_decode",
                                                  "base58_decode_aa",
+                                                 "hpke_key_schedule",
+                                                 "hpke_key_schedule_aa",
                                              });
     if (!selection) {
         return 2;
@@ -325,6 +384,8 @@ int main(int argc, char** argv) {
     if (!measure_base58(results, *selection)) {
         return 1;
     }
+
+    measure_hpke(results, *selection);
 
     results.print();
     return test::verdict(results.passes());

@@ -7,7 +7,8 @@
 // dudect.hpp's statistics, its class-blind preparation, its argument parser and its lines, on
 // synthetic data and without timing anything: the largest |t| with its cropping and the classes'
 // counts and means there, the A/A control's preparation and that of two fixed inputs, `--case`, and
-// the exact text of a case line, its evidence and its addresses, which the CI's judge reads.
+// the exact text of a case line, its evidence and its addresses, which the CI's judge reads, and a
+// program that judges none of its cases where it runs.
 
 #include "dudect.hpp"
 
@@ -19,6 +20,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iostream>
 #include <optional>
 #include <random>
 #include <sstream>
@@ -241,6 +243,38 @@ void report_case_format() {
     BOOST_TEST_EQ(written.str(), high_lines + "dudect case=equal t=3.00 threshold=10 judged=yes\n");
 }
 
+/**
+ * Results of a program that judges no case where it runs (dudect_bearssl on a WASI target): each
+ * case is printed `judged=no` whatever its own flag, so that the CI's judge measures none again,
+ * and a case over the threshold does not fail the program; results made without a reason judge
+ * each case by its own flag.
+ */
+void unjudged_program() {
+    test::t_statistic const high{
+        .t = 150.0,
+        .crop = -1,
+        .limit_ns = 200.0,
+        .classes =
+            {
+                test::class_summary{.count = 10, .mean_ns = 100.0},
+                test::class_summary{.count = 12, .mean_ns = 101.0},
+            },
+    };
+    test::case_results const judging;
+    BOOST_TEST(judging.judges(true));
+    BOOST_TEST(!judging.judges(false));
+    test::case_results unjudged{"a target whose timing follows the runner"};
+    BOOST_TEST(!unjudged.judges(true));
+    BOOST_TEST(!unjudged.judges(false));
+    // record prints the case's lines to std::cout: read them there.
+    std::ostringstream const written;
+    auto* const stdout_buffer = std::cout.rdbuf(written.rdbuf());
+    unjudged.record("equal", "equal", high, true, {});
+    std::cout.rdbuf(stdout_buffer);
+    BOOST_TEST(written.str().starts_with("dudect case=equal t=150.00 threshold=10 judged=no\n"));
+    BOOST_TEST(unjudged.passes());
+}
+
 }  // namespace
 
 int main() {
@@ -251,5 +285,6 @@ int main() {
     printed_boundary();
     cpuinfo();
     report_case_format();
+    unjudged_program();
     return test::exit_status(boost::report_errors());
 }

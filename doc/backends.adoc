@@ -197,8 +197,18 @@ One measurement is an open finding, listed under the table with its numbers:
 libsodium's X25519 `agree` under wasmtime, on wasip2. Its cause is measured:
 wasmtime does not set DIT, and with DIT set in wasmtime's main thread, an
 experiment and not the lane, the case passes. The WebAssembly cannot set it,
-so the lane prints its value on wasip2 without judging it, and judges
-everything else.
+so the lane prints its value on wasip2 without judging it.
+
+On a WASI target the lane prints every case of `dudect_bearssl` (BearSSL's
+AEADs and P-256, ctaes, `secure::constant_time_equal` and hash's Base58Check
+decode) and judges none of them, by the owner's decision of 2026-12-04: under
+wasmtime their timing follows the processor of the runner, not the code
+measured. On GitHub's hosted AMD EPYC 9V74, wasip2 runs read |t| 30 to 150 on
+`secure::constant_time_equal` and 11 to 12 on AES-GCM's seal and on ctaes,
+failing changes that touched none of them, so a verdict there would pass or
+fail with the machine drawn. The lane judges everything else: every program
+natively, and under wasmtime `dudect_sodium` (X25519's agreement excepted) and
+`dudect_secp256k1`.
 
 dudect's two classes differ in the secret's bytes and in nothing else: the
 preparation of each measurement reads both inputs and writes the secret with
@@ -217,7 +227,8 @@ program but `dudect_planted` also measures an A/A control case, whose classes
 are prepared by the same instructions with the same value: it shows what the
 machine itself does. Valgrind's memcheck and MemorySanitizer, which do not
 measure time, are judged there; dudect is judged by the program itself
-wherever else the lane runs, on a machine of one's own, in one process.
+wherever else the lane runs, on a machine of one's own, in one process, except
+`dudect_bearssl` on a WASI target, which judges none of its cases.
 
 Whether a tag matched, or a shared secret came out all zero, is public by
 design, since the operation reports it, but it is computed from the secrets: it

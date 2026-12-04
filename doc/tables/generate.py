@@ -628,6 +628,10 @@ def check_families(data: Data, declared: Dict[str, List[str]]) -> None:
             raise Fault(f'crypto.json: the operation {operation["id"]} names the family '
                         f'{operation["family"]}, which crypto.json does not list')
     tags = tags_of(data)
+    for checker in data.get('unjudged_checkers', []):
+        if checker not in data.get('checkers', {}):
+            raise Fault(f'crypto.json: unjudged_checkers names the checker {checker}, which '
+                        'checkers does not list')
     for family in data['families']:
         name = family['name']
         for backend, entry in family['backends'].items():
@@ -1271,11 +1275,13 @@ def lane_text(data: Data, family: Data, cite_with: Any, names_with: Any = None) 
     """What the constant-time lane covers of a family, per backend and target, from crypto.json's
     `lane` of each backend: the checkers on each target, then nothing found, or the family's
     measured `constant_time` there, given to the checkers `constant_time_checker` names, the others
-    nothing found; not measured yet on the targets the lane does not run; a
+    nothing found; a checker of `unjudged_checkers`, which prints and judges nothing, after them,
+    with no result of its own; not measured yet on the targets the lane does not run; a
     backend's `lane_note` beside its name, or, a note of one checker, beside that checker's.
     Names between backticks are written by names_with, inline code by default; llms.txt keeps the
     backticks."""
     names_with = names_with or marked
+    printing_only = data.get('unjudged_checkers', [])
     sentences: List[str] = []
     for backend, entry in family['backends'].items():
         title = data['backends'][backend]['title']
@@ -1291,16 +1297,25 @@ def lane_text(data: Data, family: Data, cite_with: Any, names_with: Any = None) 
                 for name in names])
         for target in data['targets']:
             if target in lane:
+                # A checker that prints and judges nothing finds nothing: it follows the others,
+                # and alone it has no result.
+                unjudged = [name for name in lane[target] if name in printing_only]
+                judging = [name for name in lane[target] if name not in unjudged]
+                also = f', and {titled(unjudged)}' if unjudged else ''
+                if not judging:
+                    result = f': {cite_with(data, found[target])}' if target in found else ''
+                    pieces.append(f'{target}, {titled(unjudged)}{result}')
+                    continue
                 found_by = finders(entry, target)
-                others = [name for name in lane[target] if name not in (found_by or [])]
+                others = [name for name in judging if name not in (found_by or [])]
                 if target in found and found_by is not None and others:
                     # A finding of some checkers is theirs: the others found nothing.
                     pieces.append(f'{target}, {titled(others)}, nothing found, and '
-                                  f'{titled(found_by)}: {cite_with(data, found[target])}')
+                                  f'{titled(found_by)}: {cite_with(data, found[target])}{also}')
                     continue
                 result = (f': {cite_with(data, found[target])}' if target in found
                           else ', nothing found')
-                pieces.append(f'{target}, {titled(lane[target])}{result}')
+                pieces.append(f'{target}, {titled(judging)}{result}{also}')
         rest = [target for target in cell_targets(data, family, backend) if target not in lane]
         if rest and pieces:
             pieces.append(f'not measured yet on {", ".join(rest)}')

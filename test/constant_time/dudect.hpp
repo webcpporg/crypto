@@ -625,21 +625,43 @@ inline std::optional<case_selection> select_case(int argc, char const* const* ar
 
 /**
  * The cases a program measured: each one's lines printed as it is recorded, the human line that
- * lists them, and whether every judged one passes.
+ * lists them, and whether every judged one passes. A program that judges none of its cases on
+ * the target it runs on says why once, and each of its cases is printed `judged=no`, whatever
+ * the case's own flag, so that the CI's judge measures none of them again.
  */
 class case_results {
 public:
+    /**
+     * Results that judge each case by its own flag, or none of them.
+     * @param unjudged Why the program judges no case here, which `print` writes; nullptr, the
+     * default, where each case's own flag decides.
+     */
+    explicit case_results(char const* unjudged = nullptr) noexcept : unjudged_(unjudged) {}
+
+    /**
+     * Whether a case counts in the verdict: its own flag, unless the program judges no case here.
+     * A program measures a case through `measure_case` with this value, so that a case not judged
+     * runs once.
+     * @param judged_case The case's own flag.
+     * @return Whether its |t| counts.
+     */
+    [[nodiscard]] bool judges(bool judged_case) const noexcept {
+        return judged_case && unjudged_ == nullptr;
+    }
+
     /**
      * Prints a case's lines (`report_case`) and adds it to the human line and to the verdict.
      * @param name The case's name, as `--case` takes it.
      * @param label Its name in the human line.
      * @param result Its statistic.
-     * @param judged_case Whether its |t| counts in the verdict.
+     * @param judged_case Whether its |t| counts in the verdict, where the program judges its
+     * cases (`judges`).
      * @param buffers The buffers it measures: its input, its output and its object.
      * @param note Printed after its value in the human line.
      */
     void record(char const* name, char const* label, t_statistic const& result, bool judged_case,
                 std::initializer_list<address> buffers, char const* note = "") {
+        judged_case = judges(judged_case);
         report_case(name, result, judged_case, buffers);
         std::array<char, 128> value{};
         static_cast<void>(std::snprintf(value.data(), value.size(), "%s%s %.2f%s",
@@ -649,8 +671,16 @@ public:
         passes_ = passes_ && (!judged_case || printed(result.t) < 10);
     }
 
-    /** Prints the human line: `|t| <label> <value>, ... (threshold 10)`. */
-    void print() const { std::printf("|t| %s (threshold 10)\n", human_.c_str()); }
+    /**
+     * Prints the human line, `|t| <label> <value>, ... (threshold 10)`, then, where the program
+     * judges no case here, `every case printed, not judged: <why>`.
+     */
+    void print() const {
+        std::printf("|t| %s (threshold 10)\n", human_.c_str());
+        if (unjudged_ != nullptr) {
+            std::printf("every case printed, not judged: %s\n", unjudged_);
+        }
+    }
 
     /**
      * Whether every judged case's |t| is below the threshold.
@@ -659,6 +689,7 @@ public:
     [[nodiscard]] bool passes() const { return passes_; }
 
 private:
+    char const* unjudged_;
     std::string human_;
     bool passes_ = true;
 };
@@ -693,7 +724,8 @@ t_statistic measure_case(bool judged_case, std::size_t count, Prepare&& prepare,
  * passes, and the CI's judge (dudect_judge.py) decides: it measures a case over 10 again in two
  * fresh processes and fails when two of the three values are 10 or more. Valgrind's memcheck and
  * MemorySanitizer, which do not measure time, are judged there. dudect is judged by the program
- * wherever else the lane runs, natively and on wasip2, on a machine of one's own;
+ * wherever else the lane runs, natively and on wasip2, on a machine of one's own, except
+ * dudect_bearssl on a WASI target, which judges none of its cases (dudect_test.cpp);
  * dudect_planted is judged everywhere, as it shows that the measurement still finds a leak of a
  * few nanoseconds on the machine it ran on.
  */

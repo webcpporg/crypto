@@ -1704,6 +1704,36 @@ def test_a_lane_note_of_one_checker_is_written_beside_that_checker_alone(_: Path
     assert text.startswith('libsodium (its own tests): native, memcheck (Linux) and dudect'), text
 
 
+def test_an_unjudged_checker_is_written_with_no_result(_: Path) -> None:
+    data = two_ciphers()
+    data['checkers']['printed'] = 'dudect (printed, not judged)'
+    data['unjudged_checkers'] = ['printed']
+    for backend in data['backends'].values():
+        backend.update({'library': 'l', 'constant_time': 'by design', 'constant_time_sources': []})
+    entry = data['families'][0]['backends']['sodium']
+    del entry['constant_time']
+    entry['lane'] = {'native': ['memcheck', 'printed'], 'wasip2': ['printed']}
+    text = generate.lane_text(data, data['families'][0], generate.cite)
+    # Alone it has no result; beside a judging checker, nothing found is that checker's alone.
+    assert text.startswith('libsodium: native, memcheck (Linux), nothing found, and dudect '
+                           '(printed, not judged); wasip2, dudect (printed, not judged); not '
+                           'measured yet on wasip3'), text
+    page = generate.constant_time_page(data)
+    assert '|dudect (printed, not judged): ChaCha20-Poly1305\n' in page, page
+    # A finding stays its own where the only checker prints.
+    entry['constant_time'] = {'wasip2': 'over the threshold ({rfc8439})'}
+    text = generate.lane_text(data, data['families'][0], generate.cite)
+    assert 'wasip2, dudect (printed, not judged): over the threshold' in text, text
+
+
+def test_an_unjudged_checker_must_be_a_checker(_: Path) -> None:
+    data = small_table()
+    data['checkers'] = {'dudect': 'dudect'}
+    data['unjudged_checkers'] = ['printed']
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'unjudged_checkers names the checker printed, which checkers does not list')
+
+
 def test_a_lane_note_of_a_checker_the_lane_does_not_run_is_a_fault(_: Path) -> None:
     data = small_table()
     data['checkers'] = {'memcheck': 'memcheck (Linux)', 'dudect': 'dudect'}
@@ -1913,6 +1943,8 @@ CASES: list[Callable[[Path], None]] = [
     test_a_finding_s_checker_must_measure_it_there,
     test_a_lane_note_of_one_checker_is_written_beside_that_checker_alone,
     test_a_lane_note_of_a_checker_the_lane_does_not_run_is_a_fault,
+    test_an_unjudged_checker_is_written_with_no_result,
+    test_an_unjudged_checker_must_be_a_checker,
     test_llms_gives_no_default_where_the_family_has_none,
     test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it,
     test_a_namespace_table_is_split_into_its_parts,

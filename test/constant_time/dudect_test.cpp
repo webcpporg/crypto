@@ -15,8 +15,8 @@
 // the same instructions. hash's Base58Check's secret decode of a WIF key (case base58_decode,
 // hash's design D4) is measured against its text: two fixed texts of one length, two compressed
 // WIF keys of Bitcoin Core's key_io_valid.json, decoded into a codecs::secret_bytes, codecs'
-// constant-time conversion, with its A/A control (base58_decode_aa); on wasip2 the decode is
-// printed and not judged, an open finding. `--case <name>` measures one case alone.
+// constant-time conversion, with its A/A control (base58_decode_aa). On a WASI target every case
+// is printed and none is judged (`unjudged_here`). `--case <name>` measures one case alone.
 
 #include "dudect.hpp"
 
@@ -46,6 +46,27 @@ namespace test = webcpp::test;
 constexpr std::size_t count = 2'000'000;
 
 /**
+ * Why this program judges none of its cases on a WASI target (`\__wasi__`: wasip2, wasip3 and any
+ * other), nullptr elsewhere. The owner's decision of 2026-12-04: under wasmtime the timing of
+ * these cases follows the processor of the runner they run on, not the code measured, so a
+ * verdict there would pass or fail with the machine drawn. On GitHub's hosted AMD EPYC 9V74,
+ * wasip2 runs read |t| 30 to 150 on constant_time_equal and 11 to 12 on gcm_seal and
+ * ctaes_encrypt, failing pull requests and main that changed none of them. Every case is still
+ * measured and printed there, once (`measure_case`), so that its value stays in the log; the
+ * program then passes, and the CI's judge, which measures again only a case printed
+ * `judged=yes`, measures none of them again.
+ * Natively every case is judged, as are memcheck's and MemorySanitizer's runs of the same code,
+ * and dudect_sodium and dudect_secp256k1 keep their own verdicts under wasmtime.
+ */
+#ifdef __wasi__
+constexpr char const* unjudged_here =
+    "WASI, where wasmtime's timing follows the runner's processor (the owner's decision, "
+    "2026-12-04)";
+#else
+constexpr char const* unjudged_here = nullptr;
+#endif
+
+/**
  * Times an AEAD's seal, whose two classes differ only in the key (all zero, against random keys),
  * and its open, whose two classes both fail (the right tag with its last byte flipped, against
  * random wrong tags), the classic probe of an early exit; a success and a failure differ by
@@ -72,8 +93,8 @@ void measure_aead(test::case_results& results, test::case_selection const& selec
     std::optional<Aead> made;
 
     if (selection.runs(seal_name)) {
-        auto const seal = test::twice(
-            count,
+        auto const seal = test::measure_case(
+            results.judges(true), count,
             [&](int which, auto& generator) {
                 test::choose(which, generator, zero_key, key);
                 made.emplace(*Aead::from_key(key));
@@ -98,8 +119,8 @@ void measure_aead(test::case_results& results, test::case_selection const& selec
     nearly_right[15] ^= 1U;
     std::array<std::uint8_t, 16> tag{};
     auto const measure_open = [&]<bool Control> {
-        return test::twice(
-            count,
+        return test::measure_case(
+            results.judges(true), count,
             [&](int which, auto& generator) {
                 data = ciphertext;
                 test::choose<Control>(which, generator, nearly_right, tag);
@@ -162,7 +183,7 @@ bool measure_p256(test::case_results& results, test::case_selection const& selec
         pair.emplace(std::move(*made));
     };
     if (sign) {
-        auto const sign_t = test::twice(p256_count, prepare, [&] {
+        auto const sign_t = test::measure_case(results.judges(true), p256_count, prepare, [&] {
             static_cast<void>(pair->sign(webcpp::crypto::signing_schemes::ecdsa_sha256,
                                          webcpp::crypto::signing_schemes::prehashed{digest}));
         });
@@ -170,8 +191,8 @@ bool measure_p256(test::case_results& results, test::case_selection const& selec
                        {{"digest", digest.data()}, {"scalar", scalar.data()}, {"object", &*pair}});
     }
     if (ecdh_x) {
-        auto const ecdh_t =
-            test::twice(p256_count, prepare, [&] { static_cast<void>(pair->agree(*peer_key)); });
+        auto const ecdh_t = test::measure_case(results.judges(true), p256_count, prepare,
+                                               [&] { static_cast<void>(pair->agree(*peer_key)); });
         results.record("p256_ecdh_x", "p256 agree", ecdh_t, true,
                        {{"peer", &*peer_key}, {"scalar", scalar.data()}, {"object", &*pair}});
     }
@@ -215,10 +236,9 @@ bool measure_base58(test::case_results& results, test::case_selection const& sel
         }
     }
     std::array<std::uint8_t, first_key.size()> text{};
-    auto const measure_decode = [&](bool judged_case,
-                                    std::array<std::uint8_t, first_key.size()> const& other) {
+    auto const measure_decode = [&](std::array<std::uint8_t, first_key.size()> const& other) {
         return test::measure_case(
-            judged_case, count,
+            results.judges(true), count,
             [&](int which, auto& generator) {
                 test::choose_between(which, generator, first, other, text);
             },
@@ -228,27 +248,19 @@ bool measure_base58(test::case_results& results, test::case_selection const& sel
                     std::string_view{reinterpret_cast<char const*>(text.data()), text.size()}));
             });
     };
-#ifdef __wasip2__
-    // Under wasmtime the decode is an open finding, measured and printed but left out of the
-    // verdict on wasip2, as X25519's agreement is (dudect_sodium_test.cpp): |t| 15 to 18 there on
-    // an Apple M5 Max (2026-12-01), class 0 about 1.5 ns slower in 5 us, where its A/A control
-    // reads below 3 and the decode below 3 natively, where secure's guard sets DIT; the public
-    // decode of the same texts reads 200 to 340, the checksum alone (hash's double_sha256) below 2
-    // and base58's secret decode with no checksum 8 to 10. Its cause is codecs' secret
-    // conversion without DIT, which the WebAssembly cannot set, X25519's measured cause, not
-    // measured here. Another WASI target is judged; the A/A control is judged everywhere.
-    bool const decode_judged = false;
-    char const* const decode_note = " (wasip2: printed, not judged; an open finding)";
-#else
-    bool const decode_judged = true;
-    char const* const decode_note = "";
-#endif
+    // Under wasmtime on wasip2 the decode read |t| 15 to 18 on an Apple M5 Max (2026-12-01),
+    // class 0 about 1.5 ns slower in 5 us, where its A/A control read below 3 and the decode below
+    // 3 natively, where secure's guard sets DIT; the public decode of the same texts read 200 to
+    // 340, the checksum alone (hash's double_sha256) below 2 and base58's secret decode with no
+    // checksum 8 to 10. An open finding, whose cause is codecs' secret conversion without DIT,
+    // which the WebAssembly cannot set, X25519's measured cause, not measured here; on a WASI
+    // target no case of this program is judged (`unjudged_here`).
     if (decode) {
-        results.record("base58_decode", "base58 decode", measure_decode(decode_judged, second),
-                       decode_judged, {{"text", text.data()}}, decode_note);
+        results.record("base58_decode", "base58 decode", measure_decode(second), true,
+                       {{"text", text.data()}});
     }
     if (control) {
-        results.record("base58_decode_aa", "base58 decode A/A", measure_decode(true, first), true,
+        results.record("base58_decode_aa", "base58 decode A/A", measure_decode(first), true,
                        {{"text", text.data()}});
     }
     return true;
@@ -282,7 +294,7 @@ int main(int argc, char** argv) {
     namespace crypto = webcpp::crypto;
     namespace secure = webcpp::secure;
     using block_cipher = crypto::ciphers::aes256<crypto::backends::ctaes>;
-    test::case_results results;
+    test::case_results results{unjudged_here};
     measure_aead<crypto::ciphers::gcm<crypto::ciphers::aes256<crypto::backends::bearssl>>>(
         results, *selection, "gcm_seal", "seal", "gcm_open", "open", nullptr, nullptr);
     measure_aead<crypto::ciphers::chacha20_poly1305<crypto::backends::bearssl>>(
@@ -294,8 +306,8 @@ int main(int argc, char** argv) {
         std::array<std::uint8_t, 32> key{};
         std::optional<block_cipher> block_made;
         std::array<std::uint8_t, 16> block{};
-        auto const block_t = test::twice(
-            count,
+        auto const block_t = test::measure_case(
+            results.judges(true), count,
             [&](int which, auto& generator) {
                 test::choose(which, generator, zero_key, key);
                 block_made.emplace(*block_cipher::from_key(key));
@@ -311,8 +323,9 @@ int main(int argc, char** argv) {
         std::array<std::uint8_t, 16> b{};
         bool volatile sink = false;  // keeps the comparison from being optimised away
         // The classes differ only in the second argument: equal to the first, against random.
-        auto const compared_t = test::twice(
-            count, [&](int which, auto& generator) { test::choose(which, generator, a, b); },
+        auto const compared_t = test::measure_case(
+            results.judges(true), count,
+            [&](int which, auto& generator) { test::choose(which, generator, a, b); },
             [&] { sink = secure::constant_time_equal(a, b); });
         results.record("constant_time_equal", "constant_time_equal", compared_t, true,
                        {{"a", a.data()}, {"b", b.data()}});

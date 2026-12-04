@@ -51,9 +51,11 @@ two fresh processes, failing when two of the three values exceed 10
 native lane's command with `libs/crypto/test/constant_time//constant-time` in
 place of the two directories. Its paths include webcpp::hash's Base58Check, the
 secret encode and decode of a WIF key's payload, which hash leaves to crypto's
-lane; on wasip2 dudect prints that decode's |t| without judging it, an open
-finding of codecs' secret base58 conversion under wasmtime, as X25519's
-agreement is there (<<crypto-backends-constant-time>>).
+lane; on wasip2 that decode's |t| is an open finding of codecs' secret base58
+conversion under wasmtime, as X25519's agreement is there. On a WASI target
+`dudect_bearssl`, which measures BearSSL, ctaes, `secure::constant_time_equal`
+and that decode, prints each case and judges none, as their timing under
+wasmtime follows the runner's processor (<<crypto-backends-constant-time>>).
 
 The own lane `fuzz` runs libFuzzer natively on Linux, with clang,
 AddressSanitizer and UndefinedBehaviorSanitizer, for 60 seconds a target from a

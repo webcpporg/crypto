@@ -166,12 +166,22 @@
 |native, wasip2, wasip3, emscripten
 |`+x25519_sodium+`, `+oracle_25519+`
 
-|`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::public_key::decode+`, `+curves::ed25519::keypair::encode+`, `+curves::ed25519::keypair::decode+`, `+curves::ed25519::signature::encode+`, `+curves::ed25519::signature::decode+`
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::public_key::decode+`
+|no backend
+|native, wasip2, wasip3, emscripten
+|`+rfc8410_no_backend+`, `+formats_ed25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`
+
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::keypair::encode+`, `+curves::ed25519::keypair::decode+`, `+curves::ed25519::signature::encode+`, `+curves::ed25519::signature::decode+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+formats_ed25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
 
-|`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::public_key::encode+`, `+curves::x25519::public_key::decode+`, `+curves::x25519::keypair::encode+`, `+curves::x25519::keypair::decode+`
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::public_key::encode+`, `+curves::x25519::public_key::decode+`
+|no backend
+|native, wasip2, wasip3, emscripten
+|`+rfc8410_no_backend+`, `+formats_x25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`
+
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::keypair::encode+`, `+curves::x25519::keypair::decode+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+formats_x25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
@@ -539,13 +549,25 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 
-|`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::public_key::decode+`, `+curves::ed25519::keypair::encode+`, `+curves::ed25519::keypair::decode+`, `+curves::ed25519::signature::encode+`, `+curves::ed25519::signature::decode+`
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::public_key::decode+`
+|no backend
+|no backend
+|no backend
+|no backend
+
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::keypair::encode+`, `+curves::ed25519::keypair::decode+`, `+curves::ed25519::signature::encode+`, `+curves::ed25519::signature::decode+`
 |libsodium
 |libsodium
 |libsodium
 |libsodium
 
-|`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::public_key::encode+`, `+curves::x25519::public_key::decode+`, `+curves::x25519::keypair::encode+`, `+curves::x25519::keypair::decode+`
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::public_key::encode+`, `+curves::x25519::public_key::decode+`
+|no backend
+|no backend
+|no backend
+|no backend
+
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::keypair::encode+`, `+curves::x25519::keypair::decode+`
 |libsodium
 |libsodium
 |libsodium

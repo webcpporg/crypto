@@ -7,10 +7,14 @@
 // X25519's generic layer on a stand-in backend whose engine reports success for every shared
 // secret: a key pair's agree, member and free, refuses an all-zero result itself (design D8), as
 // libsodium does, so that a backend that does not refuse it gives the same answer; any other
-// result is the shared secret, and an engine's error is passed on, by agree and by from_secret.
+// result is the shared secret, and an engine's error is passed on, by agree, by from_secret, by
+// secret() and by the PKCS#8 encode, which then writes nothing.
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/curves/x25519/formats.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -99,6 +103,11 @@ struct x25519_engine<families::x25519, test::x25519_stand_in> {
 
 }  // namespace webcpp::crypto::detail
 
+// Its state holds no secret key's bytes: crypto_kx, crypto_box and the sealed box, which read them,
+// refuse it by name (x25519_access::secret_bytes).
+static_assert(
+    !webcpp::crypto::detail::x25519_state_holds_secret_key<webcpp::test::x25519_stand_in>);
+
 namespace {
 
 namespace crypto = webcpp::crypto;
@@ -160,11 +169,41 @@ void engine_error_passed_on() {
     }
 }
 
+void export_error_passed_on() {
+    auto const key = made_keypair();
+    test::x25519_stand_in_control = {.fill = 0, .error = crypto::error::backend_failure};
+    auto const secret_key = key.secret();
+    BOOST_TEST(!secret_key.has_value());
+    if (!secret_key) {
+        BOOST_TEST(secret_key.error() == crypto::error::backend_failure);
+    }
+
+    // The PKCS#8 encode exports first: on the engine's error it writes nothing.
+    std::array<std::uint8_t, 48> output{};
+    std::ranges::fill(output, std::uint8_t{0xa5});
+    auto const written = webcpp::codecs::value_codec<crypto::formats::pkcs8_t, stand_in>::encode(
+        crypto::formats::pkcs8, key, output);
+    BOOST_TEST(!written.has_value());
+    if (!written) {
+        BOOST_TEST(written.error() == crypto::error::backend_failure);
+    }
+    BOOST_TEST(std::ranges::all_of(output, [](std::uint8_t byte) { return byte == 0xa5; }));
+
+    // codecs' verb passes the error on.
+    auto const encoded = webcpp::codecs::encode(crypto::formats::pkcs8, key);
+    BOOST_TEST(!encoded.has_value());
+    if (!encoded) {
+        BOOST_TEST(encoded.error() == crypto::error::backend_failure);
+    }
+    test::x25519_stand_in_control = {};
+}
+
 }  // namespace
 
 int main() {
     all_zero_refused();
     other_result_kept();
     engine_error_passed_on();
+    export_error_passed_on();
     return test::exit_status(boost::report_errors());
 }

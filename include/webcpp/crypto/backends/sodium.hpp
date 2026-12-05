@@ -22,10 +22,7 @@
 #else
 
 #include <webcpp/crypto/detail/canary.h>
-#include <webcpp/crypto/detail/backend/boxes.hpp>
-#include <webcpp/crypto/detail/backend/ed25519.hpp>
 #include <webcpp/crypto/detail/backend/symmetric.hpp>
-#include <webcpp/crypto/detail/backend/x25519.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/families.hpp>
@@ -723,6 +720,8 @@ static_assert(backend::authenticated_box<
 /** Defined once libsodium's Ed25519 engines are. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_ED25519
 
+#include <webcpp/crypto/detail/backend/ed25519.hpp>
+
 #include <sodium/crypto_sign_ed25519.h>
 
 #include <array>
@@ -1042,6 +1041,8 @@ static_assert(backend::ed25519ph<ed25519ph_engine<tags::ed25519ph, backends::sod
 /** Defined once libsodium's X25519 engine is. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_X25519
 
+#include <webcpp/crypto/detail/backend/x25519.hpp>
+
 #include <sodium/crypto_scalarmult_curve25519.h>
 
 #include <algorithm>
@@ -1156,6 +1157,8 @@ static_assert(backend::x25519_agreement<x25519_engine<families::x25519, backends
     !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_BOX)
 /** Defined once libsodium's box engines are. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_BOX
+
+#include <webcpp/crypto/detail/backend/boxes.hpp>
 
 #include <sodium/crypto_box.h>
 #include <sodium/crypto_box_curve25519xchacha20poly1305.h>
@@ -1285,6 +1288,8 @@ static_assert(backend::box<box_engine<families::box_xchacha20poly1305, backends:
 /** Defined once libsodium's sealed box engine is. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_SEALED_BOX
 
+#include <webcpp/crypto/detail/backend/boxes.hpp>
+
 #include <sodium/crypto_box.h>
 
 #include <cstdint>
@@ -1352,6 +1357,7 @@ static_assert(backend::sealed_box<sealed_box_engine<families::sealed_box, backen
 }  // namespace webcpp::crypto::detail
 
 #endif  // sealed boxes on libsodium
+
 // crypto_kx on libsodium, for a program that includes key_exchange/kx.hpp, before this header or
 // after it, as the boxes above: kx.hpp defines WEBCPP_CRYPTO_DETAIL_KX_DECLARED once its
 // declarations are.
@@ -1359,6 +1365,8 @@ static_assert(backend::sealed_box<sealed_box_engine<families::sealed_box, backen
     !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_KX)
 /** Defined once libsodium's crypto_kx engine is. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_KX
+
+#include <webcpp/crypto/detail/backend/boxes.hpp>
 
 #include <sodium/crypto_kx.h>
 

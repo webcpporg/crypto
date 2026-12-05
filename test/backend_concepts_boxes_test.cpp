@@ -45,6 +45,8 @@ static_assert(backend::box<detail::box_engine<families::box_xchacha20poly1305, b
 static_assert(
     backend::sealed_box<detail::sealed_box_engine<families::sealed_box, backends::sodium>>);
 static_assert(backend::kx<detail::kx_engine<families::kx, backends::sodium>>);
+// libsodium's X25519 state holds the secret key's bytes, which kx and the boxes read.
+static_assert(detail::x25519_state_holds_secret_key<backends::sodium>);
 
 // The concepts' sizes are the public types'.
 static_assert(backend::kx_seed_size == key_exchange::kx_keypair<backends::sodium>::seed_size);

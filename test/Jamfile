@@ -801,8 +801,18 @@ crypto-run verification_policies : verification_policies_test.cpp
 # Wycheproof's X25519 file, every case.
 crypto-run x25519_sodium : x25519_sodium_test.cpp : <library>/third_party//sodium ;
 # X25519's generic layer on a stand-in engine that does not refuse an all-zero
-# shared secret: agree refuses it itself (design D8).
+# shared secret: agree refuses it itself (design D8); an engine's error passed
+# on by agree, from_secret, secret() and the PKCS#8 encode, which then writes
+# nothing.
 crypto-run x25519_mock : x25519_mock_test.cpp ;
+# Ed25519's and P-256's key pairs on a stand-in engine that fails public_key and
+# export_secret: public_key(), secret() and Ed25519's PKCS#8 encode pass the
+# error on, and the encode writes nothing (backend concepts, task 2.1).
+crypto-run keypair_engine_failure : keypair_engine_failure_test.cpp ;
+# RFC 8410's public-key formats in a program that links no backend: an Ed25519
+# and an X25519 SPKI encoded and decoded, and detail::rfc8410 directly, its
+# refusal of another prefix leaving the key unwritten (task 2.1).
+crypto-run rfc8410_no_backend : rfc8410_no_backend_test.cpp ;
 # ciphers::basic_chacha20_poly1305's, secret_key_encryption::basic_secretbox's
 # and public_key_encryption::basic_box's generic layer on a stand-in engine
 # that writes the data before it fails: a failed seal zeroes it, as a failed

@@ -518,6 +518,18 @@ inline constexpr curve_id curve_of_v<curves::x25519::public_key> = curve_id::x25
 template <class Backend>
 inline constexpr curve_id curve_of_v<curves::x25519::basic_keypair<Backend>> = curve_id::x25519;
 
+/**
+ * Whether `Backend`'s X25519 state holds the secret key's 32 bytes as `secret_key`, which
+ * `x25519_access::secret_bytes` reads for crypto_kx, crypto_box and the sealed box.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool x25519_state_holds_secret_key =
+    requires(x25519_state<families::x25519, Backend> const& engine_state) {
+        { std::span<std::uint8_t const, 32>{engine_state.secret_key} };
+    };
+
 struct x25519_access {
     /**
      * Whether a key pair holds a key: false for one moved from, or the empty one of an error
@@ -546,6 +558,10 @@ struct x25519_access {
     template <class Backend>
     [[nodiscard]] static std::span<std::uint8_t const, 32> secret_bytes(
         curves::x25519::basic_keypair<Backend> const& key_pair) noexcept {
+        static_assert(x25519_state_holds_secret_key<Backend>,
+                      "webcpp::crypto: crypto_kx, crypto_box and the sealed box read an X25519 key "
+                      "pair's secret key from its backend's state, which must hold it as 32 bytes "
+                      "named secret_key: this backend's does not.");
         return key_pair.state_.secret_key;
     }
 

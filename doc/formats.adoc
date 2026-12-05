@@ -425,9 +425,10 @@ tests compare every byte with OpenSSL's natively and on WASI
 (`formats_25519_webcrypto_oracle`), 200 keys per curve each. A key pair's
 `formats::raw` is its seed (Ed25519) or its secret key (X25519), `secret()` and
 `from_secret` under the format's name, and an Ed25519 signature's is its 64
-bytes. A public key, which names no backend, is encoded and decoded on its
-family's default, libsodium on every target (`/webcpp/crypto//ed25519-default`
-and `/webcpp/crypto//x25519-default` link it);
+bytes. A public key, which names no backend, is encoded and decoded with none:
+RFC 8410 fixes the bytes around the key, so a program that only reads and
+writes public keys links no backend (`rfc8410_no_backend`), and a key pair's
+PKCS#8 reads its secret through its own backend;
 `codecs::decode<x25519::public_key>(formats::spki, bytes)` gives the typed key
 a key pair's `agree` takes.
 
@@ -461,7 +462,11 @@ door. A program that receives version 2 converts it with OpenSSL's
 `openssl pkey` first; a later version accepts it on decoding
 (<<crypto-key-formats-jwk>>).
 
+include::generated/backends-ed25519_public_formats.adoc[]
+
 include::generated/backends-ed25519_formats.adoc[]
+
+include::generated/backends-x25519_public_formats.adoc[]
 
 include::generated/backends-x25519_formats.adoc[]
 

@@ -1404,7 +1404,9 @@ def api_backends(data: Data, matrix: Matrix, operation: Data) -> str:
     text = (f'The backends of {names(operation["api"])}, from the test programs that run it:\n\n'
             + table(['Backend', 'Jamfile', 'Header', 'Targets'], rows, 'cols="1,2,2,4",'))
     name = operation.get('family')
-    if name is not None:
+    # An operation that runs on no backend (a public key's RFC 8410 formats) has no default to
+    # name, though its family has one for the family's other operations.
+    if name is not None and set(matrix.backends_of(operation['id'])) != {'none'}:
         family = family_of(data, name)
         defaults = [[target_label(data, entry), default_title(data, entry)]
                     for entry in family['default']]

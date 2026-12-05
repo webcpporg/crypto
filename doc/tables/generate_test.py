@@ -9,16 +9,14 @@
 program inside an `if`, a rule's body, the targets a program inherits, the memory option's tests, a
 name declared twice), a backend's reason for the targets an operation misses (OpenSSL's alone), the
 outcome reader (each directive and section), the Doc Comment reader (a line reference left out, a
-free function two namespaces declare), the
-writers whose output a reader of the page sees (inline code that holds a `+` or a backtick, a
-failing fixture's output per target, a comparison table's names of code, the decision table's
-Jamfile column, the table of Ed25519's edge cases, a family's measured constant time per target, a
-lane note of one checker beside that checker alone, a comparison table's columns, its measured
-cells and its refusal of a fact without a source, the decision table's link to its example,
-llms.txt's entry of a function, every backend's facts and own suite, every API page's default per
-target, the formats table's list read from formats.hpp, a format missing from either list, its
-columns and its PEM sizes),
-and the capability table's: its checks of
+free function two namespaces declare), the writers whose output a reader of the page sees (inline
+code that holds a `+` or a backtick, a failing fixture's output per target, a comparison table's
+names of code, the decision table's Jamfile column, the table of Ed25519's edge cases, a family's
+measured constant time per target, a lane note of one checker beside that checker alone, a
+comparison table's columns, its measured cells and its refusal of a fact without a source, the
+decision table's link to its example, llms.txt's entry of a function, every backend's facts and own
+suite, every API page's default per target, the formats table's list read from formats.hpp, a format
+missing from either list, its columns and its PEM sizes), and the capability table's: its checks of
 crypto.json's families, the refusals and cells of include/webcpp/crypto/detail/capabilities.hpp, the
 cells test/capabilities_test.cpp asserts, and the comparison --check makes; and the size matrix's:
 what each cell adds to the baseline per target, read from the lane sizes' tables (generate.py

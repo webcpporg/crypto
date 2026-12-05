@@ -263,6 +263,10 @@ before it reads a byte of the data; empty data succeeds with no work:
 |the backend fails where it should not, the data zeroed |`backend_failure`
 |===
 
+On OpenSSL with its memory option, `from_key` also reports
+`memory_functions_not_installed` (<<crypto-memory-openssl>>), and
+`errc::not_enough_memory` when OpenSSL cannot allocate its context.
+
 [#crypto-chacha20-pitfalls]
 ==== Pitfalls
 

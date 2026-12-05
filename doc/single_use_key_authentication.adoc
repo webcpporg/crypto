@@ -153,13 +153,14 @@ include::generated/backends-single_use_key_authenticator.adoc[]
 RFC 8439 section 2.8 builds ChaCha20-Poly1305 from the two raw pieces: the
 one-time Poly1305 key is the first 32 bytes of ChaCha20's keystream at counter
 0, under the message's key and nonce (section 2.6); the plaintext is encrypted
-from counter 1; and the tag is Poly1305's over the associated data, the
-ciphertext and their lengths, each padded to 16 bytes
-(link:https://www.rfc-editor.org/rfc/rfc8439#section-2.8[RFC 8439, section
-2.8]). The library's composition test builds it so, from `ciphers::chacha20` and
-`authenticators::poly1305`, and checks that every combination of their backends
-gives, byte for byte, what the `seal` of `ciphers::chacha20_poly1305` gives on
-each of its own, section 2.8.2's vector first:
+from counter 1; and the tag is Poly1305's over the associated data and the
+ciphertext, each padded to 16 bytes, then their lengths as 8-byte little-endian
+numbers (link:https://www.rfc-editor.org/rfc/rfc8439#section-2.8[RFC 8439,
+section 2.8]). The library's composition test builds it so, from
+`ciphers::chacha20` and `authenticators::poly1305`, and checks that every
+combination of their backends gives, byte for byte, what the `seal` of
+`ciphers::chacha20_poly1305` gives on each of its own, section 2.8.2's vector
+first:
 
 [source,cpp]
 ----

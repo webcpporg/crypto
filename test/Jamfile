@@ -37,6 +37,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/detail/backend/ed25519.hpp crypto/detail/backend/x25519.hpp
   crypto/detail/backend/p256.hpp crypto/detail/backend/entropy.hpp
   crypto/detail/backend/asynchronous.hpp crypto/detail/backend/concepts.hpp
+  crypto/detail/backend/secp256k1.hpp
   crypto/detail/windows.hpp crypto/detail/families.hpp crypto/detail/rfc8410.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
@@ -1218,3 +1219,6 @@ crypto-run backend_concepts_keys : backend_concepts_keys_test.cpp
   : native wasip2 wasip3 emscripten ;
 crypto-run backend_concepts_asynchronous : backend_concepts_asynchronous_test.cpp
   : : native wasip2 wasip3 emscripten ;
+crypto-run backend_concepts_secp256k1 : backend_concepts_secp256k1_test.cpp
+  : <library>/third_party//secp256k1
+  : native wasip2 wasip3 emscripten ;

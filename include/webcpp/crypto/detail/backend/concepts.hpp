@@ -15,6 +15,7 @@
 #include <webcpp/crypto/detail/backend/entropy.hpp>
 #include <webcpp/crypto/detail/backend/keys.hpp>
 #include <webcpp/crypto/detail/backend/p256.hpp>
+#include <webcpp/crypto/detail/backend/secp256k1.hpp>
 #include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/backend/x25519.hpp>
 

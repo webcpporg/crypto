@@ -94,6 +94,15 @@ template <class Family, class Backend>
 struct authenticator_engine;
 
 /**
+ * The work of a secp256k1 capability on a backend (design D8), one specialisation per tag of
+ * `backend::secp256k1_capabilities` in the backend's header, which asserts each against its
+ * concept. No primary is defined: secp256k1 has one backend, and its functions refuse any other
+ * with the family's generated refusal (`secp256k1_refuses_others`) before they name an engine.
+ */
+template <class Capability, class Backend>
+struct secp256k1_engine;
+
+/**
  * Reads a backend's canary with a volatile load, which no linker can drop: a program built
  * without the backend's library, or with one of another commit or configuration, then
  * fails to link, naming the canary.

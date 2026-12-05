@@ -13,10 +13,13 @@
  The two imports are crypto's JavaScript libraries: `webcpp_crypto_can_suspend` and the
  bookkeeping it reads are `src/browser/suspension.js`, `webcpp_crypto_wait` is
  `src/browser/webcrypto.js`; `/webcpp/crypto//browser` links both.
- Two cases are out of the detector's sight (ruling R6): under JSPI, a plain export called
- synchronously from JavaScript that C++ called gives JSPI's `SuspendError`; under Asyncify, a plain
- export called directly, not through `ccall` with `{async: true}`, is refused only while something
- sleeps or before the runtime is initialized.
+ Two cases are out of the detector's sight (ruling R6). Under both variants, a plain export
+ called synchronously from JavaScript that C++ called, `main`'s stack below it: the detector sees
+ `main`'s activation (JSPI) or `main` as the outermost export (Asyncify) and answers that the stack
+ can suspend, which it cannot through the JavaScript frames; JSPI then throws its `SuspendError`
+ and Asyncify cannot unwind. And the microtask after a promising export that suspended and resumed
+ returned, whose activation leaves the bookkeeping only when its promise settles
+ (`src/browser/suspension.js`).
 */
 #ifndef WEBCPP_CRYPTO_DETAIL_BROWSER_SUSPENSION_HPP
 #define WEBCPP_CRYPTO_DETAIL_BROWSER_SUSPENSION_HPP

@@ -48,16 +48,17 @@ lacks (<<crypto-jamfile-messages>>). Each capability, by its tag of
 include::generated/capabilities.adoc[]
 
 P-256's ECDSA comes in two forms. The digest form
-(`capabilities::p256_ecdsa_signing`, `p256_ecdsa_verifying`) signs and verifies
-a SHA-256 digest, BearSSL's form; the message form
+(`capabilities::p256_ecdsa_signing`, `p256_ecdsa_verifying`) signs and
+verifies a SHA-256 digest, BearSSL's form; the message form
 (`p256_ecdsa_message_signing`, `p256_ecdsa_message_verifying`) takes the
 message and hashes it inside the backend, the form WebCrypto's ECDSA has; no
-backend crypto ships has the message form yet. A backend has either or both. `sign` and `verify` of a message work on either:
-crypto gives the message to the backend's message form when it has one, and
-otherwise hashes it and uses the digest form; the signature is made low S
-either way, and the verification policy is checked before the backend sees the
-signature. A digest given as `crypto::signing_schemes::prehashed` needs the
-digest form, so `supports_v` is `true` when either form is present, and
+backend crypto ships has the message form yet. A backend has either or both.
+`sign` and `verify` of a message work on either: crypto gives the message to
+the backend's message form when it has one, and otherwise hashes it and uses
+the digest form; the signature is made low S either way, and the verification
+policy is checked before the backend sees the signature. A digest given as
+`crypto::signing_schemes::prehashed` needs the digest form, so `supports_v` is
+`true` when either form is present, and
 `supports_capability_v<capabilities::p256_ecdsa_signing, Backend>` tells
 whether a prehashed digest can be signed.
 
@@ -72,11 +73,11 @@ they enter it; both are `true` for every backend crypto ships:
 
 include::generated/secret-key-traits.adoc[]
 
-On a backend
-whose keys stay inside, a program makes its key pairs with `generate` (or
-`async_generate`), which draws the key in the backend, and keeps the key pair
-object itself, moved where it is needed. What would carry the secret's bytes
-stops the build with a message that names the trait, before any capability:
+On a backend whose keys stay inside, a program makes its key pairs with
+`generate` (or `async_generate`), which draws the key in the backend, and
+keeps the key pair object itself, moved where it is needed. What would carry
+the secret's bytes stops the build with a message that names the trait, before
+any capability:
 
 * `from_secret` and `async_from_secret`, the bytes entering;
 * `secret()`, the bytes leaving;
@@ -99,17 +100,20 @@ behaviour whatever backend it names:
 
 * Each public function sets the data-independent timing of the CPU where it
   has it, around the backend's whole work (<<crypto-backends-dit>>).
-* No backend allocates through the {cpp} heap. BearSSL, ctaes and libsodium
-  allocate nothing. OpenSSL allocates a cipher's context through its own
-  allocator, or through `openssl_memory_resource()` when a native program sets
-  `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`, and its failure is an error value.
+* A backend allocates little, and what it allocates is named in its row of
+  <<crypto-backends-facts>>. BearSSL, ctaes and libsodium allocate nothing.
+  OpenSSL allocates a cipher's context at `from_key`, and Poly1305's MAC
+  context at each call, through its own allocator, or through
+  `openssl_memory_resource()` when a native program sets
+  `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`; its failure is an error value.
   libsecp256k1 allocates a key pair's signing context in the
-  `std::pmr::memory_resource` the program gives `from_secret` or `decode` (the
-  default resource unless named), whose failure is the resource's to report.
-  Each is named in the backend's row of <<crypto-backends-facts>>.
+  `std::pmr::memory_resource` the program gives `from_secret` or `decode`, the
+  default resource (the {cpp} heap unless the program replaced it) when none is
+  named; its failure is the resource's to report.
 * Distinct objects may be used on distinct threads at once; one object is
   shared only under the program's own synchronization. A backend's one-time
-  initialization, libsodium's or libsecp256k1's, is done by crypto, once, safely.
+  initialization, libsodium's or libsecp256k1's, is done by crypto, once,
+  safely.
 * A key pair's or a cipher's secret is wiped when the object is destroyed or
   moved from, and an output that holds a secret is written only on success.
 * Errors are error codes: `crypto::error::backend_failure` for a failure the

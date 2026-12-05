@@ -1827,16 +1827,32 @@ inline constexpr bool
 
 // The engines read the key engine's state and hold the point engine's types (the curve's one
 // backend), so that one engine's object passes to another's.
+
+/**
+ * Whether the engines of `Capabilities` read the key engine's state.
+ *
+ * @tparam Capabilities Tags of `backend::secp256k1_capabilities`.
+ */
 template <class... Capabilities>
 inline constexpr bool secp256k1_same_key_state =
     (std::is_same_v<typename secp256k1_engine_of<Capabilities>::key_state,
                     secp256k1_engine_of<backend::secp256k1_capabilities::key>::state> &&
      ...);
+/**
+ * Whether the engines of `Capabilities` hold the point engine's point type.
+ *
+ * @tparam Capabilities Tags of `backend::secp256k1_capabilities`.
+ */
 template <class... Capabilities>
 inline constexpr bool secp256k1_same_point =
     (std::is_same_v<typename secp256k1_engine_of<Capabilities>::point,
                     secp256k1_engine_of<backend::secp256k1_capabilities::point>::point> &&
      ...);
+/**
+ * Whether the engines of `Capabilities` hold the point engine's x-only point type.
+ *
+ * @tparam Capabilities Tags of `backend::secp256k1_capabilities`.
+ */
 template <class... Capabilities>
 inline constexpr bool secp256k1_same_xonly_point =
     (std::is_same_v<typename secp256k1_engine_of<Capabilities>::xonly_point,

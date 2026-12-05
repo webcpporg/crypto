@@ -1659,6 +1659,27 @@ def test_every_backend_s_facts_and_design_are_written_with_its_own_suite(_: Path
     assert 'The system' not in facts and 'The system' not in page, (facts, page)
 
 
+def test_the_catalogue_names_each_capability_and_its_backends(_: Path) -> None:
+    data = small_table()
+    data['backends']['bearssl']['imports_secret_keys'] = False
+    family = data['families'][0]
+    family['backends']['bearssl'] = {'capabilities': ['ed25519_signing'],
+                                     'targets': ['native', 'wasip2']}
+    page = generate.capabilities_page(data)
+    # A capability a cell lists names its backends, with the cell's targets where they are fewer
+    # than the backend's own; one no cell lists says so. Each is named by its tag of
+    # `capabilities`, which the page's text names once.
+    # The family's title spans its rows.
+    assert '\n.4+|Ed25519\n|`+ed25519_import+`\n|import\n' in page, page
+    assert ('\n|`+ed25519_signing+`\n|use\n|signing\n'
+            '|BearSSL (native, wasip2), libsodium\n') in page, page
+    assert '\n|`+ed25519_generate+`\n|generate\n|`+generate+`\n|none yet\n' in page, page
+    # Each tag of `backends` has its traits, true unless its row says false; the system's
+    # generator, no tag, has none.
+    assert '\n|BearSSL\n|yes\n|no\n' in page and '\n|libsodium\n|yes\n|yes\n' in page, page
+    assert 'The system' not in page, page
+
+
 def test_the_namespaces_and_backends_come_from_the_data(_: Path) -> None:
     data = {'namespaces': {'pq': {'title': 'webcpp::crypto::post_quantum'}},
             'backends': {'zeta': {}, 'alpha': {}}}
@@ -2256,6 +2277,7 @@ CASES: list[Callable[[Path], None]] = [
     test_the_formats_table_has_a_row_per_type_and_the_pem_sizes_of_rfc_7468,
     test_llms_lists_a_function_with_its_use_case_and_backends,
     test_every_backend_s_facts_and_design_are_written_with_its_own_suite,
+    test_the_catalogue_names_each_capability_and_its_backends,
     test_the_namespaces_and_backends_come_from_the_data,
     test_every_api_page_lists_its_default_per_target,
     test_a_use_case_joins_the_operation_it_names,

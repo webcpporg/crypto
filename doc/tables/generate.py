@@ -1791,6 +1791,46 @@ def matrix_page(data: Data, matrix: Matrix) -> str:
     return text
 
 
+def capabilities_page(data: Data) -> str:
+    """The catalogue (design D4) as a program asks it: each family's capabilities, the family's
+    title spanning its rows, each with its tag of `capabilities`, its kind, what it gives and the
+    backends whose cell has it, with their targets where fewer than the backend's own; then each
+    backend's secret-key traits (design D3's and D6's amendments)."""
+    lines = ['[cols="2,3,1,4,3",options="header"]', '|===',
+             '|Family |Capability |Kind |What it gives |Backends']
+    for family in data['families']:
+        capabilities = family['capabilities']
+        for index, capability in enumerate(capabilities):
+            having: List[str] = []
+            for backend in backend_order(data):
+                cells = family['backends'].get(backend)
+                if cells is None or capability['name'] not in cells['capabilities']:
+                    continue
+                title = data['backends'][backend]['title']
+                targets = cell_targets(data, family, backend)
+                if targets != [target for target in data['targets']
+                               if target in data['backends'][backend]['targets']]:
+                    title += f" ({', '.join(targets)})"
+                having.append(title)
+            lines.append('')
+            if index == 0:
+                span = f'.{len(capabilities)}+' if len(capabilities) > 1 else ''
+                lines.append(f"{span}|{cell(family['title'])}")
+            lines.extend([f"|{code(capability['name'])}", f"|{capability['kind']}",
+                          f"|{cell(marked(capability['text']))}",
+                          f"|{', '.join(having) if having else 'none yet'}"])
+    lines.append('|===')
+    traits: List[List[str]] = []
+    for backend in tags_of(data):
+        traits.append([data['backends'][backend]['title'],
+                       'yes' if trait_of(data, backend, 'exports_secret_keys') else 'no',
+                       'yes' if trait_of(data, backend, 'imports_secret_keys') else 'no'])
+    return ('\n'.join(lines) + '\n'
+            + '\nThe secret-key traits of each backend: whether a secret key leaves it '
+              '(`exports_secret_keys_v`) and whether one enters it (`imports_secret_keys_v`).\n\n'
+            + table(['Backend', 'Secret keys leave it', 'Secret keys enter it'], traits))
+
+
 def facts_page(data: Data, matrix: Matrix) -> str:
     """Each backend: how a program names it, its Jamfile line, header and targets; then what it
     is, its library, licence, own API and allocation. Two tables, each as wide as the page."""
@@ -2689,6 +2729,7 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
                                                                              operation)
     files[generated / 'matrix.adoc'] = matrix_page(data, matrix)
     files[generated / 'backend-facts.adoc'] = facts_page(data, matrix)
+    files[generated / 'capabilities.adoc'] = capabilities_page(data)
     files[generated / 'defaults.adoc'] = defaults_page(data)
     files[generated / 'constant-time.adoc'] = constant_time_page(data)
     files[generated / 'sizes.adoc'] = sizes_page(data, read_sizes(library))

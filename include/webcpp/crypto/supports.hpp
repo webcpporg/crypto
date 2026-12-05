@@ -41,13 +41,14 @@ inline constexpr bool supports_v =
 
 /**
  * `true` exactly where the capability table says that `Backend` has the capability `Capability`
- * on the target being compiled: one cell per capability, finer than `supports_v`, so that a
- * program asks before it calls what a backend may lack, as
- * `supports_capability_v<capabilities::p256_export, Backend>` before `secret()`. P-256's ECDSA
- * comes in a digest form (`p256_ecdsa_signing`, `p256_ecdsa_verifying`), which signs a
- * prehashed digest, and a message form (`p256_ecdsa_message_signing`,
- * `p256_ecdsa_message_verifying`), which hashes inside; `supports_v` counts either. Like
- * `supports_v`, it needs no backend's header and no library.
+ * on the target being compiled.
+ *
+ * One cell per capability, finer than `supports_v`, so that a program asks before it calls what
+ * a backend may lack, as `supports_capability_v<capabilities::p256_export, Backend>` before
+ * `secret()`. P-256's ECDSA comes in a digest form (`p256_ecdsa_signing`,
+ * `p256_ecdsa_verifying`), which signs a prehashed digest, and a message form
+ * (`p256_ecdsa_message_signing`, `p256_ecdsa_message_verifying`), which hashes inside;
+ * `supports_v` counts either. Like `supports_v`, it needs no backend's header and no library.
  *
  * @tparam Capability A capability tag of `capabilities`.
  * @tparam Backend A backend tag of `backends`.
@@ -56,10 +57,12 @@ template <class Capability, class Backend>
 inline constexpr bool supports_capability_v = detail::capability_supported<Capability, Backend>;
 
 /**
- * Whether the bytes of a secret key that `Backend` holds may leave it: `secret()`, the private
- * formats (`pkcs8`, `pem(pkcs8)`, a key pair's `raw`) and Ed25519's conversion to an X25519 key
- * pair. True for every backend crypto ships; false for a backend whose keys never leave it,
- * which then has no export capability. It needs no backend's header and no library.
+ * Whether the bytes of a secret key that `Backend` holds may leave it.
+ *
+ * They leave it through `secret()`, the private formats (`pkcs8`, `pem(pkcs8)`, a key pair's
+ * `raw`) and Ed25519's conversion to an X25519 key pair. True for every backend crypto ships; false
+ * for a backend whose keys never leave it, which then has no export capability. It needs no
+ * backend's header and no library.
  *
  * @tparam Backend A backend tag of `backends`.
  */
@@ -67,9 +70,11 @@ template <class Backend>
 inline constexpr bool exports_secret_keys_v = detail::exports_secret_keys_v<Backend>;
 
 /**
- * Whether the bytes of a secret key may enter `Backend`: `from_secret`, `from_key` and the
- * private decodes. True for every backend crypto ships; false for a backend that only generates
- * its keys, which then has no import capability. It needs no backend's header and no library.
+ * Whether the bytes of a secret key may enter `Backend`.
+ *
+ * They enter it through `from_secret`, `from_key` and the private decodes. True for every backend
+ * crypto ships; false for a backend that only generates its keys, which then has no import
+ * capability. It needs no backend's header and no library.
  *
  * @tparam Backend A backend tag of `backends`.
  */

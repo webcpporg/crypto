@@ -24,6 +24,6 @@ of every version are on webcpp's index page.
 * Added crypto, C-backed primitives on webcpp::secure's guard (DIT on arm64): errors 1 to 22, `+[[nodiscard]]+` results, typed signatures, key pair concepts, factories, WEBCPP_CRYPTO_HAS_THREADS, Asio's asynchronous functions.
 * Added random_device, the AES block ciphers, ciphers::gcm, per-target defaults, backends::bearssl (AES-GCM, ChaCha20-Poly1305, curves::p256 keys, low-S ECDSA, agree), backends::openssl and backends::ctaes.
 * Added curves::secp256k1 (ECDSA, recoverable ECDSA, BIP 340 Schnorr, agree, tweaks, ElligatorSwift, MuSig2, silent payments), and curves::ed25519 and curves::x25519 on libsodium, Ed25519's verification canonical.
-* Added public_key_encryption::hpke, RFC 9180's HPKE on X25519 or P-256, HKDF, and AES-GCM or ChaCha20-Poly1305.
+* Added public_key_encryption::hpke (RFC 9180's HPKE on X25519 or P-256, HKDF, AES-GCM or ChaCha20-Poly1305), `supports_capability_v`, the secret-key traits and P-256's message-form ECDSA.
 * Added backends::sodium, ChaCha20-Poly1305 AEADs, secretbox, boxes, sealed boxes, kx_keypair; raw ciphers::chacha20 (unauthenticated_encryption, also BearSSL and OpenSSL) and authenticators::poly1305 (single_use_key_authentication, also OpenSSL); the page: chapters, generated tables, Jamfiles, messages, llms.txt, measurements.
 // end::unreleased[]

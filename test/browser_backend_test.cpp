@@ -25,16 +25,20 @@
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/supports.hpp>
 
+#include <webcpp/asio/any_io_executor.hpp>
 #include <webcpp/asio/bind_cancellation_slot.hpp>
+#include <webcpp/asio/bind_executor.hpp>
 #include <webcpp/asio/cancellation_signal.hpp>
 #include <webcpp/asio/cancellation_type.hpp>
 #include <webcpp/asio/error.hpp>
 #include <webcpp/asio/io_context.hpp>
+#include <webcpp/asio/execution/outstanding_work.hpp>
 #include <webcpp/asio/post.hpp>
+#include <webcpp/asio/prefer.hpp>
 #include <webcpp/asio/steady_timer.hpp>
+#include <webcpp/asio/strand.hpp>
 
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
-#include <webcpp/asio/any_io_executor.hpp>
 #include <webcpp/asio/executor_work_guard.hpp>
 #include <webcpp/asio/thread_pool.hpp>
 
@@ -338,6 +342,114 @@ void context_destroyed_in_flight() {
     check_tables_empty();
 }
 
+/** The echo through async_settle on `completion_executor`, which `context` runs: what it gave. */
+template <class Executor>
+completion echo_on(asio::io_context& context, Executor const& completion_executor, int value) {
+    completion seen;
+    settled::async_settle<std::uint32_t>(
+        completion_executor, [value] { return browser::echo(value, browser::echo_mode::fulfil, 1); },
+        finish_echo, [&seen](boost::system::error_code code, std::uint32_t result) {
+            ++seen.calls;
+            seen.code = code;
+            seen.value = result;
+        });
+    // Until the completion: an executor that tracks work keeps run from returning.
+    while (seen.calls == 0) {
+        context.run_one();  // lint-run: the test's event loop, one handler at a time
+    }
+    context.restart();
+    return seen;
+}
+
+/**
+ The executors async_settle accepts (review 2 I4): a concrete io_context's and a strand over it,
+ and type-erased ones that hold an io_context's executor, with work tracked (another property
+ bit), a strand over one, and strands nested in type-erased executors.
+*/
+void accepted_executors() {
+    asio::io_context context;
+    asio::any_io_executor const erased = context.get_executor();
+    asio::any_io_executor const tracked =
+        asio::prefer(context.get_executor(), asio::execution::outstanding_work.tracked);
+    auto const erased_strand = asio::make_strand(erased);
+    asio::any_io_executor const erased_over_strand = erased_strand;
+    asio::any_io_executor const nested = asio::make_strand(
+        asio::any_io_executor(asio::make_strand(asio::any_io_executor(asio::make_strand(erased)))));
+    std::array const outcomes{
+        echo_on(context, context.get_executor(), 1),
+        echo_on(context, asio::make_strand(context), 2),
+        echo_on(context, erased, 3),
+        echo_on(context, tracked, 4),
+        echo_on(context, erased_over_strand, 5),
+        echo_on(context, nested, 6),
+    };
+    std::uint32_t expected = 1;
+    for (auto const& seen : outcomes) {
+        BOOST_TEST_EQ(seen.calls, 1);
+        BOOST_TEST(!seen.code);
+        BOOST_TEST_EQ(seen.value, expected);
+        ++expected;
+    }
+    check_tables_empty();
+}
+
+/**
+ The completion runs on the handler's associated executor (review 2 I4): a handler bound to a
+ strand runs in it.
+*/
+void associated_executor() {
+    asio::io_context context;
+    auto const strand = asio::make_strand(context);
+    int calls = 0;
+    bool in_strand = false;
+    settled::async_settle<std::uint32_t>(
+        context.get_executor(), [] { return browser::echo(8, browser::echo_mode::fulfil, 1); },
+        finish_echo,
+        asio::bind_executor(strand, [&](boost::system::error_code code, std::uint32_t result) {
+            ++calls;
+            in_strand = strand.running_in_this_thread();
+            BOOST_TEST(!code);
+            BOOST_TEST_EQ(result, 8U);
+        }));
+    context.run();  // lint-run: the test's event loop, which returns when the echo completed
+    BOOST_TEST_EQ(calls, 1);
+    BOOST_TEST(in_strand);
+    check_tables_empty();
+}
+
+/** Design D8's table, every operation by every error (review 2 I4). */
+void error_table() {
+    using kind = settled::operation_kind;
+    using dom = settled::dom_error;
+    boost::system::error_code const not_supported =
+        make_error_code(boost::system::errc::not_supported);
+    struct row {
+        kind operation;
+        boost::system::error_code operation_error;
+        boost::system::error_code data_error;
+    };
+    std::array const rows{
+        row{kind::seal, crypto::error::backend_failure, crypto::error::invalid_input_size},
+        row{kind::open, crypto::error::authentication_failed, crypto::error::invalid_input_size},
+        row{kind::sign, crypto::error::backend_failure, crypto::error::backend_failure},
+        row{kind::verify, crypto::error::invalid_signature, crypto::error::invalid_public_key},
+        row{kind::agree_x25519, crypto::error::weak_public_key, crypto::error::invalid_public_key},
+        row{kind::agree_p256, crypto::error::backend_failure, crypto::error::invalid_public_key},
+        row{kind::import_key, not_supported, crypto::error::invalid_key_size},
+        row{kind::import_secret, not_supported, crypto::error::invalid_secret_key},
+        row{kind::generate, not_supported, crypto::error::backend_failure},
+    };
+    for (auto const& each : rows) {
+        BOOST_TEST(settled::map_error(each.operation, dom::operation) == each.operation_error);
+        BOOST_TEST(settled::map_error(each.operation, dom::data) == each.data_error);
+        BOOST_TEST(settled::map_error(each.operation, dom::invalid_access) == each.data_error);
+        BOOST_TEST(settled::map_error(each.operation, dom::not_supported) == not_supported);
+        BOOST_TEST(settled::map_error(each.operation, dom::no_subtle) == not_supported);
+        BOOST_TEST(settled::map_error(each.operation, dom::other) ==
+                   crypto::error::backend_failure);
+    }
+}
+
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
 /** A key used on another thread than the one that made it; it is still usable at home. */
 void key_on_another_thread() {
@@ -419,6 +531,9 @@ int main() {
     asynchronous_wait();
     key_table();
     high_handles();
+    accepted_executors();
+    associated_executor();
+    error_table();
     context_destroyed_in_flight();
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
     key_on_another_thread();

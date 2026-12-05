@@ -272,6 +272,103 @@ inline std::array<std::uint8_t, 32> xonly_of(std::span<std::uint8_t const, 32> s
     return xonly;
 }
 
+/** The section get_conversation_key: each secret key and peer give the conversation key. */
+inline std::size_t check_conversation_keys(boost::json::value const& valid) {
+    std::size_t entries = 0;
+    for (auto const& entry : valid.at("get_conversation_key").as_array()) {
+        auto const key = conversation_key(field32(entry, "sec1"), field32(entry, "pub2"));
+        if (BOOST_TEST(key.has_value())) {
+            BOOST_TEST_EQ(to_hex(*key), std::string_view(entry.at("conversation_key").as_string()));
+        }
+        ++entries;
+    }
+    return entries;
+}
+
+/** The section get_message_keys: each nonce gives the three keys under the conversation key. */
+inline std::size_t check_message_keys(boost::json::value const& valid) {
+    std::size_t entries = 0;
+    auto const& section = valid.at("get_message_keys");
+    auto const conversation = field32(section, "conversation_key");
+    for (auto const& entry : section.at("keys").as_array()) {
+        auto keys = derive_message_keys(conversation, field32(entry, "nonce"));
+        BOOST_TEST_EQ(to_hex(keys.chacha_key),
+                      std::string_view(entry.at("chacha_key").as_string()));
+        BOOST_TEST_EQ(to_hex(keys.chacha_nonce),
+                      std::string_view(entry.at("chacha_nonce").as_string()));
+        BOOST_TEST_EQ(to_hex(keys.hmac_key), std::string_view(entry.at("hmac_key").as_string()));
+        keys.wipe();
+        ++entries;
+    }
+    return entries;
+}
+
+/** The section calc_padded_len: each length's padded length. */
+inline std::size_t check_paddings(boost::json::value const& valid) {
+    std::size_t entries = 0;
+    for (auto const& pair : valid.at("calc_padded_len").as_array()) {
+        auto const& lengths = pair.as_array();
+        BOOST_TEST_EQ(
+            padded_length(static_cast<std::size_t>(lengths.at(0).to_number<std::uint64_t>())),
+            static_cast<std::size_t>(lengths.at(1).to_number<std::uint64_t>()));
+        ++entries;
+    }
+    return entries;
+}
+
+/**
+ * The section encrypt_decrypt: each message encrypts to its payload and decrypts back, and both
+ * sides' secret keys give its conversation key.
+ */
+template <class Cipher>
+std::size_t check_messages(boost::json::value const& valid) {
+    std::size_t entries = 0;
+    for (auto const& entry : valid.at("encrypt_decrypt").as_array()) {
+        auto const key = field32(entry, "conversation_key");
+        std::string_view const plaintext(entry.at("plaintext").as_string());
+        std::string_view const payload(entry.at("payload").as_string());
+        BOOST_TEST_EQ(encrypt<Cipher>(key, field32(entry, "nonce"), plaintext), payload);
+        auto const opened = decrypt<Cipher>(key, payload);
+        BOOST_TEST(opened.has_value() && *opened == plaintext);
+        auto const from_first =
+            conversation_key(field32(entry, "sec1"), xonly_of(field32(entry, "sec2")));
+        auto const from_second =
+            conversation_key(field32(entry, "sec2"), xonly_of(field32(entry, "sec1")));
+        BOOST_TEST(from_first.has_value() && *from_first == key);
+        BOOST_TEST(from_second.has_value() && *from_second == key);
+        ++entries;
+    }
+    return entries;
+}
+
+/**
+ * The section encrypt_decrypt_long_msg: each pattern repeated gives the plaintext's SHA-256 and
+ * the payload's, and decrypts back.
+ */
+template <class Cipher>
+std::size_t check_long_messages(boost::json::value const& valid) {
+    std::size_t entries = 0;
+    for (auto const& entry : valid.at("encrypt_decrypt_long_msg").as_array()) {
+        auto const key = field32(entry, "conversation_key");
+        std::string const pattern(entry.at("pattern").as_string());
+        auto const repeat = static_cast<std::size_t>(entry.at("repeat").to_number<std::uint64_t>());
+        std::string plaintext;
+        plaintext.reserve(pattern.size() * repeat);
+        for (std::size_t i = 0; i < repeat; ++i) {
+            plaintext += pattern;
+        }
+        BOOST_TEST_EQ(sha256_hex(plaintext),
+                      std::string_view(entry.at("plaintext_sha256").as_string()));
+        auto const payload = encrypt<Cipher>(key, field32(entry, "nonce"), plaintext);
+        BOOST_TEST_EQ(sha256_hex(payload),
+                      std::string_view(entry.at("payload_sha256").as_string()));
+        auto const opened = decrypt<Cipher>(key, payload);
+        BOOST_TEST(opened.has_value() && *opened == plaintext);
+        ++entries;
+    }
+    return entries;
+}
+
 /**
  * NIP-44's valid vectors through `Cipher`: every section's entries, each section's count printed
  * and checked nonzero.
@@ -283,85 +380,11 @@ void run_vectors() {
     auto const document =
         boost::json::parse(read_file(std::string(WEBCPP_TEST_NIP44) + "/nip44.vectors.json"));
     auto const& valid = document.at("v2").at("valid");
-
-    std::size_t conversation_keys = 0;
-    for (auto const& entry : valid.at("get_conversation_key").as_array()) {
-        auto const secret = field32(entry, "sec1");
-        auto const peer = field32(entry, "pub2");
-        auto const key = conversation_key(secret, peer);
-        if (BOOST_TEST(key.has_value())) {
-            BOOST_TEST_EQ(to_hex(*key), std::string_view(entry.at("conversation_key").as_string()));
-        }
-        ++conversation_keys;
-    }
-
-    std::size_t message_key_sets = 0;
-    auto const& message_keys_section = valid.at("get_message_keys");
-    auto const conversation = field32(message_keys_section, "conversation_key");
-    for (auto const& entry : message_keys_section.at("keys").as_array()) {
-        auto keys = derive_message_keys(conversation, field32(entry, "nonce"));
-        BOOST_TEST_EQ(to_hex(keys.chacha_key),
-                      std::string_view(entry.at("chacha_key").as_string()));
-        BOOST_TEST_EQ(to_hex(keys.chacha_nonce),
-                      std::string_view(entry.at("chacha_nonce").as_string()));
-        BOOST_TEST_EQ(to_hex(keys.hmac_key), std::string_view(entry.at("hmac_key").as_string()));
-        keys.wipe();
-        ++message_key_sets;
-    }
-
-    std::size_t paddings = 0;
-    for (auto const& pair : valid.at("calc_padded_len").as_array()) {
-        auto const length =
-            static_cast<std::size_t>(pair.as_array().at(0).to_number<std::uint64_t>());
-        auto const padded =
-            static_cast<std::size_t>(pair.as_array().at(1).to_number<std::uint64_t>());
-        BOOST_TEST_EQ(padded_length(length), padded);
-        ++paddings;
-    }
-
-    std::size_t messages = 0;
-    for (auto const& entry : valid.at("encrypt_decrypt").as_array()) {
-        auto const key = field32(entry, "conversation_key");
-        auto const nonce = field32(entry, "nonce");
-        std::string_view const plaintext(entry.at("plaintext").as_string());
-        std::string_view const payload(entry.at("payload").as_string());
-        BOOST_TEST_EQ(encrypt<Cipher>(key, nonce, plaintext), payload);
-        auto const opened = decrypt<Cipher>(key, payload);
-        if (BOOST_TEST(opened.has_value())) {
-            BOOST_TEST_EQ(*opened, plaintext);
-        }
-        auto const from_first =
-            conversation_key(field32(entry, "sec1"), xonly_of(field32(entry, "sec2")));
-        auto const from_second =
-            conversation_key(field32(entry, "sec2"), xonly_of(field32(entry, "sec1")));
-        if (BOOST_TEST(from_first.has_value()) && BOOST_TEST(from_second.has_value())) {
-            BOOST_TEST(*from_first == key);
-            BOOST_TEST(*from_second == key);
-        }
-        ++messages;
-    }
-
-    std::size_t long_messages = 0;
-    for (auto const& entry : valid.at("encrypt_decrypt_long_msg").as_array()) {
-        auto const key = field32(entry, "conversation_key");
-        auto const nonce = field32(entry, "nonce");
-        std::string const pattern(entry.at("pattern").as_string());
-        auto const repeat = static_cast<std::size_t>(entry.at("repeat").to_number<std::uint64_t>());
-        std::string plaintext;
-        plaintext.reserve(pattern.size() * repeat);
-        for (std::size_t i = 0; i < repeat; ++i) {
-            plaintext += pattern;
-        }
-        BOOST_TEST_EQ(sha256_hex(plaintext),
-                      std::string_view(entry.at("plaintext_sha256").as_string()));
-        auto const payload = encrypt<Cipher>(key, nonce, plaintext);
-        BOOST_TEST_EQ(sha256_hex(payload),
-                      std::string_view(entry.at("payload_sha256").as_string()));
-        auto const opened = decrypt<Cipher>(key, payload);
-        BOOST_TEST(opened.has_value() && *opened == plaintext);
-        ++long_messages;
-    }
-
+    std::size_t const conversation_keys = check_conversation_keys(valid);
+    std::size_t const message_key_sets = check_message_keys(valid);
+    std::size_t const paddings = check_paddings(valid);
+    std::size_t const messages = check_messages<Cipher>(valid);
+    std::size_t const long_messages = check_long_messages<Cipher>(valid);
     static_cast<void>(std::printf(
         "nip44: %zu conversation keys, %zu message key sets, %zu paddings, %zu messages, %zu long "
         "messages\n",

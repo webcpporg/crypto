@@ -605,7 +605,8 @@ struct secp256k1_engine<backend::secp256k1_capabilities::ecdsa, backends::secp25
      * @param digest_bytes The 32-byte digest.
      * @param extra_entropy Empty, or 32 bytes the caller keeps and wipes.
      * @param signature_output r then s, low S.
-     * @return Nothing; `backend_failure`.
+     * @return Nothing; `backend_failure`, for extra entropy of another size too (libsecp256k1
+     * reads 32 bytes of it).
      */
     [[nodiscard]] static boost::system::result<void> sign(
         key_state const& signing_key,
@@ -613,6 +614,9 @@ struct secp256k1_engine<backend::secp256k1_capabilities::ecdsa, backends::secp25
         std::span<std::uint8_t const> extra_entropy,
         std::span<std::uint8_t, backend::secp256k1_signature_size> signature_output) noexcept {
         read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
+        if (!extra_entropy.empty() && extra_entropy.size() != backend::secp256k1_element_size) {
+            return error::backend_failure;
+        }
         secp256k1_secret secret_bytes;
         static_cast<void>(secp256k1_keypair_sec(signing_key.context, secret_bytes.bytes.data(),
                                                 &signing_key.keypair));
@@ -742,6 +746,10 @@ struct secp256k1_engine<backend::secp256k1_capabilities::ecdsa, backends::secp25
         std::span<std::uint8_t const> der_bytes,
         std::span<std::uint8_t, backend::secp256k1_signature_size> signature_output) noexcept {
         secp256k1_static_entry();
+        // An empty view's data may be null, which libsecp256k1's parser takes for a misuse.
+        if (der_bytes.empty()) {
+            return false;
+        }
         secp256k1_ecdsa_signature parsed_value{};
         if (secp256k1_ecdsa_signature_parse_der(secp256k1_context_static, &parsed_value,
                                                 der_bytes.data(), der_bytes.size()) == 0) {
@@ -1684,7 +1692,8 @@ struct secp256k1_engine<backend::secp256k1_capabilities::silent_payments, backen
         std::span<xonly_point const* const> output_pointers,
         std::span<found_output*> found_pointers, std::uint32_t& found_count,
         label_lookup const* lookup_context) noexcept {
-        read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
+        // The self test too, as the curve's scan ran it before this move (review 2.2 M3).
+        secp256k1_static_entry();
         secp256k1_secret scan_secret;
         static_cast<void>(
             secp256k1_keypair_sec(scan_key.context, scan_secret.bytes.data(), &scan_key.keypair));

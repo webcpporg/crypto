@@ -151,7 +151,8 @@ concept secp256k1_point =
 
 /**
  * `sign(key_state, digest, extra_entropy, signature)`: ECDSA over a 32-byte digest, RFC 6979's
- * nonce with `extra_entropy` (empty, or 32 bytes mixed in: hedged), the signature r || s, low S.
+ * nonce with `extra_entropy` (empty, or 32 bytes mixed in: hedged; another size is refused), the
+ * signature r || s, low S.
  */
 template <class Engine>
 concept secp256k1_ecdsa_signing =

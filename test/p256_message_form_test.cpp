@@ -7,9 +7,11 @@
 // P-256's sign and verify of a message on a backend whose engine has the message form alone
 // (test/backends/message_only.hpp, the form WebCrypto's ECDSA has): the message reaches the
 // engine's sign_message and verify_message whole, not its SHA-256, the signature comes back low S,
-// and the policy is checked before the engine (backend-concepts design D9, review 3.2's I1), so
-// that sign and verify agree with supports_v, which counts either form. Prehashed input refuses on
-// such a backend: message test p256_prehashed_message_only.
+// and the policy is checked before the engine (backend-concepts design D9, review 3.2's I1). The
+// calls ask the predicate by which supports_v counts a message signed on either form, which the
+// static_asserts below check of the helpers; the stand-in is outside the table, so supports_v
+// itself is not asked. Prehashed input refuses on such a backend: message test
+// p256_prehashed_message_only.
 
 #include "backends/message_only.hpp"
 
@@ -96,7 +98,10 @@ void verifies_the_message(p256_keypair const& key_pair, p256_public_key const& p
     }
 }
 
-/** A high S is refused under low_s_only before the engine, which never sees it. */
+/**
+ * A high S is refused under low_s_only before the engine, which is never called, and reaches it
+ * under any_s.
+ */
 void refuses_high_s_before_the_engine(p256_public_key const& public_key) {
     auto high_bytes = low_signature_bytes();
     std::ranges::copy(webcpp::test::message_only_backend::order_less_one,
@@ -105,10 +110,20 @@ void refuses_high_s_before_the_engine(p256_public_key const& public_key) {
     if (!BOOST_TEST(high_signature.has_value())) {
         return;
     }
+    auto& engine_calls = webcpp::test::message_only_backend::verify_message_calls();
+    engine_calls = 0;
     auto const refused = crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                                         crypto::verification_policies::low_s_only, *high_signature,
                                         std::span<std::uint8_t const>(message), public_key);
     BOOST_TEST(!refused.has_value());
+    BOOST_TEST_EQ(engine_calls, 0U);
+
+    // Under any_s the same signature reaches the engine, which refuses its S.
+    auto const by_engine =
+        crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
+                       *high_signature, std::span<std::uint8_t const>(message), public_key);
+    BOOST_TEST(!by_engine.has_value());
+    BOOST_TEST_EQ(engine_calls, 1U);
 }
 
 }  // namespace

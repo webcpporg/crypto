@@ -64,6 +64,12 @@ inline constexpr std::array<std::uint8_t, 32> order_less_one{
 /** The byte every coordinate of a key's point holds. */
 inline constexpr std::uint8_t point_byte = 0x11;
 
+/** The number of `verify_message` calls the engine has had, which a test resets and reads. */
+[[nodiscard]] inline std::size_t& verify_message_calls() noexcept {
+    static std::size_t calls = 0;
+    return calls;
+}
+
 /** Its engine: the message form of ECDSA, generation, the public point, a point's check. */
 struct p256_engine {
     /** The state. */
@@ -101,12 +107,14 @@ struct p256_engine {
 
     /**
      * Verifies a signature of a message, which it would hash: valid when r is the message's size
-     * and S is 1, `sign_message`'s signature made low S; `invalid_signature` otherwise.
+     * and S is 1, `sign_message`'s signature made low S; `invalid_signature` otherwise. Counts the
+     * call in `verify_message_calls`.
      */
     [[nodiscard]] static boost::system::result<void> verify_message(
         std::span<std::uint8_t const, 65> /*point_bytes*/,
         std::span<std::uint8_t const> message_bytes,
         std::span<std::uint8_t const, 64> signature_bytes) noexcept {
+        ++verify_message_calls();
         std::array<std::uint8_t, 64> expected{};
         expected[31] = static_cast<std::uint8_t>(message_bytes.size());
         expected[63] = 1;

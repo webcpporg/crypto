@@ -797,6 +797,12 @@ The fix: Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp2
 
 The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/third_party//bearssl+` there, or, with OpenSSL linked, name it in the type, as in `+gcm<aes256<backends::openssl>>+`.
 
+|`+opaque_async_engine_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend completes by itself, and its engine has no async_verify: async_verify is not available on it.+`
+
+The fix: Name, for the operation, a backend that completes by itself and whose engine has its asynchronous form, or a synchronous backend, which every `+async_*+` function takes; when `+crypto::supports_v+` says the backend has the operation, the error is a defect of the backend, not of the program: report it.
+
 |`+opaque_async_from_secret+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so async_from_secret is not available on it; make a key with async_generate.+`
@@ -2689,6 +2695,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+musig_other_backend+`
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::musig::parse_public_nonce(encoded_nonce)+`.
+
+|`+opaque_async_engine_missing+`
+|the compile
+|Name, for the operation, a backend that completes by itself and whose engine has its asynchronous form, or a synchronous backend, which every `+async_*+` function takes; when `+crypto::supports_v+` says the backend has the operation, the error is a defect of the backend, not of the program: report it.
 
 |`+opaque_async_from_secret+`
 |the compile

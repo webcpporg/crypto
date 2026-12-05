@@ -91,24 +91,52 @@ struct aead_engine<families::chacha20_poly1305, test::aead_stand_in> {
         aead_state<families::chacha20_poly1305, test::aead_stand_in>& /*state*/) noexcept {}
 };
 
+/** What the stand-in's X25519 key pair stores: its secret key, which the box reads. */
+template <>
+struct x25519_state<families::x25519, test::aead_stand_in> {
+    std::array<std::uint8_t, 32> secret_key{};
+};
+
 /** The stand-in's X25519, for the box's key pair: any secret key has a public key of 9s. */
 template <>
 struct x25519_engine<families::x25519, test::aead_stand_in> {
+    using state = x25519_state<families::x25519, test::aead_stand_in>;
+
+    /** Keeps the secret key. */
+    [[nodiscard]] static boost::system::result<void> import_secret(
+        state& keyed_state, std::span<std::uint8_t const, 32> secret_key) noexcept {
+        std::ranges::copy(secret_key, keyed_state.secret_key.begin());
+        return {};
+    }
+
     /** Writes a public key of 9s. */
-    [[nodiscard]] static boost::system::result<void> base(
-        std::span<std::uint8_t const, 32> /*secret_key*/,
-        std::span<std::uint8_t, 32> public_bytes) noexcept {
+    [[nodiscard]] static boost::system::result<void> public_key(
+        state const& /*keyed_state*/, std::span<std::uint8_t, 32> public_bytes) noexcept {
         std::ranges::fill(public_bytes, std::uint8_t{9});
         return {};
     }
 
+    /** Never called by the box. */
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        state const& /*keyed_state*/, std::span<std::uint8_t, 32> /*secret_bytes*/) noexcept {
+        return error::backend_failure;
+    }
+
     /** Never called by the box, which agrees through its own engine. */
     [[nodiscard]] static boost::system::result<void> agree(
-        std::span<std::uint8_t const, 32> /*secret_key*/,
-        std::span<std::uint8_t const, 32> /*peer_public_key*/,
+        state const& /*keyed_state*/, std::span<std::uint8_t const, 32> /*peer_public_key*/,
         std::span<std::uint8_t, 32> /*shared_bytes*/) noexcept {
         return error::backend_failure;
     }
+
+    /** Takes the secret key. */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state = source_state;
+        source_state = {};
+    }
+
+    /** Forgets the secret key. */
+    static void reset(state& keyed_state) noexcept { keyed_state = {}; }
 };
 
 /** The stand-in's XSalsa20-Poly1305 box: every call writes the data first, then answers. */

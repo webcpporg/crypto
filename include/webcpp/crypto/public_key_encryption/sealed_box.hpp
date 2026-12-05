@@ -27,6 +27,7 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/detail/backend/boxes.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
@@ -50,6 +51,28 @@ namespace webcpp::crypto::detail {
  */
 template <class Family, class Backend>
 struct sealed_box_engine;
+
+/**
+ * Whether the sealed box's engine on a backend has its capability (design D9): true for the
+ * family's primary engine, whose generated refusal speaks, and for a test's unmarked stand-in,
+ * taken at its word; for an engine a backend's header specialises (`specialized_engine_v`), the
+ * capability, asserted by a message that names it. Each public member that calls the engine asks it
+ * first.
+ *
+ * @tparam Engine The sealed box's engine on the backend.
+ * @return Whether the member may call the engine.
+ */
+template <class Engine>
+constexpr bool sealed_box_capability_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(backend::sealed_box<Engine>,
+                      "webcpp::crypto: this backend has the sealed box but not "
+                      "crypto::capabilities::sealed_box: the box is not available on it.");
+        return backend::sealed_box<Engine>;
+    }
+}
 
 }  // namespace webcpp::crypto::detail
 
@@ -112,18 +135,23 @@ struct basic_sealed_box {
         public_key_type const& recipient_public_key, std::span<std::uint8_t const> message_bytes,
         std::span<std::uint8_t> output_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if (output_bytes.size() < overhead ||
-            output_bytes.size() - overhead != message_bytes.size()) {
-            return error::invalid_input_size;
+        if constexpr (!detail::sealed_box_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            if (output_bytes.size() < overhead ||
+                output_bytes.size() - overhead != message_bytes.size()) {
+                return error::invalid_input_size;
+            }
+            auto const seal_result =
+                engine::seal(std::span<std::uint8_t const, key_size>(recipient_public_key.bytes()),
+                             message_bytes, output_bytes);
+            if (!seal_result) {
+                secure::erase_secret(output_bytes);
+                return seal_result.error();
+            }
+            return {};
         }
-        auto const seal_result =
-            engine::seal(std::span<std::uint8_t const, key_size>(recipient_public_key.bytes()),
-                         message_bytes, output_bytes);
-        if (!seal_result) {
-            secure::erase_secret(output_bytes);
-            return seal_result.error();
-        }
-        return {};
     }
 
     /**
@@ -147,21 +175,26 @@ struct basic_sealed_box {
         keypair_type const& recipient_keypair, std::span<std::uint8_t const> sealed_bytes,
         std::span<std::uint8_t> output_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if (sealed_bytes.size() < overhead ||
-            output_bytes.size() != sealed_bytes.size() - overhead) {
-            return error::invalid_input_size;
+        if constexpr (!detail::sealed_box_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            if (sealed_bytes.size() < overhead ||
+                output_bytes.size() != sealed_bytes.size() - overhead) {
+                return error::invalid_input_size;
+            }
+            if (!detail::x25519_access::keyed(recipient_keypair)) {
+                return error::invalid_state;
+            }
+            auto const open_result = engine::open(
+                detail::x25519_access::public_bytes(recipient_keypair),
+                detail::x25519_access::secret_bytes(recipient_keypair), sealed_bytes, output_bytes);
+            if (!open_result) {
+                secure::erase_secret(output_bytes);
+                return open_result.error();
+            }
+            return {};
         }
-        if (!detail::x25519_access::keyed(recipient_keypair)) {
-            return error::invalid_state;
-        }
-        auto const open_result = engine::open(
-            detail::x25519_access::public_bytes(recipient_keypair),
-            detail::x25519_access::secret_bytes(recipient_keypair), sealed_bytes, output_bytes);
-        if (!open_result) {
-            secure::erase_secret(output_bytes);
-            return open_result.error();
-        }
-        return {};
     }
 
 private:

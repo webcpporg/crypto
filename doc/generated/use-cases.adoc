@@ -229,6 +229,12 @@
 `+/webcpp/crypto//x25519-default+`
 |<<crypto-key-formats,[.keep]`+key_formats.cpp+`>>
 
+|Read or write an Ed25519 or X25519 public key in the standard forms OpenSSL and WebCrypto use, with no backend: raw or SPKI (RFC 8410), as DER or PEM text
+|In `+curves+`: `+codecs::encode+` and `+codecs::decode+` with `+crypto::formats::raw+`, `+spki+` and `+pem(spki)+`, on Ed25519's and X25519's public keys
+|none
+|`+/webcpp/crypto//crypto+`
+|<<crypto-key-formats,[.keep]`+key_formats.cpp+`>>
+
 |Encrypt messages in a chat app, on the web and natively, each with a random nonce
 |In `+ciphers+`: `+xchacha20_poly1305<>+`: `+from_key+`, `+seal+`, `+open+`
 |libsodium

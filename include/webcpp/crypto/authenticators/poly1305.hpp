@@ -35,9 +35,11 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/secret_key_encryption/aead.hpp>  // detail::concept_check_backend
 #include <webcpp/crypto/single_use_key_authentication/authenticator.hpp>  // its free forms (D13)
@@ -56,18 +58,6 @@
 #if defined(WEBCPP_CRYPTO_DETAIL_DEFAULT_POLY1305_SODIUM) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
 #include <webcpp/crypto/backends/sodium.hpp>
 #endif
-
-namespace webcpp::crypto::families {
-
-/** RFC 8439's Poly1305: a 32-byte one-time key, r and s, and a 16-byte tag. */
-struct poly1305 {
-    /** The key's size: r and s, RFC 8439 section 2.5. */
-    static constexpr std::size_t key_size = 32;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-};
-
-}  // namespace webcpp::crypto::families
 
 namespace webcpp::crypto::detail {
 
@@ -99,6 +89,27 @@ struct authenticator_engine : authenticator_refusal<Family, Backend> {
         return error::backend_failure;
     }
 };
+
+/**
+ * Whether Poly1305's engine on a backend has its capability (design D9): true for the family's
+ * primary engine, whose generated refusal speaks, and for a test's unmarked stand-in, taken at its
+ * word; for an engine a backend's header specialises (`specialized_engine_v`), the capability,
+ * asserted by a message that names it. Each public member that calls the engine asks it first.
+ *
+ * @tparam Engine Poly1305's engine on the backend.
+ * @return Whether the member may call the engine.
+ */
+template <class Engine>
+constexpr bool poly1305_capability_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(backend::authenticator<Engine, families::poly1305>,
+                      "webcpp::crypto: this backend has Poly1305 but not "
+                      "crypto::capabilities::poly1305: the authenticator is not available on it.");
+        return backend::authenticator<Engine, families::poly1305>;
+    }
+}
 
 }  // namespace webcpp::crypto::detail
 
@@ -286,14 +297,19 @@ private:
     [[nodiscard]] static boost::system::result<void> compute(
         std::span<std::uint8_t const> key_bytes, std::span<std::uint8_t const> message_bytes,
         result_type& tag_bytes) noexcept {
-        auto const authenticated =
-            engine::authenticate(key_bytes.first<key_size>(), message_bytes,
-                                 std::span<std::uint8_t, tag_size>(tag_bytes.data(), tag_size));
-        if (!authenticated) {
-            secure::erase_secret(tag_bytes);
-            return authenticated.error();
+        if constexpr (!detail::poly1305_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            auto const authenticated =
+                engine::authenticate(key_bytes.first<key_size>(), message_bytes,
+                                     std::span<std::uint8_t, tag_size>(tag_bytes.data(), tag_size));
+            if (!authenticated) {
+                secure::erase_secret(tag_bytes);
+                return authenticated.error();
+            }
+            return {};
         }
-        return {};
     }
 };
 

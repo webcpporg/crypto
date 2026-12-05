@@ -88,7 +88,7 @@ public:
     // A member, so that a generator of another kind can stand in for this one.
     // NOLINTNEXTLINE(readability-convert-member-functions-to-static)
     [[nodiscard]] boost::system::result<void> fill(std::span<std::uint8_t> output_bytes) noexcept {
-        return detail::fill_from_system(output_bytes);
+        return detail::system_entropy::fill(output_bytes);
     }
 
 #ifndef WEBCPP_CRYPTO_NO_EXCEPTIONS

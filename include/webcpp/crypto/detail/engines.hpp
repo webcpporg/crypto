@@ -18,6 +18,36 @@ template <class T>
 inline constexpr bool dependent_false = false;
 
 /**
+ * The specialisation marker (design D5, R7): true for an engine a backend's header specialises
+ * to do the work, which the header states beside the specialisation; false for a family's
+ * refusing primary and for a backend's own refusal (BearSSL's `block_engine`), which are no
+ * capability even where their bodies happen to meet a concept. `capabilities_test` counts an
+ * engine against the table only where the marker is true.
+ *
+ * It is a variable template beside the engine, not a member: reading a member instantiates the
+ * class, and a refusing primary's body is its refusal, which would stop the build of the check
+ * itself.
+ *
+ * @tparam Engine An engine type, which this never instantiates.
+ */
+template <class Engine>
+inline constexpr bool specialized_engine_v = false;
+
+/**
+ * Whether a public member may call `Engine` for a capability that the engine has when `Has` (its
+ * concept, design D9): always for an engine no backend's header specialises, the family's primary,
+ * whose generated refusal speaks first, or a test's unmarked stand-in, taken at its word; for a
+ * specialised one, when it has the capability. A member asserts the concept itself, so that the
+ * compiler names the operation an engine lacks, and reads this to call the engine only where the
+ * assertion holds, so that its message is the build's one.
+ *
+ * @tparam Engine An engine type.
+ * @tparam Has Whether it meets the capability's concept.
+ */
+template <class Engine, bool Has>
+inline constexpr bool capability_usable_v = !specialized_engine_v<Engine> || Has;
+
+/**
  * What a backend's header specialises, per algorithm: a state, which an object stores and
  * which never refuses, and an engine, used only inside the algorithm's member functions. The
  * family's header defines both primaries: an empty state, and an engine whose body is the
@@ -92,6 +122,15 @@ struct stream_engine;
  */
 template <class Family, class Backend>
 struct authenticator_engine;
+
+/**
+ * The work of a secp256k1 capability on a backend (design D8), one specialisation per tag of
+ * `backend::secp256k1_capabilities` in the backend's header, which asserts each against its
+ * concept. No primary is defined: secp256k1 has one backend, and its functions refuse any other
+ * with the family's generated refusal (`secp256k1_refuses_others`) before they name an engine.
+ */
+template <class Capability, class Backend>
+struct secp256k1_engine;
 
 /**
  * Reads a backend's canary with a volatile load, which no linker can drop: a program built

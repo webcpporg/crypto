@@ -1173,9 +1173,10 @@ void ecdh_spki_case(std::string const& label, std::string_view hex, spki_counts&
     bool const uncompressed =
         hex.size() == std::size_t{2} * 88 && hex.starts_with(uncompressed_prefix);
     bool const compressed = hex.size() == std::size_t{2} * 56 && hex.starts_with(compressed_prefix);
-    secp256k1_pubkey point{};
-    bool const parses = (uncompressed || compressed) && crypto::detail::secp256k1_parse_public_key(
-                                                            std::span(encoding).subspan(23), point);
+    crypto::detail::secp256k1_point point{};
+    bool const parses =
+        (uncompressed || compressed) &&
+        crypto::detail::secp256k1_point_engine::parse(std::span(encoding).subspan(23), point);
     if (!uncompressed && !compressed) {
         ++counts.other;
     } else {

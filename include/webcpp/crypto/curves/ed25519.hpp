@@ -32,11 +32,13 @@
 
 #include <webcpp/crypto/curves/x25519.hpp>  // to_x25519()'s keys
 #include <webcpp/crypto/detail/async_access.hpp>
+#include <webcpp/crypto/detail/backend/ed25519.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/format_members.hpp>
+#include <webcpp/crypto/detail/secret_keys.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -118,6 +120,50 @@ using signature = detail::basic_signature<detail::ed25519_signature_tag, 64>;
 namespace webcpp::crypto::detail {
 
 /**
+ * Whether the Ed25519 engine `Engine` verifies (design D9): true for the family's primary engine,
+ * whose generated refusal speaks, and for a test's unmarked stand-in, taken at its word; for an
+ * engine a backend's header specialises (`specialized_engine_v`), `backend::ed25519_verifying`,
+ * asserted by a message that names it. A function template per engine, so that a refusal is said
+ * once however many verifications ask it.
+ *
+ * @tparam Engine The Ed25519 engine of the key's backend.
+ * @return Whether the key may call the engine.
+ */
+template <class Engine>
+constexpr bool ed25519_verifying_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(backend::ed25519_verifying<Engine>,
+                      "webcpp::crypto: this backend has Ed25519 but not "
+                      "crypto::capabilities::ed25519_verifying: verify of "
+                      "crypto::signing_schemes::eddsa is not available on it.");
+        return backend::ed25519_verifying<Engine>;
+    }
+}
+
+/**
+ * Whether the Ed25519ph engine `Engine` verifies a digest beside the key engine `KeyEngine`, as
+ * `ed25519_verifying_checked` asks Ed25519: `backend::ed25519ph`.
+ *
+ * @tparam Engine The Ed25519ph engine of the key's backend.
+ * @tparam KeyEngine The Ed25519 engine of the key's backend.
+ * @return Whether the key may call the engine.
+ */
+template <class Engine, class KeyEngine>
+constexpr bool ed25519ph_verifying_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(
+            backend::ed25519ph<Engine, KeyEngine>,
+            "webcpp::crypto: this backend has Ed25519 but not crypto::capabilities::ed25519ph: "
+            "verify of crypto::signing_schemes::eddsa_prehashed is not available on it.");
+        return backend::ed25519ph<Engine, KeyEngine>;
+    }
+}
+
+/**
  * Verifies an Ed25519 signature on `Backend` under `Policy`: the work of `public_key::verify`
  * and of `crypto::verify` of `eddsa`, which hold the guard.
  *
@@ -137,11 +183,12 @@ template <class Backend, class Policy, class Input>
         std::is_same_v<Policy, verification_policies::canonical_t>,
         "webcpp::crypto: Ed25519 verifies under crypto::verification_policies::canonical.");
     check_input<signing_schemes::eddsa_t, Input, Backend>();
-    if constexpr (input_valid_v<signing_schemes::eddsa_t, Input, Backend>) {
-        return ed25519_engine<families::ed25519, Backend>::verify(
-            key_bytes, message_bytes(message_input), signature_bytes);
+    using engine = ed25519_engine<families::ed25519, Backend>;
+    if constexpr (input_valid_v<signing_schemes::eddsa_t, Input, Backend> &&
+                  ed25519_verifying_checked<engine>()) {
+        return engine::verify(key_bytes, message_bytes(message_input), signature_bytes);
     } else {
-        // Never compiled into a program: check_input stopped the build.
+        // Never compiled into a program: check_input or the helper's assertion stopped the build.
         return error::invalid_signature;
     }
 }
@@ -166,11 +213,13 @@ template <class Backend, class Policy, class Input>
         std::is_same_v<Policy, verification_policies::canonical_t>,
         "webcpp::crypto: Ed25519 verifies under crypto::verification_policies::canonical.");
     check_input<signing_schemes::eddsa_prehashed_t, Input, Backend>();
-    if constexpr (input_valid_v<signing_schemes::eddsa_prehashed_t, Input, Backend>) {
-        return ed25519ph_engine<tags::ed25519ph, Backend>::verify_digest(
-            key_bytes, digest_input.digest, signature_bytes);
+    using engine = ed25519ph_engine<tags::ed25519ph, Backend>;
+    if constexpr (input_valid_v<signing_schemes::eddsa_prehashed_t, Input, Backend> &&
+                  ed25519ph_verifying_checked<engine,
+                                              ed25519_engine<families::ed25519, Backend>>()) {
+        return engine::verify_digest(key_bytes, digest_input.digest, signature_bytes);
     } else {
-        // Never compiled into a program: check_input stopped the build.
+        // Never compiled into a program: check_input or the helper's assertion stopped the build.
         return error::invalid_signature;
     }
 }
@@ -432,14 +481,25 @@ public:
     template <class Backend = default_backend_t<families::ed25519>>
     [[nodiscard]] boost::system::result<x25519::public_key> to_x25519() const noexcept {
         secure::timing_guard const timing_scope;
-        std::array<std::uint8_t, x25519::public_key::public_key_size> converted_bytes{};
-        auto const engine_done =
-            detail::ed25519_engine<families::ed25519, Backend>::to_x25519_public(bytes_,
-                                                                                 converted_bytes);
-        if (!engine_done) {
-            return engine_done.error();
+        using engine = detail::ed25519_engine<families::ed25519, Backend>;
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(detail::backend::ed25519_to_x25519<engine>,
+                          "webcpp::crypto: this backend has Ed25519 but not "
+                          "crypto::capabilities::ed25519_to_x25519: a public key's to_x25519() is "
+                          "not available on it.");
         }
-        return x25519::public_key::from_bytes(converted_bytes);
+        if constexpr (!detail::capability_usable_v<engine,
+                                                   detail::backend::ed25519_to_x25519<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            std::array<std::uint8_t, x25519::public_key::public_key_size> converted_bytes{};
+            auto const engine_done = engine::to_x25519_public(bytes_, converted_bytes);
+            if (!engine_done) {
+                return engine_done.error();
+            }
+            return x25519::public_key::from_bytes(converted_bytes);
+        }
     }
 
     /**
@@ -539,22 +599,43 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            if (seed_bytes.size() != seed_size) {
-                return error::invalid_key_size;
+            // The trait first, then the capability (design D3's amendment, D9).
+            static_assert(detail::secret_keys_enter_v<engine, Backend>,
+                          "webcpp::crypto: this backend keeps its keys: no secret key enters it "
+                          "(crypto::imports_secret_keys_v is false), so Ed25519's from_secret, "
+                          "which needs crypto::capabilities::ed25519_import, is not available on "
+                          "it; make a key with generate.");
+            if constexpr (detail::specialized_engine_v<engine> &&
+                          detail::secret_keys_enter_v<engine, Backend>) {
+                static_assert(detail::backend::ed25519_import<engine>,
+                              "webcpp::crypto: this backend has Ed25519 but not "
+                              "crypto::capabilities::ed25519_import: from_secret is not available "
+                              "on it; make a key with generate.");
             }
-            basic_keypair made_pair;
-            auto const engine_keyed =
-                engine::seed_keypair(made_pair.state_, seed_bytes.template first<seed_size>());
-            if (!engine_keyed) {
-                return engine_keyed.error();
+            if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
+                          !detail::capability_usable_v<engine,
+                                                       detail::backend::ed25519_import<engine>>) {
+                // Never compiled into a program: an assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                if (seed_bytes.size() != seed_size) {
+                    return error::invalid_key_size;
+                }
+                basic_keypair made_pair;
+                auto const engine_keyed =
+                    engine::import_secret(made_pair.state_, seed_bytes.template first<seed_size>());
+                if (!engine_keyed) {
+                    return engine_keyed.error();
+                }
+                made_pair.keyed_ = true;
+                return made_pair;
             }
-            made_pair.keyed_ = true;
-            return made_pair;
         }
     }
 
     /**
-     * Makes a key pair from a fresh seed, drawn from the system's generator.
+     * Makes a key pair from a fresh seed: the backend's own, on a backend that draws its keys
+     * (design R3), else drawn from the system's generator and imported.
      *
      * @return The key pair; `entropy_unavailable` when the system's generator fails or there is
      * none; `backend_failure`.
@@ -568,15 +649,7 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            secure::secret<seed_size> seed_secret;
-            auto const entropy_drawn =
-                random_device().fill(seed_secret.writable());  // lint-world: the seed
-            if (!entropy_drawn) {
-                // The generator's not_supported (an Emscripten audio worklet) is the same failure
-                // for a key pair: one error to handle.
-                return error::entropy_unavailable;
-            }
-            return from_secret(seed_secret.bytes());
+            return generated();
         }
     }
 
@@ -632,8 +705,7 @@ public:
      */
     basic_keypair(basic_keypair&& moved_from) noexcept
         : keyed_(std::exchange(moved_from.keyed_, false)) {
-        state_ = moved_from.state_;
-        engine::reset(moved_from.state_);
+        engine::move(state_, moved_from.state_);
     }
 
     /**
@@ -646,8 +718,7 @@ public:
         if (this != &moved_from) {
             engine::reset(state_);
             keyed_ = std::exchange(moved_from.keyed_, false);
-            state_ = moved_from.state_;
-            engine::reset(moved_from.state_);
+            engine::move(state_, moved_from.state_);
         }
         return *this;
     }
@@ -663,32 +734,68 @@ public:
     /**
      * The public key, which `crypto::verify` takes.
      *
-     * @return The public key; `invalid_state` moved from.
+     * @return The public key; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<public_key_type> public_key() const noexcept {
         secure::timing_guard const timing_scope;
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(detail::backend::ed25519_public<engine>,
+                          "webcpp::crypto: this backend has Ed25519 but not "
+                          "crypto::capabilities::ed25519_public: a key pair's public_key() is not "
+                          "available on it.");
         }
-        std::array<std::uint8_t, public_key_type::size> key_bytes{};
-        engine::public_key(state_, key_bytes);
-        return public_key_type::from_bytes(key_bytes);
+        if constexpr (!detail::capability_usable_v<engine,
+                                                   detail::backend::ed25519_public<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            std::array<std::uint8_t, public_key_type::size> key_bytes{};
+            auto const engine_done = engine::public_key(state_, key_bytes);
+            if (!engine_done) {
+                return engine_done.error();
+            }
+            return public_key_type::from_bytes(key_bytes);
+        }
     }
 
     /**
      * The seed, RFC 8032's secret key, for a program that keeps the key pair and makes it again
      * with `from_secret`, or exports it (PKCS#8 holds the seed alone).
      *
-     * @return 32 secret bytes; `invalid_state` moved from.
+     * @return 32 secret bytes; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<secure::secret<secret_key_size>> secret() const noexcept {
         secure::timing_guard const timing_scope;
-        if (!keyed_) {
-            return error::invalid_state;
+        // The trait first, then the capability (design D3's amendment, D9).
+        static_assert(detail::secret_keys_leave_v<engine, Backend>,
+                      "webcpp::crypto: this backend keeps its keys: no secret key leaves it "
+                      "(crypto::exports_secret_keys_v is false), so Ed25519's secret(), which "
+                      "needs crypto::capabilities::ed25519_export, is not available on it.");
+        if constexpr (detail::specialized_engine_v<engine> &&
+                      detail::secret_keys_leave_v<engine, Backend>) {
+            static_assert(detail::backend::ed25519_export<engine>,
+                          "webcpp::crypto: this backend has Ed25519 but not "
+                          "crypto::capabilities::ed25519_export: secret() is not available on it.");
         }
-        secure::secret<secret_key_size> seed_secret;
-        engine::seed(state_, seed_secret.writable());
-        return seed_secret;
+        if constexpr (!detail::secret_keys_leave_v<engine, Backend> ||
+                      !detail::capability_usable_v<engine,
+                                                   detail::backend::ed25519_export<engine>>) {
+            // Never compiled into a program: an assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            secure::secret<secret_key_size> seed_secret;
+            auto const engine_done = engine::export_secret(state_, seed_secret.writable());
+            if (!engine_done) {
+                return engine_done.error();
+            }
+            return seed_secret;
+        }
     }
 
     /**
@@ -798,8 +905,25 @@ public:
         using converted_type = x25519::basic_keypair<Backend>;
         static_assert(supports_v<converted_type, Backend>,
                       "webcpp::crypto: to_x25519: this backend has no X25519; libsodium has both.");
-        if constexpr (!supports_v<converted_type, Backend>) {
-            // Never compiled into a program: the assertion above stopped the build.
+        // The trait first, then the capability (design D3's amendment, D9): the X25519 secret
+        // leaves the backend.
+        static_assert(
+            !supports_v<converted_type, Backend> || detail::secret_keys_leave_v<engine, Backend>,
+            "webcpp::crypto: this backend keeps its keys: no secret key leaves it "
+            "(crypto::exports_secret_keys_v is false), so an Ed25519 key pair's to_x25519(), which "
+            "needs crypto::capabilities::ed25519_to_x25519, is not available on it.");
+        if constexpr (detail::specialized_engine_v<engine> && supports_v<converted_type, Backend> &&
+                      detail::secret_keys_leave_v<engine, Backend>) {
+            static_assert(detail::backend::ed25519_to_x25519<engine>,
+                          "webcpp::crypto: this backend has Ed25519 but not "
+                          "crypto::capabilities::ed25519_to_x25519: a key pair's to_x25519() is "
+                          "not available on it.");
+        }
+        if constexpr (!supports_v<converted_type, Backend> ||
+                      !detail::secret_keys_leave_v<engine, Backend> ||
+                      !detail::capability_usable_v<engine,
+                                                   detail::backend::ed25519_to_x25519<engine>>) {
+            // Never compiled into a program: an assertion above stopped the build.
             return error::backend_failure;
         } else {
             if (!keyed_) {
@@ -852,31 +976,96 @@ private:
     // The work of sign, which holds the guard: the signature of the message's bytes.
     [[nodiscard]] boost::system::result<signature> signed_message(
         std::span<std::uint8_t const> message_bytes) const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(detail::backend::ed25519_signing<engine>,
+                          "webcpp::crypto: this backend has Ed25519 but not "
+                          "crypto::capabilities::ed25519_signing: sign of "
+                          "crypto::signing_schemes::eddsa is not available on it.");
         }
-        std::array<std::uint8_t, 64> signature_bytes{};
-        auto const signed_bytes = engine::sign(state_, message_bytes, signature_bytes);
-        if (!signed_bytes) {
-            return signed_bytes.error();
+        if constexpr (!detail::capability_usable_v<engine,
+                                                   detail::backend::ed25519_signing<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            std::array<std::uint8_t, 64> signature_bytes{};
+            auto const signed_bytes = engine::sign(state_, message_bytes, signature_bytes);
+            if (!signed_bytes) {
+                return signed_bytes.error();
+            }
+            return detail::signature_access::of<signature>(signature_bytes);
         }
-        return detail::signature_access::of<signature>(signature_bytes);
     }
 
     // The work of sign under eddsa_prehashed, which holds the guard: Ed25519ph's signature of the
     // digest.
     [[nodiscard]] boost::system::result<signature> signed_digest(
         std::span<std::uint8_t const, 64> digest_bytes) const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
+        using prehashed_engine = detail::ed25519ph_engine<tags::ed25519ph, Backend>;
+        if constexpr (detail::specialized_engine_v<prehashed_engine>) {
+            static_assert(
+                detail::backend::ed25519ph<prehashed_engine, engine>,
+                "webcpp::crypto: this backend has Ed25519 but not crypto::capabilities::ed25519ph: "
+                "sign of crypto::signing_schemes::eddsa_prehashed is not available on it.");
         }
-        std::array<std::uint8_t, 64> signature_bytes{};
-        auto const signed_bytes = detail::ed25519ph_engine<tags::ed25519ph, Backend>::sign_digest(
-            state_, digest_bytes, signature_bytes);
-        if (!signed_bytes) {
-            return signed_bytes.error();
+        if constexpr (!detail::capability_usable_v<
+                          prehashed_engine, detail::backend::ed25519ph<prehashed_engine, engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            std::array<std::uint8_t, 64> signature_bytes{};
+            auto const signed_bytes =
+                prehashed_engine::sign_digest(state_, digest_bytes, signature_bytes);
+            if (!signed_bytes) {
+                return signed_bytes.error();
+            }
+            return detail::signature_access::of<signature>(signature_bytes);
         }
-        return detail::signature_access::of<signature>(signature_bytes);
+    }
+
+    // The work of generate, which holds the guard, and of a backend's asynchronous generation
+    // (detail::async_access): the backend's own key when its engine draws one (design R3), else a
+    // seed from the system's generator, imported.
+    [[nodiscard]] static boost::system::result<basic_keypair> generated() noexcept {
+        if constexpr (detail::backend::ed25519_generate<engine>) {
+            basic_keypair made_pair;
+            auto const engine_drawn = engine::generate(made_pair.state_);
+            if (!engine_drawn) {
+                return engine_drawn.error();
+            }
+            made_pair.keyed_ = true;
+            return made_pair;
+        } else {
+            // A backend that neither draws its keys nor imports them has no way to make one.
+            static_assert(
+                detail::secret_keys_enter_v<engine, Backend> &&
+                    (!detail::specialized_engine_v<engine> ||
+                     detail::backend::ed25519_import<engine>),
+                "webcpp::crypto: this backend has Ed25519 but neither "
+                "crypto::capabilities::ed25519_generate nor crypto::capabilities::ed25519_import: "
+                "generate has no way to make a key on it.");
+            secure::secret<seed_size> seed_secret;
+            auto const entropy_drawn =
+                random_device().fill(seed_secret.writable());  // lint-world: the seed
+            if (!entropy_drawn) {
+                // The generator's not_supported (an Emscripten audio worklet) is the same failure
+                // for a key pair: one error to handle.
+                return error::entropy_unavailable;
+            }
+            if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
+                          !detail::capability_usable_v<engine,
+                                                       detail::backend::ed25519_import<engine>>) {
+                // Never compiled into a program: the assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                return from_secret(seed_secret.bytes());
+            }
+        }
     }
 
     state_type state_{};
@@ -929,13 +1118,28 @@ public:
      */
     [[nodiscard]] static boost::system::result<prehashed_signer> begin() noexcept {
         secure::timing_guard const timing_scope;
-        prehashed_signer begun_hash;
-        auto const begin_result = engine::begin(begun_hash.state_);
-        if (!begin_result) {
-            return begin_result.error();
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(
+                detail::backend::ed25519ph<engine,
+                                           detail::ed25519_engine<families::ed25519, Backend>>,
+                "webcpp::crypto: this backend has Ed25519 but not crypto::capabilities::ed25519ph: "
+                "prehashed_signer is not available on it.");
         }
-        begun_hash.begun_ = true;
-        return begun_hash;
+        if constexpr (!detail::capability_usable_v<
+                          engine,
+                          detail::backend::ed25519ph<
+                              engine, detail::ed25519_engine<families::ed25519, Backend>>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            prehashed_signer begun_hash;
+            auto const begin_result = engine::begin(begun_hash.state_);
+            if (!begin_result) {
+                return begin_result.error();
+            }
+            begun_hash.begun_ = true;
+            return begun_hash;
+        }
     }
 
     /**
@@ -1357,18 +1561,24 @@ struct ed25519_engine {
 
     /** Never called; fails closed. */
     template <class... Arguments>
-    [[nodiscard]] static boost::system::result<void> seed_keypair(
+    [[nodiscard]] static boost::system::result<void> import_secret(
         Arguments&&... /*arguments*/) noexcept {
         return error::backend_failure;
     }
 
-    /** Never called. */
+    /** Never called; fails closed. */
     template <class... Arguments>
-    static void public_key(Arguments&&... /*arguments*/) noexcept {}
+    [[nodiscard]] static boost::system::result<void> public_key(
+        Arguments&&... /*arguments*/) noexcept {
+        return error::backend_failure;
+    }
 
-    /** Never called. */
+    /** Never called; fails closed. */
     template <class... Arguments>
-    static void seed(Arguments&&... /*arguments*/) noexcept {}
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        Arguments&&... /*arguments*/) noexcept {
+        return error::backend_failure;
+    }
 
     /** Never called; fails closed. */
     template <class... Arguments>
@@ -1395,6 +1605,10 @@ struct ed25519_engine {
         Arguments&&... /*arguments*/) noexcept {
         return error::backend_failure;
     }
+
+    /** Never called. */
+    template <class... Arguments>
+    static void move(Arguments&&... /*arguments*/) noexcept {}
 
     /** Never called. */
     template <class... Arguments>

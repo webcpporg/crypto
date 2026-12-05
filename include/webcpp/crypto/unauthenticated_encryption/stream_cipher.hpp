@@ -67,6 +67,7 @@ template <std::size_t BlockSize, std::unsigned_integral Counter>
     // The parentheses keep windows.h's max macro out.
     // NOLINTBEGIN(readability-redundant-parentheses)
     std::uint64_t const blocks_after_first =
+        // NOLINTNEXTLINE(readability-redundant-parentheses): they stop <windows.h>'s macro max
         std::uint64_t{(std::numeric_limits<Counter>::max)()} - initial_counter;
     // NOLINTEND(readability-redundant-parentheses)
     return blocks != 0 && blocks - 1 > blocks_after_first;

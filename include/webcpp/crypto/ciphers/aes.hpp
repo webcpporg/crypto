@@ -21,6 +21,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
@@ -119,6 +120,27 @@ struct block_engine {
 };
 
 /**
+ * Whether AES's block engine on a backend has its capability (design D9): true for the family's
+ * primary engine, whose generated refusal speaks, and for a test's unmarked stand-in, taken at its
+ * word; for an engine a backend's header specialises (`specialized_engine_v`), the capability,
+ * asserted by a message that names it. Each public member that calls the engine asks it first.
+ *
+ * @tparam Engine AES's block engine on the backend, for one key size.
+ * @return Whether the member may call the engine.
+ */
+template <class Engine>
+constexpr bool aes_block_capability_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(backend::block_cipher<Engine>,
+                      "webcpp::crypto: this backend has AES but not "
+                      "crypto::capabilities::aes_block: the block cipher is not available on it.");
+        return backend::block_cipher<Engine>;
+    }
+}
+
+/**
  * The AES block cipher with keys of `KeySize` bytes on `Backend`, of which `aes128`, `aes192`
  * and `aes256` are the named forms.
  *
@@ -201,13 +223,18 @@ public:
     [[nodiscard]] boost::system::result<void> encrypt(
         std::span<std::uint8_t> block_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (!aes_block_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            if (block_bytes.size() % block_size != 0) {
+                return error::invalid_input_size;
+            }
+            return engine::encrypt(state_, block_bytes);
         }
-        if (block_bytes.size() % block_size != 0) {
-            return error::invalid_input_size;
-        }
-        return engine::encrypt(state_, block_bytes);
     }
 
     /**
@@ -220,13 +247,18 @@ public:
     [[nodiscard]] boost::system::result<void> decrypt(
         std::span<std::uint8_t> block_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (!aes_block_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            if (block_bytes.size() % block_size != 0) {
+                return error::invalid_input_size;
+            }
+            return engine::decrypt(state_, block_bytes);
         }
-        if (block_bytes.size() % block_size != 0) {
-            return error::invalid_input_size;
-        }
-        return engine::decrypt(state_, block_bytes);
     }
 
 protected:
@@ -243,16 +275,21 @@ protected:
     template <class Derived>
     [[nodiscard]] static boost::system::result<Derived> keyed_as(
         std::span<std::uint8_t const> key_bytes) noexcept {
-        if (key_bytes.size() != key_size) {
-            return error::invalid_key_size;
+        if constexpr (!aes_block_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            if (key_bytes.size() != key_size) {
+                return error::invalid_key_size;
+            }
+            Derived made_object;
+            auto const key_result = engine::init(made_object.state_, key_bytes);
+            if (!key_result) {
+                return key_result.error();
+            }
+            made_object.keyed_ = true;
+            return made_object;
         }
-        Derived made_object;
-        auto const key_result = engine::init(made_object.state_, key_bytes);
-        if (!key_result) {
-            return key_result.error();
-        }
-        made_object.keyed_ = true;
-        return made_object;
     }
 
 private:

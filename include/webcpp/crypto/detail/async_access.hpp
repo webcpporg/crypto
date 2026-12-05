@@ -66,6 +66,51 @@ struct async_access {
     static constexpr bool makes_empty_v = requires {
         { T{} } noexcept;
     };
+
+    /**
+     * A key pair's generation, without the guard and the synchronous form's refusal: the work an
+     * asynchronous engine runs for `generate<Keypair>`, its backend's own key when the engine
+     * draws one (design R3). The engine's caller holds the guard.
+     *
+     * @tparam Keypair An Ed25519, an X25519 or a P-256 key pair.
+     * @return The key pair, or the error `generate` would give.
+     */
+    template <class Keypair>
+    [[nodiscard]] static auto generated() noexcept {
+        return Keypair::generated();
+    }
+
+    /**
+     * A key pair's agreement with a peer's public key, without the guard and the synchronous
+     * form's refusal: the work an asynchronous engine runs for `agree`.
+     *
+     * @tparam Keypair An X25519 or a P-256 key pair.
+     * @tparam PeerKey The peer's public key's type, the key pair's `public_key_type`.
+     * @param key_pair The key pair.
+     * @param peer_key The peer's public key.
+     * @return The shared secret, or the error `agree` would give.
+     */
+    template <class Keypair, class PeerKey>
+    [[nodiscard]] static auto agreed(Keypair const& key_pair, PeerKey const& peer_key) noexcept {
+        return key_pair.agreed(peer_key);
+    }
+
+    /**
+     * A P-256 key pair's signature of a digest, S made low, without the guard and the synchronous
+     * form's refusal: the work an asynchronous engine runs for `sign` once it has hashed the
+     * message.
+     *
+     * @tparam Keypair A P-256 key pair.
+     * @tparam Digest The digest's view, 32 bytes.
+     * @param key_pair The key pair.
+     * @param digest_bytes The message's SHA-256.
+     * @return The signature, or the error `sign` would give.
+     */
+    template <class Keypair, class Digest>
+    [[nodiscard]] static auto signed_digest(Keypair const& key_pair,
+                                            Digest const& digest_bytes) noexcept {
+        return key_pair.signed_digest(digest_bytes);
+    }
 };
 
 }  // namespace webcpp::crypto::detail

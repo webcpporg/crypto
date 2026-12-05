@@ -127,6 +127,8 @@
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/detail/async_access.hpp>
+#include <webcpp/crypto/detail/backend/asynchronous.hpp>
+#include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/heavy.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -164,7 +166,8 @@ namespace detail {
 
 /**
  * The operations of a backend that completes by itself: part B specialises it for
- * `backends::browser`. Declared only: no synchronous backend reaches it.
+ * `backends::browser`, and the tests' opaque backend (`test/backends/opaque.hpp`) does too.
+ * Declared only: no synchronous backend reaches it.
  *
  * Each asynchronous function whose backend satisfies @ref asynchronous_backend_v calls one static
  * member function of the specialisation and returns its result, the completion token's
@@ -201,8 +204,14 @@ namespace detail {
  * The signatures of the completions are the public functions'. The function's guard
  * (`webcpp::secure::timing_guard`, secure's guard) is held by the public function (the member, and
  * the free function that calls it) before it calls the engine.
+ * These shapes are the asynchronous capability concepts of `detail/backend/asynchronous.hpp`
+ * (`async_import_secret`, `async_import_key`, `async_generate`, `async_seal`, `async_open`,
+ * `async_sign`, `async_verify`, `async_agree`); there is no asynchronous export: a backend that
+ * completes by itself keeps every key non-extractable, so its keys never leave it and there is no
+ * export to give.
  *
- * @tparam Backend `backends::browser`.
+ * @tparam Backend A backend that completes by itself, part B's `backends::browser` or the tests'
+ * opaque backend, whose @ref asynchronous_backend_v is true.
  */
 template <class Backend>
 struct async_engine;
@@ -285,6 +294,24 @@ auto complete_by_post(Executor const& completion_executor, CompletionToken& comp
 }
 
 /**
+ * The completion of an asynchronous operation whose engine lacks its form (design D9), after the
+ * assertion that names the form stopped the build: never compiled into a program, it gives the
+ * completion token the signature the operation has, so that the assertion is the build's only
+ * error.
+ *
+ * @tparam Result The operation's result, `boost::system::result<T>` or
+ * `boost::system::result<void>`.
+ * @param completion_executor The executor the completion would be posted to.
+ * @param completion_token The completion token.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Result, class Executor, class CompletionToken>
+auto refused_by_engine(Executor const& completion_executor, CompletionToken& completion_token) {
+    return complete_by_post(completion_executor, completion_token,
+                            []() noexcept { return Result(error::backend_failure); });
+}
+
+/**
  * The initiation of P-256's `async_verify` on a backend that completes by itself: the verification
  * policy is applied to the public signature first, as the synchronous `verify` applies it before
  * any backend call (design D9), so that a signature it refuses, a high S under `low_s_only` or an r
@@ -319,9 +346,23 @@ struct p256_engine_verify_initiation {
                 webcpp::asio::append(std::forward<Handler>(completion_handler), refused));
             return;
         }
-        async_engine<Backend>::verify(completion_executor, signing_schemes::ecdsa_sha256,
-                                      verification_policy, signature_value, signing_input,
-                                      *public_key, std::forward<Handler>(completion_handler));
+        constexpr bool verifies =
+            detail::backend::async_verify<async_engine<Backend>, signing_schemes::ecdsa_sha256_t,
+                                          Policy, Signature, PublicKey, Executor, Handler>;
+        static_assert(verifies,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_verify: async_verify is not available on it.");
+        if constexpr (verifies) {
+            async_engine<Backend>::verify(completion_executor, signing_schemes::ecdsa_sha256,
+                                          verification_policy, signature_value, signing_input,
+                                          *public_key, std::forward<Handler>(completion_handler));
+        } else {
+            // Never compiled into a program: the assertion above stopped the build.
+            boost::system::error_code const refused = error::backend_failure;
+            webcpp::asio::post(
+                completion_executor,
+                webcpp::asio::append(std::forward<Handler>(completion_handler), refused));
+        }
     }
 };
 
@@ -563,8 +604,26 @@ auto initiate_from_secret(Executor const& completion_executor,
                           CompletionToken&& completion_token) {
     using backend = Keypair::backend_type;
     if constexpr (asynchronous_backend_v<backend>) {
-        return async_engine<backend>::template from_secret<Keypair>(
-            completion_executor, secret_bytes, std::forward<CompletionToken>(completion_token));
+        // The trait first, then the capability (design D6's amendment, D9).
+        constexpr bool imports =
+            detail::backend::async_import_secret<async_engine<backend>, Keypair, Executor,
+                                                 CompletionToken>;
+        static_assert(imports_secret_keys_v<backend>,
+                      "webcpp::crypto: this backend keeps its keys: no secret key enters it "
+                      "(crypto::imports_secret_keys_v is false), so async_from_secret is not "
+                      "available on it; make a key with async_generate.");
+        static_assert(!imports_secret_keys_v<backend> || imports,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_import_secret: async_from_secret is not available on it.");
+        if constexpr (imports_secret_keys_v<backend> && imports) {
+            return async_engine<backend>::template from_secret<Keypair>(
+                completion_executor, secret_bytes, std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: an assertion above stopped the build.
+            return complete_by_post(completion_executor, completion_token, []() noexcept {
+                return boost::system::result<Keypair>(error::backend_failure);
+            });
+        }
     } else {
         return complete_by_post(completion_executor, completion_token, [secret_bytes]() noexcept {
             return Keypair::from_secret(secret_bytes);
@@ -588,8 +647,19 @@ auto initiate_from_key(Executor const& completion_executor, std::span<std::uint8
                        CompletionToken&& completion_token) {
     using backend = Cipher::backend_type;
     if constexpr (asynchronous_backend_v<backend>) {
-        return async_engine<backend>::template from_key<Cipher>(
-            completion_executor, key_bytes, std::forward<CompletionToken>(completion_token));
+        constexpr bool imports = detail::backend::async_import_key<async_engine<backend>, Cipher,
+                                                                   Executor, CompletionToken>;
+        static_assert(imports,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_import_key: async_from_key is not available on it.");
+        if constexpr (imports) {
+            return async_engine<backend>::template from_key<Cipher>(
+                completion_executor, key_bytes, std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: the assertion above stopped the build.
+            return refused_by_engine<boost::system::result<Cipher>>(completion_executor,
+                                                                    completion_token);
+        }
     } else {
         return complete_by_post(completion_executor, completion_token,
                                 [key_bytes]() noexcept { return Cipher::from_key(key_bytes); });
@@ -610,8 +680,19 @@ template <class Keypair, class Executor, class CompletionToken>
 auto initiate_generate(Executor const& completion_executor, CompletionToken&& completion_token) {
     using backend = Keypair::backend_type;
     if constexpr (asynchronous_backend_v<backend>) {
-        return async_engine<backend>::template generate<Keypair>(
-            completion_executor, std::forward<CompletionToken>(completion_token));
+        constexpr bool generates = detail::backend::async_generate<async_engine<backend>, Keypair,
+                                                                   Executor, CompletionToken>;
+        static_assert(generates,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_generate: async_generate is not available on it.");
+        if constexpr (generates) {
+            return async_engine<backend>::template generate<Keypair>(
+                completion_executor, std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: the assertion above stopped the build.
+            return refused_by_engine<boost::system::result<Keypair>>(completion_executor,
+                                                                     completion_token);
+        }
     } else {
         return complete_by_post(completion_executor, completion_token,
                                 []() noexcept { return Keypair::generate(); });
@@ -620,9 +701,10 @@ auto initiate_generate(Executor const& completion_executor, CompletionToken&& co
 
 /**
  * The initiation of `async_sign` once its guard is held, for the free function and the member:
- * the key pair, the scheme and the input checked as `crypto::can_sign` checks them, then the
- * engine of a backend that completes by itself, or `key_pair.sign` run when the operation is
- * initiated.
+ * the key pair, the scheme and the input checked as `crypto::can_sign` checks the scheme and the
+ * input (a digest on a synchronous backend without the curve's digest form is refused by
+ * `key_pair.sign`, by its own message), then the engine of a backend that completes by itself, or
+ * `key_pair.sign` run when the operation is initiated.
  *
  * @tparam Keypair An Ed25519 or a P-256 key pair.
  * @param completion_executor The executor the completion is posted to.
@@ -636,14 +718,28 @@ template <class Keypair, class Executor, class Scheme, class Input, class Comple
 auto initiate_sign(Executor const& completion_executor, Keypair const& key_pair,
                    Scheme signing_scheme, Input const& signing_input,
                    CompletionToken&& completion_token) {
-    if constexpr (!can_sign<Keypair, Scheme, Input>) {
+    // The scheme and the input as `can_sign` checks them; a digest on a backend without the
+    // curve's digest form is the synchronous `sign`'s to refuse, by its own message.
+    if constexpr (!signs_with_v<Keypair, Scheme> ||
+                  !input_valid_v<Scheme, Input, typename key_backend<Keypair>::type>) {
         refuse_async_sign<Keypair, Scheme, Input>();
     } else {
         using backend = Keypair::backend_type;
         if constexpr (asynchronous_backend_v<backend>) {
-            return async_engine<backend>::sign(completion_executor, key_pair, signing_scheme,
-                                               kept_input(signing_input),
-                                               std::forward<CompletionToken>(completion_token));
+            constexpr bool signs = detail::backend::async_sign<async_engine<backend>, Keypair,
+                                                               Scheme, Executor, CompletionToken>;
+            static_assert(signs,
+                          "webcpp::crypto: this backend completes by itself, and its engine has no "
+                          "async_sign: async_sign is not available on it.");
+            if constexpr (signs) {
+                return async_engine<backend>::sign(completion_executor, key_pair, signing_scheme,
+                                                   kept_input(signing_input),
+                                                   std::forward<CompletionToken>(completion_token));
+            } else {
+                // Never compiled into a program: the assertion above stopped the build.
+                return refused_by_engine<boost::system::result<signature_of_t<Keypair, Scheme>>>(
+                    completion_executor, completion_token);
+            }
         } else {
             return complete_by_post(
                 completion_executor, completion_token,
@@ -657,7 +753,8 @@ auto initiate_sign(Executor const& completion_executor, Keypair const& key_pair,
 /**
  * Ed25519's `async_verify` once its guard is held, for the free functions and the members, under
  * `eddsa` and `eddsa_prehashed`: the scheme, the policy, the signature and the input checked as
- * `crypto::can_verify` checks them, then the engine of a backend that completes by itself
+ * `crypto::can_verify` checks the scheme, the policy, the signature and the input, then the engine
+ * of a backend that completes by itself
  * (`eddsa` alone: the public functions refuse `eddsa_prehashed` there first), or the key's
  * `verify` run when the operation is initiated.
  *
@@ -690,10 +787,22 @@ auto initiate_verify_ed25519(Executor const& completion_executor, Signature cons
     } else if constexpr (!input_valid_v<Scheme, Input, Backend>) {
         check_input<Scheme, Input, Backend>();
     } else if constexpr (asynchronous_backend_v<Backend>) {
-        return async_engine<Backend>::verify(completion_executor, signing_schemes::eddsa,
-                                             verification_policies::canonical, signature_value,
-                                             kept_input(signing_input), public_key,
-                                             std::forward<CompletionToken>(completion_token));
+        constexpr bool verifies = detail::backend::async_verify<
+            async_engine<Backend>, signing_schemes::eddsa_t, verification_policies::canonical_t,
+            curves::ed25519::signature, curves::ed25519::public_key, Executor, CompletionToken>;
+        static_assert(verifies,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_verify: async_verify is not available on it.");
+        if constexpr (verifies) {
+            return async_engine<Backend>::verify(completion_executor, signing_schemes::eddsa,
+                                                 verification_policies::canonical, signature_value,
+                                                 kept_input(signing_input), public_key,
+                                                 std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: the assertion above stopped the build.
+            return refused_by_engine<boost::system::result<void>>(completion_executor,
+                                                                  completion_token);
+        }
     } else {
         return complete_by_post(
             completion_executor, completion_token,
@@ -1266,9 +1375,11 @@ void async_verify(Arguments&&... /*arguments*/) noexcept {
  * ECDSA with SHA-256 signs, or `crypto::signing_schemes::prehashed{digest}` (RFC 6979's nonce: the
  * same key and input give the same signature; S low).
  *
- * The key pair, the scheme and the input are checked as `crypto::can_sign` checks them, before
- * anything else: another pair stops the build with its reason, and so does a marker on a backend
- * that completes by itself (WebCrypto has no prehash mode). `key_pair` and the bytes the input
+ * The key pair, the scheme and the input are checked as `crypto::can_sign` checks the scheme and
+ * the input, before anything else: another pair stops the build with its reason, and so does a
+ * marker on a backend that completes by itself (WebCrypto has no prehash mode); a digest on a
+ * synchronous backend without P-256's digest form is refused by the key pair's `sign`, by its own
+ * message. `key_pair` and the bytes the input
  * views are the caller's until the completion.
  *
  * @tparam Keypair A `curves::ed25519::basic_keypair<Backend>` or a
@@ -1346,10 +1457,11 @@ void async_sign([[maybe_unused]] Executor const& completion_executor,
  * arguments other than `public_key`, the scheme `crypto::signing_schemes::eddsa` among them, and
  * which runs the key's `verify`, with the same work.
  *
- * The policy, the signature and the input are checked as `crypto::can_verify` checks them, before
- * anything else: another policy than `canonical` stops the build, as does a signature of another
- * type, bytes included, and a marker (Ed25519 signs the message itself). The message's bytes are
- * the caller's until the completion; the signature and the public key are copied.
+ * The policy, the signature and the input are checked as `crypto::can_verify` checks the scheme,
+ * the policy, the signature and the input, before anything else: another policy than `canonical`
+ * stops the build, as does a signature of another type, bytes included, and a marker (Ed25519 signs
+ * the message itself). The message's bytes are the caller's until the completion; the signature and
+ * the public key are copied.
  *
  * @tparam Backend The backend; by default the asynchronous family's.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
@@ -1391,10 +1503,11 @@ auto async_verify(Executor const& completion_executor, signing_schemes::eddsa_t 
  * them, and which runs the key's `verify`, with the same work. It runs on a native backend: on one
  * that completes by itself it stops the build first (WebCrypto has no Ed25519ph).
  *
- * The policy, the signature and the input are checked as `crypto::can_verify` checks them, before
- * anything else: another policy than `canonical` stops the build, as does a signature of another
- * type, bytes included, a message and a digest of another size. The digest's bytes are the
- * caller's until the completion; the signature and the public key are copied.
+ * The policy, the signature and the input are checked as `crypto::can_verify` checks the scheme,
+ * the policy, the signature and the input, before anything else: another policy than `canonical`
+ * stops the build, as does a signature of another type, bytes included, a message and a digest of
+ * another size. The digest's bytes are the caller's until the completion; the signature and the
+ * public key are copied.
  *
  * @tparam Backend The backend; by default the asynchronous family's.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
@@ -1445,9 +1558,11 @@ auto async_verify(Executor const& completion_executor,
  *
  * Under `crypto::verification_policies::low_s_only` a high S is refused before any backend call;
  * under `any_s` a high S and a low S are both accepted, as WebCrypto accepts them. The policy, the
- * signature and the input are checked as `crypto::can_verify` checks them, before anything else:
- * another policy stops the build, as does a signature of another type, bytes included, and a
- * marker on a backend that completes by itself. The key and the bytes the input views are the
+ * signature and the input are checked as `crypto::can_verify` checks the scheme, the policy, the
+ * signature and the input, before anything else: another policy stops the build, as does a
+ * signature of another type, bytes included, and a marker on a backend that completes by itself;
+ * a digest on a synchronous backend without P-256's digest form is refused by the key's `verify`,
+ * by its own message. The key and the bytes the input views are the
  * caller's until the completion; the signature is copied.
  *
  * @tparam Backend The key's backend, which verifies: deduced from the key, or named first, as on
@@ -1663,9 +1778,21 @@ auto ciphers::gcm<Cipher>::async_seal(Executor const& completion_executor,
                                       CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<backend>) {
-        return detail::async_engine<backend>::seal(completion_executor, *this, nonce_bytes,
-                                                   associated_data_bytes, data_bytes,
-                                                   std::forward<CompletionToken>(completion_token));
+        constexpr bool seals = detail::backend::async_seal<detail::async_engine<backend>, gcm,
+                                                           Executor, CompletionToken>;
+        static_assert(seals,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_seal: async_seal is not available on it.");
+        if constexpr (seals) {
+            return detail::async_engine<backend>::seal(
+                completion_executor, *this, nonce_bytes, associated_data_bytes, data_bytes,
+                std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: the assertion above stopped the build.
+            return detail::refused_by_engine<decltype(seal(nonce_bytes, associated_data_bytes,
+                                                           data_bytes))>(completion_executor,
+                                                                         completion_token);
+        }
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1685,9 +1812,21 @@ auto ciphers::gcm<Cipher>::async_open(Executor const& completion_executor,
                                       CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<backend>) {
-        return detail::async_engine<backend>::open(completion_executor, *this, nonce_bytes,
-                                                   associated_data_bytes, data_bytes, tag_bytes,
-                                                   std::forward<CompletionToken>(completion_token));
+        constexpr bool opens = detail::backend::async_open<detail::async_engine<backend>, gcm,
+                                                           Executor, CompletionToken>;
+        static_assert(opens,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_open: async_open is not available on it.");
+        if constexpr (opens) {
+            return detail::async_engine<backend>::open(
+                completion_executor, *this, nonce_bytes, associated_data_bytes, data_bytes,
+                tag_bytes, std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: the assertion above stopped the build.
+            return detail::refused_by_engine<decltype(open(
+                nonce_bytes, associated_data_bytes, data_bytes, tag_bytes))>(completion_executor,
+                                                                             completion_token);
+        }
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1975,8 +2114,22 @@ auto curves::x25519::basic_keypair<Backend>::async_agree(Executor const& complet
                                                          CompletionToken&& completion_token) const {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        return detail::async_engine<Backend>::agree(
-            completion_executor, *this, peer_key, std::forward<CompletionToken>(completion_token));
+        constexpr bool agrees =
+            detail::backend::async_agree<detail::async_engine<Backend>, basic_keypair,
+                                         std::remove_cvref_t<decltype(peer_key)>, Executor,
+                                         CompletionToken>;
+        static_assert(agrees,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_agree: async_agree is not available on it.");
+        if constexpr (agrees) {
+            return detail::async_engine<Backend>::agree(
+                completion_executor, *this, peer_key,
+                std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: the assertion above stopped the build.
+            return detail::refused_by_engine<decltype(agree(peer_key))>(completion_executor,
+                                                                        completion_token);
+        }
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
                                         [this, &peer_key]() noexcept { return agree(peer_key); });
@@ -2020,8 +2173,22 @@ auto curves::p256::basic_keypair<Backend>::async_agree(Executor const& completio
                                                        CompletionToken&& completion_token) const {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        return detail::async_engine<Backend>::agree(
-            completion_executor, *this, peer_key, std::forward<CompletionToken>(completion_token));
+        constexpr bool agrees =
+            detail::backend::async_agree<detail::async_engine<Backend>, basic_keypair,
+                                         std::remove_cvref_t<decltype(peer_key)>, Executor,
+                                         CompletionToken>;
+        static_assert(agrees,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_agree: async_agree is not available on it.");
+        if constexpr (agrees) {
+            return detail::async_engine<Backend>::agree(
+                completion_executor, *this, peer_key,
+                std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: the assertion above stopped the build.
+            return detail::refused_by_engine<decltype(agree(peer_key))>(completion_executor,
+                                                                        completion_token);
+        }
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
                                         [this, &peer_key]() noexcept { return agree(peer_key); });

@@ -22,8 +22,10 @@
 #else
 
 #include <webcpp/crypto/detail/canary.h>
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/declassify.hpp>
 #include <webcpp/secure/erase_secret.hpp>
@@ -434,6 +436,25 @@ struct aead_engine<Family, backends::sodium> {
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
 };
 
+static_assert(backend::aead<aead_engine<families::chacha20_poly1305, backends::sodium>,
+                            families::chacha20_poly1305>);
+static_assert(backend::aead<aead_engine<families::chacha20_poly1305_original, backends::sodium>,
+                            families::chacha20_poly1305_original>);
+static_assert(backend::aead<aead_engine<families::xchacha20_poly1305, backends::sodium>,
+                            families::xchacha20_poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::chacha20_poly1305, backends::sodium>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::chacha20_poly1305_original, backends::sodium>> =
+        true;
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::xchacha20_poly1305, backends::sodium>> = true;
+
 /** ChaCha20's state on libsodium: the key, in the object, since libsodium takes it per call. */
 template <>
 struct stream_state<families::chacha20, backends::sodium> {
@@ -509,6 +530,14 @@ struct stream_engine<families::chacha20, backends::sodium> {
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
 };
 
+static_assert(backend::stream_cipher<stream_engine<families::chacha20, backends::sodium>,
+                                     families::chacha20>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<stream_engine<families::chacha20, backends::sodium>> =
+    true;
+
 /**
  * RFC 8439's Poly1305 on libsodium, `crypto_onetimeauth_poly1305`, one call per tag: libsodium
  * reads the key from the caller's bytes and wipes its own state (design D14).
@@ -543,6 +572,14 @@ struct authenticator_engine<families::poly1305, backends::sodium> {
         return {};
     }
 };
+
+static_assert(backend::authenticator<authenticator_engine<families::poly1305, backends::sodium>,
+                                     families::poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<authenticator_engine<families::poly1305, backends::sodium>> = true;
 
 /** libsodium's detached functions of a secret box family, which differ only by name. */
 template <class Family>
@@ -683,6 +720,22 @@ struct secretbox_engine<Family, backends::sodium> {
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
 };
 
+static_assert(backend::authenticated_box<
+              secretbox_engine<families::secretbox_xsalsa20poly1305, backends::sodium>,
+              families::secretbox_xsalsa20poly1305>);
+static_assert(backend::authenticated_box<
+              secretbox_engine<families::secretbox_xchacha20poly1305, backends::sodium>,
+              families::secretbox_xchacha20poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<secretbox_engine<families::secretbox_xsalsa20poly1305, backends::sodium>> =
+        true;
+template <>
+inline constexpr bool specialized_engine_v<
+    secretbox_engine<families::secretbox_xchacha20poly1305, backends::sodium>> = true;
+
 }  // namespace webcpp::crypto::detail
 
 #endif  // WEBCPP_CRYPTO_HAS_SODIUM
@@ -697,6 +750,8 @@ struct secretbox_engine<Family, backends::sodium> {
     !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_ED25519)
 /** Defined once libsodium's Ed25519 engines are. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_ED25519
+
+#include <webcpp/crypto/detail/backend/ed25519.hpp>
 
 #include <sodium/crypto_sign_ed25519.h>
 
@@ -744,11 +799,11 @@ struct ed25519_engine<families::ed25519, backends::sodium> {
     using state = ed25519_state<families::ed25519, backends::sodium>;
 
     /**
-     * Makes the secret key of a seed, `crypto_sign_ed25519_seed_keypair`.
+     * Makes the secret key of a seed, `crypto_sign_ed25519_seed_keypair` (`ed25519_import`).
      *
      * @return Nothing; `backend_failure`.
      */
-    [[nodiscard]] static boost::system::result<void> seed_keypair(
+    [[nodiscard]] static boost::system::result<void> import_secret(
         state& keyed_state, std::span<std::uint8_t const, 32> seed_bytes) noexcept {
         auto const library_ready = sodium_ready();
         if (!library_ready) {
@@ -762,19 +817,34 @@ struct ed25519_engine<families::ed25519, backends::sodium> {
         return {};
     }
 
-    /** The public key, the secret key's second half. */
-    static void public_key(state const& keyed_state,
-                           std::span<std::uint8_t, 32> output_bytes) noexcept {
+    /**
+     * The public key, the secret key's second half (`ed25519_public`).
+     *
+     * @return Nothing; `backend_failure`.
+     */
+    [[nodiscard]] static boost::system::result<void> public_key(
+        state const& keyed_state, std::span<std::uint8_t, 32> output_bytes) noexcept {
         read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
-        static_cast<void>(
-            crypto_sign_ed25519_sk_to_pk(output_bytes.data(), keyed_state.secret_key.data()));
+        if (crypto_sign_ed25519_sk_to_pk(output_bytes.data(), keyed_state.secret_key.data()) != 0) {
+            return error::backend_failure;
+        }
+        return {};
     }
 
-    /** The seed, the secret key's first half, `crypto_sign_ed25519_sk_to_seed`. */
-    static void seed(state const& keyed_state, std::span<std::uint8_t, 32> output_bytes) noexcept {
+    /**
+     * The seed, the secret key's first half, `crypto_sign_ed25519_sk_to_seed`
+     * (`ed25519_export`).
+     *
+     * @return Nothing; `backend_failure`.
+     */
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        state const& keyed_state, std::span<std::uint8_t, 32> output_bytes) noexcept {
         read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
-        static_cast<void>(
-            crypto_sign_ed25519_sk_to_seed(output_bytes.data(), keyed_state.secret_key.data()));
+        if (crypto_sign_ed25519_sk_to_seed(output_bytes.data(), keyed_state.secret_key.data()) !=
+            0) {
+            return error::backend_failure;
+        }
+        return {};
     }
 
     /**
@@ -847,9 +917,27 @@ struct ed25519_engine<families::ed25519, backends::sodium> {
         return {};
     }
 
+    /** Moves a key: the target takes the source's secret key, and the source is wiped. */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.secret_key = source_state.secret_key;
+        secure::erase_secret(source_state.secret_key);
+    }
+
     /** Wipes the secret key. */
     static void reset(state& keyed_state) noexcept { secure::erase_secret(keyed_state.secret_key); }
 };
+
+static_assert(backend::ed25519_import<ed25519_engine<families::ed25519, backends::sodium>>);
+static_assert(backend::ed25519_public<ed25519_engine<families::ed25519, backends::sodium>>);
+static_assert(backend::ed25519_export<ed25519_engine<families::ed25519, backends::sodium>>);
+static_assert(backend::ed25519_signing<ed25519_engine<families::ed25519, backends::sodium>>);
+static_assert(backend::ed25519_verifying<ed25519_engine<families::ed25519, backends::sodium>>);
+static_assert(backend::ed25519_to_x25519<ed25519_engine<families::ed25519, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<ed25519_engine<families::ed25519, backends::sodium>> =
+    true;
 
 /** What an Ed25519ph signer stores on libsodium: the message's SHA-512 state. */
 template <>
@@ -975,6 +1063,14 @@ struct ed25519ph_engine<tags::ed25519ph, backends::sodium> {
     }
 };
 
+static_assert(backend::ed25519ph<ed25519ph_engine<tags::ed25519ph, backends::sodium>,
+                                 ed25519_engine<families::ed25519, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<ed25519ph_engine<tags::ed25519ph, backends::sodium>> =
+    true;
+
 }  // namespace webcpp::crypto::detail
 
 #endif  // Ed25519 on libsodium
@@ -986,55 +1082,115 @@ struct ed25519ph_engine<tags::ed25519ph, backends::sodium> {
 /** Defined once libsodium's X25519 engine is. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_X25519
 
+#include <webcpp/crypto/detail/backend/x25519.hpp>
+
 #include <sodium/crypto_scalarmult_curve25519.h>
 
+#include <algorithm>
+#include <array>
 #include <cstdint>
 #include <span>
 
 namespace webcpp::crypto::detail {
 
+/** What an X25519 key pair stores on libsodium: its secret key. */
+template <>
+struct x25519_state<families::x25519, backends::sodium> {
+    /** The secret key, as libsodium takes it. */
+    std::array<std::uint8_t, 32> secret_key{};
+};
+
 /** X25519 on libsodium, `crypto_scalarmult_curve25519`. */
 template <>
 struct x25519_engine<families::x25519, backends::sodium> {
+    /** The key pair's state. */
+    using state = x25519_state<families::x25519, backends::sodium>;
+
     /**
-     * The public key of a secret key, `crypto_scalarmult_curve25519_base`.
+     * Keeps a secret key (`x25519_import`): any 32 bytes are one, RFC 7748 clamping them where they
+     * are used.
      *
      * @return Nothing; `backend_failure`.
      */
-    [[nodiscard]] static boost::system::result<void> base(
-        std::span<std::uint8_t const, 32> secret_key,
-        std::span<std::uint8_t, 32> output_bytes) noexcept {
+    [[nodiscard]] static boost::system::result<void> import_secret(
+        state& keyed_state, std::span<std::uint8_t const, 32> secret_bytes) noexcept {
         auto const library_ready = sodium_ready();
         if (!library_ready) {
             return library_ready;
         }
-        if (crypto_scalarmult_curve25519_base(output_bytes.data(), secret_key.data()) != 0) {
+        std::ranges::copy(secret_bytes, keyed_state.secret_key.begin());
+        return {};
+    }
+
+    /**
+     * The public key, `crypto_scalarmult_curve25519_base` (`x25519_public`).
+     *
+     * @return Nothing; `backend_failure`.
+     */
+    [[nodiscard]] static boost::system::result<void> public_key(
+        state const& keyed_state, std::span<std::uint8_t, 32> output_bytes) noexcept {
+        auto const library_ready = sodium_ready();
+        if (!library_ready) {
+            return library_ready;
+        }
+        if (crypto_scalarmult_curve25519_base(output_bytes.data(), keyed_state.secret_key.data()) !=
+            0) {
             return error::backend_failure;
         }
         return {};
     }
 
     /**
+     * The secret key back (`x25519_export`).
+     *
+     * @return Nothing.
+     */
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        state const& keyed_state, std::span<std::uint8_t, 32> output_bytes) noexcept {
+        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
+        std::ranges::copy(keyed_state.secret_key, output_bytes.begin());
+        return {};
+    }
+
+    /**
      * The shared secret, `crypto_scalarmult_curve25519`, which returns -1 for an all-zero
-     * result.
+     * result (`x25519_agreement`).
      *
      * @return Nothing; `weak_public_key`; `backend_failure`.
      */
     [[nodiscard]] static boost::system::result<void> agree(
-        std::span<std::uint8_t const, 32> secret_key,
-        std::span<std::uint8_t const, 32> peer_public_key,
+        state const& keyed_state, std::span<std::uint8_t const, 32> peer_public_key,
         std::span<std::uint8_t, 32> output_bytes) noexcept {
         auto const library_ready = sodium_ready();
         if (!library_ready) {
             return library_ready;
         }
-        if (sodium_refused(crypto_scalarmult_curve25519(output_bytes.data(), secret_key.data(),
-                                                        peer_public_key.data()))) {
+        if (sodium_refused(crypto_scalarmult_curve25519(
+                output_bytes.data(), keyed_state.secret_key.data(), peer_public_key.data()))) {
             return error::weak_public_key;
         }
         return {};
     }
+
+    /** Moves a key: the target takes the source's secret key, and the source is wiped. */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.secret_key = source_state.secret_key;
+        secure::erase_secret(source_state.secret_key);
+    }
+
+    /** Wipes the secret key. */
+    static void reset(state& keyed_state) noexcept { secure::erase_secret(keyed_state.secret_key); }
 };
+
+static_assert(backend::x25519_import<x25519_engine<families::x25519, backends::sodium>>);
+static_assert(backend::x25519_public<x25519_engine<families::x25519, backends::sodium>>);
+static_assert(backend::x25519_export<x25519_engine<families::x25519, backends::sodium>>);
+static_assert(backend::x25519_agreement<x25519_engine<families::x25519, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<x25519_engine<families::x25519, backends::sodium>> =
+    true;
 
 }  // namespace webcpp::crypto::detail
 
@@ -1047,6 +1203,8 @@ struct x25519_engine<families::x25519, backends::sodium> {
     !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_BOX)
 /** Defined once libsodium's box engines are. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_BOX
+
+#include <webcpp/crypto/detail/backend/boxes.hpp>
 
 #include <sodium/crypto_box.h>
 #include <sodium/crypto_box_curve25519xchacha20poly1305.h>
@@ -1161,6 +1319,17 @@ struct box_engine<Family, backends::sodium> {
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
 };
 
+static_assert(backend::box<box_engine<families::box_xsalsa20poly1305, backends::sodium>>);
+static_assert(backend::box<box_engine<families::box_xchacha20poly1305, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<box_engine<families::box_xsalsa20poly1305, backends::sodium>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<box_engine<families::box_xchacha20poly1305, backends::sodium>> = true;
+
 }  // namespace webcpp::crypto::detail
 
 #endif  // the boxes on libsodium
@@ -1172,6 +1341,8 @@ struct box_engine<Family, backends::sodium> {
     !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_SEALED_BOX)
 /** Defined once libsodium's sealed box engine is. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_SEALED_BOX
+
+#include <webcpp/crypto/detail/backend/boxes.hpp>
 
 #include <sodium/crypto_box.h>
 
@@ -1235,186 +1406,16 @@ struct sealed_box_engine<families::sealed_box, backends::sodium> {
     }
 };
 
+static_assert(backend::sealed_box<sealed_box_engine<families::sealed_box, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<sealed_box_engine<families::sealed_box, backends::sodium>> = true;
+
 }  // namespace webcpp::crypto::detail
 
 #endif  // sealed boxes on libsodium
-// RFC 8410's key formats on libsodium, for a program that includes curves/ed25519/formats.hpp or
-// curves/x25519/formats.hpp, before this header or after it, as Ed25519's above: each defines
-// its macro ..._FORMATS_DECLARED once its declarations are, then includes this header. RFC 8410
-// fixes the layout around the 32 key bytes, so libsodium's engine writes and compares its
-// prefixes, constants rather than cryptography (design D30).
-#if (defined(WEBCPP_CRYPTO_DETAIL_ED25519_FORMATS_DECLARED) || \
-     defined(WEBCPP_CRYPTO_DETAIL_X25519_FORMATS_DECLARED)) && \
-    defined(WEBCPP_CRYPTO_HAS_SODIUM) && !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_RFC8410)
-/** Defined once libsodium's RFC 8410 layouts are. */
-#define WEBCPP_CRYPTO_BACKENDS_SODIUM_RFC8410
-
-#include <webcpp/secure/constant_time_equal.hpp>
-
-#include <algorithm>
-#include <array>
-#include <cstddef>
-#include <cstdint>
-#include <span>
-
-namespace webcpp::crypto::detail {
-
-/**
- * RFC 8410's fixed layouts on libsodium: a prefix, then 32 key bytes. A decoding is accepted
- * only where its prefix is the one encoding the key gives, compared with `constant_time_equal`, and
- * its size the one size (the callers check it), which is design D30's re-encoding test for a fixed
- * layout.
- */
-struct sodium_rfc8410 {
-    /**
-     * Writes the prefix, then the key.
-     *
-     * @param prefix_bytes The format's prefix.
-     * @param key_bytes 32 bytes.
-     * @param output_bytes The prefix's size and 32 bytes.
-     */
-    template <std::size_t PrefixSize>
-    static void encode(std::array<std::uint8_t, PrefixSize> const& prefix_bytes,
-                       std::span<std::uint8_t const, 32> key_bytes,
-                       std::span<std::uint8_t, PrefixSize + 32> output_bytes) noexcept {
-        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
-        std::ranges::copy(key_bytes, std::ranges::copy(prefix_bytes, output_bytes.begin()).out);
-    }
-
-    /**
-     * Copies the key out of an encoding whose prefix is the format's.
-     *
-     * Whether the prefix is the format's is public, since it is reported: marked so for the
-     * constant-time checks, for an encoding read from a secret text (a PKCS#8's PEM), whose
-     * prefix carries the text's secrecy through its base64.
-     *
-     * @param prefix_bytes The format's prefix.
-     * @param der_bytes The prefix's size and 32 bytes.
-     * @param key_bytes 32 bytes, written only when the prefix is the format's.
-     * @return Nothing; `invalid_encoding`.
-     */
-    template <std::size_t PrefixSize>
-    [[nodiscard]] static boost::system::result<void> decode(
-        std::array<std::uint8_t, PrefixSize> const& prefix_bytes,
-        std::span<std::uint8_t const, PrefixSize + 32> der_bytes,
-        std::span<std::uint8_t, 32> key_bytes) noexcept {
-        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
-        // Not const: the branch reads it again after the mark (secure::declassify's tip).
-        // NOLINTNEXTLINE(misc-const-correctness): see above
-        bool prefix_matches =
-            secure::constant_time_equal(der_bytes.template first<PrefixSize>(), prefix_bytes);
-        secure::declassify(prefix_matches);
-        if (!prefix_matches) {
-            return error::invalid_encoding;
-        }
-        std::ranges::copy(der_bytes.template last<32>(), key_bytes.begin());
-        return {};
-    }
-};
-
-}  // namespace webcpp::crypto::detail
-
-#endif  // RFC 8410 on libsodium
-
-#if defined(WEBCPP_CRYPTO_DETAIL_ED25519_FORMATS_DECLARED) && defined(WEBCPP_CRYPTO_HAS_SODIUM) && \
-    !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_ED25519_FORMATS)
-/** Defined once libsodium's Ed25519 formats engine is. */
-#define WEBCPP_CRYPTO_BACKENDS_SODIUM_ED25519_FORMATS
-
-namespace webcpp::crypto::detail {
-
-/** Ed25519's SPKI and PKCS#8 on libsodium: RFC 8410's prefixes around the key bytes. */
-template <>
-struct ed25519_formats_engine<families::ed25519, backends::sodium> {
-    /** Writes the SPKI. */
-    static void encode_spki(std::span<std::uint8_t const, 32> public_key,
-                            std::span<std::uint8_t, 44> output_bytes) noexcept {
-        sodium_rfc8410::encode(ed25519_spki_prefix, public_key, output_bytes);
-    }
-
-    /**
-     * Reads the public key of an SPKI.
-     *
-     * @return Nothing; `invalid_encoding`.
-     */
-    [[nodiscard]] static boost::system::result<void> decode_spki(
-        std::span<std::uint8_t const, 44> spki_bytes,
-        std::span<std::uint8_t, 32> public_key) noexcept {
-        return sodium_rfc8410::decode(ed25519_spki_prefix, spki_bytes, public_key);
-    }
-
-    /** Writes the PKCS#8 of the seed, the first half of libsodium's secret key. */
-    static void encode_pkcs8(ed25519_state<families::ed25519, backends::sodium> const& keyed_state,
-                             std::span<std::uint8_t, 48> output_bytes) noexcept {
-        sodium_rfc8410::encode(ed25519_pkcs8_prefix,
-                               std::span<std::uint8_t const>(keyed_state.secret_key).first<32>(),
-                               output_bytes);
-    }
-
-    /**
-     * Reads the seed of a PKCS#8.
-     *
-     * @return Nothing; `invalid_encoding`.
-     */
-    [[nodiscard]] static boost::system::result<void> decode_pkcs8(
-        std::span<std::uint8_t const, 48> pkcs8_bytes,
-        std::span<std::uint8_t, 32> seed_bytes) noexcept {
-        return sodium_rfc8410::decode(ed25519_pkcs8_prefix, pkcs8_bytes, seed_bytes);
-    }
-};
-
-}  // namespace webcpp::crypto::detail
-
-#endif  // Ed25519's formats on libsodium
-
-#if defined(WEBCPP_CRYPTO_DETAIL_X25519_FORMATS_DECLARED) && defined(WEBCPP_CRYPTO_HAS_SODIUM) && \
-    !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_X25519_FORMATS)
-/** Defined once libsodium's X25519 formats engine is. */
-#define WEBCPP_CRYPTO_BACKENDS_SODIUM_X25519_FORMATS
-
-namespace webcpp::crypto::detail {
-
-/** X25519's SPKI and PKCS#8 on libsodium: RFC 8410's prefixes around the key bytes. */
-template <>
-struct x25519_formats_engine<families::x25519, backends::sodium> {
-    /** Writes the SPKI. */
-    static void encode_spki(std::span<std::uint8_t const, 32> public_key,
-                            std::span<std::uint8_t, 44> output_bytes) noexcept {
-        sodium_rfc8410::encode(x25519_spki_prefix, public_key, output_bytes);
-    }
-
-    /**
-     * Reads the public key of an SPKI.
-     *
-     * @return Nothing; `invalid_encoding`.
-     */
-    [[nodiscard]] static boost::system::result<void> decode_spki(
-        std::span<std::uint8_t const, 44> spki_bytes,
-        std::span<std::uint8_t, 32> public_key) noexcept {
-        return sodium_rfc8410::decode(x25519_spki_prefix, spki_bytes, public_key);
-    }
-
-    /** Writes the PKCS#8 of a secret key. */
-    static void encode_pkcs8(std::span<std::uint8_t const, 32> secret_key,
-                             std::span<std::uint8_t, 48> output_bytes) noexcept {
-        sodium_rfc8410::encode(x25519_pkcs8_prefix, secret_key, output_bytes);
-    }
-
-    /**
-     * Reads the secret key of a PKCS#8.
-     *
-     * @return Nothing; `invalid_encoding`.
-     */
-    [[nodiscard]] static boost::system::result<void> decode_pkcs8(
-        std::span<std::uint8_t const, 48> pkcs8_bytes,
-        std::span<std::uint8_t, 32> secret_key) noexcept {
-        return sodium_rfc8410::decode(x25519_pkcs8_prefix, pkcs8_bytes, secret_key);
-    }
-};
-
-}  // namespace webcpp::crypto::detail
-
-#endif  // X25519's formats on libsodium
 
 // crypto_kx on libsodium, for a program that includes key_exchange/kx.hpp, before this header or
 // after it, as the boxes above: kx.hpp defines WEBCPP_CRYPTO_DETAIL_KX_DECLARED once its
@@ -1423,6 +1424,8 @@ struct x25519_formats_engine<families::x25519, backends::sodium> {
     !defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_KX)
 /** Defined once libsodium's crypto_kx engine is. */
 #define WEBCPP_CRYPTO_BACKENDS_SODIUM_KX
+
+#include <webcpp/crypto/detail/backend/boxes.hpp>
 
 #include <sodium/crypto_kx.h>
 
@@ -1504,6 +1507,12 @@ struct kx_engine<families::kx, backends::sodium> {
         return {};
     }
 };
+
+static_assert(backend::kx<kx_engine<families::kx, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<kx_engine<families::kx, backends::sodium>> = true;
 
 }  // namespace webcpp::crypto::detail
 

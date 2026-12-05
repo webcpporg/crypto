@@ -32,7 +32,14 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/ciphers/aes.hpp crypto/ciphers/gcm.hpp crypto/random_device.hpp
   crypto/detail/bytes.hpp
   crypto/detail/engines.hpp crypto/detail/entropy.hpp crypto/detail/limits.hpp
-  crypto/detail/windows.hpp
+  crypto/detail/secret_keys.hpp
+  crypto/detail/backend/common.hpp crypto/detail/backend/symmetric.hpp
+  crypto/detail/backend/boxes.hpp crypto/detail/backend/keys.hpp
+  crypto/detail/backend/ed25519.hpp crypto/detail/backend/x25519.hpp
+  crypto/detail/backend/p256.hpp crypto/detail/backend/entropy.hpp
+  crypto/detail/backend/asynchronous.hpp crypto/detail/backend/concepts.hpp
+  crypto/detail/backend/secp256k1.hpp
+  crypto/detail/windows.hpp crypto/detail/families.hpp crypto/detail/rfc8410.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
   crypto/ciphers/chacha20_poly1305.hpp
@@ -796,8 +803,18 @@ crypto-run verification_policies : verification_policies_test.cpp
 # Wycheproof's X25519 file, every case.
 crypto-run x25519_sodium : x25519_sodium_test.cpp : <library>/third_party//sodium ;
 # X25519's generic layer on a stand-in engine that does not refuse an all-zero
-# shared secret: agree refuses it itself (design D8).
+# shared secret: agree refuses it itself (design D8); an engine's error passed
+# on by agree, from_secret, secret() and the PKCS#8 encode, which then writes
+# nothing.
 crypto-run x25519_mock : x25519_mock_test.cpp ;
+# Ed25519's and P-256's key pairs on a stand-in engine that fails public_key and
+# export_secret: public_key(), secret() and Ed25519's PKCS#8 encode pass the
+# error on, and the encode writes nothing (backend concepts, task 2.1).
+crypto-run keypair_engine_failure : keypair_engine_failure_test.cpp ;
+# RFC 8410's public-key formats in a program that links no backend: an Ed25519
+# and an X25519 SPKI encoded and decoded, and detail::rfc8410 directly, its
+# refusal of another prefix leaving the key unwritten (task 2.1).
+crypto-run rfc8410_no_backend : rfc8410_no_backend_test.cpp ;
 # ciphers::basic_chacha20_poly1305's, secret_key_encryption::basic_secretbox's
 # and public_key_encryption::basic_box's generic layer on a stand-in engine
 # that writes the data before it fails: a failed seal zeroes it, as a failed
@@ -1037,6 +1054,11 @@ crypto-run capabilities_emscripten : capabilities_test.cpp
     <library>/third_party//secp256k1 <library>/third_party//sodium
   : emscripten ;
 
+# supports_v, supports_capability_v and the secret-key traits with no backend's
+# header and no library linked (design D7, R1, R8).
+crypto-run supports_header_free : supports_header_free_test.cpp
+  : : native wasip2 wasip3 emscripten ;
+
 # ctaes against OpenSSL on 10,000 random keys of each size (spec section 8.2),
 # on native, wasip2 and wasip3 (on WASI OpenSSL runs its portable C code).
 crypto-run agreement_aes : agreement_aes_test.cpp
@@ -1181,3 +1203,42 @@ webcpp.compile doc_sign : ../../../tools/test/fixtures/crypto_jamfiles/sign/sign
 webcpp.compile doc_sign_small
   : ../../../tools/test/fixtures/crypto_jamfiles/sign_small/sign.cpp
   : <library>/third_party//secp256k1 <webcpp-secp256k1-tables>small ;
+
+# The capability concepts of detail::backend (backend-concepts design D4), one
+# test per area header: every engine the table lists satisfies its concept, on
+# every backend the target builds; a stand-in (support/backend_stand_in.hpp)
+# satisfies it when complete and fails it with any one operation missing, not
+# noexcept or of another result, or any one parameter of another shape.
+crypto-run backend_concepts_symmetric : backend_concepts_symmetric_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//ctaes
+    <library>/third_party//sodium <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run backend_concepts_symmetric_emscripten : backend_concepts_symmetric_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//ctaes
+    <library>/third_party//sodium
+  : emscripten ;
+crypto-run backend_concepts_boxes : backend_concepts_boxes_test.cpp
+  : <library>/third_party//sodium
+  : native wasip2 wasip3 emscripten ;
+crypto-run backend_concepts_keys : backend_concepts_keys_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//sodium
+  : native wasip2 wasip3 emscripten ;
+crypto-run backend_concepts_asynchronous : backend_concepts_asynchronous_test.cpp
+  : : native wasip2 wasip3 emscripten ;
+# P-256's sign and verify of a message on a backend whose engine has the message
+# form alone (backends/message_only.hpp, design D9): the message reaches the
+# engine whole, and the signature comes back low S.
+crypto-run p256_message_form : p256_message_form_test.cpp
+  : : native wasip2 wasip3 emscripten ;
+crypto-run backend_concepts_secp256k1 : backend_concepts_secp256k1_test.cpp
+  : <library>/third_party//secp256k1
+  : native wasip2 wasip3 emscripten ;
+# The test-only opaque backend (backends/opaque.hpp, design D3, R3, R6, R9),
+# outside the table: P-256 and X25519 keys the backend draws and never gives
+# out, its engines' concepts, generate() through the backend's own generation,
+# real keys checked against BearSSL and libsodium, and its form that completes
+# by itself through the async_* concepts and the public asynchronous functions.
+crypto-run opaque_backend : opaque_backend_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//sodium
+    <library>/webcpp/asio//asio
+  : native wasip2 wasip3 emscripten ;

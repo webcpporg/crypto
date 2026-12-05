@@ -337,6 +337,12 @@ The fix: The secret boxes', the boxes' and the sealed boxes' default is libsodiu
 
 The fix: Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20poly1305+`, or use `+public_key_encryption::box+` or `+public_key_encryption::box_xchacha20poly1305+`.
 
+|`+chacha20_capability_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend has ChaCha20 but not crypto::capabilities::chacha20: the stream cipher is not available on it.+`
+
+The fix: Name a backend whose ChaCha20 has `+crypto::capabilities::chacha20+`, which `+crypto::supports_capability_v+` answers; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
+
 |`+chacha20_default_not_linked+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: ChaCha20's default backend on this target is libsodium, which is not linked. Add /webcpp/crypto//chacha20-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//chacha20-default ; or name another backend in the type, as in ciphers::chacha20<backends::bearssl>. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
@@ -707,6 +713,12 @@ The fix: Name `+crypto::public_key_encryption::box+`, `+box_xchacha20poly1305+` 
 
 The fix: Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
 
+|`+kept_async_engine_imports+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so async_from_secret is not available on it; make a key with async_generate.+`
+
+The fix: Make the key pair with `+async_generate+` on a backend that keeps its keys (`+crypto::imports_secret_keys_v+` is false); no secret key enters it, whatever its engine has.
+
 |`+keypair_decode_resource_composition+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: a key pair decodes with a memory resource from formats::raw, formats::pkcs8 or formats::pem(formats::pkcs8)+`
@@ -791,6 +803,44 @@ The fix: Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp2
 
 The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/third_party//bearssl+` there, or, with OpenSSL linked, name it in the type, as in `+gcm<aes256<backends::openssl>>+`.
 
+|`+opaque_async_engine_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend completes by itself, and its engine has no async_verify: async_verify is not available on it.+`
+
+The fix: Name, for the operation, a backend that completes by itself and whose engine has its asynchronous form, or a synchronous backend, which every `+async_*+` function takes; when `+crypto::supports_v+` says the backend has the operation, the error is a defect of the backend, not of the program: report it.
+
+|`+opaque_async_from_secret+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so async_from_secret is not available on it; make a key with async_generate.+`
+
+The fix: Make the key pair with `+async_generate+` on a backend that keeps its keys: no secret key enters it, so it has no `+async_from_secret+`; `+crypto::imports_secret_keys_v+` names the backends that take one.
+
+|`+opaque_async_synchronous+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: generate on this backend completes asynchronously: call async_generate.+`
+
+`+webcpp::crypto: sign on this backend completes asynchronously: call async_sign.+`
+
+`+webcpp::crypto: agree on this backend completes asynchronously: call async_agree.+`
+
+The fix: Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend that completes by itself: a P-256 or X25519 key pair's synchronous forms cannot wait for it.
+
+|`+opaque_keys_kept+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so P-256's from_secret, which needs crypto::capabilities::p256_import, is not available on it; make a key with generate.+`
+
+`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so P-256's secret(), which needs crypto::capabilities::p256_export, is not available on it.+`
+
+`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so X25519's from_secret, which needs crypto::capabilities::x25519_import, is not available on it; make a key with generate.+`
+
+`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so X25519's secret(), which needs crypto::capabilities::x25519_export, is not available on it.+`
+
+`+webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it (crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a key pair's formats::raw, its secret key's bytes, is not available on it+`
+
+`+webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it (crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a key pair's formats::pkcs8 and formats::pem(formats::pkcs8) are not available on it+`
+
+The fix: Make the key pair with `+generate+` on a backend that keeps its keys, which no secret key enters or leaves, and keep the key pair itself: `+crypto::imports_secret_keys_v+` and `+crypto::exports_secret_keys_v+` name the backends that take and give secret bytes, through `+from_secret+`, `+secret()+` and a key pair's private formats.
+
 |`+open_asynchronous_backend+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
@@ -838,6 +888,20 @@ The fix: Add `+/webcpp/crypto//p256-default+`, which links `+/third_party//bears
 |`+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).+`
 
 The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backends::bearssl+`, and add `+/third_party//bearssl+`.
+
+|`+p256_operation_named+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_point: a public key's point cannot be checked, and from_bytes is not available on it.+`
+
+The fix: Name a backend whose P-256 has `+crypto::capabilities::p256_point+`, which `+crypto::supports_capability_v+` answers, to make a public key from its bytes; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
+
+|`+p256_prehashed_message_only+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_ecdsa_signing: sign of crypto::signing_schemes::prehashed is not available on it; sign the message.+`
+
+`+webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_ecdsa_verifying: verify of crypto::signing_schemes::prehashed is not available on it; verify the message.+`
+
+The fix: Sign and verify the message itself, which a backend with P-256's message form hashes, or name a backend with P-256's digest form, `+crypto::capabilities::p256_ecdsa_signing+` and `+crypto::capabilities::p256_ecdsa_verifying+`, for `+sign+` and `+verify+` of a digest: `+crypto::supports_capability_v+` says which backends have each.
 
 |`+pem_decode_from_bytes+`
 |native, wasip2, wasip3
@@ -1057,6 +1121,12 @@ The fix: Add `+/third_party//secp256k1+`.
 
 The fix: Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::keypair+`.
 
+|`+secp256k1_other_backend_first+`
+|native, wasip2
+|`+webcpp::crypto: bearssl has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: As `+secp256k1_other_backend+`: name `+crypto::backends::secp256k1+`, libsecp256k1, for a secp256k1 key pair or public key.
+
 |`+secp256k1_tweak_names_removed+`
 |native, wasip2
 |`+no member named 'pubkey_tweak_add' in namespace 'webcpp::crypto::curves::secp256k1'+`
@@ -1098,6 +1168,12 @@ The fix: As `+secp256k1_tweak_names_removed+`.
 |`+no template named 'secret' in namespace 'webcpp::crypto'+`
 
 The fix: Name `+webcpp::secure::secret<N>+`, from `+<webcpp/secure/secret.hpp>+`, the type every secret crypto returns; `+crypto::secret+` moved to webcpp::secure, with no alias.
+
+|`+secretbox_capability_missing+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend has the XSalsa20-Poly1305 secret box but not crypto::capabilities::secretbox_xsalsa20poly1305: the box is not available on it.+`
+
+The fix: Name a backend whose secret box has `+crypto::capabilities::secretbox_xsalsa20poly1305+`, which `+crypto::supports_capability_v+` answers; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
 
 |`+secretbox_header_removed+`
 |native, wasip2, wasip3
@@ -2318,6 +2394,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the link
 |Compile every file of the program with the same backend settings.
 
+|`+chacha20_capability_missing+`
+|the compile
+|Name a backend whose ChaCha20 has `+crypto::capabilities::chacha20+`, which `+crypto::supports_capability_v+` answers; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
+
 |`+chacha20_default_not_linked+`
 |the compile
 |ChaCha20's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//chacha20-default+`, which links `+/third_party//sodium+`, or name another backend in the type, as `+chacha20<backends::bearssl>+`.
@@ -2558,6 +2638,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
 
+|`+kept_async_engine_imports+`
+|the compile
+|Make the key pair with `+async_generate+` on a backend that keeps its keys (`+crypto::imports_secret_keys_v+` is false); no secret key enters it, whatever its engine has.
+
 |`+keypair_decode_resource_composition+`
 |the compile
 |Decode a secp256k1 key pair with a memory resource from `+crypto::formats::raw+`, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`: decode a composition (its base64, its hexadecimal) with `+codecs::decode+` to the PKCS#8's bytes first, `+codecs::decode<std::vector<std::uint8_t>>(codecs::formats::base64, text)+`, then decode those with `+crypto::formats::pkcs8+`; or decode the key pair with `+codecs::decode<crypto::curves::secp256k1::keypair>+`, its signing context from the default resource.
@@ -2622,6 +2706,22 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::musig::parse_public_nonce(encoded_nonce)+`.
 
+|`+opaque_async_engine_missing+`
+|the compile
+|Name, for the operation, a backend that completes by itself and whose engine has its asynchronous form, or a synchronous backend, which every `+async_*+` function takes; when `+crypto::supports_v+` says the backend has the operation, the error is a defect of the backend, not of the program: report it.
+
+|`+opaque_async_from_secret+`
+|the compile
+|Make the key pair with `+async_generate+` on a backend that keeps its keys: no secret key enters it, so it has no `+async_from_secret+`; `+crypto::imports_secret_keys_v+` names the backends that take one.
+
+|`+opaque_async_synchronous+`
+|the compile
+|Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend that completes by itself: a P-256 or X25519 key pair's synchronous forms cannot wait for it.
+
+|`+opaque_keys_kept+`
+|the compile
+|Make the key pair with `+generate+` on a backend that keeps its keys, which no secret key enters or leaves, and keep the key pair itself: `+crypto::imports_secret_keys_v+` and `+crypto::exports_secret_keys_v+` name the backends that take and give secret bytes, through `+from_secret+`, `+secret()+` and a key pair's private formats.
+
 |`+open_asynchronous_backend+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for ChaCha20-Poly1305: WebCrypto has no ChaCha20-Poly1305, so neither its `+open+` nor its `+async_open+` completes on the browser's backend; there, use AES-GCM.
@@ -2645,6 +2745,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+p256_on_sodium+`
 |the compile
 |Leave the backend out, as in `+curves::p256::keypair+`, or name `+backends::bearssl+`, and add `+/third_party//bearssl+`.
+
+|`+p256_operation_named+`
+|the compile
+|Name a backend whose P-256 has `+crypto::capabilities::p256_point+`, which `+crypto::supports_capability_v+` answers, to make a public key from its bytes; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
+
+|`+p256_prehashed_message_only+`
+|the compile
+|Sign and verify the message itself, which a backend with P-256's message form hashes, or name a backend with P-256's digest form, `+crypto::capabilities::p256_ecdsa_signing+` and `+crypto::capabilities::p256_ecdsa_verifying+`, for `+sign+` and `+verify+` of a digest: `+crypto::supports_capability_v+` says which backends have each.
 
 |`+pem_decode_from_bytes+`
 |the compile
@@ -2782,6 +2890,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::keypair+`.
 
+|`+secp256k1_other_backend_first+`
+|the compile
+|As `+secp256k1_other_backend+`: name `+crypto::backends::secp256k1+`, libsecp256k1, for a secp256k1 key pair or public key.
+
 |`+secp256k1_tweak_names_removed+`
 |the compile
 |Call public_key_tweak_add, public_key_tweak_mul, public_key_negate, public_key_combine, secret_key_tweak_add, secret_key_tweak_mul and secret_key_negate: crypto spells out the names libsecp256k1 abbreviates.
@@ -2793,6 +2905,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+secret_moved+`
 |the compile
 |Name `+webcpp::secure::secret<N>+`, from `+<webcpp/secure/secret.hpp>+`, the type every secret crypto returns; `+crypto::secret+` moved to webcpp::secure, with no alias.
+
+|`+secretbox_capability_missing+`
+|the compile
+|Name a backend whose secret box has `+crypto::capabilities::secretbox_xsalsa20poly1305+`, which `+crypto::supports_capability_v+` answers; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
 
 |`+secretbox_header_removed+`
 |the compile

@@ -20,7 +20,8 @@
  The key pair's private formats exist on a backend whose secret is in the program; on a backend
  whose key pairs live in WebCrypto (`detail::asynchronous_backend_v`), codecs' verbs refuse
  them, naming WebCrypto's `exportKey` (design D7). A public key, which names no backend, is
- encoded and decoded on the family's default, libsodium on every target.
+ encoded and decoded with none: RFC 8410's layouts are constants around the key
+ (`detail/rfc8410.hpp`), and a key pair's need of its backend only its key capabilities.
 
  @see "Key formats: raw, SPKI, PKCS#8, DER and PEM", in the guide.
 */
@@ -33,7 +34,8 @@
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
-#include <webcpp/crypto/detail/defaults.hpp>
+#include <webcpp/crypto/detail/rfc8410.hpp>
+#include <webcpp/crypto/detail/secret_keys.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/secure/secret.hpp>
@@ -68,16 +70,6 @@ inline constexpr std::array<std::uint8_t, 16> x25519_pkcs8_prefix{
     0x04, 0x22, 0x04, 0x20,                    // OCTET STRING, 34 bytes: an OCTET STRING, 32
 };
 
-/**
- * X25519's key formats on a backend; the primary refuses (defined at the end of this header). A
- * backend's specialisation provides `encode_spki(public_key, out)`,
- * `decode_spki(spki, public_key)`, `encode_pkcs8(secret_key, out)` and
- * `decode_pkcs8(pkcs8, secret_key)`, over spans of the formats' fixed sizes, the decoders
- * returning `invalid_encoding` for any other bytes than the one encoding.
- */
-template <class Name, class Backend>
-struct x25519_formats_engine;
-
 /** The size of X25519's SPKI, RFC 8410's one size for an X25519 public key. */
 inline constexpr std::size_t x25519_spki_size = x25519_spki_prefix.size() + 32;
 
@@ -85,13 +77,39 @@ inline constexpr std::size_t x25519_spki_size = x25519_spki_prefix.size() + 32;
 inline constexpr std::size_t x25519_pkcs8_size = x25519_pkcs8_prefix.size() + 32;
 
 /**
- * Whether a key pair of `Backend` has X25519's private formats: its secret is in the program, on
- * every backend but one whose key pairs live in WebCrypto (design D7).
+ * Whether a key pair of `Backend` lets its secret key leave and enter its backend, as its private
+ * formats do: the backend's secret-key traits, for an engine its header specialises (design D3's
+ * amendment).
  *
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool x25519_private_formats_v = !asynchronous_backend_v<Backend>;
+inline constexpr bool x25519_secret_passes_v =
+    secret_keys_leave_v<x25519_engine<families::x25519, Backend>, Backend> &&
+    secret_keys_enter_v<x25519_engine<families::x25519, Backend>, Backend>;
+
+/**
+ * Whether a key pair of `Backend` has X25519's private formats: its secret is in the program, on
+ * every backend but one that keeps its keys (design D3's amendment) or whose key pairs live in
+ * WebCrypto (design D7).
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool x25519_private_formats_v =
+    x25519_secret_passes_v<Backend> && !asynchronous_backend_v<Backend>;
+
+/**
+ * Why a key pair of `Backend` has no private format: its backend keeps its keys, which is said
+ * first, for `raw` apart from `pkcs8` and `pem(pkcs8)`, or its secret lives in WebCrypto.
+ *
+ * @tparam Backend The key pair's backend, one without X25519's private formats.
+ * @tparam Raw Whether the format is `raw`.
+ */
+template <class Backend, bool Raw>
+inline constexpr refusal_reason x25519_private_refusal_v =
+    x25519_secret_passes_v<Backend> ? refusal_reason::private_on_asynchronous
+                                    : private_kept_reason_v<Raw>;
 
 /** An X25519 public key has `raw`, `spki` and `pem(spki)`. */
 template <>
@@ -114,37 +132,40 @@ struct formats_of<curves::x25519::basic_keypair<Backend>> {
 };
 
 /**
- * A key pair whose secret lives in WebCrypto has no `raw` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `raw`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!x25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::raw_t<>, curves::x25519::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        x25519_private_refusal_v<Backend, true>;
 
 /**
- * A key pair whose secret lives in WebCrypto has no `pkcs8` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pkcs8`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!x25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pkcs8_t, curves::x25519::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        x25519_private_refusal_v<Backend, false>;
 
 /**
- * A key pair whose secret lives in WebCrypto has no `pem(pkcs8)` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pem(pkcs8)`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!x25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pem_t<formats::pkcs8_t>, curves::x25519::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        x25519_private_refusal_v<Backend, false>;
 
 }  // namespace webcpp::crypto::detail
 
@@ -228,35 +249,30 @@ struct value_codec<crypto::formats::spki_t<>, crypto::curves::x25519::public_key
     }
 
     /**
-     * Writes the key's SPKI.
+     * Writes the key's SPKI: RFC 8410's layout, constants around the key, with no backend.
      *
-     * @tparam Backend The backend whose engine writes it: the family's default, a template
-     * parameter so that a program that never encodes an SPKI needs no backend linked.
      * @param key The key.
      * @param output_bytes The caller's output.
      * @return 44; `output_too_small`, with nothing written.
      */
-    template <class Backend = crypto::default_backend_t<crypto::families::x25519>>
     [[nodiscard]] static result<std::size_t> encode(crypto::formats::spki_t<> const& /*format*/,
                                                     crypto::curves::x25519::public_key const& key,
                                                     std::span<std::uint8_t> output_bytes) noexcept {
         if (output_bytes.size() < max_encoded_size) {
             return error::output_too_small;
         }
-        crypto::detail::x25519_formats_engine<crypto::families::x25519, Backend>::encode_spki(
-            key.bytes(), output_bytes.first<max_encoded_size>());
+        crypto::detail::rfc8410::encode(crypto::detail::x25519_spki_prefix, key.bytes(),
+                                        output_bytes.first<max_encoded_size>());
         return max_encoded_size;
     }
 
     /**
      * The public key of an SPKI, refused unless it is exactly RFC 8410's form: the 12 bytes of
-     * X25519's prefix, then the key, and nothing after.
+     * X25519's prefix, then the key, and nothing after; no backend reads it.
      *
-     * @tparam Backend The backend whose engine reads it: the family's default, as `encode`'s.
      * @param input_bytes The DER.
      * @return The public key; `invalid_encoding`.
      */
-    template <class Backend = crypto::default_backend_t<crypto::families::x25519>>
     [[nodiscard]] static result<crypto::curves::x25519::public_key> decode(
         crypto::formats::spki_t<> const& /*format*/,
         std::span<std::uint8_t const> input_bytes) noexcept {
@@ -266,8 +282,8 @@ struct value_codec<crypto::formats::spki_t<>, crypto::curves::x25519::public_key
         }
         std::array<std::uint8_t, crypto::curves::x25519::public_key::public_key_size> key_bytes{};
         auto const decoded_key =
-            crypto::detail::x25519_formats_engine<crypto::families::x25519, Backend>::decode_spki(
-                input_bytes.first<max_decode_input_size>(), key_bytes);
+            crypto::detail::rfc8410::decode(crypto::detail::x25519_spki_prefix,
+                                            input_bytes.first<max_decode_input_size>(), key_bytes);
         if (!decoded_key) {
             return decoded_key.error();
         }
@@ -385,7 +401,8 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::curves::x25519::basic_keypa
      *
      * @param key_pair The key pair.
      * @param output_bytes The caller's output.
-     * @return 48; `invalid_state` moved from; `output_too_small`; nothing is written on an error.
+     * @return 48; `invalid_state` moved from; `output_too_small`; `backend_failure`; nothing is
+     * written on an error.
      */
     [[nodiscard]] static result<std::size_t> encode(crypto::formats::pkcs8_t const& /*format*/,
                                                     keypair_type const& key_pair,
@@ -398,9 +415,14 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::curves::x25519::basic_keypa
         if (output_bytes.size() < max_encoded_size) {
             return error::output_too_small;
         }
-        crypto::detail::x25519_formats_engine<crypto::families::x25519, Backend>::encode_pkcs8(
-            crypto::detail::x25519_access::secret_bytes(key_pair),
-            output_bytes.first<max_encoded_size>());
+        secure::secret<keypair_type::secret_key_size> secret_key;
+        auto const exported =
+            crypto::detail::x25519_access::export_secret(key_pair, secret_key.writable());
+        if (!exported) {
+            return exported.error();
+        }
+        crypto::detail::rfc8410::encode(crypto::detail::x25519_pkcs8_prefix, secret_key.bytes(),
+                                        output_bytes.first<max_encoded_size>());
         return max_encoded_size;
     }
 
@@ -420,9 +442,9 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::curves::x25519::basic_keypa
             return crypto::error::invalid_encoding;
         }
         secure::secret<keypair_type::secret_key_size> secret_key;
-        auto const decoded_key =
-            crypto::detail::x25519_formats_engine<crypto::families::x25519, Backend>::decode_pkcs8(
-                input_bytes.first<max_decode_input_size>(), secret_key.writable());
+        auto const decoded_key = crypto::detail::rfc8410::decode(
+            crypto::detail::x25519_pkcs8_prefix, input_bytes.first<max_decode_input_size>(),
+            secret_key.writable());
         if (!decoded_key) {
             return decoded_key.error();
         }
@@ -510,53 +532,5 @@ auto basic_keypair<Backend>::decode(Format const& format, Input const& input) no
 }
 
 }  // namespace webcpp::crypto::curves::x25519
-
-namespace webcpp::crypto::detail {
-
-/**
- * X25519's key formats on a backend whose header does not specialise them: the family's
- * refusal, which names what the program needs (`detail/capabilities.hpp`). Its functions are
- * never called: the refusal stops the build where the class is instantiated, and they keep the
- * compiler from adding errors of their own after it; those that return report
- * `backend_failure`, so that a path the refusal missed fails closed.
- */
-template <class Name, class Backend>
-struct x25519_formats_engine {
-    WEBCPP_CRYPTO_DETAIL_REFUSE_X25519(Backend);
-
-    /** Never called. */
-    template <class... Arguments>
-    static void encode_spki(Arguments&&... /*arguments*/) noexcept {}
-
-    /** Never called; fails closed. */
-    template <class... Arguments>
-    [[nodiscard]] static boost::system::result<void> decode_spki(
-        Arguments&&... /*arguments*/) noexcept {
-        return error::backend_failure;
-    }
-
-    /** Never called. */
-    template <class... Arguments>
-    static void encode_pkcs8(Arguments&&... /*arguments*/) noexcept {}
-
-    /** Never called; fails closed. */
-    template <class... Arguments>
-    [[nodiscard]] static boost::system::result<void> decode_pkcs8(
-        Arguments&&... /*arguments*/) noexcept {
-        return error::backend_failure;
-    }
-};
-
-}  // namespace webcpp::crypto::detail
-
-/** Defined once this header's declarations are, which libsodium's engine specialises. */
-// NOLINTNEXTLINE(modernize-macro-to-enum): read by backends/sodium.hpp's #if, not a value
-#define WEBCPP_CRYPTO_DETAIL_X25519_FORMATS_DECLARED 1
-
-// The default backend's engine, when the program links it (design D32): libsodium on every
-// target. Its header specialises it for this header, wherever it was first included.
-#if defined(WEBCPP_CRYPTO_DETAIL_DEFAULT_X25519_SODIUM) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
-#include <webcpp/crypto/backends/sodium.hpp>
-#endif
 
 #endif  // WEBCPP_CRYPTO_CURVES_X25519_FORMATS_HPP

@@ -44,6 +44,9 @@ struct secp256k1_refusal<families::secp256k1_ellswift, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_SECP256K1_ELLSWIFT(Backend);
 };
 
+/** The engine of ElligatorSwift (design D8). */
+using secp256k1_ellswift_engine = secp256k1_engine_of<backend::secp256k1_capabilities::ellswift>;
+
 }  // namespace webcpp::crypto::detail
 
 namespace webcpp::crypto::curves::secp256k1 {
@@ -77,13 +80,9 @@ template <class Backend = default_backend_t<families::secp256k1_ellswift>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_ellswift, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
     std::array<std::uint8_t, ellswift_size> encoded_key{};
-    // libsecp256k1 returns 1 always: every valid point has encodings.
-    static_cast<void>(secp256k1_ellswift_encode(
-        secp256k1_context_static, encoded_key.data(),
-        &webcpp::crypto::detail::secp256k1_access::point(parsed_key), randomness_bytes.data()));
+    webcpp::crypto::detail::secp256k1_ellswift_engine::encode(
+        webcpp::crypto::detail::secp256k1_access::point(parsed_key), randomness_bytes, encoded_key);
     return encoded_key;
 }
 
@@ -100,13 +99,10 @@ template <class Backend = default_backend_t<families::secp256k1_ellswift>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_ellswift, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
     public_key decoded_key = access::make_public_key();
-    // libsecp256k1 returns 1 always: ElligatorSwift maps every 64 bytes to a point.
-    static_cast<void>(secp256k1_ellswift_decode(secp256k1_context_static,
-                                                &access::point(decoded_key), encoded_key.data()));
+    webcpp::crypto::detail::secp256k1_ellswift_engine::decode(encoded_key,
+                                                              access::point(decoded_key));
     return decoded_key;
 }
 
@@ -127,20 +123,15 @@ template <class Backend>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_ellswift, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     using access = webcpp::crypto::detail::secp256k1_access;
     if (!access::keyed(key_pair)) {
         return error::invalid_state;
     }
-    webcpp::crypto::detail::secp256k1_secret native_secret;
-    secp256k1_keypair_sec(access::context(key_pair), native_secret.bytes.data(),
-                          &access::pair(key_pair));
     std::array<std::uint8_t, ellswift_size> encoded_key{};
-    // The key pair's secret is valid: libsecp256k1 refuses only one that is not.
-    if (!webcpp::crypto::detail::secp256k1_accepted(
-            secp256k1_ellswift_create(access::context(key_pair), encoded_key.data(),
-                                      native_secret.bytes.data(), randomness_bytes.data()))) {
-        return error::backend_failure;
+    if (auto const created = webcpp::crypto::detail::secp256k1_ellswift_engine::create(
+            access::key_state(key_pair), randomness_bytes, encoded_key);
+        !created) {
+        return created.error();
     }
     return encoded_key;
 }
@@ -169,21 +160,16 @@ template <class Backend>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_ellswift, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     using access = webcpp::crypto::detail::secp256k1_access;
     if (!access::keyed(key_pair)) {
         return error::invalid_state;
     }
-    webcpp::crypto::detail::secp256k1_secret native_secret;
-    secp256k1_keypair_sec(access::context(key_pair), native_secret.bytes.data(),
-                          &access::pair(key_pair));
     secure::secret<32> shared_secret;
-    // The secret is valid and BIP 324's hash never fails: libsecp256k1 returns 1.
-    if (!webcpp::crypto::detail::secp256k1_accepted(secp256k1_ellswift_xdh(
-            access::context(key_pair), shared_secret.writable().data(), initiator_encoding.data(),
-            responder_encoding.data(), native_secret.bytes.data(), static_cast<int>(our_party),
-            secp256k1_ellswift_xdh_hash_function_bip324, nullptr))) {
-        return error::backend_failure;
+    if (auto const agreed = webcpp::crypto::detail::secp256k1_ellswift_engine::xdh(
+            access::key_state(key_pair), initiator_encoding, responder_encoding,
+            our_party == ellswift_party::responder, shared_secret.writable());
+        !agreed) {
+        return agreed.error();
     }
     return shared_secret;
 }

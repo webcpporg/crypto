@@ -9,6 +9,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <webcpp/crypto/detail/backend/entropy.hpp>
 #include <webcpp/crypto/detail/windows.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/erase_secret.hpp>
@@ -152,6 +153,26 @@ inline constexpr std::size_t entropy_piece = 256;
     }
     return {};
 }
+
+/**
+ * The system's entropy as an entropy source (`backend::entropy_source`, design D4): what the
+ * library's generator draws from, and what a backend's own generation would draw from.
+ */
+struct system_entropy {
+    /**
+     * Fills `output_bytes` from the platform's source (@ref fill_from_system).
+     *
+     * @param output_bytes The bytes to fill; zeroed on error.
+     * @return Nothing; `error::entropy_unavailable` when the source fails; `errc::not_supported`
+     * where there is none (an Emscripten audio worklet).
+     */
+    [[nodiscard]] static boost::system::result<void> fill(
+        std::span<std::uint8_t> output_bytes) noexcept {
+        return fill_from_system(output_bytes);
+    }
+};
+
+static_assert(backend::entropy_source<system_entropy>);
 
 }  // namespace webcpp::crypto::detail
 

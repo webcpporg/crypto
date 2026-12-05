@@ -25,9 +25,12 @@
 #else
 
 #include <webcpp/crypto/detail/canary.h>
+#include <webcpp/crypto/detail/backend/p256.hpp>
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/bearssl_i31.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/constant_time_equal.hpp>
@@ -266,6 +269,14 @@ struct gcm_engine<backends::bearssl, KeySize> {
     }
 };
 
+static_assert(backend::gcm<gcm_engine<backends::bearssl, 16>>);
+static_assert(backend::gcm<gcm_engine<backends::bearssl, 24>>);
+static_assert(backend::gcm<gcm_engine<backends::bearssl, 32>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <std::size_t KeySize>
+inline constexpr bool specialized_engine_v<gcm_engine<backends::bearssl, KeySize>> = true;
+
 /**
  * ChaCha20's code: SSE2's where the CPU and the build have it, else the constant-time portable
  * code. The test seam WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE keeps the portable code on every
@@ -407,6 +418,14 @@ struct aead_engine<families::chacha20_poly1305, backends::bearssl> {
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
 };
 
+static_assert(backend::aead<aead_engine<families::chacha20_poly1305, backends::bearssl>,
+                            families::chacha20_poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::chacha20_poly1305, backends::bearssl>> = true;
+
 /** ChaCha20's state on BearSSL: the key, in the object, since BearSSL takes it per call. */
 template <>
 struct stream_state<families::chacha20, backends::bearssl> {
@@ -478,6 +497,14 @@ struct stream_engine<families::chacha20, backends::bearssl> {
      */
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
 };
+
+static_assert(backend::stream_cipher<stream_engine<families::chacha20, backends::bearssl>,
+                                     families::chacha20>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<stream_engine<families::chacha20, backends::bearssl>> =
+    true;
 
 /**
  * BearSSL's P-256 code for this target: natively the 64-bit multiplications of br_ec_p256_m62
@@ -842,25 +869,42 @@ struct p_curve_engine<families::p256, backends::bearssl> {
     }
 
     /**
-     * Copies the public point; no BearSSL call.
+     * Copies the public point, computed when the key was imported (`p256_public`); no BearSSL
+     * call.
      *
      * @param keyed_state A keyed state.
      * @param output_bytes 65 bytes.
+     * @return Nothing.
      */
-    static void public_point(state const& keyed_state,
-                             std::span<std::uint8_t, 65> output_bytes) noexcept {
+    [[nodiscard]] static boost::system::result<void> public_key(
+        state const& keyed_state, std::span<std::uint8_t, 65> output_bytes) noexcept {
         std::ranges::copy(keyed_state.point, output_bytes.begin());
+        return {};
     }
 
     /**
-     * Copies the secret scalar; no BearSSL call.
+     * Copies the secret scalar (`p256_export`); no BearSSL call.
      *
      * @param keyed_state A keyed state.
      * @param output_bytes 32 bytes, a `secure::secret<32>`'s.
+     * @return Nothing.
      */
-    static void scalar(state const& keyed_state,
-                       std::span<std::uint8_t, 32> output_bytes) noexcept {
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        state const& keyed_state, std::span<std::uint8_t, 32> output_bytes) noexcept {
         std::ranges::copy(keyed_state.scalar, output_bytes.begin());
+        return {};
+    }
+
+    /**
+     * Moves a key: the target takes the source's scalar and point, and the source is wiped.
+     *
+     * @param target_state The state moved to.
+     * @param source_state The state moved from, empty after.
+     */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.scalar = source_state.scalar;
+        target_state.point = source_state.point;
+        reset(source_state);
     }
 
     /**
@@ -873,6 +917,20 @@ struct p_curve_engine<families::p256, backends::bearssl> {
         secure::erase_secret(keyed_state.point);
     }
 };
+
+static_assert(backend::p256_import<p_curve_engine<families::p256, backends::bearssl>>);
+static_assert(backend::p256_public<p_curve_engine<families::p256, backends::bearssl>>);
+static_assert(backend::p256_export<p_curve_engine<families::p256, backends::bearssl>>);
+static_assert(backend::p256_point<p_curve_engine<families::p256, backends::bearssl>>);
+static_assert(backend::p256_ecdsa_signing<p_curve_engine<families::p256, backends::bearssl>>);
+static_assert(backend::p256_ecdsa_verifying<p_curve_engine<families::p256, backends::bearssl>>);
+static_assert(backend::p256_ecdh<p_curve_engine<families::p256, backends::bearssl>>);
+static_assert(backend::ecdsa_der<p_curve_engine<families::p256, backends::bearssl>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<p_curve_engine<families::p256, backends::bearssl>> =
+    true;
 
 /**
  * BearSSL has no AES block cipher: its state is empty, so `ciphers::aes256<backends::bearssl>` is

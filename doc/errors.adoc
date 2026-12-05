@@ -61,6 +61,9 @@ armor's own faults are codecs' (below).
 |20 |`invalid_ciphertext_size` |A KEM or RSA ciphertext of another size than the key's.
 |21 |`message_limit_reached` |An HPKE context has sealed or opened as many messages as its nonce
 allows: its 64-bit sequence number reached 2^64^ - 1 (RFC 9180's `MessageLimitReachedError`).
+|22 |`counter_overflow` |A stream cipher's data needs more blocks than its counter has left after
+the initial counter: RFC 8439's ChaCha20 has a 32-bit block counter, 256 GiB of keystream from
+counter 0. The data is left untouched.
 |===
 
 A value that `error` does not define

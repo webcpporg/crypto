@@ -44,6 +44,7 @@ int main() {
     BOOST_TEST_EQ(static_cast<int>(error::invalid_encoding), 19);
     BOOST_TEST_EQ(static_cast<int>(error::invalid_ciphertext_size), 20);
     BOOST_TEST_EQ(static_cast<int>(error::message_limit_reached), 21);
+    BOOST_TEST_EQ(static_cast<int>(error::counter_overflow), 22);
 
     boost::system::error_code const code = error::authentication_failed;
     BOOST_TEST_EQ(std::string_view(code.category().name()), "webcpp.crypto");
@@ -92,16 +93,20 @@ int main() {
                   "the ciphertext is not of the key's size");
     BOOST_TEST_EQ(crypto::make_error_code(error::message_limit_reached).message(),
                   "the context has sealed or opened as many messages as its nonce allows");
+    BOOST_TEST_EQ(crypto::make_error_code(error::counter_overflow).message(),
+                  "the data needs more blocks than the stream cipher's counter has left after "
+                  "the initial counter");
+    BOOST_TEST(crypto::make_error_code(error::counter_overflow) == error::counter_overflow);
 
     // Every defined value has its own message, never the unknown one.
     std::set<std::string> messages;
-    for (int value = 1; value <= 21; ++value) {
+    for (int value = 1; value <= 22; ++value) {
         std::string const text = crypto::error_category().message(value);
         BOOST_TEST(!text.empty());
         BOOST_TEST_NE(text, "unknown webcpp.crypto error");
         messages.insert(text);
     }
-    BOOST_TEST_EQ(messages.size(), 21u);
+    BOOST_TEST_EQ(messages.size(), 22u);
 
     // The guards of the buffer form: a null buffer or a size of 0 writes nothing, a size of 1
     // writes the terminating zero alone, and a message longer than the buffer is cut with one.

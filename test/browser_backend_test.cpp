@@ -8,10 +8,11 @@
 // the test's own operation `echo` (test/support/browser.hpp), started through webcrypto.js's
 // settle, through both waits: the synchronous wait on main's stack, and async_settle on an
 // io_context. Each gives the value, backend_failure for a rejection and for a synchronous throw
-// (every C++ frame unwound normally), errc::not_supported without crypto.subtle; async_settle
-// completes never inline, and a cancellation of each type completes at once with operation_aborted
-// and the empty value, its envelope dropped when the promise settles. A key of the table is deleted
-// by its reset; a moved-from key is invalid_state. With pthreads: a key used on another thread is
+// (every C++ frame unwound normally), and for webcrypto.js's defects it survives (a promise that
+// rejects in spite of settle, a handle without one), errc::not_supported without crypto.subtle;
+// async_settle completes never inline, and a cancellation of each type completes at once with
+// operation_aborted and the empty value, its envelope dropped when the promise settles. A key of
+// the table is deleted by its reset; a moved-from key is invalid_state. With pthreads: a key used on another thread is
 // key_on_another_thread, and a type-erased executor over a thread_pool is refused with
 // errc::invalid_argument, posted.
 
@@ -52,6 +53,7 @@
 
 #include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <type_traits>
 
@@ -144,6 +146,18 @@ void synchronous_wait() {
     BOOST_TEST(thrown.error() == crypto::error::backend_failure);
     BOOST_TEST_EQ(destroyed, 2);
 
+    // A promise that rejects in spite of settle, and a handle without a promise, fail the wait;
+    // no JavaScript exception crosses the C++ frames.
+    for (auto const mode : {
+             browser::echo_mode::raw_reject,
+             browser::echo_mode::unconvertible,
+             browser::echo_mode::unknown,
+         }) {
+        auto const failed = echo_in_frame(1, mode, destroyed);
+        BOOST_TEST(failed.error() == crypto::error::backend_failure);
+    }
+    BOOST_TEST_EQ(destroyed, 5);
+
     browser::hide_subtle(true);
     auto const missing = echo_now(1, browser::echo_mode::subtle);
     browser::hide_subtle(false);
@@ -180,15 +194,21 @@ void start_echo(asio::io_context& context, int value, browser::echo_mode mode, c
             }));
 }
 
-/** async_settle: the value, a rejection, a throw, never inline, every cancellation type. */
+/**
+ async_settle: the value, a rejection, a throw, a defect of webcrypto.js, never inline, every
+ cancellation type.
+*/
 void asynchronous_wait() {
     asio::io_context context;
     asio::cancellation_signal unused;
-    std::array<completion, 3> seen{};
+    std::array<completion, 6> seen{};
     bool initiated = false;
     start_echo(context, 77, browser::echo_mode::fulfil, seen[0], initiated, unused.slot());
     start_echo(context, 1, browser::echo_mode::reject, seen[1], initiated, unused.slot());
     start_echo(context, 1, browser::echo_mode::throw_now, seen[2], initiated, unused.slot());
+    start_echo(context, 1, browser::echo_mode::raw_reject, seen[3], initiated, unused.slot());
+    start_echo(context, 1, browser::echo_mode::unconvertible, seen[4], initiated, unused.slot());
+    start_echo(context, 1, browser::echo_mode::unknown, seen[5], initiated, unused.slot());
     initiated = true;
     context.run();  // lint-run: the test's event loop, which returns when every echo completed
     for (auto const& each : seen) {
@@ -199,8 +219,11 @@ void asynchronous_wait() {
     BOOST_TEST_EQ(seen[0].value, 77U);
     BOOST_TEST(seen[1].code == crypto::error::backend_failure);
     BOOST_TEST_EQ(seen[1].value, 0U);
-    BOOST_TEST(seen[2].code == crypto::error::backend_failure);
-    BOOST_TEST_EQ(seen[2].value, 0U);
+    // A rejection, a throw, and the defects of webcrypto.js the waits survive.
+    for (std::size_t index = 1; index < seen.size(); ++index) {
+        BOOST_TEST(seen[index].code == crypto::error::backend_failure);
+        BOOST_TEST_EQ(seen[index].value, 0U);
+    }
     check_tables_empty();
 
     for (auto const type : {

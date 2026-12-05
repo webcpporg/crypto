@@ -55,19 +55,29 @@ addToLibrary({
             } else if (ArrayBuffer.isView(result)) {
                 settled.bytes = new Uint8Array(result.buffer, result.byteOffset, result.byteLength);
             } else if (result && typeof result === 'object') {
-                if (result.key) {
-                    settled.key = this.keep(result.key);
-                }
+                // The bytes first: a conversion that throws keeps no key.
                 if (result.bytes) {
                     settled.bytes = new Uint8Array(result.bytes);
+                }
+                if (result.key) {
+                    settled.key = this.keep(result.key);
                 }
             }
             return settled;
         },
+        // The failed envelope of a rejection or a throw, named by the error's name.
+        failure(thrown) {
+            return {
+                ok: false,
+                bytes: null,
+                key: 0,
+                name: (thrown && typeof thrown.name === 'string') ? thrown.name : '',
+            };
+        },
         // Starts `operation`, a function that returns WebCrypto's promise, and returns the handle
-        // of a promise that always fulfils with an envelope; a synchronous throw of the operation
-        // becomes a failed envelope too. Every Uint8Array of `wipe` (a secret's copy) is zeroed
-        // when the operation settles.
+        // of a promise that always fulfils with an envelope; a synchronous throw of the operation,
+        // and a result the envelope cannot convert, become a failed envelope too. Every
+        // Uint8Array of `wipe` (a secret's copy) is zeroed when the operation settles.
         settle(operation, wipe) {
             const handle = this.next++;
             let started;
@@ -76,14 +86,9 @@ addToLibrary({
             } catch (thrown) {
                 started = Promise.reject(thrown);
             }
-            const settled = started.then(
-                (result) => this.envelope(result),
-                (thrown) => ({
-                    ok: false,
-                    bytes: null,
-                    key: 0,
-                    name: (thrown && typeof thrown.name === 'string') ? thrown.name : '',
-                })).finally(() => {
+            const settled = started.then((result) => this.envelope(result))
+                .catch((thrown) => this.failure(thrown))
+                .finally(() => {
                     for (const secret of wipe || []) {
                         secret.fill(0);
                     }
@@ -167,25 +172,37 @@ addToLibrary({
 
     // Waits for the pending promise promise_handle by suspending the stack (a suspending import
     // under JSPI, a sleep under Asyncify: __async 'auto' has Emscripten wrap the async function in
-    // both) and returns the handle of its envelope, the same number. The promise never rejects.
+    // both) and returns the handle of its envelope, the same number. settle's promise never
+    // rejects; a promise that does all the same (a defect) gives a failed envelope, since a
+    // rejection would throw into WebAssembly across C++ frames under JSPI and never wake the
+    // sleep under Asyncify (ruling R2).
     webcpp_crypto_wait__deps: ['$webcppCrypto'],
     webcpp_crypto_wait__async: 'auto',
     webcpp_crypto_wait: async (promise_handle) => {
         const promise = webcppCrypto.pending.get(promise_handle);
         webcppCrypto.pending.delete(promise_handle);
-        const settled = promise === undefined ? webcppCrypto.missing() : await promise;
+        let settled = webcppCrypto.missing();
+        if (promise !== undefined) {
+            try {
+                settled = await promise;
+            } catch (thrown) {
+                settled = webcppCrypto.failure(thrown);
+            }
+        }
         webcppCrypto.store(promise_handle, settled);
         return promise_handle;
     },
 
     // The asynchronous wait's promise (design D9): takes the pending promise promise_handle out
     // of the table and returns, as an embind handle for browser::async_await, a promise that
-    // stores its envelope under the same handle and fulfils with the handle.
+    // stores its envelope under the same handle and fulfils with the handle; it never rejects,
+    // a rejection of the pending promise (a defect) giving a failed envelope, as for the wait.
     webcpp_crypto_promise_value__deps: ['$webcppCrypto', '$Emval'],
     webcpp_crypto_promise_value: (promise_handle) => {
         const promise = webcppCrypto.pending.get(promise_handle);
         webcppCrypto.pending.delete(promise_handle);
         const settling = (promise === undefined ? Promise.resolve(webcppCrypto.missing()) : promise)
+            .catch((thrown) => webcppCrypto.failure(thrown))
             .then((settled) => {
                 webcppCrypto.store(promise_handle, settled);
                 return promise_handle;

@@ -29,9 +29,26 @@ EM_JS_DEPS(webcpp_crypto_test_browser, "$webcppCrypto");
 // Starts the test's own operation through webcrypto.js's settle and returns its pending promise's
 // handle: by mode, 0 fulfils after milliseconds with value's four bytes (little-endian), 1
 // rejects after milliseconds with an OperationError, 2 throws synchronously, 3 calls
-// crypto.subtle's digest through webcrypto.js's subtle(), which throws where it is hidden.
+// crypto.subtle's digest through webcrypto.js's subtle(), which throws where it is hidden. Three
+// modes stand for a defect of webcrypto.js the waits survive: 4 puts a raw promise that rejects
+// after milliseconds in the pending table, bypassing settle; 5 fulfils with a value the envelope
+// cannot convert (bytes a BigInt), so that settle's own promise rejects; 6 returns a handle the
+// pending table does not hold.
 EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
+    if (mode === 4) {
+        const handle = webcppCrypto.next++;
+        webcppCrypto.pending.set(handle, new Promise((resolve, reject) => {
+            setTimeout(() => reject(new TypeError("raw rejection")), milliseconds);
+        }));
+        return handle;
+    }
+    if (mode === 6) {
+        return webcppCrypto.next++;
+    }
     return webcppCrypto.settle(() => {
+        if (mode === 5) {
+            return new Promise((resolve) => setTimeout(() => resolve({bytes: 1n}), milliseconds));
+        }
         if (mode === 2) {
             throw new TypeError("echo threw");
         }
@@ -104,6 +121,12 @@ enum class echo_mode : unsigned char {
     throw_now = 2,
     /** Calls `crypto.subtle`, which throws where it is hidden. */
     subtle = 3,
+    /** A raw promise that rejects, in the pending table without settle. */
+    raw_reject = 4,
+    /** Fulfils with a value the envelope cannot convert: settle's promise rejects. */
+    unconvertible = 5,
+    /** A handle the pending table does not hold. */
+    unknown = 6,
 };
 
 /** The test's operation, started by webcrypto.js's settle, by its pending promise's handle. */

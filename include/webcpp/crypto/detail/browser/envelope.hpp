@@ -447,7 +447,10 @@ struct settle_signature<void> {
  the empty value. The completion is posted, never inline; a cancellation through the handler's slot
  (terminal, partial or total) completes at once with `operation_aborted` and the empty value. The
  executor's context must be an `io_context`: a concrete executor of another stops the build, a
- type-erased one completes with `errc::invalid_argument`, posted.
+ type-erased one completes with `errc::invalid_argument`, posted. That `io_context` is run on the
+ calling thread: the promise starts in the calling thread's realm, whose table holds its envelope,
+ and the completion reads the envelope where it runs; with pthreads, a run on another thread finds
+ no envelope and completes with `backend_failure`.
 
  @tparam Value The completion's value, `void` for none.
  @param completion_executor The io_context's executor. @param start The promise's start.

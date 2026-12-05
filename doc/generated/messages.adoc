@@ -799,7 +799,7 @@ The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, wh
 
 `+webcpp::crypto: agree on this backend completes asynchronously: call async_agree.+`
 
-The fix: Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend that completes by itself, the tests' opaque backend among them: a P-256 or X25519 key pair's synchronous forms cannot wait for it.
+The fix: Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend that completes by itself: a P-256 or X25519 key pair's synchronous forms cannot wait for it.
 
 |`+open_asynchronous_backend+`
 |native, wasip2, wasip3
@@ -2634,7 +2634,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+opaque_async_synchronous+`
 |the compile
-|Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend that completes by itself, the tests' opaque backend among them: a P-256 or X25519 key pair's synchronous forms cannot wait for it.
+|Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend that completes by itself: a P-256 or X25519 key pair's synchronous forms cannot wait for it.
 
 |`+open_asynchronous_backend+`
 |the compile

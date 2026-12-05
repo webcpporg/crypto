@@ -644,6 +644,8 @@ def check_header_free(data: Data, library: Path) -> None:
     """Checks that test/supports_header_free_test.cpp refuses the header guard of every tag of
     `backends`, so that a backend the table gains is one supports.hpp may not include either."""
     text = (library / HEADER_FREE_TEST).read_text(encoding='utf-8')
+    # The code alone: a guard named in a comment refuses nothing.
+    text = re.sub(r'/\*.*?\*/|//[^\n]*', '', text, flags=re.S)
     for backend in tags_of(data):
         guard = f'defined(WEBCPP_CRYPTO_BACKENDS_{backend.upper()}_HPP)'
         if guard not in text:
@@ -834,7 +836,9 @@ def check_capabilities(data: Data) -> None:
                 raise Fault(f'crypto.json: the capability {tag} of the family {name} names no '
                             'engine, or one that does not name {backend}')
             text = capability.get('text', '')
-            if not text or 'detail::' in text:
+            concept = concept_of(capability)
+            if (not text or any(word in text for word in ('detail::', 'backend::', 'engine'))
+                    or f'`{concept}`' in text or ('_' in concept and concept in text)):
                 raise Fault(f'crypto.json: the capability {tag} of the family {name} has no '
                             'text in a program\'s terms, which its public tag\'s comment says '
                             '(design D10: no internal name)')

@@ -545,6 +545,12 @@ def test_the_header_free_test_refuses_every_backend_s_header(scratch: Path) -> N
     written(scratch, test, '#if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP)\n#error\n#endif\n')
     a_library_fault(lambda library: generate.check_header_free(data, library), scratch,
                     'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP) is not refused')
+    # A guard named in a comment alone refuses nothing.
+    written(scratch, test, '// defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP)\n/* also\n'
+            'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP) */\n'
+            '#if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP)\n#error\n#endif\n')
+    a_library_fault(lambda library: generate.check_header_free(data, library), scratch,
+                    'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP) is not refused')
 
 
 def test_a_backend_without_a_family_is_refused_naming_those_that_have_it(_: Path) -> None:
@@ -638,11 +644,14 @@ def test_a_family_s_capabilities_are_checked(_: Path) -> None:
     a_fault(data, {'ed25519': EVERY_TARGET},
             'the capability ed25519_import of the family ed25519 has no text in a program\'s '
             'terms')
-    data = small_table()
-    data['families'][0]['capabilities'][0]['text'] = 'the concept `detail::backend::x`'
-    a_fault(data, {'ed25519': EVERY_TARGET},
-            'the capability ed25519_import of the family ed25519 has no text in a program\'s '
-            'terms')
+    for internal in ('the concept `detail::backend::x`', 'its `backend::x`',
+                     'what its engine has', 'the `ed25519_import` concept',
+                     'ed25519_import, its concept'):
+        data = small_table()
+        data['families'][0]['capabilities'][0]['text'] = internal
+        a_fault(data, {'ed25519': EVERY_TARGET},
+                'the capability ed25519_import of the family ed25519 has no text in a '
+                'program\'s terms')
 
 
 def test_a_cell_lists_known_capabilities_its_use_operations_among_them(_: Path) -> None:
@@ -2158,6 +2167,27 @@ def test_a_namespace_table_is_split_into_its_parts(_: Path) -> None:
     else:
         raise AssertionError('a row left out of every part was written')
 
+
+def unlisted_cases(names: dict[str, object],
+                   cases: list[Callable[[Path], None]]) -> list[str]:
+    """The cases a module defines and does not list: they would never run."""
+    return sorted(name for name, value in names.items()
+                  if name.startswith('test_') and callable(value) and value not in cases)
+
+
+def test_a_case_defined_and_not_listed_is_found(_: Path) -> None:
+    def test_listed(_: Path) -> None:
+        pass
+
+    def test_forgotten(_: Path) -> None:
+        pass
+
+    names = {'test_listed': test_listed, 'test_forgotten': test_forgotten,
+             'test_data': 'not a case', 'helper': test_forgotten}
+    assert unlisted_cases(names, [test_listed]) == ['test_forgotten']
+    assert unlisted_cases(names, [test_listed, test_forgotten]) == []
+
+
 CASES: list[Callable[[Path], None]] = [
     test_a_rule_body_declares_nothing,
     test_a_program_inside_an_if_is_a_fault,
@@ -2258,13 +2288,13 @@ CASES: list[Callable[[Path], None]] = [
     test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts,
     test_user_globals_includes_the_umbrella_but_its_formats_headers,
     test_the_header_free_test_refuses_every_backend_s_header,
+    test_a_case_defined_and_not_listed_is_found,
 ]
 
 
 def main(argv: list[str]) -> int:
     # A case defined and not listed would never run: refuse it.
-    unlisted = sorted(name for name, value in globals().items()
-                      if name.startswith('test_') and callable(value) and value not in CASES)
+    unlisted = unlisted_cases(globals(), CASES)
     if unlisted:
         print(f'generate_test: cases not in CASES: {", ".join(unlisted)}', file=sys.stderr)
         return 2

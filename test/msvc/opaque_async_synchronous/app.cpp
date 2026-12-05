@@ -9,14 +9,10 @@
 //
 // On the test-only opaque backend's form that completes by itself (test/backends/opaque.hpp,
 // whose engines do draw, sign and agree), a P-256 key pair's generate, sign and agree, and an
-// X25519 key pair's generate, each stop with the refusal that names its asynchronous form, and with
-// those errors alone: the refusal speaks before the engine, which has the operation, is reached.
-// The key pairs and the peer are parameters of their callers.
+// X25519 key pair's generate and agree, each stop with the refusal that names its asynchronous
+// form, and with those errors alone: the refusal speaks before the engine, which has the operation,
+// is reached. The key pairs and the peer are parameters of their callers.
 
-// clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
-// whole text stays on one line.
-// clang-format off
-// clang-format on
 #include "../../backends/opaque.hpp"
 
 #include <webcpp/crypto/curves/p256.hpp>
@@ -55,6 +51,12 @@ bool drawn_x25519() {
     return crypto::curves::x25519::basic_keypair<opaque_async>::generate().has_value();
 }
 
+/** Agrees with an X25519 key pair of that form. */
+bool agreed_x25519(crypto::curves::x25519::basic_keypair<opaque_async> const& key,
+                   crypto::curves::x25519::public_key const& peer) {
+    return crypto::agree(key, peer).has_value();
+}
+
 }  // namespace
 
 // The functions are compiled, which is the test; they are never run.
@@ -63,5 +65,6 @@ int main() {
     static_cast<void>(&signed_message);
     static_cast<void>(&agreed);
     static_cast<void>(&drawn_x25519);
+    static_cast<void>(&agreed_x25519);
     return 0;
 }

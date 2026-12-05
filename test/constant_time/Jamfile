@@ -11,7 +11,8 @@
 # early exit on the key, natively (dudect_planted). The paths: BearSSL's AES-GCM
 # and ChaCha20-Poly1305 from_key, seal and open, OpenSSL's from_key and seal of
 # both (its open branches on the verdict inside OpenSSL, where webcpp cannot
-# mark it public), ctaes's from_key, encrypt and decrypt, constant_time_equal,
+# mark it public), ChaCha20's from_key and apply_keystream on BearSSL,
+# libsodium and OpenSSL (memcheck alone for OpenSSL's), ctaes's from_key, encrypt and decrypt, constant_time_equal,
 # is_all_zero, erase_secret, secret's wipe, libsodium's Ed25519, X25519 and its
 # key pair's wipe, three AEADs, two secret boxes, two boxes, the sealed box and
 # kx from a seed and from a key pair (its own branches on a verdict
@@ -241,7 +242,8 @@ webcpp.run secp256k1_ctime_msan : $(SECP256K1_CTIME)
     <warnings-as-errors>off <cflags>$(MSAN_FLAGS) <linkflags>-fsanitize=memory
     <variant>release <debug-symbols>on <conditional>@clang-on-linux : native ;
 
-# dudect's statistics on BearSSL, ctaes, constant_time_equal and hash's
+# dudect's statistics on BearSSL (ChaCha20's keystream among them), ctaes,
+# constant_time_equal and hash's
 # Base58Check's secret decode of a WIF key, on libsodium's
 # X25519 and Ed25519, and on libsecp256k1's agree, natively and under wasmtime.
 # The programs never set DIT: they measure what a program gets, the library's

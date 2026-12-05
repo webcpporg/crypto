@@ -1066,7 +1066,7 @@
             ],
             "backends": {
                 "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}},
-                "bearssl": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}},
+                "bearssl": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
                 "openssl": {"targets": "all", "lane": {"native": ["memcheck"]}}
             }
         },

@@ -16,6 +16,7 @@
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/openssl.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 
@@ -134,7 +135,10 @@ int main() {
     int const failures =
         webcpp::test::constant_time::common_paths<memcheck>() + bearssl_seal_and_open() +
         openssl_seal<ciphers::gcm<ciphers::aes256<crypto::backends::openssl>>>("OpenSSL GCM") +
-        openssl_seal<ciphers::chacha20_poly1305<crypto::backends::openssl>>("OpenSSL ChaCha");
+        openssl_seal<ciphers::chacha20_poly1305<crypto::backends::openssl>>("OpenSSL ChaCha") +
+        webcpp::test::constant_time::keystream<memcheck,
+                                               ciphers::chacha20<crypto::backends::openssl>>(
+            "OpenSSL ChaCha20");
     std::printf("constant time under memcheck: %s\n", failures == 0 ? "ok" : "FAILED");
     return failures;
 }

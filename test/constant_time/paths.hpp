@@ -33,6 +33,7 @@
 #include <webcpp/crypto/backends/secp256k1.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
@@ -222,6 +223,28 @@ int seal_and_open(char const* what) {
     bool const none_verdict = none.has_value();
     Checker::verdict(none_verdict);
     return failures + check(opened_verdict && !none_verdict, what);
+}
+
+/**
+ * from_key and apply_keystream of a raw stream cipher from counter 1, with the key and 200 bytes
+ * of data secret: the keystream XORed in must carry the mark, and the object's wipe runs when it
+ * is destroyed. ChaCha20 has no verdict: nothing is marked public.
+ */
+template <class Checker, class Cipher>
+int keystream(char const* what) {
+    std::array<std::uint8_t, 32> key{};
+    std::array<std::uint8_t, Cipher::nonce_size> const nonce{};
+    std::array<std::uint8_t, 200> data{};
+    key.fill(0x42);
+    data.fill(0x17);
+    Checker::mark_secret(key);
+    Checker::mark_secret(data);
+    bool applied = false;
+    {
+        auto made = Cipher::from_key(key);
+        applied = made.has_value() && made->apply_keystream(nonce, data, 1).has_value();
+    }
+    return check(applied && carries_mark<Checker>(data), what);
 }
 
 /** from_key, encrypt and decrypt of ctaes with the key and the block secret. */
@@ -1220,11 +1243,13 @@ int common_paths() {
            erase_secret_path<Checker>() + ctaes_block<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<crypto::backends::bearssl>>(
                "BearSSL ChaCha") +
+           keystream<Checker, ciphers::chacha20<crypto::backends::bearssl>>("BearSSL ChaCha20") +
            sodium_ed25519<Checker>() + sodium_ed25519_formats<Checker>() +
            sodium_x25519<Checker>() + sodium_x25519_formats<Checker>() +
            sodium_x25519_keypair_wipe<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<sodium>>(
                "ChaCha20-Poly1305 on libsodium") +
+           keystream<Checker, ciphers::chacha20<sodium>>("ChaCha20 on libsodium") +
            seal_and_open<Checker, ciphers::chacha20_poly1305_original<sodium>>(
                "the original on libsodium") +
            seal_and_open<Checker, ciphers::xchacha20_poly1305<sodium>>(

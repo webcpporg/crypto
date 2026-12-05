@@ -6,7 +6,9 @@
 
 // dudect's statistics (spec section 8.3): BearSSL's AES-GCM and ChaCha20-Poly1305 seal's time
 // against its key, open's against its tag (the failure's zeroing included), ctaes's block
-// encryption's against its key, constant_time_equal's against its second argument, and P-256's
+// encryption's against its key, ChaCha20's apply_keystream against its key (case
+// chacha20_keystream: the all-zero key against random ones, the nonce, the counter and 64 bytes of
+// data fixed), constant_time_equal's against its second argument, and P-256's
 // ECDSA signing and ECDH's x against the key pair's scalar (one fixed scalar, against random ones;
 // the digest and the peer's public key fixed), each key pair made before its measurement,
 // unmeasured; natively and under wasmtime, where the engine's compiler decides whether BearSSL's
@@ -29,6 +31,7 @@
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/ctaes.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
@@ -334,6 +337,7 @@ int main(int argc, char** argv) {
                                                  "chacha_seal",
                                                  "chacha_open",
                                                  "ctaes_encrypt",
+                                                 "chacha20_keystream",
                                                  "constant_time_equal",
                                                  "chacha_open_aa",
                                                  "p256_sign",
@@ -375,6 +379,25 @@ int main(int argc, char** argv) {
             [&] { static_cast<void>(block_made->encrypt(block)); });
         results.record("ctaes_encrypt", "ctaes", block_t, true,
                        {{"block", block.data()}, {"key", key.data()}, {"object", &*block_made}});
+    }
+
+    if (selection->runs("chacha20_keystream")) {
+        using stream_cipher = crypto::ciphers::chacha20<crypto::backends::bearssl>;
+        std::array<std::uint8_t, 32> const zero_key{};
+        std::array<std::uint8_t, 32> key{};
+        std::array<std::uint8_t, stream_cipher::nonce_size> const nonce{};
+        std::array<std::uint8_t, 64> data{};
+        std::optional<stream_cipher> stream_made;
+        auto const keystream_t = test::measure_case(
+            results.judges(true), count,
+            [&](int which, auto& generator) {
+                test::choose(which, generator, zero_key, key);
+                stream_made.emplace(*stream_cipher::from_key(key));
+                data.fill(0);
+            },
+            [&] { static_cast<void>(stream_made->apply_keystream(nonce, data, 1)); });
+        results.record("chacha20_keystream", "chacha20 keystream", keystream_t, true,
+                       {{"data", data.data()}, {"key", key.data()}, {"object", &*stream_made}});
     }
 
     if (selection->runs("constant_time_equal")) {

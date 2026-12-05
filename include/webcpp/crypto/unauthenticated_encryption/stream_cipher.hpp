@@ -64,8 +64,11 @@ template <std::size_t BlockSize, std::unsigned_integral Counter>
 [[nodiscard]] constexpr bool counter_overflows(std::uint64_t data_size,
                                                Counter initial_counter) noexcept {
     std::uint64_t const blocks = (data_size / BlockSize) + (data_size % BlockSize != 0 ? 1U : 0U);
+    // The parentheses keep windows.h's max macro out.
+    // NOLINTBEGIN(readability-redundant-parentheses)
     std::uint64_t const blocks_after_first =
         std::uint64_t{(std::numeric_limits<Counter>::max)()} - initial_counter;
+    // NOLINTEND(readability-redundant-parentheses)
     return blocks != 0 && blocks - 1 > blocks_after_first;
 }
 

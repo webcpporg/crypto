@@ -35,8 +35,10 @@
 // Asyncify's count of ccall's calls has the same window, two microtasks long (ccall's own
 // settlement, then this count's).
 //
-// Under Asyncify it counts the calls of ccall with {async: true} in flight, the one way to call an
-// export that may suspend besides main.
+// Under Asyncify it counts the calls in flight of Module.ccall with {async: true} and of the
+// functions Module.cwrap makes with {async: true}, the ways to call an export that may suspend
+// besides main. The runtime's own ccall, which a program's EM_ASM or post-js may call, is not
+// counted: such a call is refused, the safe side.
 
 addToLibrary({
     $webcppCryptoSuspension__deps: ['$addOnPostCtor'],
@@ -137,21 +139,11 @@ addToLibrary({
 #endif
 #if ASYNCIFY == 1
         countAsyncCcall() {
-            // Read through its descriptor: a debug build that does not export ccall defines a
-            // getter that aborts the program.
-            const descriptor = Object.getOwnPropertyDescriptor(Module, 'ccall');
-            const ccall = descriptor?.value;
-            if (typeof ccall !== 'function') {
-                return;
-            }
-            Module['ccall'] = (...parameters) => {
-                if (!parameters[4]?.async) {
-                    return ccall(...parameters);
-                }
+            const count = (call) => {
                 this.asyncCcall += 1;
                 let result;
                 try {
-                    result = ccall(...parameters);
+                    result = call();
                 } catch (error) {
                     this.asyncCcall -= 1;
                     throw error;
@@ -164,6 +156,24 @@ addToLibrary({
                 this.asyncCcall -= 1;
                 return result;
             };
+            // Read through their descriptors: a debug build that does not export one defines a
+            // getter that aborts the program.
+            const ccall = Object.getOwnPropertyDescriptor(Module, 'ccall')?.value;
+            if (typeof ccall === 'function') {
+                Module['ccall'] = (...parameters) => parameters[4]?.async
+                    ? count(() => ccall(...parameters))
+                    : ccall(...parameters);
+            }
+            // cwrap's function calls the runtime's own ccall, not Module's.
+            const cwrap = Object.getOwnPropertyDescriptor(Module, 'cwrap')?.value;
+            if (typeof cwrap === 'function') {
+                Module['cwrap'] = (identifier, returnType, argumentTypes, options) => {
+                    const wrapped = cwrap(identifier, returnType, argumentTypes, options);
+                    return options?.async
+                        ? (...parameters) => count(() => wrapped(...parameters))
+                        : wrapped;
+                };
+            }
         },
 #endif
     },

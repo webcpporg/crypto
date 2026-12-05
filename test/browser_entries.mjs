@@ -40,6 +40,12 @@ Module['webcppCryptoEntries'] = (() => {
                     : await Module['ccall']('allowed_from_event', 'number', [], [],
                         { async: true });
                 expect('the listed export after main', value, 7);
+                if (!jspi) {
+                    // cwrap's function with {async: true} counts as ccall's call does.
+                    const wrapped = Module['cwrap']('allowed_from_event', 'number', [],
+                        { async: true });
+                    expect('the listed export through cwrap', await wrapped(), 7);
+                }
                 // suspension.js restored WebAssembly's own functions once the module
                 // instantiated (ruling R5): no other module of the page is counted.
                 for (const name of ['promising', 'Suspending']) {

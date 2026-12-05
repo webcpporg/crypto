@@ -14,7 +14,8 @@
 // - inside a handler of that run, on main's stack: require_suspension succeeds and a wait returns;
 // - after main returned (the driver, browser_entries.mjs): the plain export is refused again,
 //   and the listed export waits and returns the value, called as a promising export under JSPI
-//   and through ccall with {async: true} under Asyncify, which cannot run one while main sleeps.
+//   and through ccall and cwrap with {async: true} under Asyncify, which cannot run one while main
+//   sleeps.
 // The driver ends the test with the status of both halves.
 
 #include <webcpp/crypto/detail/browser/suspension.hpp>

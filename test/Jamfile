@@ -1279,7 +1279,7 @@ rule browser-suspension-run ( name : requirements * )
       : <library>/webcpp/crypto//browser
         <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs\""
         <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs
-        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall,cwrap
         <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=allowed_from_event
         $(requirements) ;
 }

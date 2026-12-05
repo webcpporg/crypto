@@ -53,6 +53,7 @@
 #include <exception>
 #include <span>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -102,15 +103,19 @@ struct verify_completion {
     boost::system::error_code code = crypto::error::backend_failure;
 };
 
+/** Keeps a completion with a tag, which must be the authenticator's `result_type`. */
 template <class Authenticator>
 auto keep_tag(tag_completion& done) {
-    return [&done](boost::system::error_code code, typename Authenticator::result_type tag) {
+    return [&done](boost::system::error_code code, auto const& tag) {
+        static_assert(std::is_same_v<std::remove_cvref_t<decltype(tag)>,
+                                     typename Authenticator::result_type>);
         ++done.calls;
         done.code = code;
         done.tag = to_hex(tag);
     };
 }
 
+/** Keeps a completion of a verification. */
 inline auto keep_verdict(verify_completion& done) {
     return [&done](boost::system::error_code code) {
         ++done.calls;
@@ -171,7 +176,7 @@ void callback_case(asio::io_context& context) {
     for (auto const& done : verdicts) {
         BOOST_TEST_EQ(done.calls, 1);
     }
-    for (std::size_t index : {0U, 1U}) {
+    for (std::size_t const index : {0U, 1U}) {
         BOOST_TEST(!tags[index].code);
         BOOST_TEST_EQ(tags[index].tag, webcpp::test::poly1305_cases[0].tag);
         BOOST_TEST(!verdicts[index].code);

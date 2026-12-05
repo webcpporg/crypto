@@ -65,8 +65,9 @@ addToLibrary({
             return handle;
         },
         // An operation's result as an envelope: a CryptoKey is kept and named by its handle; an
-        // object {key, bytes} gives both; bytes (an ArrayBuffer or a view) are copied; a boolean
-        // (a verification) is one byte.
+        // object {key, bytes} gives both; bytes (an ArrayBuffer or a view, the operation's own
+        // fresh result) are taken without a copy, so that zeroing the envelope zeroes the only copy
+        // of a secret; a boolean (a verification) is one byte.
         envelope(result) {
             const settled = { ok: true, bytes: null, key: 0, name: '' };
             if (typeof CryptoKey !== 'undefined' && result instanceof CryptoKey) {

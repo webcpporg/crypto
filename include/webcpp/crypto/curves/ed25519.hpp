@@ -32,6 +32,7 @@
 
 #include <webcpp/crypto/curves/x25519.hpp>  // to_x25519()'s keys
 #include <webcpp/crypto/detail/async_access.hpp>
+#include <webcpp/crypto/detail/backend/ed25519.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
@@ -554,7 +555,8 @@ public:
     }
 
     /**
-     * Makes a key pair from a fresh seed, drawn from the system's generator.
+     * Makes a key pair from a fresh seed: the backend's own, on a backend that draws its keys
+     * (design R3), else drawn from the system's generator and imported.
      *
      * @return The key pair; `entropy_unavailable` when the system's generator fails or there is
      * none; `backend_failure`.
@@ -568,15 +570,7 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            secure::secret<seed_size> seed_secret;
-            auto const entropy_drawn =
-                random_device().fill(seed_secret.writable());  // lint-world: the seed
-            if (!entropy_drawn) {
-                // The generator's not_supported (an Emscripten audio worklet) is the same failure
-                // for a key pair: one error to handle.
-                return error::entropy_unavailable;
-            }
-            return from_secret(seed_secret.bytes());
+            return generated();
         }
     }
 
@@ -881,6 +875,31 @@ private:
             return signed_bytes.error();
         }
         return detail::signature_access::of<signature>(signature_bytes);
+    }
+
+    // The work of generate, which holds the guard, and of a backend's asynchronous generation
+    // (detail::async_access): the backend's own key when its engine draws one (design R3), else a
+    // seed from the system's generator, imported.
+    [[nodiscard]] static boost::system::result<basic_keypair> generated() noexcept {
+        if constexpr (detail::backend::ed25519_generate<engine>) {
+            basic_keypair made_pair;
+            auto const engine_drawn = engine::generate(made_pair.state_);
+            if (!engine_drawn) {
+                return engine_drawn.error();
+            }
+            made_pair.keyed_ = true;
+            return made_pair;
+        } else {
+            secure::secret<seed_size> seed_secret;
+            auto const entropy_drawn =
+                random_device().fill(seed_secret.writable());  // lint-world: the seed
+            if (!entropy_drawn) {
+                // The generator's not_supported (an Emscripten audio worklet) is the same failure
+                // for a key pair: one error to handle.
+                return error::entropy_unavailable;
+            }
+            return from_secret(seed_secret.bytes());
+        }
     }
 
     state_type state_{};

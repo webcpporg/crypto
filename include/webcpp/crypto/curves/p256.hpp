@@ -29,6 +29,7 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/detail/async_access.hpp>
+#include <webcpp/crypto/detail/backend/p256.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/curve_of.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
@@ -572,8 +573,9 @@ public:
     }
 
     /**
-     * Makes a key pair from a fresh scalar, drawn from the system's generator until it is below
-     * the group order (a draw is refused about once in 2^32).
+     * Makes a key pair from a fresh scalar: the backend's own, on a backend that draws its keys
+     * (design R3), else drawn from the system's generator until it is below the group order (a
+     * draw is refused about once in 2^32) and imported.
      *
      * @return The key pair; `entropy_unavailable` when the system's generator fails or there is
      * none; `backend_failure`.
@@ -587,16 +589,7 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            secure::secret<secret_key_size> scalar_bytes;
-            random_device random_source;  // lint-world: the scalar
-            do {
-                if (!random_source.fill(scalar_bytes.writable())) {
-                    // The generator's not_supported (an Emscripten audio worklet) is the same
-                    // failure for a key pair: one error to handle.
-                    return error::entropy_unavailable;
-                }
-            } while (!detail::p_curve_scalar_valid(scalar_bytes.bytes(), traits::order));
-            return from_secret(scalar_bytes.bytes());
+            return generated();
         }
     }
 
@@ -810,16 +803,7 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            if (!keyed_) {
-                return error::invalid_state;
-            }
-            secure::secret<coordinate_size> shared_bytes;
-            auto const derive_result = engine::ecdh_x(
-                state_, detail::p_curve_access::point(peer_key), shared_bytes.writable());
-            if (!derive_result) {
-                return derive_result.error();
-            }
-            return shared_bytes;
+            return agreed(peer_key);
         }
     }
 
@@ -882,6 +866,47 @@ public:
 
 private:
     basic_keypair() noexcept = default;
+
+    // The work of generate, which holds the guard, and of a backend's asynchronous generation
+    // (detail::async_access): the backend's own key when its engine draws one (design R3), else a
+    // scalar from the system's generator, imported.
+    [[nodiscard]] static boost::system::result<basic_keypair> generated() noexcept {
+        if constexpr (detail::backend::p256_generate<engine>) {
+            basic_keypair made_pair;
+            auto const engine_drawn = engine::generate(made_pair.state_);
+            if (!engine_drawn) {
+                return engine_drawn.error();
+            }
+            made_pair.keyed_ = true;
+            return made_pair;
+        } else {
+            secure::secret<secret_key_size> scalar_bytes;
+            random_device random_source;  // lint-world: the scalar
+            do {
+                if (!random_source.fill(scalar_bytes.writable())) {
+                    // The generator's not_supported (an Emscripten audio worklet) is the same
+                    // failure for a key pair: one error to handle.
+                    return error::entropy_unavailable;
+                }
+            } while (!detail::p_curve_scalar_valid(scalar_bytes.bytes(), traits::order));
+            return from_secret(scalar_bytes.bytes());
+        }
+    }
+
+    // The work of agree, which holds the guard, and of a backend's asynchronous agreement.
+    [[nodiscard]] boost::system::result<secure::secret<coordinate_size>> agreed(
+        basic_public_key<Backend> const& peer_key) const noexcept {
+        if (!keyed_) {
+            return error::invalid_state;
+        }
+        secure::secret<coordinate_size> shared_bytes;
+        auto const derive_result = engine::ecdh_x(state_, detail::p_curve_access::point(peer_key),
+                                                  shared_bytes.writable());
+        if (!derive_result) {
+            return derive_result.error();
+        }
+        return shared_bytes;
+    }
 
     // The work of sign, which holds the guard: RFC 6979's signature of a digest, made low S in
     // constant time: n - s is computed always and selected with a mask, with no branch on s and

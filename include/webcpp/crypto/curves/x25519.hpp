@@ -26,6 +26,7 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/detail/async_access.hpp>
+#include <webcpp/crypto/detail/backend/x25519.hpp>
 #include <webcpp/crypto/detail/bytes.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/curve_of.hpp>
@@ -271,7 +272,8 @@ public:
     }
 
     /**
-     * Makes a key pair from a fresh secret key, drawn from the system's generator.
+     * Makes a key pair from a fresh secret key: the backend's own, on a backend that draws its
+     * keys (design R3), else drawn from the system's generator and imported.
      *
      * @return The key pair; `entropy_unavailable` when the system's generator fails or there is
      * none; `backend_failure`.
@@ -285,15 +287,7 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            secure::secret<secret_key_size> drawn_secret;
-            auto const entropy_drawn =
-                random_device().fill(drawn_secret.writable());  // lint-world: the secret key
-            if (!entropy_drawn) {
-                // The generator's not_supported (an Emscripten audio worklet) is the same failure
-                // for a key pair: one error to handle.
-                return error::entropy_unavailable;
-            }
-            return from_secret(drawn_secret.bytes());
+            return generated();
         }
     }
 
@@ -428,10 +422,7 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            if (!keyed_) {
-                return error::invalid_state;
-            }
-            return operations::agree(state_, peer_key.bytes());
+            return agreed(peer_key);
         }
     }
 
@@ -493,6 +484,44 @@ public:
 
 private:
     basic_keypair() noexcept = default;
+
+    // The work of generate, which holds the guard, and of a backend's asynchronous generation
+    // (detail::async_access): the backend's own key when its engine draws one (design R3), its
+    // public key computed here once, else a secret key from the system's generator, imported.
+    [[nodiscard]] static boost::system::result<basic_keypair> generated() noexcept {
+        if constexpr (detail::backend::x25519_generate<engine>) {
+            basic_keypair made_pair;
+            auto const engine_drawn = engine::generate(made_pair.state_);
+            if (!engine_drawn) {
+                return engine_drawn.error();
+            }
+            auto const engine_done = engine::public_key(made_pair.state_, made_pair.public_bytes_);
+            if (!engine_done) {
+                return engine_done.error();
+            }
+            made_pair.keyed_ = true;
+            return made_pair;
+        } else {
+            secure::secret<secret_key_size> drawn_secret;
+            auto const entropy_drawn =
+                random_device().fill(drawn_secret.writable());  // lint-world: the secret key
+            if (!entropy_drawn) {
+                // The generator's not_supported (an Emscripten audio worklet) is the same failure
+                // for a key pair: one error to handle.
+                return error::entropy_unavailable;
+            }
+            return from_secret(drawn_secret.bytes());
+        }
+    }
+
+    // The work of agree, which holds the guard, and of a backend's asynchronous agreement.
+    [[nodiscard]] boost::system::result<secure::secret<32>> agreed(
+        public_key_type const& peer_key) const noexcept {
+        if (!keyed_) {
+            return error::invalid_state;
+        }
+        return operations::agree(state_, peer_key.bytes());
+    }
 
     state_type state_{};
     std::array<std::uint8_t, public_key_type::public_key_size> public_bytes_{};

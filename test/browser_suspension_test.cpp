@@ -93,7 +93,15 @@ EMSCRIPTEN_KEEPALIVE int allowed_from_event() {
 }
 }
 
+#ifdef WEBCPP_TEST_CRYPTO_MAIN_ARGUMENTS
+// main with its parameters (review 1 fix N1): Emscripten's callMain allocates argv on the stack
+// through an export before it calls main.
+int main(int argc, char** argv) {
+    BOOST_TEST_GE(argc, 1);
+    BOOST_TEST(argv != nullptr);
+#else
 int main() {
+#endif
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
     int const before = browser::calls();
     BOOST_TEST_EQ(

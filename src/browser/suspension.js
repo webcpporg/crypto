@@ -152,28 +152,42 @@ addToLibrary({
             // program calls may be wrapped again (-sABORT_ON_WASM_EXCEPTIONS), and a release
             // build minifies the exports' names, so neither wasmExports' main nor the name
             // 'main' finds it. main's export is the first one Asyncify pushes on its empty stack
-            // while the runtime's callMain runs: callMain is wrapped to record it.
+            // while the runtime's callMain runs its entry function, _main: callMain is wrapped,
+            // and _main within it, to record it. callMain calls other exports around the entry
+            // function (stackAlloc for argv before it when main takes parameters, the exit
+            // functions after it), which are not main (review 1 fix N1).
             if (typeof callMain !== 'function') {
                 return;
             }
             const call = callMain;
             callMain = (...parameters) => {
+                const entry = _main;
                 const stack = Asyncify.exportCallStack;
                 const push = stack.push;
+                let entered = false;
                 const restore = () => {
                     // The array's own push, Array.prototype's, comes back.
                     delete stack.push;
                 };
                 stack.push = (...exported) => {
-                    restore();
-                    if (stack.length === 0 && exported.length === 1) {
+                    if (entered && stack.length === 0 && exported.length === 1) {
+                        restore();
                         this.mains.push(exported[0]);
                     }
                     return push.apply(stack, exported);
                 };
+                _main = (...arguments_) => {
+                    entered = true;
+                    try {
+                        return entry(...arguments_);
+                    } finally {
+                        entered = false;
+                    }
+                };
                 try {
                     return call(...parameters);
                 } finally {
+                    _main = entry;
                     restore();
                 }
             };

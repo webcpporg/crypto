@@ -135,7 +135,10 @@ void tag() {
 
 /** The synchronous wait: the value, a rejection, a synchronous throw, no crypto.subtle. */
 void synchronous_wait() {
+    // Each echo goes through settle, which counts it.
+    int const before = browser::calls();
     auto const fulfilled = echo_now(0x01020304, browser::echo_mode::fulfil);
+    BOOST_TEST_EQ(browser::calls(), before + 1);
     BOOST_TEST(fulfilled.has_value());
     BOOST_TEST_EQ(fulfilled.has_value() ? *fulfilled : 0U, 0x01020304U);
 

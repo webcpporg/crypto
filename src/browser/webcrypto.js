@@ -18,6 +18,9 @@ addToLibrary({
     // and above turns negative: every function that takes one reads it with >>> 0.
     $webcppCrypto: {
         next: 1,
+        // How many operations settle started: every WebCrypto call goes through it, so that a
+        // refusal is seen to leave it unchanged (Review Focus 1).
+        calls: 0,
         keys: new Map(),
         pending: new Map(),
         envelopes: new Map(),
@@ -88,6 +91,7 @@ addToLibrary({
         // Uint8Array of `wipe` (a secret's copy) is zeroed when the operation settles.
         settle(operation, wipe) {
             const handle = this.handle();
+            this.calls += 1;
             let started;
             try {
                 started = Promise.resolve(operation());

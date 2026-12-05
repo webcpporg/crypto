@@ -9,8 +9,9 @@
 // - in main: require_suspension succeeds before and after a wait, and wait of a promise that
 //   fulfils after a 10 ms timer returns its envelope with the value;
 // - while main waits in an io_context's run: a plain export, refused_from_event, called from
-//   setTimeout returns cannot_suspend without a WebCrypto call (the tests' count unchanged); under
-//   JSPI the export listed in JSPI_EXPORTS, allowed_from_event, waits and returns the value;
+//   setTimeout returns cannot_suspend without a WebCrypto call (webcrypto.js's count unchanged,
+//   which main's own wait is seen to raise); under JSPI the export listed in JSPI_EXPORTS,
+//   allowed_from_event, waits and returns the value;
 // - inside a handler of that run, on main's stack: require_suspension succeeds and a wait returns;
 // - after main returned (the driver, browser_entries.mjs): the plain export is refused again,
 //   and the listed export waits and returns the value, called as a promising export under JSPI
@@ -65,7 +66,6 @@ int entry(int value, bool& refusal_called_nothing_out) {
         refusal_called_nothing_out = browser::calls() == before;
         return allowed.error().value();
     }
-    browser::count_call();
     return browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(value)));
 }
 
@@ -95,8 +95,10 @@ EMSCRIPTEN_KEEPALIVE int allowed_from_event() {
 
 int main() {
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
+    int const before = browser::calls();
     BOOST_TEST_EQ(
         browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(42))), 42);
+    BOOST_TEST_EQ(browser::calls(), before + 1);
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
 
     // The driver calls the exports from a timer while main waits in run.

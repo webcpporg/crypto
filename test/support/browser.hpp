@@ -7,8 +7,8 @@
 // The helpers of the browser tests, on Emscripten: the test's own operation `echo`, started through
 // webcrypto.js's settle (a promise that fulfils after a timer, rejects, throws synchronously, or
 // calls crypto.subtle), the value of a settled envelope, the sizes of webcrypto.js's tables, a
-// stand-in key, crypto.subtle hidden, and the count of WebCrypto calls the tests' own JavaScript
-// keeps, which a refusal must leave unchanged (Review Focus 1).
+// stand-in key, crypto.subtle hidden, and webcrypto.js's count of the operations it started, which
+// a refusal must leave unchanged (Review Focus 1).
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -105,12 +105,9 @@ EM_JS(void, webcpp_crypto_test_hide_subtle, (int hidden), {
     }
 });
 
-// The tests' count of the WebCrypto calls they made, and one more.
+// How many operations webcrypto.js's settle started, every WebCrypto call among them.
 EM_JS(int, webcpp_crypto_test_calls, (), {
-    return globalThis.__webcppCryptoTestCalls ?? 0;
-});
-EM_JS(void, webcpp_crypto_test_count_call, (), {
-    globalThis.__webcppCryptoTestCalls = (globalThis.__webcppCryptoTestCalls ?? 0) + 1;
+    return webcppCrypto.calls;
 });
 // clang-format on
 
@@ -182,14 +179,9 @@ inline int envelope_value(std::uint32_t handle) {
     return webcpp_crypto_test_envelope_value(static_cast<int>(handle));
 }
 
-/** The tests' count of WebCrypto calls. */
+/** How many operations webcrypto.js's settle started, every WebCrypto call among them. */
 inline int calls() {
     return webcpp_crypto_test_calls();
-}
-
-/** Counts one WebCrypto call. */
-inline void count_call() {
-    webcpp_crypto_test_count_call();
 }
 
 }  // namespace webcpp::test::crypto::browser

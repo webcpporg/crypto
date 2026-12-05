@@ -134,42 +134,6 @@ addToLibrary({
         },
     },
 
-    // 1 where the current WebAssembly activation can suspend, else 0 (design D5): under JSPI while
-    // one of the module's promising activations runs; under Asyncify once the runtime is
-    // initialized, nothing sleeps, and the outermost export is main or a call of ccall with
-    // {async: true}; never on a worker thread.
-    webcpp_crypto_can_suspend__deps: [
-#if ASYNCIFY == 1
-        '$Asyncify',
-#endif
-    ],
-    webcpp_crypto_can_suspend: () => {
-        const state = globalThis.__webcppCryptoSuspension;
-        if (!state) {
-            return 0;
-        }
-#if PTHREADS
-        if (ENVIRONMENT_IS_PTHREAD) {
-            return 0;
-        }
-#endif
-#if ASYNCIFY == 1
-        if (!state.initialized || Asyncify.currData !== null ||
-            Asyncify.state !== Asyncify.State.Normal) {
-            return 0;
-        }
-        const outermost = Asyncify.exportCallStack[0];
-        const wrapper = outermost && Asyncify.funcWrappers.get(outermost);
-        const main = wrapper !== undefined &&
-            (wrapper === wasmExports['main'] || wrapper === wasmExports['__main_argc_argv']);
-        return main || state.asyncCcall > 0 ? 1 : 0;
-#elif ASYNCIFY == 2
-        return state.running.length > 0 ? 1 : 0;
-#else
-        return 0;
-#endif
-    },
-
     // Waits for the pending promise promise_handle by suspending the stack (a suspending import
     // under JSPI, a sleep under Asyncify: __async 'auto' has Emscripten wrap the async function in
     // both) and returns the handle of its envelope, the same number. settle's promise never

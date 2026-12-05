@@ -5,7 +5,8 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The driver of browser_suspension_test.cpp, its post-js: the JavaScript events that call the
-// test's exports while main waits in run and after main returned. It ends the test with
+// test's exports while main waits in run and after main returned, and checks that WebAssembly's
+// own functions are back after the module instantiated. It ends the test with
 // webcpp::test's status (Module.webcppTestFinished, tools/node-test/node-pre.js), 1 when main's
 // checks or its own failed.
 Module['webcppCryptoEntries'] = (() => {
@@ -39,6 +40,15 @@ Module['webcppCryptoEntries'] = (() => {
                     : await Module['ccall']('allowed_from_event', 'number', [], [],
                         { async: true });
                 expect('the listed export after main', value, 7);
+                // suspension.js restored WebAssembly's own functions once the module
+                // instantiated (ruling R5): no other module of the page is counted.
+                for (const name of ['promising', 'Suspending']) {
+                    if (typeof WebAssembly[name] === 'function') {
+                        expect(`WebAssembly.${name} restored`,
+                            Function.prototype.toString.call(WebAssembly[name])
+                                .includes('[native code]'), true);
+                    }
+                }
                 for (const failure of failures) {
                     console.error(`browser_entries: ${failure}`);
                 }

@@ -1273,12 +1273,26 @@ rule browser-run ( name : sources + : requirements * )
 # that an edit of it relinks); the export listed for suspension is in
 # JSPI_EXPORTS under JSPI and called through ccall under Asyncify.
 path-constant CRYPTO_TEST_DIRECTORY : . ;
-browser-run browser_suspension : browser_suspension_test.cpp
-  : <library>/webcpp/crypto//browser
-    <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs\""
-    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs
-    <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
-    <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=allowed_from_event ;
+rule browser-suspension-run ( name : requirements * )
+{
+    browser-run $(name) : browser_suspension_test.cpp
+      : <library>/webcpp/crypto//browser
+        <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs\""
+        <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
+        <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=allowed_from_event
+        $(requirements) ;
+}
+browser-suspension-run browser_suspension ;
+# The same where the program owns Module's hooks (review I2): a post-js of its
+# own assigns preRun and onRuntimeInitialized, and a
+# build whose INCOMING_MODULE_JS_API leaves both out, so that Emscripten never
+# reads them.
+browser-suspension-run browser_suspension_late_hooks
+  : <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_late_hooks.mjs\""
+    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_late_hooks.mjs ;
+browser-suspension-run browser_suspension_narrow_module_api
+  : <linkflags>-sINCOMING_MODULE_JS_API=postRun,print,printErr,arguments,thisProgram ;
 # The static initializer's message (owner decision 2): the pinned line in all
 # four builds.
 browser-run browser_static_initializer : browser_static_initializer_test.cpp

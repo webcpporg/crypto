@@ -4,101 +4,159 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// webcpp::crypto's pre-js on Emscripten: the bookkeeping that tells where the WebAssembly stack can
-// suspend, read by webcpp_crypto_can_suspend (webcrypto.js) before a synchronous form of
-// backends::browser waits for WebCrypto (design D5).
+// webcpp::crypto's JavaScript library on Emscripten (--js-library) that tells where the WebAssembly
+// stack can suspend: webcpp_crypto_can_suspend, which a synchronous form of backends::browser asks
+// before it waits for WebCrypto (design D5), and the bookkeeping it reads. The bookkeeping is the
+// module's own (a library object lives in the module's scope, one per instance of a MODULARIZE
+// factory), and it hooks the runtime through the runtime's own callbacks, which a program's
+// assignment of Module's hooks cannot replace (review I1, I2).
 //
 // Under JSPI it keeps the stack of this module's running promising activations: main and every
-// export of JSPI_EXPORTS. WebAssembly.promising and WebAssembly.Suspending are wrapped while the
-// module instantiates, and restored in preRun, after Emscripten has instrumented the exports and
-// imports, so that no other module of the page is counted (ruling R5). A promising call pushes
-// its activation and pops it when it returns without suspending; a suspending import that returns
-// a promise pops the activation that suspends and pushes it back when the promise settles, before
-// WebAssembly resumes; a promising call's promise removes its activation when it settles.
+// export of JSPI_EXPORTS. WebAssembly.promising and WebAssembly.Suspending are wrapped from the
+// library's start, before the module instantiates, and restored once the static initializers ran,
+// after Emscripten has instrumented the exports and imports, so that no other module of the page
+// is counted (ruling R5). A promising call pushes its activation and pops it when it returns
+// without suspending; a suspending import that returns a promise pops the activation that suspends
+// and pushes it back when the promise settles, before WebAssembly resumes; a promising call's
+// promise removes its activation when it settles.
 //
-// Under Asyncify it records that the runtime is initialized (after the static initializers) and
-// counts the calls of ccall with {async: true} in flight, the one way to call an export that may
-// suspend besides main.
-(() => {
-    const state = { initialized: false, running: [], asyncCcall: 0 };
-    globalThis.__webcppCryptoSuspension = state;
+// Under Asyncify it counts the calls of ccall with {async: true} in flight, the one way to call an
+// export that may suspend besides main.
 
-    const remove = (activation) => {
-        const index = state.running.indexOf(activation);
-        if (index >= 0) {
-            state.running.splice(index, 1);
-        }
-    };
-
-    const originalPromising = WebAssembly.promising;
-    const OriginalSuspending = WebAssembly.Suspending;
-    if (typeof originalPromising === 'function' && typeof OriginalSuspending === 'function') {
-        WebAssembly.promising = (exported) => {
-            const promising = originalPromising(exported);
-            return (...parameters) => {
-                const activation = {};
-                state.running.push(activation);
-                let result;
-                try {
-                    result = promising(...parameters);
-                } catch (error) {
-                    remove(activation);
-                    throw error;
+addToLibrary({
+    $webcppCryptoSuspension__deps: ['$addOnPostCtor'],
+    $webcppCryptoSuspension__postset: 'webcppCryptoSuspension.install();',
+    $webcppCryptoSuspension: {
+        // The running promising activations, innermost last (JSPI).
+        running: [],
+        // The calls of ccall with {async: true} in flight (Asyncify).
+        asyncCcall: 0,
+        install() {
+#if PTHREADS
+            // A worker thread never suspends for WebCrypto (webcpp_crypto_can_suspend), and its
+            // runtime calls no post-constructor callback.
+            if (ENVIRONMENT_IS_PTHREAD) {
+                return;
+            }
+#endif
+#if ASYNCIFY == 2
+            this.trackActivations();
+#elif ASYNCIFY == 1
+            addOnPostCtor(() => this.countAsyncCcall());
+#endif
+        },
+#if ASYNCIFY == 2
+        trackActivations() {
+            const state = this;
+            const remove = (activation) => {
+                const index = state.running.indexOf(activation);
+                if (index >= 0) {
+                    state.running.splice(index, 1);
                 }
-                if (state.running.at(-1) === activation) {
-                    state.running.pop();
-                }
-                return result.finally(() => remove(activation));
             };
-        };
-        WebAssembly.Suspending = function (imported) {
-            return new OriginalSuspending((...parameters) => {
-                const result = imported(...parameters);
-                if (result && typeof result.then === 'function') {
-                    const activation = state.running.pop();
-                    return result.finally(() => {
-                        if (activation) {
-                            state.running.push(activation);
-                        }
-                    });
-                }
-                return result;
+            const originalPromising = WebAssembly.promising;
+            const OriginalSuspending = WebAssembly.Suspending;
+            WebAssembly.promising = (exported) => {
+                const promising = originalPromising(exported);
+                return (...parameters) => {
+                    const activation = {};
+                    state.running.push(activation);
+                    let result;
+                    try {
+                        result = promising(...parameters);
+                    } catch (error) {
+                        remove(activation);
+                        throw error;
+                    }
+                    if (state.running.at(-1) === activation) {
+                        state.running.pop();
+                    }
+                    return result.finally(() => remove(activation));
+                };
+            };
+            WebAssembly.Suspending = function (imported) {
+                return new OriginalSuspending((...parameters) => {
+                    const result = imported(...parameters);
+                    if (result && typeof result.then === 'function') {
+                        const activation = state.running.pop();
+                        return result.finally(() => {
+                            if (activation) {
+                                state.running.push(activation);
+                            }
+                        });
+                    }
+                    return result;
+                });
+            };
+            addOnPostCtor(() => {
+                WebAssembly.promising = originalPromising;
+                WebAssembly.Suspending = OriginalSuspending;
             });
-        };
-        Module['preRun'] = [].concat(Module['preRun'] || [], () => {
-            WebAssembly.promising = originalPromising;
-            WebAssembly.Suspending = OriginalSuspending;
-        });
-    }
-
-    Module['onRuntimeInitialized'] = ((previous) => () => {
-        state.initialized = true;
-        // Read through its descriptor: a debug build that does not export ccall defines a getter
-        // that aborts the program.
-        const descriptor = Object.getOwnPropertyDescriptor(Module, 'ccall');
-        const ccall = descriptor?.value;
-        if (typeof ccall === 'function') {
+        },
+#endif
+#if ASYNCIFY == 1
+        countAsyncCcall() {
+            // Read through its descriptor: a debug build that does not export ccall defines a
+            // getter that aborts the program.
+            const descriptor = Object.getOwnPropertyDescriptor(Module, 'ccall');
+            const ccall = descriptor?.value;
+            if (typeof ccall !== 'function') {
+                return;
+            }
             Module['ccall'] = (...parameters) => {
                 if (!parameters[4]?.async) {
                     return ccall(...parameters);
                 }
-                state.asyncCcall += 1;
+                this.asyncCcall += 1;
                 let result;
                 try {
                     result = ccall(...parameters);
                 } catch (error) {
-                    state.asyncCcall -= 1;
+                    this.asyncCcall -= 1;
                     throw error;
                 }
                 if (result && typeof result.then === 'function') {
                     return result.finally(() => {
-                        state.asyncCcall -= 1;
+                        this.asyncCcall -= 1;
                     });
                 }
-                state.asyncCcall -= 1;
+                this.asyncCcall -= 1;
                 return result;
             };
+        },
+#endif
+    },
+
+    // 1 where the current WebAssembly activation can suspend, else 0 (design D5): under JSPI while
+    // one of the module's promising activations runs; under Asyncify while nothing sleeps and the
+    // outermost export is main or a call of ccall with {async: true} (the static initializers run
+    // in __wasm_call_ctors, after main returned the outermost export is the one an event called);
+    // never on a worker thread.
+    webcpp_crypto_can_suspend__deps: [
+        '$webcppCryptoSuspension',
+#if ASYNCIFY == 1
+        '$Asyncify',
+#endif
+    ],
+    webcpp_crypto_can_suspend: () => {
+#if PTHREADS
+        if (ENVIRONMENT_IS_PTHREAD) {
+            return 0;
         }
-        previous?.();
-    })(Module['onRuntimeInitialized']);
-})();
+#endif
+#if ASYNCIFY == 1
+        if (Asyncify.currData !== null || Asyncify.state !== Asyncify.State.Normal) {
+            return 0;
+        }
+        const outermost = Asyncify.exportCallStack[0];
+        const wrapper = outermost && Asyncify.funcWrappers.get(outermost);
+        const main = wrapper !== undefined &&
+            (wrapper === wasmExports['main'] || wrapper === wasmExports['__main_argc_argv']);
+        return main || webcppCryptoSuspension.asyncCcall > 0 ? 1 : 0;
+#elif ASYNCIFY == 2
+        return webcppCryptoSuspension.running.length > 0 ? 1 : 0;
+#else
+        return 0;
+#endif
+    },
+});

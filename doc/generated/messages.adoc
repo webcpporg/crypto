@@ -345,7 +345,7 @@ The fix: Pass the executor of the `+io_context+` run on the calling thread: WebC
 
 |`+browser_not_linked+`
 |emscripten
-|`+webcpp::crypto: the backend browser is used and not linked. In the program's Jamfile, add /webcpp/crypto//browser beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BROWSER=1 and link with --js-library src/browser/webcrypto.js, --pre-js src/browser/suspension.js and -lembind)+`
+|`+webcpp::crypto: the backend browser is used and not linked. In the program's Jamfile, add /webcpp/crypto//browser beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BROWSER=1 and link with --js-library src/browser/webcrypto.js, --js-library src/browser/suspension.js and -lembind)+`
 
 The fix: Add `+/webcpp/crypto//browser+` to the program's Jamfile beside `+/webcpp/crypto//crypto+`: it links crypto's JavaScript and defines what the header checks.
 

@@ -10,8 +10,9 @@
  cannot suspend, and then `wait`s for its operation's promise by suspending the stack, under JSPI
  or Asyncify, the variant the program's `webcpp-suspend` links.
 
- The two imports are crypto's JavaScript library, `src/browser/webcrypto.js`, and read the
- bookkeeping of its pre-js, `src/browser/suspension.js`; `/webcpp/crypto//browser` links both.
+ The two imports are crypto's JavaScript libraries: `webcpp_crypto_can_suspend` and the
+ bookkeeping it reads are `src/browser/suspension.js`, `webcpp_crypto_wait` is
+ `src/browser/webcrypto.js`; `/webcpp/crypto//browser` links both.
  Two cases are out of the detector's sight (ruling R6): under JSPI, a plain export called
  synchronously from JavaScript that C++ called gives JSPI's `SuspendError`; under Asyncify, a plain
  export called directly, not through `ccall` with `{async: true}`, is refused only while something

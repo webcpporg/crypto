@@ -230,7 +230,7 @@
             "allocation": "each operation copies its inputs into JavaScript memory and its result back; its keys are `CryptoKey` objects of the runtime, outside the program's memory",
             "constant_time": "the runtime's: WebCrypto states no constant-time property, and webcpp's lane measures none of its operations",
             "constant_time_sources": [],
-            "without_b2": "link with --js-library src/browser/webcrypto.js and --pre-js src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY"
+            "without_b2": "link with --js-library src/browser/webcrypto.js and --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY"
         },
         "system": {
             "title": "the system's generator",

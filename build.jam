@@ -61,16 +61,16 @@ alias openssl : : : : <conditional>@openssl-linked
 # The backend backends::browser, the browser's WebCrypto, on Emscripten
 # (design D1): webcpp::asio, whose usage requirements link the program's
 # webcpp-suspend variant (-sJSPI or -sASYNCIFY) and embind (-lembind), which
-# browser::async_await and the asynchronous forms use; crypto's pre-js
-# (src/browser/suspension.js), which keeps where the WebAssembly stack can
-# suspend; and its JavaScript library (src/browser/webcrypto.js), the
-# WebCrypto calls and the tables of keys, promises and envelopes; and the
+# browser::async_await and the asynchronous forms use; crypto's two
+# JavaScript libraries, src/browser/suspension.js, which keeps where the
+# WebAssembly stack can suspend, and src/browser/webcrypto.js, the WebCrypto
+# calls and the tables of keys, promises and envelopes; and the
 # define its header checks (WEBCPP_CRYPTO_HAS_BROWSER). On another
 # target it adds nothing: <webcpp/crypto/backends/browser.hpp> stops the build
 # there with the message that names the family's default backend.
 alias browser : : : : <library>/webcpp/asio//asio
     <toolset>emscripten:<define>WEBCPP_CRYPTO_HAS_BROWSER=1
-    <toolset>emscripten:<linkflags>"--pre-js \"$(WEBCPP_CRYPTO_ROOT)/src/browser/suspension.js\""
+    <toolset>emscripten:<linkflags>"--js-library \"$(WEBCPP_CRYPTO_ROOT)/src/browser/suspension.js\""
     <toolset>emscripten:<linkflags>"--js-library \"$(WEBCPP_CRYPTO_ROOT)/src/browser/webcrypto.js\""
     <toolset>emscripten:<dependency>$(WEBCPP_CRYPTO_ROOT)/src/browser/suspension.js
     <toolset>emscripten:<dependency>$(WEBCPP_CRYPTO_ROOT)/src/browser/webcrypto.js ;

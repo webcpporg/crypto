@@ -188,6 +188,7 @@ build-project iv_size_removed ;
 build-project make_removed ;
 build-project musig_nonce_gen_removed ;
 build-project musig_nonce_gen_removed_call ;
+build-project opaque_async_synchronous ;
 build-project open_asynchronous_backend ;
 build-project ph_removed ;
 build-project prehashed_dynamic ;

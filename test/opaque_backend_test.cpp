@@ -8,38 +8,64 @@
 // (backends/opaque.hpp), P-256 and X25519, whose keys never leave it:
 //
 // - its engines satisfy `*_generate`, `*_public` and the uses, and neither `*_import` nor
-//   `*_export`; its asynchronous engine satisfies `async_generate`, `async_sign`, `async_verify`
-//   and `async_agree` on P-256 and X25519, and not `async_import_secret`;
+//   `*_export`; P-256's signs and verifies a digest, never a message; its asynchronous engine
+//   satisfies `async_generate`, `async_sign`, `async_verify` and `async_agree` on P-256 and
+//   X25519, and not `async_import_secret`;
 // - it is outside the table: `supports_v` answers no for it (R6);
 // - generate() makes a key through the backend's own generation (R3): the backend's table draws
 //   it and the key pair holds a handle; the key is real, its signature verifying on BearSSL and its
-//   agreement agreeing with BearSSL's and libsodium's key pairs;
-// - a move takes the handle, the destructor frees the key, a full table is `backend_failure`;
+//   agreement agreeing with BearSSL's and libsodium's key pairs; a low-order X25519 peer is
+//   `weak_public_key`;
+// - a public key on it decompresses a point, refuses one off the curve, and writes and reads a
+//   signature's DER, through its engine's operations on public data;
+// - a move takes the handle (the source's public_key, sign and agree are `invalid_state`), the
+//   destructor frees the key, a full table is `backend_failure` on both curves;
 // - on the form that completes by itself, async_generate, async_sign, async_verify and
 //   async_agree reach its engine and complete through the executor, never inline, with the same
-//   answers, and a changed signature completes with `invalid_signature`.
+//   answers; a changed signature completes with `invalid_signature`, a full table with
+//   `backend_failure` and a key pair holding no key; with `asio::deferred` the engine runs when
+//   the operation is launched, not when it is made; the completion runs on the executor passed,
+//   not on another context's;
+// - async_generate on the synchronous form draws through the backend's generate() and posts its
+//   completion;
+// - Ed25519's generate() takes the engine's own generation when the engine has one (R3): a
+//   stand-in backend, libsodium's engine with a `generate` that draws its seed, signs with the key
+//   pair it makes, whose public key is libsodium's of that seed, and its engine's error is
+//   generate's.
+//
+// The synchronous calls on the form that completes by itself (generate, sign, agree) are refused
+// by name: message test `opaque_async_synchronous`. The refusals of the public types that an
+// opaque key cannot have (`from_secret`, `secret()`, PKCS#8, a key pair's raw form, and
+// `async_from_secret`) are task 3.2's message tests, on this backend.
 
 #include "backends/opaque.hpp"
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
+#include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/p256/formats.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/detail/backend/asynchronous.hpp>
+#include <webcpp/crypto/detail/backend/ed25519.hpp>
 #include <webcpp/crypto/detail/backend/p256.hpp>
 #include <webcpp/crypto/detail/backend/x25519.hpp>
 #include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/keypair.hpp>
+#include <webcpp/crypto/random_device.hpp>
 #include <webcpp/crypto/signing.hpp>
 #include <webcpp/crypto/supports.hpp>
 #include <webcpp/secure/secret.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include <webcpp/asio/deferred.hpp>
 #include <webcpp/asio/io_context.hpp>
 
 #include <boost/core/lightweight_test.hpp>
 #include <boost/system/error_code.hpp>
+#include <boost/system/result.hpp>
 
 #include <algorithm>
 #include <array>
@@ -51,6 +77,71 @@
 #include <tuple>
 #include <utility>
 #include <vector>
+
+namespace {
+
+/**
+ * A backend whose Ed25519 engine draws its own key: libsodium's engine, with a `generate` that
+ * draws a seed and imports it, so that a key pair's generate() takes the engine's branch (R3).
+ */
+struct ed25519_drawing {};
+
+/** What the stand-in's generate did, and whether it refuses its next draw. */
+struct ed25519_draws {
+    /** How many seeds it drew. */
+    std::size_t count = 0;
+    /** The last seed it drew, which the test makes a libsodium key pair of. */
+    std::array<std::uint8_t, 32> last_seed{};
+    /** When set, the next draw is `backend_failure`, and the flag is cleared. */
+    bool refuse_next = false;
+};
+
+/** The stand-in's draws, for the whole program. */
+ed25519_draws& ed25519_drawn() noexcept {
+    static ed25519_draws draws;
+    return draws;
+}
+
+}  // namespace
+
+namespace webcpp::crypto::detail {
+
+/** The stand-in's Ed25519 state: libsodium's. */
+template <>
+struct ed25519_state<families::ed25519, ed25519_drawing>
+    : ed25519_state<families::ed25519, backends::sodium> {};
+
+/** The stand-in's Ed25519 engine: libsodium's, and a generate that draws the seed itself. */
+template <>
+struct ed25519_engine<families::ed25519, ed25519_drawing>
+    : ed25519_engine<families::ed25519, backends::sodium> {
+    /** The key pair's state. */
+    using state = ed25519_state<families::ed25519, ed25519_drawing>;
+
+    /**
+     * Draws a seed from the system's generator, keeps a copy for the test and makes the key of it.
+     *
+     * @param engine_state The key pair's state, which holds no key.
+     * @return Nothing; `entropy_unavailable`; `backend_failure` when the test asked for it.
+     */
+    [[nodiscard]] static boost::system::result<void> generate(state& engine_state) noexcept {
+        auto& draws = ed25519_drawn();
+        if (draws.refuse_next) {
+            draws.refuse_next = false;
+            return error::backend_failure;
+        }
+        secure::secret<32> seed_bytes;
+        if (!random_device().fill(seed_bytes.writable())) {  // lint-world: the stand-in's own key
+            return error::entropy_unavailable;
+        }
+        ++draws.count;
+        std::ranges::copy(seed_bytes.bytes(), draws.last_seed.begin());
+        return ed25519_engine<families::ed25519, backends::sodium>::import_secret(
+            engine_state, seed_bytes.bytes());
+    }
+};
+
+}  // namespace webcpp::crypto::detail
 
 namespace {
 
@@ -80,7 +171,9 @@ constexpr bool opaque_p256 =
     backend::p256_ecdsa_verifying<p256_engine<Backend>> &&
     backend::p256_ecdh<p256_engine<Backend>> && backend::p256_point<p256_engine<Backend>> &&
     backend::ecdsa_der<p256_engine<Backend>> && !backend::p256_import<p256_engine<Backend>> &&
-    !backend::p256_export<p256_engine<Backend>>;
+    !backend::p256_export<p256_engine<Backend>> &&
+    !backend::p256_ecdsa_message_signing<p256_engine<Backend>> &&
+    !backend::p256_ecdsa_message_verifying<p256_engine<Backend>>;
 template <class Backend>
 constexpr bool opaque_x25519 = backend::x25519_generate<x25519_engine<Backend>> &&
                                backend::x25519_public<x25519_engine<Backend>> &&
@@ -121,6 +214,13 @@ static_assert(!backend::async_import_secret<async_engine, p256_async_keypair, ex
 // Outside the table (R6): supports_v knows the shipped backends alone.
 static_assert(!crypto::supports_v<p256_keypair, opaque>);
 static_assert(!crypto::supports_v<x25519_keypair, opaque_async>);
+
+// The Ed25519 stand-in draws its own key, and imports too: generate() takes the engine's branch.
+using ed25519_drawing_engine =
+    crypto::detail::ed25519_engine<crypto::families::ed25519, ed25519_drawing>;
+static_assert(backend::ed25519_generate<ed25519_drawing_engine> &&
+              backend::ed25519_public<ed25519_drawing_engine> &&
+              backend::ed25519_signing<ed25519_drawing_engine>);
 
 std::vector<std::uint8_t> bytes_of(std::string_view text) {
     return {text.begin(), text.end()};
@@ -204,7 +304,14 @@ void p256_moved_and_full() {
         // A move takes the handle: the source refuses, the table holds the one key.
         p256_keypair const moved = std::move(*first);
         BOOST_TEST(first->public_key().error() == crypto::error::invalid_state);
-        BOOST_TEST(moved.public_key().has_value());
+        auto const message = bytes_of("moved from");
+        BOOST_TEST(first->sign(crypto::signing_schemes::ecdsa_sha256, message).error() ==
+                   crypto::error::invalid_state);
+        auto const moved_public_key = moved.public_key();
+        BOOST_TEST(moved_public_key.has_value());
+        if (moved_public_key) {
+            BOOST_TEST(first->agree(*moved_public_key).error() == crypto::error::invalid_state);
+        }
         BOOST_TEST_EQ(keys.held(), 1U);
 
         std::vector<p256_keypair> held;
@@ -256,12 +363,141 @@ void x25519_generated_by_the_backend() {
         if (second) {
             x25519_keypair const moved = std::move(*second);
             BOOST_TEST(second->public_key().error() == crypto::error::invalid_state);
+            BOOST_TEST(second->agree(*peer->public_key()).error() == crypto::error::invalid_state);
             BOOST_TEST(moved.agree(*peer->public_key()).has_value());
             BOOST_TEST_EQ(keys.held(), 2U);
         }
         BOOST_TEST_EQ(keys.held(), 1U);
+
+        // A peer key of low order: the shared secret would be all zero, and is refused.
+        std::array<std::uint8_t, 32> const zero_point{};
+        auto const low_order = crypto::curves::x25519::public_key::from_bytes(zero_point);
+        BOOST_TEST(low_order.has_value());
+        if (low_order) {
+            BOOST_TEST(key_pair->agree(*low_order).error() == crypto::error::weak_public_key);
+        }
     }
     BOOST_TEST_EQ(keys.held(), 0U);
+}
+
+void x25519_full() {
+    auto const& keys = opaque_backend::x25519_table();
+    {
+        std::vector<x25519_keypair> held;
+        for (std::size_t index = 0; index < opaque_backend::table_capacity; ++index) {
+            auto made = x25519_keypair::generate();
+            BOOST_TEST(made.has_value());
+            if (made) {
+                held.push_back(std::move(*made));
+            }
+        }
+        BOOST_TEST_EQ(keys.held(), opaque_backend::table_capacity);
+        auto const refused = x25519_keypair::generate();
+        BOOST_TEST(refused.error() == crypto::error::backend_failure);
+    }
+    BOOST_TEST_EQ(keys.held(), 0U);
+}
+
+// A public key on the opaque backend reads a compressed point, refuses a point off the curve, and
+// writes and reads a signature's DER, each through its engine's operations on public data.
+void p256_public_data() {
+    auto const key_pair = p256_keypair::generate();
+    BOOST_TEST(key_pair.has_value());
+    if (!key_pair) {
+        return;
+    }
+    auto const public_key = key_pair->public_key();
+    BOOST_TEST(public_key.has_value());
+    if (!public_key) {
+        return;
+    }
+    using public_key_type = crypto::curves::p256::basic_public_key<opaque>;
+    auto const decompressed = public_key_type::from_bytes(public_key->compressed());
+    BOOST_TEST(decompressed.has_value());
+    if (decompressed) {
+        BOOST_TEST(decompressed->uncompressed() == public_key->uncompressed());
+    }
+    auto off_curve = public_key->uncompressed();
+    off_curve.back() ^= 1U;
+    BOOST_TEST(public_key_type::from_bytes(off_curve).error() == crypto::error::invalid_public_key);
+
+    auto const message = bytes_of("the opaque key's DER");
+    auto const signature = key_pair->sign(crypto::signing_schemes::ecdsa_sha256, message);
+    BOOST_TEST(signature.has_value());
+    if (!signature) {
+        return;
+    }
+    using der_codec = webcpp::codecs::value_codec<crypto::formats::der_t, signature_type>;
+    std::array<std::uint8_t, der_codec::max_encoded_size> der_bytes{};
+    auto const der_size = der_codec::encode<opaque>(crypto::formats::der, *signature, der_bytes);
+    BOOST_TEST(der_size.has_value());
+    if (!der_size) {
+        return;
+    }
+    // The same DER as BearSSL's, and read back to the same signature.
+    std::array<std::uint8_t, der_codec::max_encoded_size> bearssl_der{};
+    auto const bearssl_size =
+        der_codec::encode<crypto::backends::bearssl>(crypto::formats::der, *signature, bearssl_der);
+    BOOST_TEST(bearssl_size.has_value());
+    if (bearssl_size) {
+        BOOST_TEST(std::ranges::equal(std::span(der_bytes).first(*der_size),
+                                      std::span(bearssl_der).first(*bearssl_size)));
+    }
+    auto const read_back =
+        der_codec::decode<opaque>(crypto::formats::der, std::span(der_bytes).first(*der_size));
+    BOOST_TEST(read_back.has_value());
+    if (read_back) {
+        BOOST_TEST(std::ranges::equal(read_back->bytes(), signature->bytes()));
+    }
+    BOOST_TEST(
+        der_codec::decode<opaque>(crypto::formats::der, std::span(der_bytes).first(*der_size - 1))
+            .error() == crypto::error::invalid_signature);
+}
+
+// Ed25519's generate() on a backend whose engine draws its own key: the engine's key, which signs
+// and is libsodium's key of the seed the engine drew, and the engine's error.
+void ed25519_generated_by_the_engine() {
+    using keypair = crypto::curves::ed25519::basic_keypair<ed25519_drawing>;
+    auto& draws = ed25519_drawn();
+    auto const count_before = draws.count;
+    auto const key_pair = keypair::generate();
+    BOOST_TEST(key_pair.has_value());
+    if (!key_pair) {
+        return;
+    }
+    BOOST_TEST_EQ(draws.count, count_before + 1);
+    auto const public_key = key_pair->public_key();
+    BOOST_TEST(public_key.has_value());
+    auto const on_sodium =
+        crypto::curves::ed25519::basic_keypair<crypto::backends::sodium>::from_secret(
+            draws.last_seed);
+    BOOST_TEST(on_sodium.has_value());
+    if (!public_key || !on_sodium) {
+        return;
+    }
+    BOOST_TEST(public_key->bytes() == on_sodium->public_key()->bytes());
+
+    auto const message = bytes_of("the engine's own Ed25519 key signs");
+    auto const signature = key_pair->sign(crypto::signing_schemes::eddsa, message);
+    BOOST_TEST(signature.has_value());
+    if (!signature) {
+        return;
+    }
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, *signature, message,
+                              *public_key)
+                   .has_value());
+    auto changed = bytes_of("the engine's own Ed25519 key signs");
+    changed[0] ^= 1U;
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::eddsa,
+                              crypto::verification_policies::canonical, *signature, changed,
+                              *public_key) == crypto::error::invalid_signature);
+
+    // The engine's error is generate's, and nothing is drawn.
+    draws.refuse_next = true;
+    auto const refused = keypair::generate();
+    BOOST_TEST(refused.error() == crypto::error::backend_failure);
+    BOOST_TEST_EQ(draws.count, count_before + 1);
 }
 
 // What a completion saw: its calls, whether the initiating call had returned, its error code and
@@ -414,13 +650,171 @@ void x25519_asynchronous() {
     BOOST_TEST_EQ(keys.held(), 0U);
 }
 
+// A full table on the form that completes by itself: the completion is `backend_failure` with a
+// key pair that holds no key. The two forms share the table, so the synchronous form fills it.
+void p256_asynchronous_full() {
+    asio::io_context context;
+    auto const& keys = opaque_backend::p256_table();
+    {
+        std::vector<p256_keypair> held;
+        for (std::size_t index = 0; index < opaque_backend::table_capacity; ++index) {
+            auto made = p256_keypair::generate();
+            BOOST_TEST(made.has_value());
+            if (made) {
+                held.push_back(std::move(*made));
+            }
+        }
+        auto const refused =
+            complete<p256_async_keypair>(context, [](auto const& executor, auto&& token) {
+                return crypto::async_generate<p256_async_keypair>(
+                    executor, std::forward<decltype(token)>(token));
+            });
+        BOOST_TEST(refused.code == crypto::error::backend_failure);
+        if (refused.value) {
+            BOOST_TEST(std::get<0>(*refused.value).public_key().error() ==
+                       crypto::error::invalid_state);
+        }
+        BOOST_TEST_EQ(keys.held(), opaque_backend::table_capacity);
+    }
+    BOOST_TEST_EQ(keys.held(), 0U);
+}
+
+// async_generate on the synchronous form: the backend's generate() draws the key, the completion
+// is posted.
+void p256_async_generate_on_the_synchronous_form() {
+    asio::io_context context;
+    auto const& keys = opaque_backend::p256_table();
+    auto const drawn_before = keys.drawn();
+    {
+        auto const key_pair = generated_async<p256_keypair>(context);
+        BOOST_TEST(key_pair.has_value());
+        if (!key_pair) {
+            return;
+        }
+        BOOST_TEST_EQ(keys.drawn(), drawn_before + 1);
+        BOOST_TEST_EQ(keys.held(), 1U);
+        auto const message = bytes_of("drawn asynchronously, signed synchronously");
+        auto const signature = key_pair->sign(crypto::signing_schemes::ecdsa_sha256, message);
+        auto const public_key = key_pair->public_key();
+        BOOST_TEST(signature.has_value());
+        BOOST_TEST(public_key.has_value());
+        if (signature && public_key) {
+            BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                      crypto::verification_policies::low_s_only, *signature,
+                                      message, on_bearssl(public_key->uncompressed()))
+                           .has_value());
+        }
+    }
+    BOOST_TEST_EQ(keys.held(), 0U);
+}
+
+// With asio::deferred, the engine runs when the operation is launched, not when it is made: the
+// table draws nothing until then, and the agreement completes with the same secret.
+void deferred_operations() {
+    asio::io_context context;
+    auto const& keys = opaque_backend::p256_table();
+    auto const drawn_before = keys.drawn();
+    {
+        auto generating =
+            crypto::async_generate<p256_async_keypair>(context.get_executor(), asio::deferred);
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(keys.drawn(), drawn_before);
+
+        std::optional<p256_async_keypair> key_pair;
+        int calls = 0;
+        std::move(generating)(
+            [&key_pair, &calls](boost::system::error_code code, p256_async_keypair made) {
+                ++calls;
+                BOOST_TEST(!code);
+                key_pair.emplace(std::move(made));
+            });
+        // Launched: the engine drew the key; the completion waits for the context.
+        BOOST_TEST_EQ(keys.drawn(), drawn_before + 1);
+        BOOST_TEST_EQ(calls, 0);
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(calls, 1);
+        if (!key_pair) {
+            return;
+        }
+
+        auto peer = generated_async<p256_async_keypair>(context);
+        BOOST_TEST(peer.has_value());
+        if (!peer) {
+            return;
+        }
+        auto const peer_key = peer->public_key();
+        auto const own_key = key_pair->public_key();
+        BOOST_TEST(peer_key.has_value());
+        BOOST_TEST(own_key.has_value());
+        if (!peer_key || !own_key) {
+            return;
+        }
+        auto agreeing =
+            crypto::async_agree(context.get_executor(), *key_pair, *peer_key, asio::deferred);
+        using secret_type = webcpp::secure::secret<32>;
+        std::optional<secret_type> ours;
+        std::move(agreeing)([&ours](boost::system::error_code code, secret_type shared) {
+            BOOST_TEST(!code);
+            ours.emplace(std::move(shared));
+        });
+        BOOST_TEST(!ours.has_value());
+        auto const theirs = complete<secret_type>(context, [&](auto const& executor, auto&& token) {
+            return crypto::async_agree(executor, *peer, *own_key,
+                                       std::forward<decltype(token)>(token));
+        });
+        BOOST_TEST(ours.has_value());
+        BOOST_TEST(!theirs.code);
+        if (ours && theirs.value) {
+            BOOST_TEST(std::ranges::equal(ours->bytes(), std::get<0>(*theirs.value).bytes()));
+        }
+    }
+    BOOST_TEST_EQ(keys.held(), 0U);
+}
+
+// The completion runs on the executor passed, not on another context's: running the other context
+// completes nothing.
+void completion_on_the_executor_passed() {
+    asio::io_context initiating;
+    asio::io_context completing;
+    auto const& keys = opaque_backend::x25519_table();
+    {
+        std::optional<x25519_async_keypair> key_pair;
+        int calls = 0;
+        crypto::async_generate<x25519_async_keypair>(
+            completing.get_executor(),
+            [&key_pair, &calls](boost::system::error_code code, x25519_async_keypair made) {
+                ++calls;
+                BOOST_TEST(!code);
+                key_pair.emplace(std::move(made));
+            });
+        initiating.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(calls, 0);
+        completing.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(calls, 1);
+        BOOST_TEST(key_pair.has_value());
+        if (key_pair) {
+            BOOST_TEST(key_pair->public_key().has_value());
+        }
+    }
+    BOOST_TEST_EQ(keys.held(), 0U);
+}
+
 }  // namespace
 
 int main() {
     p256_generated_by_the_backend();
     p256_moved_and_full();
     x25519_generated_by_the_backend();
+    x25519_full();
+    p256_public_data();
+    ed25519_generated_by_the_engine();
     p256_asynchronous();
     x25519_asynchronous();
+    p256_asynchronous_full();
+    p256_async_generate_on_the_synchronous_form();
+    deferred_operations();
+    completion_on_the_executor_passed();
     return webcpp::test::exit_status(boost::report_errors());
 }

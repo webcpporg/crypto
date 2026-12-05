@@ -164,7 +164,8 @@ namespace detail {
 
 /**
  * The operations of a backend that completes by itself: part B specialises it for
- * `backends::browser`. Declared only: no synchronous backend reaches it.
+ * `backends::browser`, and the tests for their opaque backend (`test/backends/opaque.hpp`).
+ * Declared only: no synchronous backend reaches it.
  *
  * Each asynchronous function whose backend satisfies @ref asynchronous_backend_v calls one static
  * member function of the specialisation and returns its result, the completion token's
@@ -207,7 +208,8 @@ namespace detail {
  * completes by itself keeps every key non-extractable, so its keys never leave it and there is no
  * export to give.
  *
- * @tparam Backend `backends::browser`.
+ * @tparam Backend A backend that completes by itself, part B's `backends::browser` or the tests'
+ * opaque backend, whose @ref asynchronous_backend_v is true.
  */
 template <class Backend>
 struct async_engine;

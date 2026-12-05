@@ -791,6 +791,16 @@ The fix: Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp2
 
 The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/third_party//bearssl+` there, or, with OpenSSL linked, name it in the type, as in `+gcm<aes256<backends::openssl>>+`.
 
+|`+opaque_async_synchronous+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: generate on this backend completes asynchronously: call async_generate.+`
+
+`+webcpp::crypto: sign on this backend completes asynchronously: call async_sign.+`
+
+`+webcpp::crypto: agree on this backend completes asynchronously: call async_agree.+`
+
+The fix: Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend that completes by itself, the tests' opaque backend among them: a P-256 or X25519 key pair's synchronous forms cannot wait for it.
+
 |`+open_asynchronous_backend+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
@@ -2621,6 +2631,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+musig_other_backend+`
 |the compile
 |Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp256k1::musig::parse_public_nonce(encoded_nonce)+`.
+
+|`+opaque_async_synchronous+`
+|the compile
+|Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend that completes by itself, the tests' opaque backend among them: a P-256 or X25519 key pair's synchronous forms cannot wait for it.
 
 |`+open_asynchronous_backend+`
 |the compile

@@ -12,7 +12,9 @@
 //   and libsodium's X25519 states, so that a signature verifies, and an agreement agrees, against
 //   the shipped backends.
 // - Its engines implement `*_generate` (the backend draws the key), `*_public` and the uses, never
-//   `*_import` nor `*_export`: `from_secret` and `secret()` are not available on it.
+//   `*_import` nor `*_export`: `from_secret` and `secret()` are not available on it. P-256's
+//   synchronous engine signs and verifies a digest (`p256_ecdsa_signing`, `p256_ecdsa_verifying`),
+//   never a message: the message form is the asynchronous engine's, which hashes it.
 // - `opaque` is synchronous; `opaque_async` completes by itself (`asynchronous_backend_v`), its
 //   `async_engine` running the same engines and posting each completion through `asio::post`, so
 //   that the `async_*` concepts are tested on an engine of this change.
@@ -33,6 +35,7 @@
 #include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/random_device.hpp>
+#include <webcpp/crypto/signing.hpp>
 #include <webcpp/secure/secret.hpp>
 
 #include <boost/system/result.hpp>
@@ -41,7 +44,6 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
-#include <type_traits>
 
 namespace webcpp::test::opaque_backend {
 
@@ -51,11 +53,6 @@ struct opaque {};
 /** The opaque backend that completes by itself. */
 struct opaque_async {};
 
-/** Whether `Backend` is one of the two opaque backends. */
-template <class Backend>
-inline constexpr bool is_opaque_v =
-    std::is_same_v<Backend, opaque> || std::is_same_v<Backend, opaque_async>;
-
 /** A key pair's state on the opaque backend: a handle into its table, 0 for none. */
 struct handle_state {
     /** The slot's index plus one; 0 when the state holds no key. */
@@ -64,6 +61,12 @@ struct handle_state {
 
 /** How many keys of each curve the table holds at once. */
 inline constexpr std::size_t table_capacity = 8;
+
+template <class Backend>
+struct p256_engine;
+
+template <class Backend>
+struct x25519_engine;
 
 /**
  * The keys of one curve the backend owns, each a shipped backend's state, and what the tests read
@@ -95,14 +98,6 @@ public:
     }
 
     /**
-     * The key of a handle.
-     *
-     * @param key_handle A handle `acquire` gave.
-     * @return Its shipped state.
-     */
-    [[nodiscard]] state& at(std::uint32_t key_handle) noexcept { return states_[key_handle - 1]; }
-
-    /**
      * Wipes and frees a handle's slot; nothing for the handle 0.
      *
      * @param key_handle A handle `acquire` gave, or 0.
@@ -123,6 +118,21 @@ public:
     [[nodiscard]] std::size_t drawn() const noexcept { return drawn_; }
 
 private:
+    // The engines alone read a key, by its handle: a test reads what the table counts, never a
+    // key's secret state.
+    template <class Backend>
+    friend struct p256_engine;
+    template <class Backend>
+    friend struct x25519_engine;
+
+    /**
+     * The key of a handle.
+     *
+     * @param key_handle A handle `acquire` gave.
+     * @return Its shipped state.
+     */
+    [[nodiscard]] state& at(std::uint32_t key_handle) noexcept { return states_[key_handle - 1]; }
+
     std::array<state, table_capacity> states_{};
     std::array<bool, table_capacity> used_{};
     std::size_t held_ = 0;

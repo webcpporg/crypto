@@ -29,7 +29,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
-#include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/engines.hpp>  // detail::dependent_false
 #include <webcpp/secure/timing_guard.hpp>
 
 #include <boost/system/result.hpp>
@@ -39,7 +39,6 @@
 #include <cstdint>
 #include <limits>
 #include <span>
-#include <utility>
 
 namespace webcpp::crypto::detail {
 

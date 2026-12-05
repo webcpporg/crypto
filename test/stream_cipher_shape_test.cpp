@@ -8,8 +8,10 @@
 // 7, design D3, D9): a test-only stand-in of another shape, a 16-byte key, an 8-byte nonce,
 // 16-byte blocks and an 8-bit counter, is an unauthenticated_encryption::stream_cipher, its free
 // form runs it, and detail::counter_overflows gives its counter's end, as it gives ChaCha20's and
-// a 64-bit counter's; its asynchronous free form runs it too, through the stand-in's member made
-// with detail::complete_by_post. No backend is linked.
+// a 64-bit counter's; its asynchronous free forms, crypto::async_from_key and
+// unauthenticated_encryption::async_apply_keystream, run it too: through the stand-in's members
+// made with detail::complete_by_post where it has them, and over its synchronous from_key and
+// apply_keystream, posted, where it has none. No backend is linked.
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -28,6 +30,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <optional>
 #include <span>
 #include <utility>
 
@@ -41,7 +44,10 @@ namespace {
  * A stream cipher of another shape than ChaCha20's, for the contract's tests alone: its keystream
  * is no cipher, each byte a function of the key, the nonce, the block's counter and the byte's
  * place.
+ *
+ * @tparam AsyncMembers Whether it has the members `async_from_key` and `async_apply_keystream`.
  */
+template <bool AsyncMembers>
 class stand_in_stream_cipher {
 public:
     /** The key's size. */
@@ -59,7 +65,7 @@ public:
      * @param key_bytes The key, `key_size` bytes.
      * @return The keyed object, or `invalid_key_size`.
      */
-    static boost::system::result<stand_in_stream_cipher> from_key(
+    [[nodiscard]] static boost::system::result<stand_in_stream_cipher> from_key(
         std::span<std::uint8_t const> key_bytes) noexcept {
         if (key_bytes.size() != key_size) {
             return crypto::error::invalid_key_size;
@@ -79,9 +85,9 @@ public:
      * @param initial_counter The first block's counter.
      * @return Nothing, or `invalid_nonce_size`, or `counter_overflow`.
      */
-    boost::system::result<void> apply_keystream(std::span<std::uint8_t const> nonce_bytes,
-                                                std::span<std::uint8_t> data_bytes,
-                                                counter_type initial_counter) noexcept {
+    [[nodiscard]] boost::system::result<void> apply_keystream(
+        std::span<std::uint8_t const> nonce_bytes, std::span<std::uint8_t> data_bytes,
+        counter_type initial_counter) noexcept {
         if (nonce_bytes.size() != nonce_size) {
             return crypto::error::invalid_nonce_size;
         }
@@ -99,6 +105,28 @@ public:
     }
 
     /**
+     * Keys a stand-in asynchronously: `from_key` run when the operation is initiated, its result
+     * posted to `completion_executor`.
+     *
+     * @tparam Executor The executor's type.
+     * @tparam CompletionToken The completion token's type.
+     * @param completion_executor The executor the completion is posted to.
+     * @param key_bytes The key, `key_size` bytes.
+     * @param completion_token The completion token, of signature
+     * `void(boost::system::error_code, stand_in_stream_cipher)`.
+     * @return What the completion token's `async_result` gives.
+     */
+    template <class Executor, class CompletionToken>
+        requires AsyncMembers
+    static auto async_from_key(Executor const& completion_executor,
+                               std::span<std::uint8_t const> key_bytes,
+                               CompletionToken&& completion_token) {
+        return crypto::detail::complete_by_post(
+            completion_executor, completion_token,
+            [key_bytes]() noexcept { return from_key(key_bytes); });
+    }
+
+    /**
      * XORs the keystream asynchronously: `apply_keystream` run when the operation is initiated,
      * its result posted to `completion_executor`.
      *
@@ -112,6 +140,7 @@ public:
      * @return What the completion token's `async_result` gives.
      */
     template <class Executor, class CompletionToken>
+        requires AsyncMembers
     auto async_apply_keystream(Executor const& completion_executor,
                                std::span<std::uint8_t const> nonce_bytes,
                                std::span<std::uint8_t> data_bytes, counter_type initial_counter,
@@ -132,9 +161,25 @@ private:
 
 namespace {
 
-using stand_in = webcpp::test::stand_in_stream_cipher;
+/** The stand-in with the asynchronous members. */
+using stand_in = webcpp::test::stand_in_stream_cipher<true>;
+/** The stand-in without them, which the free forms run over its synchronous members. */
+using bare_stand_in = webcpp::test::stand_in_stream_cipher<false>;
+
+/** Whether `Cipher` has the members `async_from_key` and `async_apply_keystream`. */
+template <class Cipher>
+concept has_async_members = requires(Cipher& cipher, webcpp::asio::io_context& context,
+                                     std::span<std::uint8_t const> bytes,
+                                     std::span<std::uint8_t> data) {
+    Cipher::async_from_key(context.get_executor(), bytes, [](boost::system::error_code, Cipher) {});
+    cipher.async_apply_keystream(context.get_executor(), bytes, data,
+                                 typename Cipher::counter_type{}, [](boost::system::error_code) {});
+};
 
 static_assert(unauthenticated_encryption::stream_cipher<stand_in>);
+static_assert(unauthenticated_encryption::stream_cipher<bare_stand_in>);
+static_assert(has_async_members<stand_in>);
+static_assert(!has_async_members<bare_stand_in>);
 static_assert(requires(stand_in& cipher, std::array<std::uint8_t, 8> const& nonce,
                        std::array<std::uint8_t, 4>& data) {
     {
@@ -197,18 +242,38 @@ void stand_in_runs() {
 }
 
 /**
- * The asynchronous free form with a callback: 16 bytes at counter 255 give the synchronous bytes,
- * 17 complete with counter_overflow, the data untouched.
+ * The asynchronous free forms with a callback: async_from_key gives an object whose keystream is
+ * the synchronous one's, and a short key completes with invalid_key_size; 16 bytes at counter
+ * 255 give the synchronous bytes, 17 complete with counter_overflow, the data untouched. Each
+ * completes through a post, never inside the call.
+ *
+ * @tparam StandIn The stand-in, with or without the asynchronous members.
  */
+template <class StandIn>
 void stand_in_runs_asynchronously() {
     std::array<std::uint8_t, 16> key{};
     key.fill(4);
     std::array<std::uint8_t, 8> const nonce{1, 2, 3};
-    auto made = crypto::from_key<stand_in>(key);
+    webcpp::asio::io_context context;
+    std::optional<StandIn> made;
+    boost::system::error_code made_code = crypto::error::backend_failure;
+    boost::system::error_code short_code;
+    crypto::async_from_key<StandIn>(
+        context.get_executor(), key,
+        [&made, &made_code](boost::system::error_code code, StandIn value) {
+            made_code = code;
+            made.emplace(std::move(value));
+        });
+    crypto::async_from_key<StandIn>(
+        context.get_executor(), std::span(key).first(15),
+        [&short_code](boost::system::error_code code, StandIn) { short_code = code; });
+    BOOST_TEST(!made.has_value());
+    context.run();  // lint-run: the test's event loop
+    BOOST_TEST(!made_code);
+    BOOST_TEST(short_code == crypto::error::invalid_key_size);
     if (!BOOST_TEST(made.has_value())) {
         return;
     }
-    webcpp::asio::io_context context;
     std::array<std::uint8_t, 16> expected{};
     BOOST_TEST(made->apply_keystream(nonce, expected, 255).has_value());
     std::array<std::uint8_t, 16> data{};
@@ -216,6 +281,8 @@ void stand_in_runs_asynchronously() {
     unauthenticated_encryption::async_apply_keystream(
         context.get_executor(), *made, nonce, data, std::uint8_t{255},
         [&code](boost::system::error_code done) { code = done; });
+    BOOST_TEST(code == crypto::error::backend_failure);
+    context.restart();
     context.run();  // lint-run: the test's event loop
     BOOST_TEST(!code);
     BOOST_TEST(data == expected);
@@ -235,6 +302,7 @@ void stand_in_runs_asynchronously() {
 
 int main() {
     stand_in_runs();
-    stand_in_runs_asynchronously();
+    stand_in_runs_asynchronously<stand_in>();
+    stand_in_runs_asynchronously<bare_stand_in>();
     return webcpp::test::exit_status(boost::report_errors());
 }

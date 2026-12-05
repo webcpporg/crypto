@@ -12,7 +12,9 @@
 // nip44.vectors.json and checks its four valid sections and the long messages, each section's
 // count printed and checked nonzero, so that a renamed key in the file fails the test instead of
 // passing it empty. The invalid sections are not run (R13): they test a decoder's refusals, which
-// are NIP-44's, not the cipher's.
+// are NIP-44's, not the cipher's. The vectors' keys are public test data; the helpers still wipe
+// the keys they derive and hold in arrays (the conversation key, the message keys), as a program
+// would, but not the HMAC's state, which Boost.Hash2's hmac gives no way to wipe.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_NIP44_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_NIP44_HPP
@@ -59,7 +61,7 @@ inline constexpr std::uint8_t version = 2;
  *
  * @param secret_key The secret key.
  * @param peer_xonly The peer's x-only public key.
- * @return The conversation key; the curve's error for a key it refuses.
+ * @return The conversation key, which the caller wipes; the curve's error for a key it refuses.
  */
 inline boost::system::result<std::array<std::uint8_t, 32>> conversation_key(
     std::span<std::uint8_t const, 32> secret_key, std::span<std::uint8_t const, 32> peer_xonly) {
@@ -79,13 +81,14 @@ inline boost::system::result<std::array<std::uint8_t, 32>> conversation_key(
     if (!shared_x) {
         return shared_x.error();
     }
-    auto const extracted =
+    auto extracted =
         webcpp::hash::hkdf_extract<webcpp::hash::hmac_sha2_256>(salt, shared_x->bytes());
     if (!extracted) {
         return extracted.error();
     }
     std::array<std::uint8_t, 32> key{};
     std::ranges::copy(*extracted, key.begin());
+    webcpp::secure::erase_secret(std::span<std::uint8_t>(extracted->data(), extracted->size()));
     return key;
 }
 
@@ -146,7 +149,15 @@ inline std::size_t padded_length(std::size_t plaintext_length) {
     return chunk * (((plaintext_length - 1) / chunk) + 1);
 }
 
-/** HMAC-SHA256 under `key` over `nonce || ciphertext`. */
+/**
+ * HMAC-SHA256 under `key` over `nonce || ciphertext`. The hmac's state, which holds the key's
+ * pads, is not wiped: Boost.Hash2's hmac has no wipe, and the vectors' keys are public.
+ *
+ * @param key The HMAC key.
+ * @param nonce The message's nonce.
+ * @param ciphertext The ciphertext.
+ * @return The tag.
+ */
 inline webcpp::hash::hmac_sha2_256::result_type message_mac(
     std::span<std::uint8_t const, 32> key, std::span<std::uint8_t const> nonce,
     std::span<std::uint8_t const> ciphertext) {
@@ -164,11 +175,14 @@ inline webcpp::hash::hmac_sha2_256::result_type message_mac(
  * @param conversation The conversation key.
  * @param nonce The message's nonce.
  * @param plaintext The message, 1 to 65535 bytes.
- * @return The payload.
+ * @return The payload; empty, a failure recorded, for a plaintext of another length.
  */
 template <class Cipher>
 std::string encrypt(std::span<std::uint8_t const, 32> conversation,
                     std::span<std::uint8_t const, 32> nonce, std::string_view plaintext) {
+    if (!BOOST_TEST(!plaintext.empty() && plaintext.size() <= 65535)) {
+        return {};
+    }
     auto keys = derive_message_keys(conversation, nonce);
     std::vector<std::uint8_t> padded(2 + padded_length(plaintext.size()), 0);
     padded[0] = static_cast<std::uint8_t>(plaintext.size() >> 8U);
@@ -234,7 +248,8 @@ boost::system::result<std::string> decrypt(std::span<std::uint8_t const, 32> con
         ciphertext.size() != 2 + padded_length(length)) {
         return webcpp::crypto::error::invalid_encoding;
     }
-    return std::string(ciphertext.begin() + 2, ciphertext.begin() + 2 + static_cast<long>(length));
+    auto const message = ciphertext.subspan(2, length);
+    return std::string(message.begin(), message.end());
 }
 
 /** The bytes of a 32-byte hex field of the vectors. */
@@ -276,9 +291,10 @@ inline std::array<std::uint8_t, 32> xonly_of(std::span<std::uint8_t const, 32> s
 inline std::size_t check_conversation_keys(boost::json::value const& valid) {
     std::size_t entries = 0;
     for (auto const& entry : valid.at("get_conversation_key").as_array()) {
-        auto const key = conversation_key(field32(entry, "sec1"), field32(entry, "pub2"));
+        auto key = conversation_key(field32(entry, "sec1"), field32(entry, "pub2"));
         if (BOOST_TEST(key.has_value())) {
             BOOST_TEST_EQ(to_hex(*key), std::string_view(entry.at("conversation_key").as_string()));
+            webcpp::secure::erase_secret(std::span<std::uint8_t>(*key));
         }
         ++entries;
     }
@@ -289,7 +305,7 @@ inline std::size_t check_conversation_keys(boost::json::value const& valid) {
 inline std::size_t check_message_keys(boost::json::value const& valid) {
     std::size_t entries = 0;
     auto const& section = valid.at("get_message_keys");
-    auto const conversation = field32(section, "conversation_key");
+    auto conversation = field32(section, "conversation_key");
     for (auto const& entry : section.at("keys").as_array()) {
         auto keys = derive_message_keys(conversation, field32(entry, "nonce"));
         BOOST_TEST_EQ(to_hex(keys.chacha_key),
@@ -300,6 +316,7 @@ inline std::size_t check_message_keys(boost::json::value const& valid) {
         keys.wipe();
         ++entries;
     }
+    webcpp::secure::erase_secret(std::span<std::uint8_t>(conversation));
     return entries;
 }
 
@@ -324,18 +341,24 @@ template <class Cipher>
 std::size_t check_messages(boost::json::value const& valid) {
     std::size_t entries = 0;
     for (auto const& entry : valid.at("encrypt_decrypt").as_array()) {
-        auto const key = field32(entry, "conversation_key");
+        auto key = field32(entry, "conversation_key");
         std::string_view const plaintext(entry.at("plaintext").as_string());
         std::string_view const payload(entry.at("payload").as_string());
         BOOST_TEST_EQ(encrypt<Cipher>(key, field32(entry, "nonce"), plaintext), payload);
         auto const opened = decrypt<Cipher>(key, payload);
         BOOST_TEST(opened.has_value() && *opened == plaintext);
-        auto const from_first =
+        auto from_first =
             conversation_key(field32(entry, "sec1"), xonly_of(field32(entry, "sec2")));
-        auto const from_second =
+        auto from_second =
             conversation_key(field32(entry, "sec2"), xonly_of(field32(entry, "sec1")));
         BOOST_TEST(from_first.has_value() && *from_first == key);
         BOOST_TEST(from_second.has_value() && *from_second == key);
+        for (auto* derived : {&from_first, &from_second}) {
+            if (derived->has_value()) {
+                webcpp::secure::erase_secret(std::span<std::uint8_t>(**derived));
+            }
+        }
+        webcpp::secure::erase_secret(std::span<std::uint8_t>(key));
         ++entries;
     }
     return entries;
@@ -349,7 +372,7 @@ template <class Cipher>
 std::size_t check_long_messages(boost::json::value const& valid) {
     std::size_t entries = 0;
     for (auto const& entry : valid.at("encrypt_decrypt_long_msg").as_array()) {
-        auto const key = field32(entry, "conversation_key");
+        auto key = field32(entry, "conversation_key");
         std::string const pattern(entry.at("pattern").as_string());
         auto const repeat = static_cast<std::size_t>(entry.at("repeat").to_number<std::uint64_t>());
         std::string plaintext;
@@ -364,6 +387,7 @@ std::size_t check_long_messages(boost::json::value const& valid) {
                       std::string_view(entry.at("payload_sha256").as_string()));
         auto const opened = decrypt<Cipher>(key, payload);
         BOOST_TEST(opened.has_value() && *opened == plaintext);
+        webcpp::secure::erase_secret(std::span<std::uint8_t>(key));
         ++entries;
     }
     return entries;

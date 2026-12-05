@@ -359,10 +359,10 @@ inline constexpr char const* openssl_ecb_name = openssl_aes_name(KeySize, false)
 
 /**
  * Keys a context for `cipher_name`, or gives the error of the call that failed:
- * `errc::not_enough_memory` when `EVP_CIPHER_CTX_new` returns null, `backend_failure` when
- * `EVP_CIPHER_fetch` returns null or the key's `EVP_CipherInit_ex` fails. The thread's
- * error queue is left as it was found, through a mark set before the first call that can
- * raise.
+ * `memory_functions_not_installed` from `openssl_memory_guard`, `errc::not_enough_memory` when
+ * `EVP_CIPHER_CTX_new` returns null, `backend_failure` when `EVP_CIPHER_fetch` returns null or
+ * the key's `EVP_CipherInit_ex` fails. The thread's error queue is left as it was found, through
+ * a mark set before the first call that can raise.
  *
  * @param made_context Set to the context, which the caller frees with `EVP_CIPHER_CTX_free`.
  * @param cipher_name OpenSSL's name of the cipher.
@@ -608,7 +608,9 @@ struct aead_engine<families::chacha20_poly1305, backends::openssl> {
      *
      * @param engine_state An empty state.
      * @param key_bytes 32 bytes.
-     * @return Nothing; `errc::not_enough_memory`; `backend_failure`.
+     * @return Nothing; `memory_functions_not_installed` (with
+     * `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`, the adapter not installed);
+     * `errc::not_enough_memory`; `backend_failure`.
      */
     [[nodiscard]] static boost::system::result<void> init(
         state& engine_state, std::span<std::uint8_t const> key_bytes) noexcept {
@@ -716,7 +718,9 @@ struct stream_engine<families::chacha20, backends::openssl> {
      *
      * @param engine_state An empty state.
      * @param key_bytes 32 bytes.
-     * @return Nothing; `errc::not_enough_memory`; `backend_failure`.
+     * @return Nothing; `memory_functions_not_installed` (with
+     * `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`, the adapter not installed);
+     * `errc::not_enough_memory`; `backend_failure`.
      */
     [[nodiscard]] static boost::system::result<void> init(
         state& engine_state, std::span<std::uint8_t const> key_bytes) noexcept {

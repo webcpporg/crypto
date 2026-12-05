@@ -15,6 +15,8 @@
 // - apply_async: in a coroutine (use_awaitable), the member and the free form give the
 //   synchronous call's bytes, and a second call restores the plaintext; with deferred, launched
 //   later, the same bytes.
+// - deferred_from_key: with deferred, async_from_key, free and member, completes nothing before it
+//   is launched; then its object gives RFC 8439 section 2.4.2's keystream.
 // - never_inline: a callback's flag is unset when each form returns and set after the context
 //   runs.
 // - refusals: counter_overflow and invalid_nonce_size complete with the data untouched, member and
@@ -225,6 +227,46 @@ void deferred_case(asio::io_context& context) {
     }
 }
 
+// deferred: async_from_key, free and static member, completes nothing before it is launched, and
+// the object it then gives is the sunscreen's.
+template <class Cipher>
+void deferred_from_key_case(asio::io_context& context) {
+    auto const key = from_hex(sunscreen_key);
+    auto const nonce = from_hex(sunscreen_nonce);
+    for (bool const member : {false, true}) {
+        made_completion<Cipher> made;
+        auto const keep = [&made](boost::system::error_code code, Cipher value) {
+            ++made.calls;
+            made.code = code;
+            made.value.emplace(std::move(value));
+        };
+        if (member) {
+            auto operation = Cipher::async_from_key(context.get_executor(), key, asio::deferred);
+            context.restart();
+            context.run();  // lint-run: the test's event loop
+            BOOST_TEST_EQ(made.calls, 0);
+            std::move(operation)(keep);
+        } else {
+            auto operation =
+                crypto::async_from_key<Cipher>(context.get_executor(), key, asio::deferred);
+            context.restart();
+            context.run();  // lint-run: the test's event loop
+            BOOST_TEST_EQ(made.calls, 0);
+            std::move(operation)(keep);
+        }
+        BOOST_TEST_EQ(made.calls, 0);
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(made.calls, 1);
+        BOOST_TEST(!made.code);
+        if (BOOST_TEST(made.value.has_value())) {
+            auto data = from_hex(sunscreen_plaintext);
+            BOOST_TEST(made.value->apply_keystream(nonce, data, sunscreen_counter).has_value());
+            BOOST_TEST_EQ(to_hex(data), sunscreen_ciphertext);
+        }
+    }
+}
+
 // A flag a callback sets: unset when the initiating call returns, set once the context runs.
 template <class Start>
 void check_never_inline(asio::io_context& context, Start start) {
@@ -295,6 +337,7 @@ void every_case(asio::io_context& context) {
     from_key_case<Cipher>(context);
     run_coroutine(context, apply_round_trip<Cipher>());
     deferred_case<Cipher>(context);
+    deferred_from_key_case<Cipher>(context);
     never_inline_case<Cipher>(context);
     refusals_case<Cipher>(context);
 }

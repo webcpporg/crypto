@@ -232,6 +232,16 @@
 |`+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+chacha20_nip44_sodium+`
 
 |`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
+|BearSSL
+|native, wasip2, wasip3, emscripten
+|`+timing_coverage_bearssl+`
+
+|`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+timing_coverage_openssl+`
+
+|`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+stream_cipher_concepts+`, `+stream_cipher_shape+`, `+timing_coverage_sodium+`
@@ -552,10 +562,10 @@ The same, by target: the backends each operation runs on.
 |BearSSL, libsodium
 
 |`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
-|libsodium
-|libsodium
-|libsodium
-|libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, libsodium
 
 |`+authenticators::poly1305+`
 |libsodium

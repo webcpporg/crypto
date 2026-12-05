@@ -13,6 +13,16 @@ The backends of `+unauthenticated_encryption::stream_cipher+`, `+unauthenticated
 |===
 |Backend |Jamfile |Header |Targets
 
+|BearSSL
+|`+/third_party//bearssl+`
+|`+<webcpp/crypto/backends/bearssl.hpp>+`
+|native, wasip2, wasip3, emscripten (tested by `+timing_coverage_bearssl+`)
+
+|OpenSSL
+|`+/webcpp/crypto//openssl+`
+|`+<webcpp/crypto/backends/openssl.hpp>+`
+|native, wasip2, wasip3 (tested by `+timing_coverage_openssl+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+
 |libsodium
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`

@@ -13,7 +13,7 @@
 // release build, one case of 2^30 + 64 bytes, past OpenSSL's piece of 2^30 (Review Focus 4).
 // agreement_chacha20_portable_test.cpp compiles this source again with
 // WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE defined, so that both of BearSSL's code paths meet the
-// others'.
+// others'; each program first checks that BearSSL runs the code the seam says.
 
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -28,6 +28,7 @@
 
 #include <boost/core/lightweight_test.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -46,6 +47,20 @@ using bearssl_cipher = crypto::ciphers::chacha20<crypto::backends::bearssl>;
 #ifdef WEBCPP_CRYPTO_HAS_OPENSSL
 using openssl_cipher = crypto::ciphers::chacha20<crypto::backends::openssl>;
 #endif
+
+/** Checks that BearSSL runs the code the seam selects. */
+void check_code_paths() {
+#ifdef WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE
+    // On every target the seam keeps the constant-time portable code.
+    BOOST_TEST(crypto::detail::bearssl_chacha20() == &br_chacha20_ct_run);
+#else
+    // Without it, SSE2's ChaCha20 where the CPU and the build have it.
+    br_chacha20_run const sse2 = br_chacha20_sse2_get();
+    BOOST_TEST(crypto::detail::bearssl_chacha20() ==
+               (sse2 != nullptr ? sse2 : &br_chacha20_ct_run));
+    std::printf("BearSSL's ChaCha20: %s\n", sse2 != nullptr ? "SSE2" : "ct");
+#endif
+}
 
 /** The reference's keystream XORed into `data`, from the block `counter`. */
 void reference_apply(std::span<std::uint8_t const> key, std::span<std::uint8_t const> nonce,
@@ -143,20 +158,52 @@ void agree(std::uint64_t seed) {
 #endif
 }
 
+#if !defined(__wasi__) && !defined(__EMSCRIPTEN__) && defined(NDEBUG)
+/** Applies `Cipher`'s keystream to `data`, in place; false when a call fails. */
+template <class Cipher>
+bool apply_in_place(std::span<std::uint8_t const> key, std::span<std::uint8_t const> nonce,
+                    std::uint32_t counter, std::span<std::uint8_t> data) {
+    auto made = Cipher::from_key(key);
+    return BOOST_TEST(made.has_value()) &&
+           BOOST_TEST(made->apply_keystream(nonce, data, counter).has_value());
+}
+#endif
+
 /**
  * Natively in a release build, one case of 2^30 + 64 bytes, larger than OpenSSL's piece: every
- * backend gives the same bytes.
+ * backend gives the same bytes. One buffer of the message's size, applied in place: libsodium's
+ * keystream, whose last block is the reference's; then each other backend's keystream over it
+ * and libsodium's again, which restore the message exactly when the keystreams are equal.
  */
 void agree_large() {
 #if !defined(__wasi__) && !defined(__EMSCRIPTEN__) && defined(NDEBUG)
     if constexpr (sizeof(std::size_t) == 8) {
+        constexpr std::uint8_t filler = 0x5a;
+        constexpr std::uint32_t counter = 3;
         std::vector<std::uint8_t> const key(32, 0x42);
         std::vector<std::uint8_t> const nonce(12, 0x24);
-        std::vector<std::uint8_t> const message((std::size_t{1} << 30U) + 64, 0x5a);
-        auto const from_sodium = applied<sodium_cipher>(key, nonce, 3, message);
-        BOOST_TEST(applied<bearssl_cipher>(key, nonce, 3, message) == from_sodium);
+        std::vector<std::uint8_t> data((std::size_t{1} << 30U) + 64, filler);
+        auto const restored = [&data] {
+            return std::ranges::all_of(data, [](std::uint8_t byte) { return byte == filler; });
+        };
+        if (!apply_in_place<sodium_cipher>(key, nonce, counter, data)) {
+            return;
+        }
+        auto const last_block = webcpp::test::reference_chacha20_block(
+            key, nonce, counter + static_cast<std::uint32_t>((data.size() - 64) / 64));
+        bool last_is_reference = true;
+        for (std::size_t i = 0; i < 64; ++i) {
+            last_is_reference =
+                last_is_reference &&
+                data[data.size() - 64 + i] == static_cast<std::uint8_t>(filler ^ last_block[i]);
+        }
+        BOOST_TEST(last_is_reference);
+        BOOST_TEST(apply_in_place<bearssl_cipher>(key, nonce, counter, data));
+        BOOST_TEST(restored());
 #ifdef WEBCPP_CRYPTO_HAS_OPENSSL
-        BOOST_TEST(applied<openssl_cipher>(key, nonce, 3, message) == from_sodium);
+        BOOST_TEST(apply_in_place<openssl_cipher>(key, nonce, counter, data));
+        BOOST_TEST(apply_in_place<sodium_cipher>(key, nonce, counter, data));
+        BOOST_TEST(restored());
 #endif
         std::printf("2^30 + 64 bytes: agree\n");
     }
@@ -168,6 +215,7 @@ void agree_large() {
 }  // namespace
 
 int main() {
+    check_code_paths();
     // A fixed seed, so that a failure repeats.
     agree(20261205);
     std::uint64_t const seed = std::random_device{}();

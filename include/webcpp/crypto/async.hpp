@@ -748,15 +748,16 @@ auto async_from_secret(Executor const& completion_executor,
  * `completion_executor`.
  *
  * The free form of `Cipher::async_from_key(completion_executor, key_bytes, completion_token)`,
- * which it calls.
+ * which it calls where the type has it.
  *
  * The key is read before the call returns on a synchronous backend, later on the browser's: it is
  * the caller's until the completion. On a backend that completes by itself only AES-GCM is
  * offered: any other type stops the build (design D6).
  *
  * @tparam Cipher A `secret_key_encryption::aead::cipher` (`ciphers::gcm<BlockCipher>`,
- * ChaCha20-Poly1305 and its forms), a `unauthenticated_encryption::stream_cipher` that has the
- * member `async_from_key` (`ciphers::basic_chacha20`) or a
+ * ChaCha20-Poly1305 and its forms), a `unauthenticated_encryption::stream_cipher`
+ * (`ciphers::basic_chacha20`; one without the member `async_from_key` has its synchronous
+ * `from_key` run when the operation is initiated, its result posted to `completion_executor`) or a
  * `secret_key_encryption::basic_secretbox`, on any backend that has it; a crypto_box is made by
  * `from_keys`, synchronously.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
@@ -782,12 +783,23 @@ auto async_from_key(Executor const& completion_executor, std::span<std::uint8_t 
     } else if constexpr (detail::refuses_async_stream_cipher_v<Cipher>) {
         detail::refuse_stream_cipher_on_asynchronous_backend<
             typename std::remove_cvref_t<Cipher>::backend_type>();
-    } else if constexpr (detail::refuses_async_aead_v<Cipher>) {
+    } else if constexpr ((secret_key_encryption::aead::cipher<Cipher> ||
+                          detail::is_secretbox_v<Cipher>) &&
+                         detail::refuses_async_aead_v<Cipher>) {
         detail::refuse_aead_on_asynchronous_backend<
             typename std::remove_cvref_t<Cipher>::backend_type>();
-    } else {
+    } else if constexpr (requires {
+                             Cipher::async_from_key(
+                                 completion_executor, key_bytes,
+                                 std::forward<CompletionToken>(completion_token));
+                         }) {
         return Cipher::async_from_key(completion_executor, key_bytes,
                                       std::forward<CompletionToken>(completion_token));
+    } else {
+        // A stream cipher without the member: its synchronous from_key, posted.
+        return detail::complete_by_post(
+            completion_executor, completion_token,
+            [key_bytes]() noexcept { return Cipher::from_key(key_bytes); });
     }
 }
 
@@ -1040,9 +1052,9 @@ namespace unauthenticated_encryption {
  * `completion_executor`.
  *
  * The free form of the member `keyed_cipher.async_apply_keystream`, which it calls with the
- * arguments after `keyed_cipher`. It names no backend and reads only the algorithm's
- * `counter_type` (owner decision 7), so that a stream cipher of another shape runs through it; on
- * a backend that completes by itself, ChaCha20's member stops the build (design D6).
+ * arguments after `keyed_cipher` where the type has it. It names no backend and reads only the
+ * algorithm's `counter_type` (owner decision 7), so that a stream cipher of another shape runs
+ * through it; on a backend that completes by itself, ChaCha20's member stops the build (design D6).
  *
  * `keyed_cipher` and the spans are the caller's until the completion: a synchronous backend reads
  * and writes them before the call returns. A guard's refusal (`invalid_state`,
@@ -1050,7 +1062,9 @@ namespace unauthenticated_encryption {
  * zeroes it, as `apply_keystream` does.
  *
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
- * @tparam Cipher A `stream_cipher` that has the member `async_apply_keystream`.
+ * @tparam Cipher A `stream_cipher`; one without the member `async_apply_keystream` has its
+ * synchronous `apply_keystream` run when the operation is initiated, its result posted to
+ * `completion_executor`.
  * @tparam CompletionToken Any completion token for the signature `completion_token` states.
  * @param completion_executor The executor the completion is posted to.
  * @param keyed_cipher The keyed object.
@@ -1067,9 +1081,22 @@ auto async_apply_keystream(Executor const& completion_executor, Cipher& keyed_ci
                            typename Cipher::counter_type initial_counter,
                            CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
-    return keyed_cipher.async_apply_keystream(completion_executor, nonce_bytes, data_bytes,
-                                              initial_counter,
-                                              std::forward<CompletionToken>(completion_token));
+    if constexpr (requires {
+                      keyed_cipher.async_apply_keystream(
+                          completion_executor, nonce_bytes, data_bytes, initial_counter,
+                          std::forward<CompletionToken>(completion_token));
+                  }) {
+        return keyed_cipher.async_apply_keystream(completion_executor, nonce_bytes, data_bytes,
+                                                  initial_counter,
+                                                  std::forward<CompletionToken>(completion_token));
+    } else {
+        // A stream cipher without the member: its synchronous apply_keystream, posted.
+        return detail::complete_by_post(
+            completion_executor, completion_token,
+            [&keyed_cipher, nonce_bytes, data_bytes, initial_counter]() noexcept {
+                return keyed_cipher.apply_keystream(nonce_bytes, data_bytes, initial_counter);
+            });
+    }
 }
 
 }  // namespace unauthenticated_encryption

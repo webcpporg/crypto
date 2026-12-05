@@ -85,7 +85,11 @@ namespace browser {
 */
 [[nodiscard]] inline std::uint32_t current_thread() noexcept {
     static std::atomic<std::uint32_t> next_thread{1};
-    thread_local std::uint32_t const thread = next_thread.fetch_add(1, std::memory_order_relaxed);
+    // Constant-initialized, so that no thread runs an initializer: drawn on the first call.
+    thread_local std::uint32_t thread = 0;
+    if (thread == 0) {
+        thread = next_thread.fetch_add(1, std::memory_order_relaxed);
+    }
     return thread;
 }
 

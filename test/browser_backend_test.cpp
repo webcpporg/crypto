@@ -31,8 +31,8 @@
 #include <webcpp/asio/cancellation_signal.hpp>
 #include <webcpp/asio/cancellation_type.hpp>
 #include <webcpp/asio/error.hpp>
-#include <webcpp/asio/io_context.hpp>
 #include <webcpp/asio/execution/outstanding_work.hpp>
+#include <webcpp/asio/io_context.hpp>
 #include <webcpp/asio/post.hpp>
 #include <webcpp/asio/prefer.hpp>
 #include <webcpp/asio/steady_timer.hpp>
@@ -274,7 +274,9 @@ void asynchronous_wait() {
 */
 void stray_releases() {
     auto const handle = settled::wait(browser::echo(5, browser::echo_mode::fulfil));
-    { settled::envelope const once(handle); }
+    {
+        settled::envelope const once(handle);
+    }
     webcpp_crypto_envelope_release(static_cast<int>(handle));
     webcpp_crypto_envelope_release(0x7ffffff0);
     BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
@@ -378,8 +380,9 @@ template <class Executor>
 completion echo_on(asio::io_context& context, Executor const& completion_executor, int value) {
     completion seen;
     settled::async_settle<std::uint32_t>(
-        completion_executor, [value] { return browser::echo(value, browser::echo_mode::fulfil, 1); },
-        finish_echo, [&seen](boost::system::error_code code, std::uint32_t result) {
+        completion_executor,
+        [value] { return browser::echo(value, browser::echo_mode::fulfil, 1); }, finish_echo,
+        [&seen](boost::system::error_code code, std::uint32_t result) {
             ++seen.calls;
             seen.code = code;
             seen.value = result;
@@ -401,7 +404,7 @@ void accepted_executors() {
     asio::io_context context;
     asio::any_io_executor const erased = context.get_executor();
     asio::any_io_executor const tracked =
-        asio::prefer(context.get_executor(), asio::execution::outstanding_work.tracked);
+        asio::prefer(context.get_executor(), asio::execution::outstanding_work_t::tracked);
     auto const erased_strand = asio::make_strand(erased);
     asio::any_io_executor const erased_over_strand = erased_strand;
     asio::any_io_executor const nested = asio::make_strand(
@@ -455,21 +458,59 @@ void error_table() {
     using dom = settled::dom_error;
     boost::system::error_code const not_supported =
         make_error_code(boost::system::errc::not_supported);
+
     struct row {
-        kind operation;
+        kind operation{};
         boost::system::error_code operation_error;
         boost::system::error_code data_error;
     };
+
     std::array const rows{
-        row{kind::seal, crypto::error::backend_failure, crypto::error::invalid_input_size},
-        row{kind::open, crypto::error::authentication_failed, crypto::error::invalid_input_size},
-        row{kind::sign, crypto::error::backend_failure, crypto::error::backend_failure},
-        row{kind::verify, crypto::error::invalid_signature, crypto::error::invalid_public_key},
-        row{kind::agree_x25519, crypto::error::weak_public_key, crypto::error::invalid_public_key},
-        row{kind::agree_p256, crypto::error::backend_failure, crypto::error::invalid_public_key},
-        row{kind::import_key, not_supported, crypto::error::invalid_key_size},
-        row{kind::import_secret, not_supported, crypto::error::invalid_secret_key},
-        row{kind::generate, not_supported, crypto::error::backend_failure},
+        row{
+            .operation = kind::seal,
+            .operation_error = crypto::error::backend_failure,
+            .data_error = crypto::error::invalid_input_size,
+        },
+        row{
+            .operation = kind::open,
+            .operation_error = crypto::error::authentication_failed,
+            .data_error = crypto::error::invalid_input_size,
+        },
+        row{
+            .operation = kind::sign,
+            .operation_error = crypto::error::backend_failure,
+            .data_error = crypto::error::backend_failure,
+        },
+        row{
+            .operation = kind::verify,
+            .operation_error = crypto::error::invalid_signature,
+            .data_error = crypto::error::invalid_public_key,
+        },
+        row{
+            .operation = kind::agree_x25519,
+            .operation_error = crypto::error::weak_public_key,
+            .data_error = crypto::error::invalid_public_key,
+        },
+        row{
+            .operation = kind::agree_p256,
+            .operation_error = crypto::error::backend_failure,
+            .data_error = crypto::error::invalid_public_key,
+        },
+        row{
+            .operation = kind::import_key,
+            .operation_error = not_supported,
+            .data_error = crypto::error::invalid_key_size,
+        },
+        row{
+            .operation = kind::import_secret,
+            .operation_error = not_supported,
+            .data_error = crypto::error::invalid_secret_key,
+        },
+        row{
+            .operation = kind::generate,
+            .operation_error = not_supported,
+            .data_error = crypto::error::backend_failure,
+        },
     };
     for (auto const& each : rows) {
         BOOST_TEST(settled::map_error(each.operation, dom::operation) == each.operation_error);

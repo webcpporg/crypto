@@ -96,7 +96,7 @@ EMSCRIPTEN_KEEPALIVE int allowed_from_event() {
 #ifdef WEBCPP_TEST_CRYPTO_MAIN_ARGUMENTS
 // main with its parameters (review 1 fix N1): Emscripten's callMain allocates argv on the stack
 // through an export before it calls main.
-int main(int argc, char** argv) {
+int main(int argc, char const* const* argv) {
     BOOST_TEST_GE(argc, 1);
     BOOST_TEST(argv != nullptr);
 #else

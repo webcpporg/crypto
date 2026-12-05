@@ -888,6 +888,43 @@ crypto-run stream_cipher_shape : stream_cipher_shape_test.cpp : <library>/webcpp
 crypto-run poly1305_sodium : poly1305_sodium_test.cpp : <library>/third_party//sodium ;
 crypto-run authenticator_concepts : authenticator_concepts_test.cpp
   : <library>/third_party//sodium ;
+# Poly1305 on OpenSSL, on native, wasip2 and wasip3: every check of
+# support/authenticator_checks.hpp; natively again with
+# WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE and the adapter not installed, where
+# every form gives memory_functions_not_installed, never authentication_failed.
+crypto-run poly1305_openssl : poly1305_openssl_test.cpp : <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run poly1305_openssl_memory_resource : poly1305_openssl_test.cpp
+  : <library>/webcpp/crypto//openssl <define>WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE
+  : native ;
+# libsodium and OpenSSL against each other and the test's reference on 2000
+# random keys and messages; on Emscripten, which has no OpenSSL, libsodium
+# against the reference.
+crypto-run agreement_poly1305 : agreement_poly1305_test.cpp
+  : <library>/third_party//sodium <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run agreement_poly1305_emscripten : agreement_poly1305_test.cpp
+  : <library>/third_party//sodium : emscripten ;
+# RFC 8439's AEAD composed from the raw ChaCha20 and Poly1305 against each
+# backend's ChaCha20-Poly1305 (design D17): the 18 combinations of libsodium,
+# BearSSL and OpenSSL on native, wasip2 and wasip3; on Emscripten, which has no
+# OpenSSL, the 4 of libsodium and BearSSL. One program links every backend, a
+# cross-backend test, as the agreement tests are.
+crypto-run composition_rfc8439 : composition_rfc8439_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run composition_rfc8439_emscripten : composition_rfc8439_emscripten_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl : emscripten ;
+# Poly1305's asynchronous forms, static and free, on libsodium, every target,
+# and on OpenSSL, on native, wasip2 and wasip3: the synchronous tag and errors,
+# use_awaitable, deferred, never inline, an error's tag zeroed.
+crypto-run async_authenticator : async_authenticator_test.cpp
+  : <library>/third_party//sodium <library>/webcpp/asio//asio ;
+crypto-run async_authenticator_openssl : async_authenticator_test.cpp
+  : <library>/third_party//sodium <library>/webcpp/crypto//openssl <library>/webcpp/asio//asio
+    <define>WEBCPP_TEST_ASYNC_AUTHENTICATOR_OPENSSL
+  : native wasip2 wasip3 ;
 
 # ChaCha20 on BearSSL, on every target, its portable code through the seam
 # too, and on OpenSSL, on native, wasip2 and wasip3: every check of

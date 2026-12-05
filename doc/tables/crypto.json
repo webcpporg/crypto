@@ -650,7 +650,7 @@
         {
             "id": "poly1305",
             "family": "poly1305",
-            "functions": ["authenticate", "verify"],
+            "functions": ["authenticate", "verify", "async_authenticate", "async_verify"],
             "namespace": "single_use_key_authentication",
             "api": "authenticators::poly1305",
             "header": "<webcpp/crypto/authenticators/poly1305.hpp>",
@@ -659,7 +659,12 @@
             "default": "`poly1305<>` names the default backend.",
             "backends": {
                 "sodium": {"tests": ["poly1305_sodium", "authenticator_concepts", "allocation_sodium",
-                                     "timing_coverage_sodium"]},
+                                     "timing_coverage_sodium", "agreement_poly1305",
+                                     "agreement_poly1305_emscripten", "composition_rfc8439",
+                                     "composition_rfc8439_emscripten"]},
+                "openssl": {"tests": ["poly1305_openssl", "poly1305_openssl_memory_resource",
+                                      "allocation_openssl", "timing_coverage_openssl",
+                                      "agreement_poly1305", "composition_rfc8439"]},
                 "bearssl": {"refused": "poly1305_on_bearssl"},
                 "ctaes": {"refused": "poly1305_on_ctaes"}
             }
@@ -673,7 +678,22 @@
             "what": "The single-use key authenticator's contract: the concept `single_use_key_authenticator`, which reads the algorithm's key and tag sizes, its tag type and its static `authenticate` and `verify`, and their free forms `authenticate<A>(key, message)` and `verify<A>(key, message, tag)`, which call them; a key that authenticates one message and never a second.",
             "section": "crypto-single-use-key-authentication",
             "backends": {
-                "sodium": {"tests": ["authenticator_concepts", "poly1305_sodium", "timing_coverage_sodium"]}
+                "sodium": {"tests": ["authenticator_concepts", "poly1305_sodium", "timing_coverage_sodium"]},
+                "openssl": {"tests": ["poly1305_openssl", "timing_coverage_openssl"]}
+            }
+        },
+        {
+            "id": "async_single_use_key_authenticator",
+            "free": true,
+            "functions": ["async_authenticate", "async_verify"],
+            "namespace": "single_use_key_authentication",
+            "api": "single_use_key_authentication::async_authenticate, single_use_key_authentication::async_verify",
+            "header": "<webcpp/crypto/async.hpp>",
+            "what": "The asynchronous tag and verification of a single-use key authenticator, Poly1305, on a native backend, the free forms of the static `async_authenticate` and `async_verify`, which they call, each completing through a post to the executor the call gives, with any Asio completion token; WebCrypto has no Poly1305, and no form runs on the browser's backend.",
+            "section": "crypto-async",
+            "backends": {
+                "sodium": {"tests": ["async_authenticator", "timing_coverage_sodium"]},
+                "openssl": {"tests": ["async_authenticator_openssl", "timing_coverage_openssl"]}
             }
         },
         {
@@ -1118,7 +1138,8 @@
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["poly1305_sodium", "default_backend_none_linked"], "why": "ChaCha20's and ChaCha20-Poly1305's default, so that a program composing them links one library ({libsodium-onetimeauth})"}
             ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}},
+                "openssl": {"targets": "all"}
             }
         },
         {
@@ -1535,12 +1556,18 @@
         "chacha20_default_not_linked": "ChaCha20's default is libsodium on every target: add the family's alias, `/webcpp/crypto//chacha20-default`, which links `/third_party//sodium`, or name another backend in the type, as `chacha20<backends::bearssl>`.",
         "chacha20_header_not_included": "Include the backend's header the message names, as `<webcpp/crypto/backends/bearssl.hpp>`, and add its library, as `/third_party//bearssl`.",
         "apply_keystream_not_a_stream_cipher": "Give `unauthenticated_encryption::apply_keystream` a stream cipher, `ciphers::chacha20`; an AEAD seals and opens through `secret_key_encryption::aead::seal` and `aead::open`.",
-        "poly1305_unknown_backend": "Name a backend of `webcpp::crypto::backends` that has Poly1305, as `backends::sodium`, or leave the backend out for the family's default: `poly1305<>`.",
+        "poly1305_unknown_backend": "Name a backend of `webcpp::crypto::backends` that has Poly1305, as `backends::sodium` or `backends::openssl`, or leave the backend out for the family's default: `poly1305<>`.",
         "poly1305_on_bearssl": "Name a backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library: BearSSL's Poly1305 is inside its ChaCha20-Poly1305 alone, which derives the key itself.",
         "poly1305_on_ctaes": "Name a backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library.",
-        "poly1305_default_not_linked": "Poly1305's default is libsodium on every target: add the family's alias, `/webcpp/crypto//poly1305-default`, which links `/third_party//sodium`.",
+        "poly1305_default_not_linked": "Poly1305's default is libsodium on every target: add the family's alias, `/webcpp/crypto//poly1305-default`, which links `/third_party//sodium`, or name another backend in the type, as `poly1305<backends::openssl>`.",
         "authenticate_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::authenticate` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by `webcpp::hash`'s HMAC.",
         "from_key_poly1305": "Poly1305 has no object and no `from_key`: call `authenticators::poly1305<>::authenticate(key, message)`, or `single_use_key_authentication::authenticate<authenticators::poly1305<>>(key, message)`, with a fresh key for each message.",
+        "poly1305_header_not_included": "Include the backend's header the message names, as `<webcpp/crypto/backends/openssl.hpp>`, and add its library, as `/webcpp/crypto//openssl`.",
+        "authenticate_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for Poly1305: WebCrypto has no Poly1305, so neither its `authenticate`, static or free, nor its asynchronous forms run on the browser's backend.",
+        "verify_poly1305_asynchronous_backend": "As `authenticate_asynchronous_backend`: name a native backend, such as `backends::sodium`, for Poly1305's `verify`, static or free.",
+        "async_authenticate_asynchronous_backend": "As `authenticate_asynchronous_backend`: name a native backend, such as `backends::sodium`, for Poly1305's `async_authenticate`, static or free.",
+        "async_verify_asynchronous_backend": "As `authenticate_asynchronous_backend`: name a native backend, such as `backends::sodium`, for Poly1305's `async_verify`, static or free.",
+        "async_authenticate_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::async_authenticate` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by `webcpp::hash`'s HMAC, asynchronously by `webcpp::hash::async_hmac`.",
         "x25519_constructions_other_backend": "Name a backend that has X25519 as well, as libsodium, the default of crypto_kx, the boxes and the sealed box on every target: each takes an X25519 key pair of its own backend.",
         "box_not_a_family": "Name `families::box_xsalsa20poly1305` or `families::box_xchacha20poly1305`, or use `public_key_encryption::box` or `public_key_encryption::box_xchacha20poly1305`.",
         "aead_not_a_family": "Name one of the three ChaCha20-Poly1305 families; AES-GCM is `ciphers::gcm`, as in `aes256_gcm`, and a secret box `secret_key_encryption::basic_secretbox`, as in `secret_key_encryption::secretbox<>`.",

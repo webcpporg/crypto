@@ -36,7 +36,7 @@
 |none: a contract, not an algorithm
 
 |Constant time, measured
-|libsodium: native, Valgrind's memcheck (Linux) and MemorySanitizer (Linux, clang), nothing found; not measured yet on wasip2, wasip3, emscripten (<<crypto-backends-constant-time>>)
+|libsodium: native, Valgrind's memcheck (Linux) and MemorySanitizer (Linux, clang), nothing found; not measured yet on wasip2, wasip3, emscripten. OpenSSL: not measured yet (<<crypto-backends-constant-time>>)
 |none: a contract, not an algorithm
 
 |Standards and sources

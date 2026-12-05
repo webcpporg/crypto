@@ -18,6 +18,11 @@ The backends of `+authenticators::poly1305+`, from the test programs that run it
 |`+<webcpp/crypto/backends/bearssl.hpp>+`
 |refused at compile time (`+poly1305_on_bearssl+`)
 
+|OpenSSL
+|`+/webcpp/crypto//openssl+`
+|`+<webcpp/crypto/backends/openssl.hpp>+`
+|native, wasip2, wasip3 (tested by `+poly1305_openssl+`, `+poly1305_openssl_memory_resource+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_poly1305+`, `+composition_rfc8439+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+
 |ctaes
 |`+/third_party//ctaes+`
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
@@ -26,7 +31,7 @@ The backends of `+authenticators::poly1305+`, from the test programs that run it
 |libsodium
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
-|native, wasip2, wasip3, emscripten (tested by `+poly1305_sodium+`, `+authenticator_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`)
+|native, wasip2, wasip3, emscripten (tested by `+poly1305_sodium+`, `+authenticator_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_poly1305+`, `+agreement_poly1305_emscripten+`, `+composition_rfc8439+`, `+composition_rfc8439_emscripten+`)
 |===
 
 `+poly1305<>+` names the default backend. The default per target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

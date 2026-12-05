@@ -13,6 +13,11 @@ The backends of `+single_use_key_authentication::single_use_key_authenticator+`,
 |===
 |Backend |Jamfile |Header |Targets
 
+|OpenSSL
+|`+/webcpp/crypto//openssl+`
+|`+<webcpp/crypto/backends/openssl.hpp>+`
+|native, wasip2, wasip3 (tested by `+poly1305_openssl+`, `+timing_coverage_openssl+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+
 |libsodium
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`

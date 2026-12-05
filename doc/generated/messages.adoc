@@ -103,6 +103,18 @@ The fix: As `+agree_free_wrong_peer+`: give `+async_agree+` the peer's typed pub
 
 The fix: As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for ChaCha20's `+async_apply_keystream+`, free or member.
 
+|`+async_authenticate_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+
+The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+async_authenticate+`, static or free.
+
+|`+async_authenticate_not_a_single_use_key_authenticator+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: single_use_key_authentication::async_authenticate takes a single-use key authenticator (authenticators::poly1305); a reusable key's MAC is webcpp::hash::async_hmac (HMAC).+`
+
+The fix: Give `+single_use_key_authentication::async_authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
+
 |`+async_from_key_chacha20_asynchronous_backend+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
@@ -221,6 +233,12 @@ The fix: Call the key pair's own signing function: secp256k1 is not in WebCrypto
 
 The fix: As `+sign_x25519+`: give `+async_sign+` an Ed25519 key pair, which signs; an X25519 key pair agrees, with `+async_agree+`.
 
+|`+async_verify_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+
+The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+async_verify+`, static or free.
+
 |`+async_verify_eddsa_bytes_key+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
@@ -262,6 +280,12 @@ The fix: As `+verify_without_policy+`: `+async_verify(executor, crypto::signing_
 |`+webcpp::crypto: async_verify takes crypto::signing_schemes::eddsa or crypto::signing_schemes::eddsa_prehashed with a curves::ed25519::public_key or crypto::signing_schemes::ecdsa_sha256 with a curves::p256::basic_public_key, the algorithms WebCrypto has: call crypto::verify for the others.+`
 
 The fix: Call `+crypto::verify+` for a key the asynchronous family lacks (secp256k1's, Schnorr's x-only key): `+async_verify+` has a `+curves::ed25519::public_key+` with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+` and a `+curves::p256::basic_public_key+` with `+crypto::signing_schemes::ecdsa_sha256+`.
+
+|`+authenticate_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+
+The fix: Name a native backend, such as `+backends::sodium+`, for Poly1305: WebCrypto has no Poly1305, so neither its `+authenticate+`, static or free, nor its asynchronous forms run on the browser's backend.
 
 |`+authenticate_not_a_single_use_key_authenticator+`
 |native, wasip2, wasip3
@@ -835,27 +859,33 @@ The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that
 
 |`+poly1305_default_not_linked+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: Poly1305's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//poly1305-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//poly1305-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+|`+webcpp::crypto: Poly1305's default backend on this target is libsodium, which is not linked. Add /webcpp/crypto//poly1305-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//poly1305-default ; or name another backend in the type, as in authenticators::poly1305<backends::openssl>. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
-The fix: Poly1305's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//poly1305-default+`, which links `+/third_party//sodium+`.
+The fix: Poly1305's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//poly1305-default+`, which links `+/third_party//sodium+`, or name another backend in the type, as `+poly1305<backends::openssl>+`.
+
+|`+poly1305_header_not_included+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: openssl's Poly1305 is in <webcpp/crypto/backends/openssl.hpp>, which the program does not include. Include it, and add /webcpp/crypto//openssl to the program's Jamfile.+`
+
+The fix: Include the backend's header the message names, as `+<webcpp/crypto/backends/openssl.hpp>+`, and add its library, as `+/webcpp/crypto//openssl+`.
 
 |`+poly1305_on_bearssl+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: bearssl has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+|`+webcpp::crypto: bearssl has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library: BearSSL's Poly1305 is inside its ChaCha20-Poly1305 alone, which derives the key itself.
 
 |`+poly1305_on_ctaes+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: ctaes has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+|`+webcpp::crypto: ctaes has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library.
 
 |`+poly1305_unknown_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: Poly1305 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+|`+webcpp::crypto: Poly1305 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
-The fix: Name a backend of `+webcpp::crypto::backends+` that has Poly1305, as `+backends::sodium+`, or leave the backend out for the family's default: `+poly1305<>+`.
+The fix: Name a backend of `+webcpp::crypto::backends+` that has Poly1305, as `+backends::sodium+` or `+backends::openssl+`, or leave the backend out for the family's default: `+poly1305<>+`.
 
 |`+prehashed_dynamic+`
 |native, wasip2, wasip3
@@ -1276,6 +1306,12 @@ The fix: Verify P-256's ECDSA under `+crypto::verification_policies::low_s_only+
 |`+webcpp::crypto: verify: a P-256 key verifies a curves::p256::ecdsa_signature: make one from 64 bytes with curves::p256::ecdsa_signature::from_bytes.+`
 
 The fix: Give a P-256 key a `+curves::p256::ecdsa_signature+`, made from the 64 bytes received with `+curves::p256::ecdsa_signature::from_bytes+`; a secp256k1 signature verifies with a `+curves::secp256k1::public_key+`.
+
+|`+verify_poly1305_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+
+The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+verify+`, static or free.
 
 |`+verify_schnorr_any_s+`
 |native, wasip2, wasip3
@@ -2050,6 +2086,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for ChaCha20's `+async_apply_keystream+`, free or member.
 
+|`+async_authenticate_asynchronous_backend+`
+|the compile
+|As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+async_authenticate+`, static or free.
+
+|`+async_authenticate_not_an_authenticator+`
+|the compile
+|Give `+single_use_key_authentication::async_authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
+
 |`+async_from_key_chacha20_async_bk+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for `+async_from_key+`: WebCrypto has no ChaCha20, so no form of the raw stream cipher runs on the browser's backend.
@@ -2126,6 +2170,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |As `+sign_x25519+`: give `+async_sign+` an Ed25519 key pair, which signs; an X25519 key pair agrees, with `+async_agree+`.
 
+|`+async_verify_asynchronous_backend+`
+|the compile
+|As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+async_verify+`, static or free.
+
 |`+async_verify_ed25519ph_on_async_backend+`
 |the compile
 |As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::signing_schemes::eddsa_prehashed+`, free and member, runs on a native backend.
@@ -2153,6 +2201,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+async_verify_wrong_key+`
 |the compile
 |Call `+crypto::verify+` for a key the asynchronous family lacks (secp256k1's, Schnorr's x-only key): `+async_verify+` has a `+curves::ed25519::public_key+` with `+crypto::signing_schemes::eddsa+` or `+crypto::signing_schemes::eddsa_prehashed+` and a `+curves::p256::basic_public_key+` with `+crypto::signing_schemes::ecdsa_sha256+`.
+
+|`+authenticate_asynchronous_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for Poly1305: WebCrypto has no Poly1305, so neither its `+authenticate+`, static or free, nor its asynchronous forms run on the browser's backend.
 
 |`+authenticate_not_an_authenticator+`
 |the compile
@@ -2560,7 +2612,11 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+poly1305_default_not_linked+`
 |the compile
-|Poly1305's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//poly1305-default+`, which links `+/third_party//sodium+`.
+|Poly1305's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//poly1305-default+`, which links `+/third_party//sodium+`, or name another backend in the type, as `+poly1305<backends::openssl>+`.
+
+|`+poly1305_header_not_included+`
+|the compile
+|Include the backend's header the message names, as `+<webcpp/crypto/backends/openssl.hpp>+`, and add its library, as `+/webcpp/crypto//openssl+`.
 
 |`+poly1305_on_bearssl+`
 |the compile
@@ -2572,7 +2628,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+poly1305_unknown_backend+`
 |the compile
-|Name a backend of `+webcpp::crypto::backends+` that has Poly1305, as `+backends::sodium+`, or leave the backend out for the family's default: `+poly1305<>+`.
+|Name a backend of `+webcpp::crypto::backends+` that has Poly1305, as `+backends::sodium+` or `+backends::openssl+`, or leave the backend out for the family's default: `+poly1305<>+`.
 
 |`+prehashed_dynamic+`
 |the compile
@@ -2825,6 +2881,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+verify_p256_secp256k1_signature+`
 |the compile
 |Give a P-256 key a `+curves::p256::ecdsa_signature+`, made from the 64 bytes received with `+curves::p256::ecdsa_signature::from_bytes+`; a secp256k1 signature verifies with a `+curves::secp256k1::public_key+`.
+
+|`+verify_poly1305_asynchronous_backend+`
+|the compile
+|As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+verify+`, static or free.
 
 |`+verify_schnorr_any_s+`
 |the compile

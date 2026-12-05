@@ -10,7 +10,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/authenticators/poly1305.hpp:* {{webcpp::crypto: Poly1305 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).}}
+// expected-error@webcpp/crypto/authenticators/poly1305.hpp:* {{webcpp::crypto: Poly1305 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).}}
 // clang-format on
 
 #include <webcpp/crypto/authenticators/poly1305.hpp>

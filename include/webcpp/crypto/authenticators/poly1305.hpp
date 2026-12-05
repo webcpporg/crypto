@@ -17,10 +17,10 @@
  an attacker forge others. A protocol derives the key for each message, as ChaCha20-Poly1305 does
  from its nonce; a key used for many messages takes `webcpp::hash`'s HMAC.
 
- The backend is the family's default, libsodium on every target, unless the type names another;
- this header includes the default's header when the program links it (`default_backend_t`). A
- program that uses the default without linking it stops where it calls it, with the Jamfile line
- that links it.
+ The backend is the family's default, libsodium on every target, unless the type names another,
+ as OpenSSL on native, wasip2 and wasip3, whose header the program includes; this header includes
+ the default's header when the program links it (`default_backend_t`). A program that uses the
+ default without linking it stops where it calls it, with the Jamfile line that links it.
 
  On Emscripten, every function on libsodium may return `entropy_unavailable`, or
  `errc::not_supported` where there is no generator, while libsodium is not yet initialised and

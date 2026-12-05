@@ -9,12 +9,12 @@
 // and authenticators::poly1305, and the free crypto::from_key, secret_key_encryption::aead::seal,
 // secret_key_encryption::aead::open, unauthenticated_encryption::apply_keystream,
 // single_use_key_authentication::authenticate and single_use_key_authentication::verify that call
-// theirs, called once with valid input and once with input refused before the backend is
-// reached, must enter a guard and leave the thread's DIT as it found it. Each backend's
-// timing_coverage_<backend>_test.cpp calls these on the algorithms it builds; a test includes
-// support/timing_seam.hpp before any webcpp header, then this one. covered and uncovered count
-// crypto's own guards, timing_entries (support/timing_seam.hpp), so that a guard of hash's or of
-// secure's a call enters inside crypto's is not taken for crypto's.
+// theirs, and their asynchronous forms, called once with valid input and once with input refused
+// before the backend is reached, must enter a guard and leave the thread's DIT as it found it. Each
+// backend's timing_coverage_<backend>_test.cpp calls these on the algorithms it builds; a test
+// includes support/timing_seam.hpp before any webcpp header, then this one. covered and uncovered
+// count crypto's own guards, timing_entries (support/timing_seam.hpp), so that a guard of hash's or
+// of secure's a call enters inside crypto's is not taken for crypto's.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_TIMING_COVERAGE_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_TIMING_COVERAGE_HPP
@@ -1116,10 +1116,100 @@ void cover_stream_cipher(std::string const& family, std::string const& backend) 
 }
 
 /**
+ * A single-use key authenticator's asynchronous functions, the static `async_authenticate`, a key
+ * of the wrong size included, and the static `async_verify`, with a matching and a mismatching tag
+ * and a tag of the wrong size; then the free forms
+ * `single_use_key_authentication::async_authenticate` and `async_verify` that call them, the same
+ * calls; an `io_context` run after each call so that its completion is delivered. The first guard
+ * each enters is its own.
+ *
+ * @tparam Authenticator `authenticators::poly1305<Backend>`.
+ * @param family The family's name, as the public alias spells it.
+ * @param on ` on <backend>`, which ends each name.
+ */
+template <class Authenticator>
+void cover_async_single_use_key_authenticator(std::string const& family, std::string const& on) {
+    namespace single_use_key_authentication = webcpp::crypto::single_use_key_authentication;
+    webcpp::asio::io_context context;
+    auto const executor = context.get_executor();
+    auto const key = coverage_key<Authenticator::key_size>();
+    auto const short_key = std::span(key).first(Authenticator::key_size - 1);
+    std::array<std::uint8_t, 100> message{};
+    message.fill(0x2d);
+    auto const made = Authenticator::authenticate(key, message);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    auto const tag = *made;
+    auto mismatching = tag;
+    mismatching.data()[0] ^= 1U;
+    auto const short_tag = std::span(tag.data(), Authenticator::tag_size - 1);
+    int completions = 0;
+    async_completion_counter<> const counted{.completions = &completions};
+    auto const deliver = [&context] {
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+    };
+    std::string const member = "authenticators::" + family;
+    covered(family + "::async_authenticate" + on, member + "::async_authenticate", [&] {
+        Authenticator::async_authenticate(executor, key, message, counted);
+        deliver();
+    });
+    covered(family + "::async_authenticate with a short key" + on, member + "::async_authenticate",
+            [&] {
+                Authenticator::async_authenticate(executor, short_key, message, counted);
+                deliver();
+            });
+    covered(family + "::async_verify with a matching tag" + on, member + "::async_verify", [&] {
+        Authenticator::async_verify(executor, key, message, tag, counted);
+        deliver();
+    });
+    covered(family + "::async_verify with a mismatching tag" + on, member + "::async_verify", [&] {
+        Authenticator::async_verify(executor, key, message, mismatching, counted);
+        deliver();
+    });
+    covered(family + "::async_verify with a short tag" + on, member + "::async_verify", [&] {
+        Authenticator::async_verify(executor, key, message, short_tag, counted);
+        deliver();
+    });
+    std::string const free = "single_use_key_authentication::";
+    covered(family + " " + free + "async_authenticate" + on, free + "async_authenticate", [&] {
+        single_use_key_authentication::async_authenticate<Authenticator>(executor, key, message,
+                                                                         counted);
+        deliver();
+    });
+    covered(family + " " + free + "async_authenticate with a short key" + on,
+            free + "async_authenticate", [&] {
+                single_use_key_authentication::async_authenticate<Authenticator>(
+                    executor, short_key, message, counted);
+                deliver();
+            });
+    covered(family + " " + free + "async_verify with a matching tag" + on, free + "async_verify",
+            [&] {
+                single_use_key_authentication::async_verify<Authenticator>(executor, key, message,
+                                                                           tag, counted);
+                deliver();
+            });
+    covered(family + " " + free + "async_verify with a mismatching tag" + on, free + "async_verify",
+            [&] {
+                single_use_key_authentication::async_verify<Authenticator>(executor, key, message,
+                                                                           mismatching, counted);
+                deliver();
+            });
+    covered(family + " " + free + "async_verify with a short tag" + on, free + "async_verify", [&] {
+        single_use_key_authentication::async_verify<Authenticator>(executor, key, message,
+                                                                   short_tag, counted);
+        deliver();
+    });
+    BOOST_TEST_EQ(completions, 10);
+}
+
+/**
  * Every function of a single-use key authenticator (design D16): the static `authenticate`, a key
  * of the wrong size included, and the static `verify`, with a matching and a mismatching tag and a
  * tag of the wrong size; then the free forms `single_use_key_authentication::authenticate` and
- * `verify` that call them, the same calls. The first guard each enters is its own.
+ * `verify` that call them, the same calls; then their asynchronous forms
+ * (`cover_async_single_use_key_authenticator`). The first guard each enters is its own.
  *
  * @tparam Authenticator `authenticators::poly1305<Backend>`.
  * @param family The family's name, as the public alias spells it.
@@ -1186,6 +1276,7 @@ void cover_single_use_key_authenticator(std::string const& family, std::string c
             BOOST_TEST(single_use_key_authentication::verify<Authenticator>(key, message, short_tag)
                            .error() == webcpp::crypto::error::invalid_tag_size);
         });
+    cover_async_single_use_key_authenticator<Authenticator>(family, on);
 }
 
 }  // namespace webcpp::test

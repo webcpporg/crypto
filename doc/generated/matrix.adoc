@@ -252,6 +252,11 @@
 |`+poly1305_on_bearssl+`
 
 |`+authenticators::poly1305+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+poly1305_openssl+`, `+poly1305_openssl_memory_resource+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_poly1305+`, `+composition_rfc8439+`
+
+|`+authenticators::poly1305+`
 |ctaes
 |refused at compile time
 |`+poly1305_on_ctaes+`
@@ -259,12 +264,27 @@
 |`+authenticators::poly1305+`
 |libsodium
 |native, wasip2, wasip3, emscripten
-|`+poly1305_sodium+`, `+authenticator_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`
+|`+poly1305_sodium+`, `+authenticator_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_poly1305+`, `+agreement_poly1305_emscripten+`, `+composition_rfc8439+`, `+composition_rfc8439_emscripten+`
+
+|`+single_use_key_authentication::single_use_key_authenticator+`, `+single_use_key_authentication::authenticate+`, `+single_use_key_authentication::verify+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+poly1305_openssl+`, `+timing_coverage_openssl+`
 
 |`+single_use_key_authentication::single_use_key_authenticator+`, `+single_use_key_authentication::authenticate+`, `+single_use_key_authentication::verify+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+authenticator_concepts+`, `+poly1305_sodium+`, `+timing_coverage_sodium+`
+
+|`+single_use_key_authentication::async_authenticate+`, `+single_use_key_authentication::async_verify+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+async_authenticator_openssl+`, `+timing_coverage_openssl+`
+
+|`+single_use_key_authentication::async_authenticate+`, `+single_use_key_authentication::async_verify+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+async_authenticator+`, `+timing_coverage_sodium+`
 
 |`+secret_key_encryption::secretbox+`
 |libsodium
@@ -568,15 +588,21 @@ The same, by target: the backends each operation runs on.
 |BearSSL, libsodium
 
 |`+authenticators::poly1305+`
-|libsodium
-|libsodium
-|libsodium
+|OpenSSL, libsodium
+|OpenSSL, libsodium
+|OpenSSL, libsodium
 |libsodium
 
 |`+single_use_key_authentication::single_use_key_authenticator+`, `+single_use_key_authentication::authenticate+`, `+single_use_key_authentication::verify+`
+|OpenSSL, libsodium
+|OpenSSL, libsodium
+|OpenSSL, libsodium
 |libsodium
-|libsodium
-|libsodium
+
+|`+single_use_key_authentication::async_authenticate+`, `+single_use_key_authentication::async_verify+`
+|OpenSSL, libsodium
+|OpenSSL, libsodium
+|OpenSSL, libsodium
 |libsodium
 
 |`+secret_key_encryption::secretbox+`

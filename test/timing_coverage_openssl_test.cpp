@@ -21,9 +21,15 @@
 // - ChaCha20-Poly1305, aead: from_key, seal, open; the free crypto::from_key,
 //   secret_key_encryption::aead::seal and secret_key_encryption::aead::open; the asynchronous
 //   async_from_key, async_seal and async_open, member and free.
+// - ChaCha20, chacha20: from_key, apply_keystream, the free forms and the asynchronous forms.
+// - Poly1305, authenticators::poly1305: authenticate, a short key included, and verify, a matching,
+//   a mismatching and a short tag included; the free single_use_key_authentication::authenticate
+//   and verify; the asynchronous async_authenticate and async_verify, static and free, the same
+//   calls.
 
 #include "support/timing_seam.hpp"
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/backends/openssl.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/ciphers/chacha20.hpp>
@@ -40,7 +46,8 @@ namespace {
 namespace crypto = webcpp::crypto;
 using crypto::backends::openssl;
 
-// The ciphers: the AES block cipher, AES-GCM and ChaCha20-Poly1305.
+// The ciphers and the authenticator: the AES block cipher, AES-GCM, ChaCha20-Poly1305, ChaCha20
+// and Poly1305.
 void cover_ciphers() {
     webcpp::test::cover_aes<crypto::ciphers::aes128<openssl>>("aes128", "openssl");
     webcpp::test::cover_aes<crypto::ciphers::aes192<openssl>>("aes192", "openssl");
@@ -60,6 +67,8 @@ void cover_ciphers() {
     webcpp::test::cover_aead<crypto::ciphers::chacha20_poly1305<openssl>>("chacha20_poly1305",
                                                                           "openssl");
     webcpp::test::cover_stream_cipher<crypto::ciphers::chacha20<openssl>>("chacha20", "openssl");
+    webcpp::test::cover_single_use_key_authenticator<crypto::authenticators::poly1305<openssl>>(
+        "poly1305", "openssl");
 }
 
 }  // namespace

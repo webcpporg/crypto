@@ -34,6 +34,10 @@
      `async_from_key` and `unauthenticated_encryption::async_apply_keystream`, over
      `ciphers::basic_chacha20`; on a backend that completes by itself each stops the build, as
      its synchronous form does.
+   - Poly1305, RFC 8439's one-time authenticator, which WebCrypto lacks, on a native backend:
+     `single_use_key_authentication::async_authenticate` and `async_verify`, over
+     `authenticators::poly1305`'s static `authenticate` and `verify`; on a backend that completes
+     by itself each stops the build, as its synchronous form does.
    - Ed25519: `async_from_secret` (a key pair from its seed), `async_generate`,
      `async_sign(executor, key_pair, crypto::signing_schemes::eddsa, message, token)` and
      `async_verify(executor, crypto::signing_schemes::eddsa,
@@ -68,8 +72,10 @@
  `key_pair.async_sign(executor, scheme, input, token)`,
  `key_pair.async_agree(executor, peer, token)` (X25519, P-256),
  `public_key.async_verify(executor, scheme, policy, signature, input, token)`, every AEAD's
- and box's `aead.async_seal` and `aead.async_open`, and ChaCha20's
- `cipher.async_apply_keystream(executor, nonce, data, initial_counter, token)`. The classes declare
+ and box's `aead.async_seal` and `aead.async_open`, ChaCha20's
+ `cipher.async_apply_keystream(executor, nonce, data, initial_counter, token)`, and Poly1305's
+ static `A::async_authenticate(executor, key, message, token)` and
+ `A::async_verify(executor, key, message, tag, token)`, which have no object. The classes declare
  them and this header defines them, so that a curve's or a cipher's header never includes Asio; the
  free function calls the member, which runs the synchronous member, so that the four forms of an
  operation share their guards, refusals and errors.
@@ -113,6 +119,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/ciphers/aead.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/ciphers/stream_cipher.hpp>
@@ -129,6 +136,7 @@
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
 #include <webcpp/crypto/signing.hpp>
+#include <webcpp/crypto/single_use_key_authentication/authenticator.hpp>
 #include <webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>
 #include <webcpp/secure/secret.hpp>
 #include <webcpp/secure/timing_guard.hpp>
@@ -1101,6 +1109,133 @@ auto async_apply_keystream(Executor const& completion_executor, Cipher& keyed_ci
 
 }  // namespace unauthenticated_encryption
 
+namespace single_use_key_authentication {
+
+/**
+ * Authenticates a message under a key used for it alone, asynchronously:
+ * `Authenticator::authenticate(key_bytes, message_bytes)` run when the operation is initiated, its
+ * result posted to `completion_executor`.
+ *
+ * The free form of the static `Authenticator::async_authenticate`, which it calls where the type
+ * has it; a single-use key authenticator without it has its synchronous `authenticate` run and
+ * posted. On a backend that completes by itself Poly1305's member stops the build (design D15):
+ * WebCrypto has no Poly1305.
+ *
+ * The spans are the caller's until the completion: a synchronous backend reads them before the
+ * call returns.
+ *
+ * @tparam Authenticator A `single_use_key_authenticator`: `authenticators::poly1305<Backend>`.
+ * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
+ * @tparam CompletionToken Any completion token for the signature `completion_token` states.
+ * @param completion_executor The executor the completion is posted to.
+ * @param key_bytes The one-time key, the algorithm's `key_size` bytes, used for this message alone.
+ * @param message_bytes The message, of any length, empty included.
+ * @param completion_token The completion token, of signature
+ * `void(boost::system::error_code, typename Authenticator::result_type)`; on an error the zeroed
+ * tag (`invalid_key_size`, the backend's).
+ * @return What the completion token's `async_result` gives.
+ */
+template <single_use_key_authenticator Authenticator, class Executor, class CompletionToken>
+auto async_authenticate(Executor const& completion_executor,
+                        std::span<std::uint8_t const> key_bytes,
+                        std::span<std::uint8_t const> message_bytes,
+                        CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (requires {
+                      Authenticator::async_authenticate(
+                          completion_executor, key_bytes, message_bytes,
+                          std::forward<CompletionToken>(completion_token));
+                  }) {
+        return Authenticator::async_authenticate(completion_executor, key_bytes, message_bytes,
+                                                 std::forward<CompletionToken>(completion_token));
+    } else {
+        // An authenticator without the member: its synchronous authenticate, posted.
+        return detail::complete_by_post(
+            completion_executor, completion_token, [key_bytes, message_bytes]() noexcept {
+                return Authenticator::authenticate(key_bytes, message_bytes);
+            });
+    }
+}
+
+/**
+ * Verifies a message's tag under a key used for it alone, asynchronously:
+ * `Authenticator::verify(key_bytes, message_bytes, tag_bytes)` run when the operation is
+ * initiated, its result posted to `completion_executor`.
+ *
+ * The free form of the static `Authenticator::async_verify`, which it calls where the type has
+ * it; a single-use key authenticator without it has its synchronous `verify` run and posted. On a
+ * backend that completes by itself Poly1305's member stops the build (design D15).
+ *
+ * The spans are the caller's until the completion: a synchronous backend reads them before the
+ * call returns.
+ *
+ * @tparam Authenticator A `single_use_key_authenticator`: `authenticators::poly1305<Backend>`.
+ * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
+ * @tparam CompletionToken Any completion token for the signature `completion_token` states.
+ * @param completion_executor The executor the completion is posted to.
+ * @param key_bytes The one-time key, the algorithm's `key_size` bytes, used for this message alone.
+ * @param message_bytes The message, of any length, empty included.
+ * @param tag_bytes The tag to check, the algorithm's `tag_size` bytes.
+ * @param completion_token The completion token, of signature `void(boost::system::error_code)`
+ * (`invalid_key_size`, `invalid_tag_size`, `authentication_failed`, the backend's).
+ * @return What the completion token's `async_result` gives.
+ */
+template <single_use_key_authenticator Authenticator, class Executor, class CompletionToken>
+auto async_verify(Executor const& completion_executor, std::span<std::uint8_t const> key_bytes,
+                  std::span<std::uint8_t const> message_bytes,
+                  std::span<std::uint8_t const> tag_bytes, CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (requires {
+                      Authenticator::async_verify(completion_executor, key_bytes, message_bytes,
+                                                  tag_bytes,
+                                                  std::forward<CompletionToken>(completion_token));
+                  }) {
+        return Authenticator::async_verify(completion_executor, key_bytes, message_bytes, tag_bytes,
+                                           std::forward<CompletionToken>(completion_token));
+    } else {
+        // An authenticator without the member: its synchronous verify, posted.
+        return detail::complete_by_post(completion_executor, completion_token,
+                                        [key_bytes, message_bytes, tag_bytes]() noexcept {
+                                            return Authenticator::verify(key_bytes, message_bytes,
+                                                                         tag_bytes);
+                                        });
+    }
+}
+
+/**
+ * Refuses a type that is no single-use key authenticator, a `webcpp::hash` MAC or an AEAD among
+ * them, with one message that says what it takes.
+ *
+ * @tparam Authenticator The type given.
+ * @tparam Arguments The arguments' types.
+ */
+template <class Authenticator, class... Arguments>
+    requires(!single_use_key_authenticator<Authenticator>)
+void async_authenticate(Arguments&&... /*arguments*/) noexcept {
+    static_assert(detail::dependent_false<Authenticator>,
+                  "webcpp::crypto: single_use_key_authentication::async_authenticate takes a "
+                  "single-use key authenticator (authenticators::poly1305); a reusable key's MAC "
+                  "is webcpp::hash::async_hmac (HMAC).");
+}
+
+/**
+ * Refuses a type that is no single-use key authenticator, a `webcpp::hash` MAC or an AEAD among
+ * them, with one message that says what it takes.
+ *
+ * @tparam Authenticator The type given.
+ * @tparam Arguments The arguments' types.
+ */
+template <class Authenticator, class... Arguments>
+    requires(!single_use_key_authenticator<Authenticator>)
+void async_verify(Arguments&&... /*arguments*/) noexcept {
+    static_assert(detail::dependent_false<Authenticator>,
+                  "webcpp::crypto: single_use_key_authentication::async_verify takes a single-use "
+                  "key authenticator (authenticators::poly1305); a reusable key's MAC is "
+                  "webcpp::hash::async_hmac (HMAC).");
+}
+
+}  // namespace single_use_key_authentication
+
 /**
  * Signs with an Ed25519 or a P-256 key pair, asynchronously:
  * `key_pair.sign(signing_scheme, signing_input)` run when the operation is initiated, its result
@@ -1629,6 +1764,41 @@ auto ciphers::basic_chacha20<Family, Backend>::async_apply_keystream(
             [this, nonce_bytes, data_bytes, initial_counter]() noexcept {
                 return apply_keystream(nonce_bytes, data_bytes, initial_counter);
             });
+    }
+}
+
+template <class Backend>
+template <class Executor, class CompletionToken>
+auto authenticators::poly1305<Backend>::async_authenticate(
+    Executor const& completion_executor, std::span<std::uint8_t const> key_bytes,
+    std::span<std::uint8_t const> message_bytes, CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::asynchronous_backend_v<Backend>) {
+        detail::refuse_single_use_key_authenticator_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::complete_by_post(completion_executor, completion_token,
+                                        [key_bytes, message_bytes]() noexcept {
+                                            return poly1305::authenticate(key_bytes, message_bytes);
+                                        });
+    }
+}
+
+template <class Backend>
+template <class Executor, class CompletionToken>
+auto authenticators::poly1305<Backend>::async_verify(Executor const& completion_executor,
+                                                     std::span<std::uint8_t const> key_bytes,
+                                                     std::span<std::uint8_t const> message_bytes,
+                                                     std::span<std::uint8_t const> tag_bytes,
+                                                     CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::asynchronous_backend_v<Backend>) {
+        detail::refuse_single_use_key_authenticator_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::complete_by_post(completion_executor, completion_token,
+                                        [key_bytes, message_bytes, tag_bytes]() noexcept {
+                                            return poly1305::verify(key_bytes, message_bytes,
+                                                                    tag_bytes);
+                                        });
     }
 }
 

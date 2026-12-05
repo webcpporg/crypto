@@ -21,7 +21,8 @@
 //   unauthenticated_encryption::apply_keystream.
 // - Poly1305, authenticators::poly1305: authenticate, a short key included, and verify, a matching,
 //   a mismatching and a short tag included; the free single_use_key_authentication::authenticate
-//   and single_use_key_authentication::verify.
+//   and single_use_key_authentication::verify; the asynchronous async_authenticate and
+//   async_verify, static and free, the same calls.
 // - Both secret boxes, basic_secretbox: from_key, seal, open; the free crypto::from_key and the
 //   box forms secret_key_encryption::seal and secret_key_encryption::open; the asynchronous
 //   async_from_key, async_seal and async_open, member and free.

@@ -7,11 +7,13 @@
 /**
  The backend OpenSSL: OpenSSL 3.5.9 built from `third_party/libs/openssl` by
  `/webcpp/crypto//openssl`, static, on native, wasip2 and wasip3; never on Emscripten. It
- serves `ciphers::aes128/192/256<backends::openssl>`, `ciphers::gcm<...<backends::openssl>>` and
- `ciphers::chacha20_poly1305<backends::openssl>`. Its `from_key` allocates through OpenSSL's own
- functions, unless a native program sets `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`, which sends every
- allocation of OpenSSL's to `openssl_memory_resource()`. On MSVC, wasip2 and wasip3 OpenSSL is
- compiled without assembly: table-driven AES and 4-bit GHASH, no AES-NI, not constant time.
+ serves `ciphers::aes128/192/256<backends::openssl>`, `ciphers::gcm<...<backends::openssl>>`,
+ `ciphers::chacha20_poly1305<backends::openssl>`, `ciphers::chacha20<backends::openssl>` and
+ `authenticators::poly1305<backends::openssl>`. Its `from_key`, and each of Poly1305's calls, which
+ makes and frees its MAC context, allocate through OpenSSL's own functions, unless a native program
+ sets `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`, which sends every allocation of OpenSSL's to
+ `openssl_memory_resource()`. On MSVC, wasip2 and wasip3 OpenSSL is compiled without assembly:
+ table-driven AES and 4-bit GHASH, no AES-NI, not constant time.
  OpenSSL's default initialisation reads the configuration file of the directory it was
  configured with (`/etc/ssl/openssl.cnf`, when the machine has one), as any program of
  OpenSSL does; what it raises meanwhile is popped with the backend's mark.
@@ -268,9 +270,9 @@ inline bool openssl_defaults_installed() noexcept {
 namespace webcpp::crypto::detail {
 
 /**
- * The check every OpenSSL `from_key` runs first, before any call into OpenSSL that allocates:
- * with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`, `memory_functions_not_installed` unless the
- * adapter is installed; without it, nothing.
+ * The check every OpenSSL `from_key`, and Poly1305's engine in each call, runs first, before any
+ * call into OpenSSL that allocates: with `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`,
+ * `memory_functions_not_installed` unless the adapter is installed; without it, nothing.
  *
  * @return Nothing, or `memory_functions_not_installed`.
  */
@@ -775,6 +777,67 @@ struct stream_engine<families::chacha20, backends::openssl> {
     static void reset(state& engine_state) noexcept {
         EVP_CIPHER_CTX_free(engine_state.context);
         secure::erase_secret(std::span(&engine_state, 1));
+    }
+};
+
+/**
+ * RFC 8439's Poly1305 on OpenSSL, the MAC "POLY1305" fetched by name, one context per tag (design
+ * D14, R26): no object keeps a key, so each call fetches the MAC, makes a context, keys it, feeds
+ * it the message in one `EVP_MAC_update`, whose length is a `size_t` (no pieces), finalises the tag
+ * and frees what it made, `EVP_MAC_CTX_free` cleansing the key OpenSSL copied into the context. The
+ * context is allocated through OpenSSL's memory functions, never through `operator new`. The
+ * thread's error queue is left as it was found, through a mark set before the first call that can
+ * raise and popped on every path.
+ */
+template <>
+struct authenticator_engine<families::poly1305, backends::openssl> {
+    /**
+     * Writes the tag of `message_bytes` under `key_bytes`. An empty message, whose `data()` may be
+     * null, is passed as a pointer to a byte of the engine's own with length 0, as libsodium's
+     * engine passes it (R24).
+     *
+     * @param key_bytes The one-time key, 32 bytes.
+     * @param message_bytes The message, of any length.
+     * @param tag_bytes The tag's 16 bytes, written.
+     * @return Nothing; `memory_functions_not_installed` (with
+     * `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`, the adapter not installed);
+     * `errc::not_enough_memory` when `EVP_MAC_CTX_new` returns null; `backend_failure` when
+     * `EVP_MAC_fetch` returns null or a call of the context fails.
+     */
+    [[nodiscard]] static boost::system::result<void> authenticate(
+        std::span<std::uint8_t const, 32> key_bytes, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t, 16> tag_bytes) noexcept {
+        if (auto const memory_guard = openssl_memory_guard(); !memory_guard) {
+            return memory_guard.error();
+        }
+        ERR_set_mark();
+        EVP_MAC* const fetched_mac = EVP_MAC_fetch(nullptr, "POLY1305", nullptr);
+        if (fetched_mac == nullptr) {
+            ERR_pop_to_mark();
+            return error::backend_failure;
+        }
+        EVP_MAC_CTX* const mac_context = EVP_MAC_CTX_new(fetched_mac);
+        if (mac_context == nullptr) {
+            EVP_MAC_free(fetched_mac);
+            ERR_pop_to_mark();
+            return boost::system::errc::make_error_code(boost::system::errc::not_enough_memory);
+        }
+        static constexpr unsigned char empty_byte = 0;
+        unsigned char const* const message =
+            message_bytes.empty() ? &empty_byte : message_bytes.data();
+        std::size_t written_count = 0;
+        bool const tagged =
+            EVP_MAC_init(mac_context, key_bytes.data(), key_bytes.size(), nullptr) == 1 &&
+            EVP_MAC_update(mac_context, message, message_bytes.size()) == 1 &&
+            EVP_MAC_final(mac_context, tag_bytes.data(), &written_count, tag_bytes.size()) == 1 &&
+            written_count == tag_bytes.size();
+        EVP_MAC_CTX_free(mac_context);
+        EVP_MAC_free(fetched_mac);
+        ERR_pop_to_mark();
+        if (!tagged) {
+            return error::backend_failure;
+        }
+        return {};
     }
 };
 

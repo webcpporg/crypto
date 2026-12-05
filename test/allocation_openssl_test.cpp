@@ -11,8 +11,12 @@
 // allocator, of operator new, nor of the C library's allocator where the target lets a program
 // count it. OpenSSL's allocations are outside the user's allocator (the accepted departure); its
 // count is measured per target on OpenSSL 3.5.9 (native with assembly; MSVC, wasip2 and wasip3
-// without it).
+// without it). Poly1305, which has no object, makes and frees its MAC context in each call (R26):
+// its authenticate and verify (good and failed) allocate through OpenSSL's functions alone
+// (counted and printed), never through operator new, and the C library's allocator, where it is
+// counted, no more than OpenSSL's functions called it.
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/backends/openssl.hpp>
 #include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
@@ -56,6 +60,40 @@ void* counting_realloc(void* p, std::size_t size, char const* /*file*/, int /*li
 
 void counting_free(void* p, char const* /*file*/, int /*line*/) {
     WEBCPP_TEST_OPENSSL_C(free)(p);
+}
+
+/**
+ * Poly1305's authenticate and verify, good and failed: OpenSSL's functions allocate the MAC
+ * context, operator new never, and the C library, where it is counted, no more than OpenSSL's
+ * functions called it.
+ */
+void expect_poly1305_through_openssl_alone() {
+    using poly1305 = webcpp::crypto::authenticators::poly1305<webcpp::crypto::backends::openssl>;
+    std::array<std::uint8_t, 32> key{};
+    key.fill(3);
+    std::array<std::uint8_t, 1024> message{};
+    message.fill(9);
+    std::array<std::uint8_t, 16> const wrong_tag{};
+    std::size_t const own_before = openssl_allocations.load();
+    std::size_t const new_before = webcpp::test::counted_new.load();
+    std::size_t const c_before = webcpp::test::counted_c.load();
+    auto const tag = poly1305::authenticate(key, message);
+    bool const verified = tag.has_value() && poly1305::verify(key, message, *tag).has_value();
+    bool const refused = poly1305::verify(key, message, wrong_tag).error() ==
+                         webcpp::crypto::error::authentication_failed;
+    std::size_t const own_count = openssl_allocations.load() - own_before;
+    std::size_t const new_count = webcpp::test::counted_new.load() - new_before;
+    std::size_t const c_count = webcpp::test::counted_c.load() - c_before;
+    std::printf(
+        "Poly1305's authenticate and two verify: %zu allocations through OpenSSL's "
+        "functions\n",
+        own_count);
+    BOOST_TEST(tag.has_value());
+    BOOST_TEST(verified);
+    BOOST_TEST(refused);
+    BOOST_TEST_GT(own_count, 0U);
+    BOOST_TEST_EQ(new_count, 0U);
+    BOOST_TEST_LE(c_count, own_count);
 }
 
 }  // namespace
@@ -137,5 +175,6 @@ int main() {
     BOOST_TEST(streamed);
     BOOST_TEST_EQ(own_after, own_before);
     BOOST_TEST_EQ(after, before);
+    expect_poly1305_through_openssl_alone();
     return webcpp::test::exit_status(boost::report_errors());
 }

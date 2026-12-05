@@ -18,7 +18,9 @@
  nonce. A key used for many messages takes `webcpp::hash`'s HMAC. The algorithms that satisfy the
  concept stay in `authenticators` under their names; `<webcpp/crypto/authenticators/poly1305.hpp>`
  includes this header, so that a program that includes it has the free forms. It needs no backend
- and includes no algorithm.
+ and includes no algorithm. The asynchronous free forms,
+ `single_use_key_authentication::async_authenticate<A>` and `async_verify<A>`, are in
+ `<webcpp/crypto/async.hpp>`, with webcpp::asio.
 
  There is no keyed object (R21): the key enters every call, and there is no `from_key`.
 

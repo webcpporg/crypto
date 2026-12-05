@@ -314,6 +314,30 @@ void high_handles() {
     browser::set_next_handle(1);
 }
 
+/**
+ An operation whose io_context is destroyed before its promise settles (review 2 I3): the context
+ destroys the handler without calling it, and the operation abandons its envelope, which is dropped,
+ its bytes zeroed, when the promise settles.
+*/
+void context_destroyed_in_flight() {
+    completion never;
+    bool initiated = false;
+    asio::cancellation_signal unused;
+    {
+        asio::io_context doomed;
+        start_echo(doomed, 3, browser::echo_mode::fulfil, never, initiated, unused.slot());
+        initiated = true;
+    }
+    BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
+    // Another context's timer outlives the echo's promise (20 ms).
+    asio::io_context later;
+    asio::steady_timer after(later, std::chrono::milliseconds(60));
+    after.async_wait([](boost::system::error_code const&) {});
+    later.run();  // lint-run: the test's event loop, which returns when the timer fired
+    BOOST_TEST_EQ(never.calls, 0);
+    check_tables_empty();
+}
+
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
 /** A key used on another thread than the one that made it; it is still usable at home. */
 void key_on_another_thread() {
@@ -395,6 +419,7 @@ int main() {
     asynchronous_wait();
     key_table();
     high_handles();
+    context_destroyed_in_flight();
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
     key_on_another_thread();
     key_of_a_joined_thread();

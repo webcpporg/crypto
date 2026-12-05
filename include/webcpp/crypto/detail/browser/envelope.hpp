@@ -329,6 +329,33 @@ public:
           start_(std::move(start)),
           finish_(std::move(finish)) {}
 
+    /** Moves the operation; the source names no promise. */
+    settle_operation(settle_operation&& moved_source) noexcept(
+        std::is_nothrow_move_constructible_v<Executor> &&
+        std::is_nothrow_move_constructible_v<Start> && std::is_nothrow_move_constructible_v<Finish>)
+        : executor_(std::move(moved_source.executor_)),
+          start_(std::move(moved_source.start_)),
+          finish_(std::move(moved_source.finish_)),
+          handle_(std::exchange(moved_source.handle_, 0)) {}
+
+    /**
+     Abandons a promise still in flight: an io_context destroyed before the promise settled
+     destroys its handler without calling it (review 2 I3), and the envelope, which may hold a
+     secret, is dropped when the promise settles.
+    */
+    ~settle_operation() {
+        if (handle_ != 0) {
+            webcpp_crypto_envelope_release(static_cast<int>(handle_));
+        }
+    }
+
+    /** Not copyable: one operation names its promise. */
+    settle_operation(settle_operation const&) = delete;
+    /** Not copy-assignable. */
+    settle_operation& operator=(settle_operation const&) = delete;
+    /** Not move-assignable. */
+    settle_operation& operator=(settle_operation&&) = delete;
+
     /**
      The initiation (`refused` false), the executor's refusal (`refused` true, posted), or the
      promise's settlement (`code` and the awaited value).
@@ -359,7 +386,7 @@ public:
     void operator()(Self& self, boost::system::error_code code, emscripten::val const& /*value*/) {
         if (code) {
             if (handle_ != 0) {
-                webcpp_crypto_envelope_release(static_cast<int>(handle_));
+                webcpp_crypto_envelope_release(static_cast<int>(std::exchange(handle_, 0)));
             }
             if (code == webcpp::asio::browser::error::promise_rejected) {
                 code = error::backend_failure;

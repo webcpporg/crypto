@@ -7,8 +7,8 @@
 // X25519's generic layer on a stand-in backend whose engine reports success for every shared
 // secret: a key pair's agree, member and free, refuses an all-zero result itself (design D8), as
 // libsodium does, so that a backend that does not refuse it gives the same answer; any other
-// result is the shared secret, and an engine's error is passed on, by agree, by from_secret, by
-// secret() and by the PKCS#8 encode, which then writes nothing.
+// result is the shared secret, and an engine's error is passed on, by agree, by from_secret (its
+// import's and its public key's), by secret() and by the PKCS#8 encode, which then writes nothing.
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
@@ -38,6 +38,8 @@ struct x25519_stand_in_knobs {
     std::uint8_t fill = 0;
     /** The error every operation returns, when set. */
     boost::system::error_code error;
+    /** The error public_key alone returns, when set: import succeeds, so from_secret reaches it. */
+    boost::system::error_code public_key_error;
 };
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the knobs a test turns
@@ -68,6 +70,9 @@ struct x25519_engine<families::x25519, test::x25519_stand_in> {
         state const& /*keyed_state*/, std::span<std::uint8_t, 32> out) noexcept {
         if (test::x25519_stand_in_control.error) {
             return test::x25519_stand_in_control.error;
+        }
+        if (test::x25519_stand_in_control.public_key_error) {
+            return test::x25519_stand_in_control.public_key_error;
         }
         std::ranges::fill(out, test::x25519_stand_in_control.fill);
         return {};
@@ -200,10 +205,21 @@ void export_error_passed_on() {
 
 }  // namespace
 
+/** from_secret passes on the engine's public_key error after a successful import. */
+void public_key_error_passed_on() {
+    test::x25519_stand_in_control = {};
+    test::x25519_stand_in_control.public_key_error = crypto::error::backend_failure;
+    std::array<std::uint8_t, 32> const key{9};
+    auto const made = stand_in::from_secret(key);
+    BOOST_TEST(!made.has_value() && made.error() == crypto::error::backend_failure);
+    test::x25519_stand_in_control = {};
+}
+
 int main() {
     all_zero_refused();
     other_result_kept();
     engine_error_passed_on();
     export_error_passed_on();
+    public_key_error_passed_on();
     return test::exit_status(boost::report_errors());
 }

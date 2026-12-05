@@ -1797,9 +1797,30 @@ def test_llms_gives_no_default_where_the_family_has_none(_: Path) -> None:
     data = small_table()
     data['families'][0]['default'] = [{'targets': EVERY_TARGET, 'backend': None, 'tests': [],
                                        'why': 'none'}]
-    operation = {'family': 'ed25519', 'default': '`x<>` names the default.'}
-    assert generate.llms_default(data, operation) == (
+    operation = dict(data['operations'][0], default='`x<>` names the default.')
+    matrix = generate.Matrix(data, {'ed25519': EVERY_TARGET}, {})
+    assert generate.llms_default(data, matrix, operation) == (
         ' Default: none on native, wasip2, wasip3, emscripten.')
+
+
+def test_an_operation_on_no_backend_names_no_default_and_its_own_header(_: Path) -> None:
+    data = small_table()
+    data['backends']['none'] = {'title': 'no backend', 'jamfile': '/webcpp/crypto//crypto',
+                                'header': '<webcpp/crypto/error.hpp>', 'targets': EVERY_TARGET}
+    data['operations'].append({'id': 'public_formats', 'family': 'ed25519',
+                               'api': 'curves::ed25519::public_key::encode',
+                               'header': '<webcpp/crypto/curves/ed25519/formats.hpp>',
+                               'backends': {'none': {'tests': ['rfc8410_no_backend']}}})
+    matrix = generate.Matrix(
+        data, {'ed25519': EVERY_TARGET, 'rfc8410_no_backend': EVERY_TARGET}, {})
+    operation = data['operations'][1]
+    assert generate.llms_default(data, matrix, operation) == ''
+    assert generate.llms_default(data, matrix, data['operations'][0]) == (
+        ' Default: libsodium on native, wasip2, wasip3, emscripten.')
+    page = generate.api_backends(data, matrix, operation)
+    assert '<webcpp/crypto/curves/ed25519/formats.hpp>' in page, page
+    assert '<webcpp/crypto/error.hpp>' not in page, page
+    assert 'takes the family\'s default' not in page, page
 
 
 def block_and_gcm() -> generate.Data:
@@ -1874,7 +1895,7 @@ def test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it(_: Path) -
             'program links,') in page, page
     assert '|wasip2, wasip3, emscripten\n|ctaes\n' in page, page
     assert 'BearSSL\n' not in page.split('reasons and tests:', 1)[1], page
-    assert generate.llms_default(data, data['operations'][1]) == (
+    assert generate.llms_default(data, matrix, data['operations'][1]) == (
         ' Default: OpenSSL on native; ctaes on wasip2, wasip3, emscripten.')
 
 
@@ -1981,6 +2002,7 @@ CASES: list[Callable[[Path], None]] = [
     test_an_unjudged_checker_is_written_with_no_result,
     test_an_unjudged_checker_must_be_a_checker,
     test_llms_gives_no_default_where_the_family_has_none,
+    test_an_operation_on_no_backend_names_no_default_and_its_own_header,
     test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it,
     test_a_namespace_table_is_split_into_its_parts,
     test_a_without_b2_text_names_every_c_file_of_the_backend,

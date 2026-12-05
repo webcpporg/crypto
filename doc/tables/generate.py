@@ -1399,14 +1399,14 @@ def api_backends(data: Data, matrix: Matrix, operation: Data) -> str:
     rows: List[List[str]] = []
     for backend in matrix.backends_of(operation['id']):
         facts = data['backends'][backend]
-        rows.append([facts['title'], code(facts['jamfile']), names(facts['header']),
+        # No backend has no header of its own: the operation's own header is the one to include.
+        header = operation['header'] if backend == 'none' else facts['header']
+        rows.append([facts['title'], code(facts['jamfile']), names(header),
                      matrix.describe(operation['id'], backend)])
     text = (f'The backends of {names(operation["api"])}, from the test programs that run it:\n\n'
             + table(['Backend', 'Jamfile', 'Header', 'Targets'], rows, 'cols="1,2,2,4",'))
     name = operation.get('family')
-    # An operation that runs on no backend (a public key's RFC 8410 formats) has no default to
-    # name, though its family has one for the family's other operations.
-    if name is not None and set(matrix.backends_of(operation['id'])) != {'none'}:
+    if name is not None and not runs_on_no_backend(matrix, operation):
         family = family_of(data, name)
         defaults = [[target_label(data, entry), default_title(data, entry)]
                     for entry in family['default']]
@@ -2205,11 +2205,17 @@ def first_comment(source: Path) -> str:
     return text
 
 
-def llms_default(data: Data, operation: Data) -> str:
+def runs_on_no_backend(matrix: Matrix, operation: Data) -> bool:
+    """Whether an operation runs on no backend alone (a public key's RFC 8410 formats): it has no
+    default to name, though its family has one for the family's other operations."""
+    return set(matrix.backends_of(operation['id'])) == {'none'}
+
+
+def llms_default(data: Data, matrix: Matrix, operation: Data) -> str:
     """An operation's default backend per target in llms.txt, from its own family's row ("none"
-    where the family has none)."""
+    where the family has none); nothing for an operation that runs on no backend."""
     name = operation.get('family')
-    if name is None:
+    if name is None or runs_on_no_backend(matrix, operation):
         return ''
     defaults = [f'{default_title(data, entry)} on {target_label(data, entry)}'
                 for entry in family_of(data, name)['default']]
@@ -2247,7 +2253,7 @@ def llms(data: Data, matrix: Matrix, library: Path) -> str:
                 if (operation['id'], backend) in matrix.supported)
             out.append(f'- [{operation["api"]}]({page}#{operation["section"]}): '
                        f'{operation["what"]} Header {operation["header"]}. Backends: {backends}.'
-                       + llms_default(data, operation) + llms_uses(data, operation))
+                       + llms_default(data, matrix, operation) + llms_uses(data, operation))
             out += [llms_entry(library, operation, function)
                     for function in operation['functions']]
         out.append('')

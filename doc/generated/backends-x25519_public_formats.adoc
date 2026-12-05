@@ -15,6 +15,6 @@ The backends of `+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::public
 
 |no backend
 |`+/webcpp/crypto//crypto+`
-|`+<webcpp/crypto/error.hpp>+`
+|`+<webcpp/crypto/curves/x25519/formats.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+rfc8410_no_backend+`, `+formats_x25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`)
 |===

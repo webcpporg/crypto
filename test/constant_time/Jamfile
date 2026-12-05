@@ -277,9 +277,10 @@ webcpp.run dudect_bearssl : dudect_test.cpp
 # family's constant_time on wasip2) and the constant-time section renders.
 webcpp.run dudect_sodium : dudect_sodium_test.cpp
   : <library>/third_party//sodium $(DUDECT) : native wasip2 ;
-# The planted leak under dudect: X25519's agreement with an early-exit scan of
-# its secret key before it, a few nanoseconds longer for the all-zero key; the
-# program builds and runs only this case, not Ed25519's signing. It passes only
+# The planted leak under dudect: X25519's agreement with early-exit scans of its
+# secret key before it, a few hundred nanoseconds longer for the all-zero key
+# (dudect_sodium_test.cpp says why not less); the program builds and runs only
+# this case, not Ed25519's signing. It passes only
 # when dudect finds the leak, natively. The scan runs inside the library's own
 # guard, under DIT where the guard sets it (arm64 under macOS, Linux and
 # Windows, where the CPU has it), so that the lane shows DIT does not hide a

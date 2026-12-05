@@ -196,6 +196,21 @@
 |native, wasip2, wasip3, emscripten
 |`+xchacha_sodium+`, `+chacha_wycheproof_sodium+`, `+allocation_sodium+`
 
+|`+ciphers::chacha20+`
+|ctaes
+|refused at compile time
+|`+chacha20_on_ctaes+`
+
+|`+ciphers::chacha20+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`
+
+|`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+stream_cipher_concepts+`, `+stream_cipher_shape+`, `+timing_coverage_sodium+`
+
 |`+secret_key_encryption::secretbox+`
 |libsodium
 |native, wasip2, wasip3, emscripten
@@ -474,6 +489,18 @@ The same, by target: the backends each operation runs on.
 |libsodium
 
 |`+ciphers::xchacha20_poly1305+`
+|libsodium
+|libsodium
+|libsodium
+|libsodium
+
+|`+ciphers::chacha20+`
+|libsodium
+|libsodium
+|libsodium
+|libsodium
+
+|`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
 |libsodium
 |libsodium
 |libsodium

@@ -5,9 +5,10 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The coverage of webcpp::secure::timing_guard by the families every backend shares: each public
-// function of the AES block cipher, gcm and ciphers::basic_chacha20_poly1305, and the free
-// crypto::from_key, secret_key_encryption::aead::seal and secret_key_encryption::aead::open that
-// call theirs, called once with valid input and once with input refused before the backend is
+// function of the AES block cipher, gcm, ciphers::basic_chacha20_poly1305 and
+// ciphers::basic_chacha20, and the free crypto::from_key, secret_key_encryption::aead::seal,
+// secret_key_encryption::aead::open and unauthenticated_encryption::apply_keystream that call
+// theirs, called once with valid input and once with input refused before the backend is
 // reached, must enter a guard and leave the thread's DIT as it found it. Each backend's
 // timing_coverage_<backend>_test.cpp calls these on the algorithms it builds; a test includes
 // support/timing_seam.hpp before any webcpp header, then this one. covered and uncovered count
@@ -23,6 +24,7 @@
 #include <webcpp/crypto/ciphers/aead.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
+#include <webcpp/crypto/ciphers/stream_cipher.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -38,6 +40,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -931,6 +934,95 @@ void cover_aead(std::string const& family, std::string const& backend) {
             });
     cover_aead_free_forms<Aead>(family, on);
     cover_async_aead<Aead>(family, on);
+}
+
+/**
+ * A stream cipher's free forms (design D3): `crypto::from_key`, a key of the wrong size included,
+ * and `unauthenticated_encryption::apply_keystream`, a nonce of the wrong size and an overflowing
+ * counter included. The first guard each enters is its own.
+ *
+ * @tparam Cipher `basic_chacha20<Family, Backend>`.
+ * @param family The family's name, as the public alias spells it.
+ * @param on ` on <backend>`, which ends each name.
+ */
+template <class Cipher>
+void cover_stream_cipher_free_forms(std::string const& family, std::string const& on) {
+    namespace unauthenticated_encryption = webcpp::crypto::unauthenticated_encryption;
+    auto const key = coverage_key<Cipher::key_size>();
+    covered(family + " crypto::from_key" + on, "crypto::from_key",
+            [&key] { BOOST_TEST(webcpp::crypto::from_key<Cipher>(key).has_value()); });
+    covered(family + " crypto::from_key with a short key" + on, "crypto::from_key", [&key] {
+        BOOST_TEST(
+            webcpp::crypto::from_key<Cipher>(std::span(key).first(Cipher::key_size - 1)).error() ==
+            webcpp::crypto::error::invalid_key_size);
+    });
+    auto made = Cipher::from_key(key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    std::array<std::uint8_t, Cipher::nonce_size> const nonce{};
+    std::array<std::uint8_t, 2 * Cipher::block_size> data{};
+    auto const last = std::numeric_limits<typename Cipher::counter_type>::max();
+    covered(family + " unauthenticated_encryption::apply_keystream" + on,
+            "unauthenticated_encryption::apply_keystream", [&] {
+                BOOST_TEST(
+                    unauthenticated_encryption::apply_keystream(*made, nonce, data, 1).has_value());
+            });
+    covered(family + " unauthenticated_encryption::apply_keystream with a short nonce" + on,
+            "unauthenticated_encryption::apply_keystream", [&] {
+                BOOST_TEST(unauthenticated_encryption::apply_keystream(
+                               *made, std::span(nonce).first(Cipher::nonce_size - 1), data, 1)
+                               .error() == webcpp::crypto::error::invalid_nonce_size);
+            });
+    covered(family + " unauthenticated_encryption::apply_keystream past the counter's end" + on,
+            "unauthenticated_encryption::apply_keystream", [&] {
+                BOOST_TEST(
+                    unauthenticated_encryption::apply_keystream(*made, nonce, data, last).error() ==
+                    webcpp::crypto::error::counter_overflow);
+            });
+}
+
+/**
+ * Every function of a stream cipher (design D9): the static `from_key`, a key of the wrong size
+ * included, and the member `apply_keystream`, a nonce of the wrong size and an overflowing
+ * counter included; then the free forms that call them (`cover_stream_cipher_free_forms`).
+ *
+ * @tparam Cipher `basic_chacha20<Family, Backend>`: ChaCha20.
+ * @param family The family's name, as the public alias spells it.
+ * @param backend The backend's name.
+ */
+template <class Cipher>
+void cover_stream_cipher(std::string const& family, std::string const& backend) {
+    std::string const on = " on " + backend;
+    auto const key = coverage_key<Cipher::key_size>();
+    covered(family + "::from_key" + on, "ciphers::basic_chacha20::from_key",
+            [&key] { BOOST_TEST(Cipher::from_key(key).has_value()); });
+    covered(family + "::from_key with a short key" + on, "ciphers::basic_chacha20::from_key",
+            [&key] {
+                BOOST_TEST(Cipher::from_key(std::span(key).first(Cipher::key_size - 1)).error() ==
+                           webcpp::crypto::error::invalid_key_size);
+            });
+    auto made = Cipher::from_key(key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    std::array<std::uint8_t, Cipher::nonce_size> const nonce{};
+    std::array<std::uint8_t, 2 * Cipher::block_size> data{};
+    auto const last = std::numeric_limits<typename Cipher::counter_type>::max();
+    covered(family + "::apply_keystream" + on, "ciphers::basic_chacha20::apply_keystream",
+            [&] { BOOST_TEST(made->apply_keystream(nonce, data, 1).has_value()); });
+    covered(family + "::apply_keystream with a short nonce" + on,
+            "ciphers::basic_chacha20::apply_keystream", [&] {
+                BOOST_TEST(
+                    made->apply_keystream(std::span(nonce).first(Cipher::nonce_size - 1), data, 1)
+                        .error() == webcpp::crypto::error::invalid_nonce_size);
+            });
+    covered(family + "::apply_keystream past the counter's end" + on,
+            "ciphers::basic_chacha20::apply_keystream", [&] {
+                BOOST_TEST(made->apply_keystream(nonce, data, last).error() ==
+                           webcpp::crypto::error::counter_overflow);
+            });
+    cover_stream_cipher_free_forms<Cipher>(family, on);
 }
 
 }  // namespace webcpp::test

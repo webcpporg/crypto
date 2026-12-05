@@ -33,6 +33,7 @@
 #include <sodium/crypto_aead_xchacha20poly1305.h>
 #include <sodium/crypto_secretbox.h>
 #include <sodium/crypto_secretbox_xchacha20poly1305.h>
+#include <sodium/crypto_stream_chacha20.h>
 #include <boost/hash2/digest.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/system/result.hpp>
@@ -418,6 +419,72 @@ struct aead_engine<Family, backends::sodium> {
                                                associated_data.data(), associated_data.size(),
                                                nonce_bytes.data(), engine_state.key.data()))) {
             return error::authentication_failed;
+        }
+        return {};
+    }
+
+    /** Moves the key; the source is wiped. */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.key = source_state.key;
+        secure::erase_secret(source_state.key);
+    }
+
+    /** Wipes the key. */
+    static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
+};
+
+/** ChaCha20's state on libsodium: the key, in the object, since libsodium takes it per call. */
+template <>
+struct stream_state<families::chacha20, backends::sodium> {
+    /** The key. */
+    std::array<unsigned char, 32> key{};
+};
+
+/**
+ * RFC 8439's raw ChaCha20 on libsodium, `crypto_stream_chacha20_ietf_xor_ic`, in place.
+ * libsodium's own bound on the counter, past which it aborts the program (`sodium_misuse`), is
+ * the bound `basic_chacha20` checks before it calls `apply`, so it is never reached (design R6).
+ */
+template <>
+struct stream_engine<families::chacha20, backends::sodium> {
+    /** The state. */
+    using state = stream_state<families::chacha20, backends::sodium>;
+
+    /**
+     * Initialises libsodium and keeps the key.
+     *
+     * @param engine_state The state.
+     * @param key_bytes The key, 32 bytes (`basic_chacha20` has checked its size).
+     * @return Nothing; `backend_failure` when libsodium cannot start.
+     */
+    [[nodiscard]] static boost::system::result<void> init(
+        state& engine_state, std::span<std::uint8_t const> key_bytes) noexcept {
+        auto const library_ready = sodium_ready();
+        if (!library_ready) {
+            return library_ready;
+        }
+        std::ranges::copy(key_bytes, engine_state.key.begin());
+        return {};
+    }
+
+    /**
+     * XORs the keystream from the block `initial_counter` into `data_bytes`, in place: libsodium's
+     * xor functions take the output equal to the input.
+     *
+     * @param engine_state The state.
+     * @param nonce_bytes The nonce, a copy of the caller's.
+     * @param initial_counter The block counter of the first block.
+     * @param data_bytes The data, not empty, within the counter.
+     * @return Nothing; `backend_failure` when libsodium fails.
+     */
+    [[nodiscard]] static boost::system::result<void> apply(
+        state& engine_state, std::span<std::uint8_t const, 12> nonce_bytes,
+        std::uint32_t initial_counter, std::span<std::uint8_t> data_bytes) noexcept {
+        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
+        if (crypto_stream_chacha20_ietf_xor_ic(data_bytes.data(), data_bytes.data(),
+                                               data_bytes.size(), nonce_bytes.data(),
+                                               initial_counter, engine_state.key.data()) != 0) {
+            return error::backend_failure;
         }
         return {};
     }

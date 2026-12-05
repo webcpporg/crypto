@@ -67,6 +67,12 @@ The fix: Convert the Ed25519 key pair with `+to_x25519()+` and agree with the X2
 
 The fix: Give `+agree+` the peer's typed public key of the key pair's own curve and backend: `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256, `+curves::secp256k1::public_key::from_bytes(bytes)+` for secp256k1.
 
+|`+apply_keystream_not_a_stream_cipher+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: unauthenticated_encryption::apply_keystream takes a stream cipher (ciphers::chacha20); an AEAD seals and opens through secret_key_encryption::aead.+`
+
+The fix: Give `+unauthenticated_encryption::apply_keystream+` a stream cipher, `+ciphers::chacha20+`; an AEAD seals and opens through `+secret_key_encryption::aead::seal+` and `+aead::open+`.
+
 |`+async_agree_ed25519+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: async_agree: Ed25519 key pairs sign; they do not agree: convert one with to_x25519() and agree with the X25519 key pair.+`
@@ -258,6 +264,36 @@ The fix: The secret boxes', the boxes' and the sealed boxes' default is libsodiu
 |`+webcpp::crypto: public_key_encryption::basic_box takes a box family: families::box_xsalsa20poly1305 or families::box_xchacha20poly1305.+`
 
 The fix: Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20poly1305+`, or use `+public_key_encryption::box+` or `+public_key_encryption::box_xchacha20poly1305+`.
+
+|`+chacha20_default_not_linked+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: ChaCha20's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//chacha20-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//chacha20-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+
+The fix: ChaCha20's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//chacha20-default+`, which links `+/third_party//sodium+`.
+
+|`+chacha20_header_not_included+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: sodium's ChaCha20 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile.+`
+
+The fix: Include the backend's header the message names, as `+<webcpp/crypto/backends/sodium.hpp>+`, and add its library, as `+/third_party//sodium+`.
+
+|`+chacha20_not_a_family+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: ciphers::basic_chacha20 takes a stream family: families::chacha20.+`
+
+The fix: Name the family `+families::chacha20+`, or use the alias `+ciphers::chacha20<Backend>+`; an AEAD's family seals through `+ciphers::chacha20_poly1305+`.
+
+|`+chacha20_on_ctaes+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: ctaes has no ChaCha20. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name a backend that has ChaCha20, as in `+chacha20<backends::sodium>+`, or its default, `+chacha20<>+`, and link its library.
+
+|`+chacha20_unknown_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: ChaCha20 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name a backend of `+webcpp::crypto::backends+` that has ChaCha20, as `+backends::sodium+`, or leave the backend out for the family's default: `+chacha20<>+`.
 
 |`+chacha_default_not_linked+`
 |native, wasip2, wasip3
@@ -1930,6 +1966,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Give `+agree+` the peer's typed public key of the key pair's own curve and backend: `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256, `+curves::secp256k1::public_key::from_bytes(bytes)+` for secp256k1.
 
+|`+apply_keystream_not_a_stream_cipher+`
+|the compile
+|Give `+unauthenticated_encryption::apply_keystream+` a stream cipher, `+ciphers::chacha20+`; an AEAD seals and opens through `+secret_key_encryption::aead::seal+` and `+aead::open+`.
+
 |`+async_agree_ed25519+`
 |the compile
 |As `+agree_ed25519+`: give `+async_agree+` the X25519 key pair that the Ed25519 key pair's `+to_x25519()+` gives, and the peer's converted key.
@@ -2085,6 +2125,26 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+canary_two_files+`
 |the link
 |Compile every file of the program with the same backend settings.
+
+|`+chacha20_default_not_linked+`
+|the compile
+|ChaCha20's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//chacha20-default+`, which links `+/third_party//sodium+`.
+
+|`+chacha20_header_not_included+`
+|the compile
+|Include the backend's header the message names, as `+<webcpp/crypto/backends/sodium.hpp>+`, and add its library, as `+/third_party//sodium+`.
+
+|`+chacha20_not_a_family+`
+|the compile
+|Name the family `+families::chacha20+`, or use the alias `+ciphers::chacha20<Backend>+`; an AEAD's family seals through `+ciphers::chacha20_poly1305+`.
+
+|`+chacha20_on_ctaes+`
+|the compile
+|Name a backend that has ChaCha20, as in `+chacha20<backends::sodium>+`, or its default, `+chacha20<>+`, and link its library.
+
+|`+chacha20_unknown_backend+`
+|the compile
+|Name a backend of `+webcpp::crypto::backends+` that has ChaCha20, as `+backends::sodium+`, or leave the backend out for the family's default: `+chacha20<>+`.
 
 |`+chacha_default_not_linked+`
 |the compile

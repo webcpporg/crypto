@@ -109,6 +109,12 @@ The lane sizes measured on 2026-11-21, at variant=release: native, clang-21 on D
 |+14,739 B, gzip +5,259 B
 |+10,148 B, gzip +4,311 B
 
+|ChaCha20 on libsodium: keystream of 16 KiB
+|not measured yet
+|not measured yet
+|not measured yet
+|not measured yet
+
 |XSalsa20-Poly1305 secret box on libsodium: seal of 16 KiB, 256-bit key
 |not measured yet
 |not measured yet

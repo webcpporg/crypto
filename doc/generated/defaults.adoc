@@ -95,6 +95,12 @@
 |the only backend that has it: libsodium's own C code, the same on every target (link:https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305[libsodium's ChaCha20-Poly1305 constructions])
 |`+xchacha_sodium+`, `+default_backend_none_linked+`
 
+|ChaCha20
+|native, wasip2, wasip3, emscripten
+|libsodium
+|ChaCha20-Poly1305's default, so that a program that uses both links one library; libsodium's own C code, constant time, the same on every target (link:https://doc.libsodium.org/advanced/stream_ciphers/chacha20[libsodium's ChaCha20 stream cipher, crypto_stream_chacha20_ietf_xor_ic])
+|`+chacha20_sodium+`, `+default_backend_none_linked+`
+
 |XSalsa20-Poly1305 secret box
 |native, wasip2, wasip3, emscripten
 |libsodium

@@ -71,6 +71,19 @@ struct secretbox_state;
 template <class Family, class Backend>
 struct secretbox_engine;
 
+/** What a `ciphers::basic_chacha20` of the family `Family` stores (see @ref block_state). */
+template <class Family, class Backend>
+struct stream_state;
+
+/**
+ * The work of a `ciphers::basic_chacha20` of the family `Family` on a backend, whose
+ * specialisation provides `init(state&, key)`, `apply(state&, nonce, initial_counter, data)` (the
+ * nonce a span of the family's `nonce_size`, the counter its `counter_type`, the data non-empty and
+ * within the counter), `move(to, from)` and `reset(state&)` (see @ref block_state).
+ */
+template <class Family, class Backend>
+struct stream_engine;
+
 /**
  * Reads a backend's canary with a volatile load, which no linker can drop: a program built
  * without the backend's library, or with one of another commit or configuration, then

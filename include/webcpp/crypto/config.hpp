@@ -215,6 +215,15 @@ namespace signing_schemes {}
 */
 namespace verification_policies {}
 
+/**
+ Encryption that authenticates nothing, for a protocol that brings its own authentication, as
+ NIP-44 does with HMAC-SHA256 over the nonce and the ciphertext: the stream cipher's concept,
+ `unauthenticated_encryption::stream_cipher`, and its free forms, declared in
+ `<webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>`. A program's own messages are
+ sealed by `secret_key_encryption`, whose AEADs authenticate.
+*/
+namespace unauthenticated_encryption {}
+
 }  // namespace webcpp::crypto
 
 // The backends' tags. webcpp::hash has tags of the same names in webcpp::hash::backends, and a

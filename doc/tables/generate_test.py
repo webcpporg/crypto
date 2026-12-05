@@ -414,10 +414,14 @@ def small_table() -> generate.Data:
             'default': [{'targets': EVERY_TARGET, 'backend': 'sodium', 'tests': ['ed25519'],
                          'why': 'the only backend ({rfc8032})'}],
             'capabilities': [
-                {'name': 'ed25519_import', 'kind': 'import', 'engines': [ENGINE]},
-                {'name': 'ed25519_generate', 'kind': 'generate', 'engines': [ENGINE]},
-                {'name': 'ed25519_export', 'kind': 'export', 'engines': [ENGINE]},
-                {'name': 'ed25519_signing', 'kind': 'use', 'engines': [ENGINE]}],
+                {'name': 'ed25519_import', 'kind': 'import', 'text': '`from_secret`',
+                 'engines': [ENGINE]},
+                {'name': 'ed25519_generate', 'kind': 'generate', 'text': '`generate`',
+                 'engines': [ENGINE]},
+                {'name': 'ed25519_export', 'kind': 'export', 'text': '`secret()`',
+                 'engines': [ENGINE]},
+                {'name': 'ed25519_signing', 'kind': 'use', 'text': 'signing',
+                 'engines': [ENGINE]}],
             'backends': {'sodium': {'capabilities': list(CELL), 'targets': 'all'}}}]}
 
 
@@ -532,6 +536,17 @@ def test_user_globals_includes_the_umbrella_but_its_formats_headers(scratch: Pat
     a_library_fault(generate.check_user_globals, scratch, 'is no header of include/')
 
 
+def test_the_header_free_test_refuses_every_backend_s_header(scratch: Path) -> None:
+    data = small_table()
+    test = 'test/supports_header_free_test.cpp'
+    written(scratch, test, '#if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP) || '
+            'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP)\n#error\n#endif\n')
+    generate.check_header_free(data, scratch)
+    written(scratch, test, '#if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP)\n#error\n#endif\n')
+    a_library_fault(lambda library: generate.check_header_free(data, library), scratch,
+                    'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP) is not refused')
+
+
 def test_a_backend_without_a_family_is_refused_naming_those_that_have_it(_: Path) -> None:
     header = generate.capabilities_header(small_table())
     assert ('static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, '
@@ -618,6 +633,16 @@ def test_a_family_s_capabilities_are_checked(_: Path) -> None:
     data['families'][0]['capabilities'][3]['kind'] = 'auxiliary'
     a_fault(data, {'ed25519': EVERY_TARGET},
             'the family ed25519 has no use capability for ed25519, which supports_v would count')
+    data = small_table()
+    del data['families'][0]['capabilities'][0]['text']
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_import of the family ed25519 has no text in a program\'s '
+            'terms')
+    data = small_table()
+    data['families'][0]['capabilities'][0]['text'] = 'the concept `detail::backend::x`'
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_import of the family ed25519 has no text in a program\'s '
+            'terms')
 
 
 def test_a_cell_lists_known_capabilities_its_use_operations_among_them(_: Path) -> None:
@@ -637,22 +662,64 @@ def test_a_cell_lists_known_capabilities_its_use_operations_among_them(_: Path) 
             'supports_v counts the use operations of ed25519')
 
 
-def test_a_use_in_either_form_counts_for_supports_v(_: Path) -> None:
+def two_forms() -> generate.Data:
+    """The small table with Ed25519's signing and verifying each in a digest and a message form,
+    as P-256's, and a cell of the digest forms."""
     data = small_table()
     capabilities = data['families'][0]['capabilities']
-    capabilities.append({'name': 'ed25519_message_signing', 'kind': 'use', 'engines': [ENGINE],
-                         'either': ['ed25519_signing']})
-    capabilities[3]['either'] = ['ed25519_message_signing']
-    cell = data['families'][0]['backends']['sodium']['capabilities']
-    cell.remove('ed25519_signing')
-    cell.append('ed25519_message_signing')
+    capabilities[3].update(form='digest', either=['ed25519_message_signing'])
+    capabilities += [
+        {'name': 'ed25519_message_signing', 'kind': 'use', 'text': 'signing a message',
+         'form': 'message', 'engines': [ENGINE], 'either': ['ed25519_signing']},
+        {'name': 'ed25519_verifying', 'kind': 'use', 'text': 'verifying', 'form': 'digest',
+         'engines': [ENGINE], 'either': ['ed25519_message_verifying']},
+        {'name': 'ed25519_message_verifying', 'kind': 'use', 'text': 'verifying a message',
+         'form': 'message', 'engines': [ENGINE], 'either': ['ed25519_verifying']}]
+    data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_verifying')
+    return data
+
+
+def test_a_use_in_either_form_satisfies_the_family_s_use(_: Path) -> None:
+    data = two_forms()
     generate.check_capabilities(data)
     assert generate.uses_of(data['families'][0], 'ed25519') == [
-        ['ed25519_message_signing', 'ed25519_signing']]
-    del capabilities[3]['either']
+        ['ed25519_message_signing', 'ed25519_signing'],
+        ['ed25519_message_verifying', 'ed25519_verifying']]
+    # The message forms alone satisfy the uses too.
+    cell = data['families'][0]['backends']['sodium']['capabilities']
+    cell.remove('ed25519_signing')
+    cell.remove('ed25519_verifying')
+    cell += ['ed25519_message_signing', 'ed25519_message_verifying']
+    generate.check_capabilities(data)
+    # Neither form of verifying is no use of the algorithm.
+    cell.remove('ed25519_message_verifying')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 claims sodium, whose cell has none of ed25519_message_verifying, '
+            'ed25519_verifying: supports_v counts the use operations of ed25519')
+    data = two_forms()
+    del data['families'][0]['capabilities'][3]['either']
     a_fault(data, {'ed25519': EVERY_TARGET},
             'the capability ed25519_message_signing of the family ed25519 may stand for '
             'ed25519_signing, which is no use capability of the family that may stand for it')
+
+
+def test_a_cell_has_its_uses_in_one_form(_: Path) -> None:
+    # Signing a digest and verifying a message alone: no one form has both.
+    data = two_forms()
+    cell = data['families'][0]['backends']['sodium']['capabilities']
+    cell.remove('ed25519_verifying')
+    cell.append('ed25519_message_verifying')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 gives sodium its uses in no one form')
+    # Both forms of signing with one of verifying share that one.
+    cell.append('ed25519_message_signing')
+    generate.check_capabilities(data)
+    # Partners name two forms.
+    data = two_forms()
+    data['families'][0]['capabilities'][4]['form'] = 'digest'
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_signing of the family ed25519 may stand for '
+            'ed25519_message_signing, and the two do not name two forms')
 
 
 def test_a_backend_s_traits_agree_with_its_cells(_: Path) -> None:
@@ -686,9 +753,13 @@ def test_the_header_writes_each_capability_s_tag_and_cell(_: Path) -> None:
     data['families'][0]['backends']['sodium']['targets'] = ['native', 'wasip3']
     header = generate.capabilities_header(data)
     assert ('namespace webcpp::crypto::capabilities {\n\n/**\n * The capability `ed25519_import` '
-            'of the family Ed25519, a key made from secret bytes the program gives: the concept\n'
-            ' * `detail::backend::ed25519_import`.\n */\nstruct ed25519_import;\n') in (
-        header), header
+            'of the family Ed25519, a key made from secret bytes the program\n * gives: '
+            '`from_secret`.\n */\nstruct ed25519_import;\n') in header, header
+    # The public tags' comments name no internal concept (design D10): the generated test alone
+    # writes the concepts.
+    tags = header[header.index('namespace webcpp::crypto::capabilities {'):
+                  header.index('}  // namespace webcpp::crypto::capabilities')]
+    assert 'detail::backend' not in tags and 'backend::' not in tags, tags
     assert ('#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP3)\n'
             'template <>\ninline constexpr bool capability_supported<capabilities::ed25519_export,'
             ' backends::sodium> = true;\n#endif\n') in header, header
@@ -696,6 +767,14 @@ def test_the_header_writes_each_capability_s_tag_and_cell(_: Path) -> None:
     assert 'capability_supported<capabilities::ed25519_generate' not in header, header
     assert ('using shipped_backends = backend_list<backends::bearssl, backends::sodium>;\n'
             ) in header, header
+
+
+def two_engines() -> generate.Data:
+    """The small table whose signing has two engines."""
+    data = small_table()
+    data['families'][0]['capabilities'][3]['engines'].append(
+        'ed25519ph_engine<tags::ed25519ph, {backend}>')
+    return data
 
 
 def test_the_generated_test_checks_the_engines_both_ways(_: Path) -> None:
@@ -709,16 +788,25 @@ def test_the_generated_test_checks_the_engines_both_ways(_: Path) -> None:
     assert ('template <class Backend>\nconstexpr std::size_t ed25519_export() {\n    return '
             '(meets_ed25519_export<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : '
             '0U);\n}\n') in test, test
+    # One engine a line where a capability has several.
+    test_of_two = generate.capabilities_test(two_engines())
+    assert ('    return (meets_ed25519_signing<Backend, ed25519_engine<families::ed25519, '
+            'Backend>> ? 1U : 0U) +\n           (meets_ed25519_signing<Backend, '
+            'ed25519ph_engine<tags::ed25519ph, Backend>> ? 1U : 0U);\n') in test_of_two, (
+        test_of_two)
+    assert 'engines of the capability `ed25519_signing`' in test_of_two, test_of_two
     # The cell is present exactly where they all do, on each backend the target links.
-    assert ('static_assert(!linked<Backend> || ed25519_generate<Backend>() == '
-            '(capability_supported<capabilities::ed25519_generate, Backend> ? 1U : 0U), '
-            '"crypto.json\'s cell ed25519_generate disagrees') in test, test
+    assert ('static_assert(!linked<Backend> || ed25519_generate<Backend>() ==\n'
+            '                      (capability_supported<capabilities::ed25519_generate, Backend> '
+            '? 1U : 0U),\n                  "crypto.json\'s cell ed25519_generate disagrees'
+            ) in test, test
     # The traits against the engines: none of the governed kind where false; a key's export
     # where it imports, its import where it has its public key, where true.
-    assert ('static_assert(!linked<Backend> || exports_secret_keys_v<Backend> || '
-            '(ed25519_export<Backend>()) == 0U,') in test, test
-    assert ('static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> || '
-            'ed25519_import<Backend>() == 0U || (ed25519_export<Backend>() == 1U),') in test, test
+    assert ('static_assert(!linked<Backend> || exports_secret_keys_v<Backend> ||\n'
+            '                      (ed25519_export<Backend>()) == 0U,\n') in test, test
+    assert ('static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||\n'
+            '                      ed25519_import<Backend>() == 0U || '
+            '(ed25519_export<Backend>() == 1U),\n') in test, test
     assert 'static_assert(every_backend_checked(shipped_backends{}));\n' in test, test
     # supports_capability_v of every capability on every backend, and the traits.
     assert ('static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate'
@@ -1990,7 +2078,7 @@ def block_and_gcm() -> generate.Data:
                              'why': 'w'},
                             {'targets': wasm, 'backend': wasm_backend, 'tests': ['t'],
                              'why': 'w'}],
-                'capabilities': [{'name': name, 'kind': 'use',
+                'capabilities': [{'name': name, 'kind': 'use', 'text': title,
                                   'engines': [f'{name}<{{backend}}>']}],
                 'backends': {'openssl': {'capabilities': [name], 'targets': 'all'},
                              wasm_backend: {'capabilities': [name], 'targets': 'all'}}}
@@ -2096,6 +2184,13 @@ CASES: list[Callable[[Path], None]] = [
     test_a_cell_decided_at_run_time_says_so,
     test_each_cell_is_true_on_its_targets_alone,
     test_the_generated_test_asserts_every_cell,
+    test_a_family_s_capabilities_are_checked,
+    test_a_cell_lists_known_capabilities_its_use_operations_among_them,
+    test_a_use_in_either_form_satisfies_the_family_s_use,
+    test_a_cell_has_its_uses_in_one_form,
+    test_a_backend_s_traits_agree_with_its_cells,
+    test_the_header_writes_each_capability_s_tag_and_cell,
+    test_the_generated_test_checks_the_engines_both_ways,
     test_a_family_that_names_an_unknown_backend_is_a_fault,
     test_a_cell_claimed_where_no_test_runs_is_a_fault,
     test_a_default_is_a_backend_of_the_family_its_tests_run_on,
@@ -2162,10 +2257,17 @@ CASES: list[Callable[[Path], None]] = [
     test_a_message_test_without_its_msvc_twin_is_refused,
     test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts,
     test_user_globals_includes_the_umbrella_but_its_formats_headers,
+    test_the_header_free_test_refuses_every_backend_s_header,
 ]
 
 
 def main(argv: list[str]) -> int:
+    # A case defined and not listed would never run: refuse it.
+    unlisted = sorted(name for name, value in globals().items()
+                      if name.startswith('test_') and callable(value) and value not in CASES)
+    if unlisted:
+        print(f'generate_test: cases not in CASES: {", ".join(unlisted)}', file=sys.stderr)
+        return 2
     unknown = set(argv) - {case.__name__ for case in CASES}
     if unknown:
         print(f'generate_test: no case named {", ".join(sorted(unknown))}', file=sys.stderr)

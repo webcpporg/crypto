@@ -145,6 +145,7 @@ CAPABILITY_TEXTS = {
 # with the kind of capability each governs.
 SECRET_KEY_TRAITS = (('exports_secret_keys', 'export'), ('imports_secret_keys', 'import'))
 CAPABILITIES_TEST = Path('test/capabilities_test.cpp')
+HEADER_FREE_TEST = Path('test/supports_header_free_test.cpp')
 DEFAULTS = Path('include/webcpp/crypto/detail/defaults.hpp')
 BUILD = Path('build.jam')
 # The lines around the block of build.jam that default_aliases writes.
@@ -639,6 +640,17 @@ def check_user_globals(library: Path) -> None:
             raise Fault(f'{USER_GLOBALS_TEST}: <{header}> is no header of include/')
 
 
+def check_header_free(data: Data, library: Path) -> None:
+    """Checks that test/supports_header_free_test.cpp refuses the header guard of every tag of
+    `backends`, so that a backend the table gains is one supports.hpp may not include either."""
+    text = (library / HEADER_FREE_TEST).read_text(encoding='utf-8')
+    for backend in tags_of(data):
+        guard = f'defined(WEBCPP_CRYPTO_BACKENDS_{backend.upper()}_HPP)'
+        if guard not in text:
+            raise Fault(f'{HEADER_FREE_TEST}: {guard} is not refused: supports.hpp may include '
+                        f'the header of {backend}')
+
+
 def check_families(data: Data, declared: Dict[str, List[str]]) -> None:
     """Checks crypto.json's families against its backends, its operations and the tests: a cell is
     claimed only for a tag of `backends`, on a target it is built for and where a test of the
@@ -821,6 +833,11 @@ def check_capabilities(data: Data) -> None:
                                                 for engine in capability['engines']):
                 raise Fault(f'crypto.json: the capability {tag} of the family {name} names no '
                             'engine, or one that does not name {backend}')
+            text = capability.get('text', '')
+            if not text or 'detail::' in text:
+                raise Fault(f'crypto.json: the capability {tag} of the family {name} has no '
+                            'text in a program\'s terms, which its public tag\'s comment says '
+                            '(design D10: no internal name)')
             for other in capability.get('either', []):
                 partner = next((entry for entry in capabilities if entry['name'] == other), None)
                 if (partner is None or capability['kind'] != 'use' or partner['kind'] != 'use'
@@ -828,6 +845,9 @@ def check_capabilities(data: Data) -> None:
                     raise Fault(f'crypto.json: the capability {tag} of the family {name} may '
                                 f'stand for {other}, which is no use capability of the family '
                                 'that may stand for it')
+                if 'form' not in capability or capability['form'] == partner.get('form'):
+                    raise Fault(f'crypto.json: the capability {tag} of the family {name} may '
+                                f'stand for {other}, and the two do not name two forms')
             for algorithm in capability.get('names', []):
                 if algorithm not in algorithms:
                     raise Fault(f'crypto.json: the capability {tag} of the family {name} is for '
@@ -853,6 +873,7 @@ def check_capabilities(data: Data) -> None:
                         raise Fault(f'crypto.json: the family {name} claims {backend}, whose '
                                     f'cell has none of {", ".join(group)}: supports_v counts '
                                     f'the use operations of {algorithm}')
+            check_one_form(family, backend, listed)
             kinds = {capability['kind'] for capability in cell_capabilities(family, backend)}
             if not trait_of(data, backend, 'exports_secret_keys') and 'export' in kinds:
                 raise Fault(f'crypto.json: {backend} exports no secret keys, and its cell of '
@@ -865,6 +886,25 @@ def check_capabilities(data: Data) -> None:
                     raise Fault(f'crypto.json: {backend} imports no secret keys and does not '
                                 f'generate the keys of the family {name}: it has no way to make '
                                 'one')
+
+
+def check_one_form(family: Data, backend: str, listed: List[str]) -> None:
+    """Checks that a cell has its uses that come in forms (`either`, P-256's digest and message
+    forms) in one form at least: a backend that signs a digest and verifies a message alone would
+    pass `supports_v`, though a program that signs and verifies in one form finds a half
+    missing."""
+    forms = {capability['name']: capability['form'] for capability in family['capabilities']
+             if 'form' in capability}
+    groups = [group for algorithm in family['names']
+              for group in uses_of(family, algorithm['name']) if len(group) > 1]
+    if not groups:
+        return
+    common = set.intersection(*({forms[tag] for tag in group if tag in listed}
+                                for group in groups))
+    if not common:
+        raise Fault(f'crypto.json: the family {family["name"]} gives {backend} its uses in no '
+                    'one form: a program that uses them in one form finds one missing ('
+                    + '; '.join(', '.join(group) for group in groups) + ')')
 
 
 def default_on(family: Data, target: str) -> Optional[str]:
@@ -979,9 +1019,8 @@ def capabilities_header(data: Data) -> str:
     for family in data['families']:
         for capability in family['capabilities']:
             out += doc_comment(f'The capability `{capability["name"]}` of the family '
-                               f'{family["title"]}, {CAPABILITY_TEXTS[capability["kind"]]}: the '
-                               f'concept `detail::backend::{concept_of(capability)}`.') + [
-                        f'struct {capability["name"]};', '']
+                               f'{family["title"]}, {CAPABILITY_TEXTS[capability["kind"]]}: '
+                               f'{capability["text"]}.') + [f'struct {capability["name"]};', '']
     out += ['}  // namespace webcpp::crypto::capabilities', '']
     out += ['namespace webcpp::crypto::detail {', '',
             '/**',
@@ -1346,7 +1385,7 @@ def capabilities_test(data: Data) -> str:
             targets = cell_targets(data, family, backend) if present else []
             out.append(f'// {family["title"]} on {backend}: {", ".join(targets) or "none"}.')
             if not present:
-                out += capability_cells(data, family, backend, targets)
+                out += capability_cells(family, backend, targets)
             for entry in family['names']:
                 tag = tag_of(family, entry['name'])
                 trait = (f'crypto::supports_v<algorithm<families::{family["name"]}, {tag}>, '
@@ -1357,7 +1396,7 @@ def capabilities_test(data: Data) -> str:
                 out += [opening(targets), f'static_assert({trait});', '#else',
                         f'static_assert(!{trait});', '#endif']
                 if entry is family['names'][-1]:
-                    out += capability_cells(data, family, backend, targets)
+                    out += capability_cells(family, backend, targets)
                 if 'type' not in entry:
                     # A family of free functions names no type a program makes.
                     continue
@@ -1382,7 +1421,7 @@ def capabilities_test(data: Data) -> str:
     return '\n'.join(out)
 
 
-def capability_cells(data: Data, family: Data, backend: str, targets: List[str]) -> List[str]:
+def capability_cells(family: Data, backend: str, targets: List[str]) -> List[str]:
     """The test's lines that assert `supports_capability_v` of each capability of a family on a
     backend: true on the cell's targets where its cell lists it, false elsewhere."""
     out: List[str] = []
@@ -1409,8 +1448,9 @@ def engines_check(data: Data) -> List[str]:
     out = ['namespace webcpp::crypto::detail::capability_check {', '', 'namespace {', '',
            '// Per capability: whether an engine meets its concept, asked only of a marked',
            '// engine (the primary false, the specialisation for a marked one reads the',
-           '// concept), and how many of its engines on a backend do. Lines as long as the',
-           '// engines\' names.',
+           '// concept), and how many of its engines on a backend do, one engine a line. The',
+           '// formatter is off: an engine\'s type name, which the generator writes whole, makes',
+           '// lines it cannot break.',
            '// clang-format off', '']
     for family in data['families']:
         for capability in family['capabilities']:
@@ -1428,11 +1468,10 @@ def engines_check(data: Data) -> List[str]:
                     'template <class Backend, class Engine>',
                     f'constexpr bool meets_{name}<Backend, Engine, true> = '
                     f'backend::{concept}<Engine{arguments}>;', '']
-            counted = ' + '.join(f'(meets_{name}<Backend, {engine}> ? 1U : 0U)'
-                                 for engine in engines)
-            out += doc_comment(f'How many of the {len(engines)} engines of the capability '
-                               f'`{name}` on `Backend` are marked and meet '
-                               f'`backend::{concept}`.')
+            counted = ' +\n           '.join(f'(meets_{name}<Backend, {engine}> ? 1U : 0U)'
+                                             for engine in engines)
+            out += doc_comment(f'How many engines of the capability `{name}` on `Backend` are '
+                               f'marked and meet `backend::{concept}`.')
             out += ['template <class Backend>', f'constexpr std::size_t {name}() {{',
                     f'    return {counted};', '}', '']
     out += ['// clang-format on', '']
@@ -1444,18 +1483,20 @@ def engines_check(data: Data) -> List[str]:
         for capability in family['capabilities']:
             name = capability['name']
             count = len(capability['engines'])
-            out.append(f'    static_assert(!linked<Backend> || {name}<Backend>() == '
-                       f'(capability_supported<capabilities::{name}, Backend> ? {count}U : 0U), '
-                       f'"crypto.json\'s cell {name} disagrees with this backend\'s engines: it '
-                       f'is present exactly where each engine is specialised and meets '
-                       f'backend::{concept_of(capability)} (design D5)");')
+            out += [f'    static_assert(!linked<Backend> || {name}<Backend>() ==',
+                    f'                      (capability_supported<capabilities::{name}, Backend> '
+                    f'? {count}U : 0U),',
+                    f'                  "crypto.json\'s cell {name} disagrees with this backend\'s '
+                    'engines: it is present exactly where each engine is specialised and meets '
+                    f'backend::{concept_of(capability)} (design D5)");']
     for trait, kind in SECRET_KEY_TRAITS:
         governed = [capability['name'] for family in data['families']
                     for capability in family['capabilities'] if capability['kind'] == kind]
         total = ' + '.join(f'{name}<Backend>()' for name in governed)
-        out.append(f'    static_assert(!linked<Backend> || {trait}_v<Backend> || ({total}) == 0U, '
-                   f'"a backend whose {trait}_v is false has an engine that meets a {kind} '
-                   'concept");')
+        out += [f'    static_assert(!linked<Backend> || {trait}_v<Backend> ||',
+                f'                      ({total}) == 0U,',
+                f'                  "a backend whose {trait}_v is false has an engine that meets '
+                f'a {kind} concept");']
         # What the trait, true, asks of each family's key: its import where it has its public
         # key, its exports where it has its import.
         given, wanted = ('import', 'export') if kind == 'export' else ('public', 'import')
@@ -1465,10 +1506,10 @@ def engines_check(data: Data) -> List[str]:
             if not first or not then:
                 continue
             needed = ' && '.join(f'{c["name"]}<Backend>() == {len(c["engines"])}U' for c in then)
-            out.append(f'    static_assert(!linked<Backend> || !{trait}_v<Backend> || '
-                       f'{first[0]}<Backend>() == 0U || ({needed}), "a backend whose {trait}_v '
-                       f'is true lacks {family["title"]}\'s {wanted}, which its {given} '
-                       'asks");')
+            out += [f'    static_assert(!linked<Backend> || !{trait}_v<Backend> ||',
+                    f'                      {first[0]}<Backend>() == 0U || ({needed}),',
+                    f'                  "a backend whose {trait}_v is true lacks '
+                    f'{family["title"]}\'s {wanted}, which its {given} asks");']
     out += ['    // clang-format on', '',
             '    /** Read by the fold below, which instantiates the class. */',
             '    static constexpr bool checked = true;', '};', '',
@@ -2632,6 +2673,7 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
     check_backend_sources(data, sorted(path.name for path in (library / 'src').glob('*.c')))
     check_msvc_twins(library)
     check_user_globals(library)
+    check_header_free(data, library)
     generated = DOC / 'generated'
     files: Dict[Path, str] = {}
     performance = read_performance(library)

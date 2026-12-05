@@ -63,8 +63,9 @@ namespace {
 
 // Per capability: whether an engine meets its concept, asked only of a marked
 // engine (the primary false, the specialisation for a marked one reads the
-// concept), and how many of its engines on a backend do. Lines as long as the
-// engines' names.
+// concept), and how many of its engines on a backend do, one engine a line. The
+// formatter is off: an engine's type name, which the generator writes whole, makes
+// lines it cannot break.
 // clang-format off
 
 /** Whether `Engine`, of `Backend`, is marked and meets `backend::gcm`, for the capability `gcm`. */
@@ -74,13 +75,12 @@ constexpr bool meets_gcm = false;
 template <class Backend, class Engine>
 constexpr bool meets_gcm<Backend, Engine, true> = backend::gcm<Engine>;
 
-/**
- * How many of the 3 engines of the capability `gcm` on `Backend` are marked and meet
- * `backend::gcm`.
- */
+/** How many engines of the capability `gcm` on `Backend` are marked and meet `backend::gcm`. */
 template <class Backend>
 constexpr std::size_t gcm() {
-    return (meets_gcm<Backend, gcm_engine<Backend, 16>> ? 1U : 0U) + (meets_gcm<Backend, gcm_engine<Backend, 24>> ? 1U : 0U) + (meets_gcm<Backend, gcm_engine<Backend, 32>> ? 1U : 0U);
+    return (meets_gcm<Backend, gcm_engine<Backend, 16>> ? 1U : 0U) +
+           (meets_gcm<Backend, gcm_engine<Backend, 24>> ? 1U : 0U) +
+           (meets_gcm<Backend, gcm_engine<Backend, 32>> ? 1U : 0U);
 }
 
 /**
@@ -94,12 +94,14 @@ template <class Backend, class Engine>
 constexpr bool meets_aes_block<Backend, Engine, true> = backend::block_cipher<Engine>;
 
 /**
- * How many of the 3 engines of the capability `aes_block` on `Backend` are marked and meet
+ * How many engines of the capability `aes_block` on `Backend` are marked and meet
  * `backend::block_cipher`.
  */
 template <class Backend>
 constexpr std::size_t aes_block() {
-    return (meets_aes_block<Backend, block_engine<Backend, 16>> ? 1U : 0U) + (meets_aes_block<Backend, block_engine<Backend, 24>> ? 1U : 0U) + (meets_aes_block<Backend, block_engine<Backend, 32>> ? 1U : 0U);
+    return (meets_aes_block<Backend, block_engine<Backend, 16>> ? 1U : 0U) +
+           (meets_aes_block<Backend, block_engine<Backend, 24>> ? 1U : 0U) +
+           (meets_aes_block<Backend, block_engine<Backend, 32>> ? 1U : 0U);
 }
 
 /**
@@ -113,7 +115,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_import<Backend, Engine, true> = backend::secp256k1_import<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_import` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_import` on `Backend` are marked and meet
  * `backend::secp256k1_import`.
  */
 template <class Backend>
@@ -132,7 +134,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_generate<Backend, Engine, true> = backend::secp256k1_generate<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_generate` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_generate` on `Backend` are marked and meet
  * `backend::secp256k1_generate`.
  */
 template <class Backend>
@@ -151,7 +153,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_public<Backend, Engine, true> = backend::secp256k1_public<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_public` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_public` on `Backend` are marked and meet
  * `backend::secp256k1_public`.
  */
 template <class Backend>
@@ -170,7 +172,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_export<Backend, Engine, true> = backend::secp256k1_export<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_export` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_export` on `Backend` are marked and meet
  * `backend::secp256k1_export`.
  */
 template <class Backend>
@@ -189,7 +191,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_point<Backend, Engine, true> = backend::secp256k1_point<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_point` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_point` on `Backend` are marked and meet
  * `backend::secp256k1_point`.
  */
 template <class Backend>
@@ -208,8 +210,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_ecdsa_signing<Backend, Engine, true> = backend::secp256k1_ecdsa_signing<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_ecdsa_signing` on `Backend` are marked and
- * meet `backend::secp256k1_ecdsa_signing`.
+ * How many engines of the capability `secp256k1_ecdsa_signing` on `Backend` are marked and meet
+ * `backend::secp256k1_ecdsa_signing`.
  */
 template <class Backend>
 constexpr std::size_t secp256k1_ecdsa_signing() {
@@ -227,8 +229,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_ecdsa_verifying<Backend, Engine, true> = backend::secp256k1_ecdsa_verifying<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_ecdsa_verifying` on `Backend` are marked
- * and meet `backend::secp256k1_ecdsa_verifying`.
+ * How many engines of the capability `secp256k1_ecdsa_verifying` on `Backend` are marked and meet
+ * `backend::secp256k1_ecdsa_verifying`.
  */
 template <class Backend>
 constexpr std::size_t secp256k1_ecdsa_verifying() {
@@ -246,8 +248,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_ecdsa_forms<Backend, Engine, true> = backend::secp256k1_ecdsa_forms<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_ecdsa_forms` on `Backend` are marked and
- * meet `backend::secp256k1_ecdsa_forms`.
+ * How many engines of the capability `secp256k1_ecdsa_forms` on `Backend` are marked and meet
+ * `backend::secp256k1_ecdsa_forms`.
  */
 template <class Backend>
 constexpr std::size_t secp256k1_ecdsa_forms() {
@@ -265,8 +267,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_schnorr_signing<Backend, Engine, true> = backend::secp256k1_schnorr_signing<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_schnorr_signing` on `Backend` are marked
- * and meet `backend::secp256k1_schnorr_signing`.
+ * How many engines of the capability `secp256k1_schnorr_signing` on `Backend` are marked and meet
+ * `backend::secp256k1_schnorr_signing`.
  */
 template <class Backend>
 constexpr std::size_t secp256k1_schnorr_signing() {
@@ -284,8 +286,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_schnorr_verifying<Backend, Engine, true> = backend::secp256k1_schnorr_verifying<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_schnorr_verifying` on `Backend` are marked
- * and meet `backend::secp256k1_schnorr_verifying`.
+ * How many engines of the capability `secp256k1_schnorr_verifying` on `Backend` are marked and meet
+ * `backend::secp256k1_schnorr_verifying`.
  */
 template <class Backend>
 constexpr std::size_t secp256k1_schnorr_verifying() {
@@ -303,8 +305,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_recoverable<Backend, Engine, true> = backend::secp256k1_recoverable<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_recoverable` on `Backend` are marked and
- * meet `backend::secp256k1_recoverable`.
+ * How many engines of the capability `secp256k1_recoverable` on `Backend` are marked and meet
+ * `backend::secp256k1_recoverable`.
  */
 template <class Backend>
 constexpr std::size_t secp256k1_recoverable() {
@@ -322,7 +324,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_ecdh<Backend, Engine, true> = backend::secp256k1_ecdh<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_ecdh` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_ecdh` on `Backend` are marked and meet
  * `backend::secp256k1_ecdh`.
  */
 template <class Backend>
@@ -341,7 +343,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_tweak<Backend, Engine, true> = backend::secp256k1_tweak<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_tweak` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_tweak` on `Backend` are marked and meet
  * `backend::secp256k1_tweak`.
  */
 template <class Backend>
@@ -360,7 +362,7 @@ template <class Backend, class Engine>
 constexpr bool meets_ed25519_import<Backend, Engine, true> = backend::ed25519_import<Engine>;
 
 /**
- * How many of the 1 engines of the capability `ed25519_import` on `Backend` are marked and meet
+ * How many engines of the capability `ed25519_import` on `Backend` are marked and meet
  * `backend::ed25519_import`.
  */
 template <class Backend>
@@ -379,7 +381,7 @@ template <class Backend, class Engine>
 constexpr bool meets_ed25519_generate<Backend, Engine, true> = backend::ed25519_generate<Engine>;
 
 /**
- * How many of the 1 engines of the capability `ed25519_generate` on `Backend` are marked and meet
+ * How many engines of the capability `ed25519_generate` on `Backend` are marked and meet
  * `backend::ed25519_generate`.
  */
 template <class Backend>
@@ -398,7 +400,7 @@ template <class Backend, class Engine>
 constexpr bool meets_ed25519_public<Backend, Engine, true> = backend::ed25519_public<Engine>;
 
 /**
- * How many of the 1 engines of the capability `ed25519_public` on `Backend` are marked and meet
+ * How many engines of the capability `ed25519_public` on `Backend` are marked and meet
  * `backend::ed25519_public`.
  */
 template <class Backend>
@@ -417,7 +419,7 @@ template <class Backend, class Engine>
 constexpr bool meets_ed25519_export<Backend, Engine, true> = backend::ed25519_export<Engine>;
 
 /**
- * How many of the 1 engines of the capability `ed25519_export` on `Backend` are marked and meet
+ * How many engines of the capability `ed25519_export` on `Backend` are marked and meet
  * `backend::ed25519_export`.
  */
 template <class Backend>
@@ -436,7 +438,7 @@ template <class Backend, class Engine>
 constexpr bool meets_ed25519_signing<Backend, Engine, true> = backend::ed25519_signing<Engine>;
 
 /**
- * How many of the 1 engines of the capability `ed25519_signing` on `Backend` are marked and meet
+ * How many engines of the capability `ed25519_signing` on `Backend` are marked and meet
  * `backend::ed25519_signing`.
  */
 template <class Backend>
@@ -455,7 +457,7 @@ template <class Backend, class Engine>
 constexpr bool meets_ed25519_verifying<Backend, Engine, true> = backend::ed25519_verifying<Engine>;
 
 /**
- * How many of the 1 engines of the capability `ed25519_verifying` on `Backend` are marked and meet
+ * How many engines of the capability `ed25519_verifying` on `Backend` are marked and meet
  * `backend::ed25519_verifying`.
  */
 template <class Backend>
@@ -474,7 +476,7 @@ template <class Backend, class Engine>
 constexpr bool meets_ed25519_to_x25519<Backend, Engine, true> = backend::ed25519_to_x25519<Engine>;
 
 /**
- * How many of the 1 engines of the capability `ed25519_to_x25519` on `Backend` are marked and meet
+ * How many engines of the capability `ed25519_to_x25519` on `Backend` are marked and meet
  * `backend::ed25519_to_x25519`.
  */
 template <class Backend>
@@ -493,7 +495,7 @@ template <class Backend, class Engine>
 constexpr bool meets_ed25519ph<Backend, Engine, true> = backend::ed25519ph<Engine, ed25519_engine<families::ed25519, Backend>>;
 
 /**
- * How many of the 1 engines of the capability `ed25519ph` on `Backend` are marked and meet
+ * How many engines of the capability `ed25519ph` on `Backend` are marked and meet
  * `backend::ed25519ph`.
  */
 template <class Backend>
@@ -512,7 +514,7 @@ template <class Backend, class Engine>
 constexpr bool meets_x25519_import<Backend, Engine, true> = backend::x25519_import<Engine>;
 
 /**
- * How many of the 1 engines of the capability `x25519_import` on `Backend` are marked and meet
+ * How many engines of the capability `x25519_import` on `Backend` are marked and meet
  * `backend::x25519_import`.
  */
 template <class Backend>
@@ -531,7 +533,7 @@ template <class Backend, class Engine>
 constexpr bool meets_x25519_generate<Backend, Engine, true> = backend::x25519_generate<Engine>;
 
 /**
- * How many of the 1 engines of the capability `x25519_generate` on `Backend` are marked and meet
+ * How many engines of the capability `x25519_generate` on `Backend` are marked and meet
  * `backend::x25519_generate`.
  */
 template <class Backend>
@@ -550,7 +552,7 @@ template <class Backend, class Engine>
 constexpr bool meets_x25519_public<Backend, Engine, true> = backend::x25519_public<Engine>;
 
 /**
- * How many of the 1 engines of the capability `x25519_public` on `Backend` are marked and meet
+ * How many engines of the capability `x25519_public` on `Backend` are marked and meet
  * `backend::x25519_public`.
  */
 template <class Backend>
@@ -569,7 +571,7 @@ template <class Backend, class Engine>
 constexpr bool meets_x25519_export<Backend, Engine, true> = backend::x25519_export<Engine>;
 
 /**
- * How many of the 1 engines of the capability `x25519_export` on `Backend` are marked and meet
+ * How many engines of the capability `x25519_export` on `Backend` are marked and meet
  * `backend::x25519_export`.
  */
 template <class Backend>
@@ -588,7 +590,7 @@ template <class Backend, class Engine>
 constexpr bool meets_x25519_agreement<Backend, Engine, true> = backend::x25519_agreement<Engine>;
 
 /**
- * How many of the 1 engines of the capability `x25519_agreement` on `Backend` are marked and meet
+ * How many engines of the capability `x25519_agreement` on `Backend` are marked and meet
  * `backend::x25519_agreement`.
  */
 template <class Backend>
@@ -603,9 +605,7 @@ constexpr bool meets_kx = false;
 template <class Backend, class Engine>
 constexpr bool meets_kx<Backend, Engine, true> = backend::kx<Engine>;
 
-/**
- * How many of the 1 engines of the capability `kx` on `Backend` are marked and meet `backend::kx`.
- */
+/** How many engines of the capability `kx` on `Backend` are marked and meet `backend::kx`. */
 template <class Backend>
 constexpr std::size_t kx() {
     return (meets_kx<Backend, kx_engine<families::kx, Backend>> ? 1U : 0U);
@@ -622,7 +622,7 @@ template <class Backend, class Engine>
 constexpr bool meets_chacha20_poly1305<Backend, Engine, true> = backend::aead<Engine, families::chacha20_poly1305>;
 
 /**
- * How many of the 1 engines of the capability `chacha20_poly1305` on `Backend` are marked and meet
+ * How many engines of the capability `chacha20_poly1305` on `Backend` are marked and meet
  * `backend::aead`.
  */
 template <class Backend>
@@ -641,8 +641,8 @@ template <class Backend, class Engine>
 constexpr bool meets_chacha20_poly1305_original<Backend, Engine, true> = backend::aead<Engine, families::chacha20_poly1305_original>;
 
 /**
- * How many of the 1 engines of the capability `chacha20_poly1305_original` on `Backend` are marked
- * and meet `backend::aead`.
+ * How many engines of the capability `chacha20_poly1305_original` on `Backend` are marked and meet
+ * `backend::aead`.
  */
 template <class Backend>
 constexpr std::size_t chacha20_poly1305_original() {
@@ -660,7 +660,7 @@ template <class Backend, class Engine>
 constexpr bool meets_xchacha20_poly1305<Backend, Engine, true> = backend::aead<Engine, families::xchacha20_poly1305>;
 
 /**
- * How many of the 1 engines of the capability `xchacha20_poly1305` on `Backend` are marked and meet
+ * How many engines of the capability `xchacha20_poly1305` on `Backend` are marked and meet
  * `backend::aead`.
  */
 template <class Backend>
@@ -679,7 +679,7 @@ template <class Backend, class Engine>
 constexpr bool meets_chacha20<Backend, Engine, true> = backend::stream_cipher<Engine, families::chacha20>;
 
 /**
- * How many of the 1 engines of the capability `chacha20` on `Backend` are marked and meet
+ * How many engines of the capability `chacha20` on `Backend` are marked and meet
  * `backend::stream_cipher`.
  */
 template <class Backend>
@@ -698,7 +698,7 @@ template <class Backend, class Engine>
 constexpr bool meets_poly1305<Backend, Engine, true> = backend::authenticator<Engine, families::poly1305>;
 
 /**
- * How many of the 1 engines of the capability `poly1305` on `Backend` are marked and meet
+ * How many engines of the capability `poly1305` on `Backend` are marked and meet
  * `backend::authenticator`.
  */
 template <class Backend>
@@ -717,8 +717,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secretbox_xsalsa20poly1305<Backend, Engine, true> = backend::authenticated_box<Engine, families::secretbox_xsalsa20poly1305>;
 
 /**
- * How many of the 1 engines of the capability `secretbox_xsalsa20poly1305` on `Backend` are marked
- * and meet `backend::authenticated_box`.
+ * How many engines of the capability `secretbox_xsalsa20poly1305` on `Backend` are marked and meet
+ * `backend::authenticated_box`.
  */
 template <class Backend>
 constexpr std::size_t secretbox_xsalsa20poly1305() {
@@ -736,8 +736,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secretbox_xchacha20poly1305<Backend, Engine, true> = backend::authenticated_box<Engine, families::secretbox_xchacha20poly1305>;
 
 /**
- * How many of the 1 engines of the capability `secretbox_xchacha20poly1305` on `Backend` are marked
- * and meet `backend::authenticated_box`.
+ * How many engines of the capability `secretbox_xchacha20poly1305` on `Backend` are marked and meet
+ * `backend::authenticated_box`.
  */
 template <class Backend>
 constexpr std::size_t secretbox_xchacha20poly1305() {
@@ -755,8 +755,8 @@ template <class Backend, class Engine>
 constexpr bool meets_box_xsalsa20poly1305<Backend, Engine, true> = backend::box<Engine>;
 
 /**
- * How many of the 1 engines of the capability `box_xsalsa20poly1305` on `Backend` are marked and
- * meet `backend::box`.
+ * How many engines of the capability `box_xsalsa20poly1305` on `Backend` are marked and meet
+ * `backend::box`.
  */
 template <class Backend>
 constexpr std::size_t box_xsalsa20poly1305() {
@@ -774,8 +774,8 @@ template <class Backend, class Engine>
 constexpr bool meets_box_xchacha20poly1305<Backend, Engine, true> = backend::box<Engine>;
 
 /**
- * How many of the 1 engines of the capability `box_xchacha20poly1305` on `Backend` are marked and
- * meet `backend::box`.
+ * How many engines of the capability `box_xchacha20poly1305` on `Backend` are marked and meet
+ * `backend::box`.
  */
 template <class Backend>
 constexpr std::size_t box_xchacha20poly1305() {
@@ -793,7 +793,7 @@ template <class Backend, class Engine>
 constexpr bool meets_sealed_box<Backend, Engine, true> = backend::sealed_box<Engine>;
 
 /**
- * How many of the 1 engines of the capability `sealed_box` on `Backend` are marked and meet
+ * How many engines of the capability `sealed_box` on `Backend` are marked and meet
  * `backend::sealed_box`.
  */
 template <class Backend>
@@ -812,7 +812,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_ellswift<Backend, Engine, true> = backend::secp256k1_ellswift<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_ellswift` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_ellswift` on `Backend` are marked and meet
  * `backend::secp256k1_ellswift`.
  */
 template <class Backend>
@@ -831,7 +831,7 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_musig<Backend, Engine, true> = backend::secp256k1_musig<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_musig` on `Backend` are marked and meet
+ * How many engines of the capability `secp256k1_musig` on `Backend` are marked and meet
  * `backend::secp256k1_musig`.
  */
 template <class Backend>
@@ -850,8 +850,8 @@ template <class Backend, class Engine>
 constexpr bool meets_secp256k1_silent_payments<Backend, Engine, true> = backend::secp256k1_silent_payments<Engine>;
 
 /**
- * How many of the 1 engines of the capability `secp256k1_silent_payments` on `Backend` are marked
- * and meet `backend::secp256k1_silent_payments`.
+ * How many engines of the capability `secp256k1_silent_payments` on `Backend` are marked and meet
+ * `backend::secp256k1_silent_payments`.
  */
 template <class Backend>
 constexpr std::size_t secp256k1_silent_payments() {
@@ -869,7 +869,7 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_import<Backend, Engine, true> = backend::p256_import<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_import` on `Backend` are marked and meet
+ * How many engines of the capability `p256_import` on `Backend` are marked and meet
  * `backend::p256_import`.
  */
 template <class Backend>
@@ -888,7 +888,7 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_generate<Backend, Engine, true> = backend::p256_generate<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_generate` on `Backend` are marked and meet
+ * How many engines of the capability `p256_generate` on `Backend` are marked and meet
  * `backend::p256_generate`.
  */
 template <class Backend>
@@ -907,7 +907,7 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_public<Backend, Engine, true> = backend::p256_public<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_public` on `Backend` are marked and meet
+ * How many engines of the capability `p256_public` on `Backend` are marked and meet
  * `backend::p256_public`.
  */
 template <class Backend>
@@ -926,7 +926,7 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_export<Backend, Engine, true> = backend::p256_export<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_export` on `Backend` are marked and meet
+ * How many engines of the capability `p256_export` on `Backend` are marked and meet
  * `backend::p256_export`.
  */
 template <class Backend>
@@ -945,7 +945,7 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_point<Backend, Engine, true> = backend::p256_point<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_point` on `Backend` are marked and meet
+ * How many engines of the capability `p256_point` on `Backend` are marked and meet
  * `backend::p256_point`.
  */
 template <class Backend>
@@ -964,7 +964,7 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_ecdsa_signing<Backend, Engine, true> = backend::p256_ecdsa_signing<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_ecdsa_signing` on `Backend` are marked and meet
+ * How many engines of the capability `p256_ecdsa_signing` on `Backend` are marked and meet
  * `backend::p256_ecdsa_signing`.
  */
 template <class Backend>
@@ -983,8 +983,8 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_ecdsa_verifying<Backend, Engine, true> = backend::p256_ecdsa_verifying<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_ecdsa_verifying` on `Backend` are marked and
- * meet `backend::p256_ecdsa_verifying`.
+ * How many engines of the capability `p256_ecdsa_verifying` on `Backend` are marked and meet
+ * `backend::p256_ecdsa_verifying`.
  */
 template <class Backend>
 constexpr std::size_t p256_ecdsa_verifying() {
@@ -1002,8 +1002,8 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_ecdsa_message_signing<Backend, Engine, true> = backend::p256_ecdsa_message_signing<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_ecdsa_message_signing` on `Backend` are marked
- * and meet `backend::p256_ecdsa_message_signing`.
+ * How many engines of the capability `p256_ecdsa_message_signing` on `Backend` are marked and meet
+ * `backend::p256_ecdsa_message_signing`.
  */
 template <class Backend>
 constexpr std::size_t p256_ecdsa_message_signing() {
@@ -1021,8 +1021,8 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_ecdsa_message_verifying<Backend, Engine, true> = backend::p256_ecdsa_message_verifying<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_ecdsa_message_verifying` on `Backend` are
- * marked and meet `backend::p256_ecdsa_message_verifying`.
+ * How many engines of the capability `p256_ecdsa_message_verifying` on `Backend` are marked and
+ * meet `backend::p256_ecdsa_message_verifying`.
  */
 template <class Backend>
 constexpr std::size_t p256_ecdsa_message_verifying() {
@@ -1040,7 +1040,7 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_ecdh<Backend, Engine, true> = backend::p256_ecdh<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_ecdh` on `Backend` are marked and meet
+ * How many engines of the capability `p256_ecdh` on `Backend` are marked and meet
  * `backend::p256_ecdh`.
  */
 template <class Backend>
@@ -1059,7 +1059,7 @@ template <class Backend, class Engine>
 constexpr bool meets_p256_ecdsa_der<Backend, Engine, true> = backend::ecdsa_der<Engine>;
 
 /**
- * How many of the 1 engines of the capability `p256_ecdsa_der` on `Backend` are marked and meet
+ * How many engines of the capability `p256_ecdsa_der` on `Backend` are marked and meet
  * `backend::ecdsa_der`.
  */
 template <class Backend>
@@ -1078,69 +1078,195 @@ constexpr std::size_t p256_ecdsa_der() {
 template <class Backend>
 struct table_meets_engines {
     // clang-format off
-    static_assert(!linked<Backend> || gcm<Backend>() == (capability_supported<capabilities::gcm, Backend> ? 3U : 0U), "crypto.json's cell gcm disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::gcm (design D5)");
-    static_assert(!linked<Backend> || aes_block<Backend>() == (capability_supported<capabilities::aes_block, Backend> ? 3U : 0U), "crypto.json's cell aes_block disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::block_cipher (design D5)");
-    static_assert(!linked<Backend> || secp256k1_import<Backend>() == (capability_supported<capabilities::secp256k1_import, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_import (design D5)");
-    static_assert(!linked<Backend> || secp256k1_generate<Backend>() == (capability_supported<capabilities::secp256k1_generate, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_generate (design D5)");
-    static_assert(!linked<Backend> || secp256k1_public<Backend>() == (capability_supported<capabilities::secp256k1_public, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_public (design D5)");
-    static_assert(!linked<Backend> || secp256k1_export<Backend>() == (capability_supported<capabilities::secp256k1_export, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_export (design D5)");
-    static_assert(!linked<Backend> || secp256k1_point<Backend>() == (capability_supported<capabilities::secp256k1_point, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_point disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_point (design D5)");
-    static_assert(!linked<Backend> || secp256k1_ecdsa_signing<Backend>() == (capability_supported<capabilities::secp256k1_ecdsa_signing, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_ecdsa_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_signing (design D5)");
-    static_assert(!linked<Backend> || secp256k1_ecdsa_verifying<Backend>() == (capability_supported<capabilities::secp256k1_ecdsa_verifying, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_ecdsa_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_verifying (design D5)");
-    static_assert(!linked<Backend> || secp256k1_ecdsa_forms<Backend>() == (capability_supported<capabilities::secp256k1_ecdsa_forms, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_ecdsa_forms disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_forms (design D5)");
-    static_assert(!linked<Backend> || secp256k1_schnorr_signing<Backend>() == (capability_supported<capabilities::secp256k1_schnorr_signing, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_schnorr_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_schnorr_signing (design D5)");
-    static_assert(!linked<Backend> || secp256k1_schnorr_verifying<Backend>() == (capability_supported<capabilities::secp256k1_schnorr_verifying, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_schnorr_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_schnorr_verifying (design D5)");
-    static_assert(!linked<Backend> || secp256k1_recoverable<Backend>() == (capability_supported<capabilities::secp256k1_recoverable, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_recoverable disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_recoverable (design D5)");
-    static_assert(!linked<Backend> || secp256k1_ecdh<Backend>() == (capability_supported<capabilities::secp256k1_ecdh, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_ecdh disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdh (design D5)");
-    static_assert(!linked<Backend> || secp256k1_tweak<Backend>() == (capability_supported<capabilities::secp256k1_tweak, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_tweak disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_tweak (design D5)");
-    static_assert(!linked<Backend> || ed25519_import<Backend>() == (capability_supported<capabilities::ed25519_import, Backend> ? 1U : 0U), "crypto.json's cell ed25519_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_import (design D5)");
-    static_assert(!linked<Backend> || ed25519_generate<Backend>() == (capability_supported<capabilities::ed25519_generate, Backend> ? 1U : 0U), "crypto.json's cell ed25519_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_generate (design D5)");
-    static_assert(!linked<Backend> || ed25519_public<Backend>() == (capability_supported<capabilities::ed25519_public, Backend> ? 1U : 0U), "crypto.json's cell ed25519_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_public (design D5)");
-    static_assert(!linked<Backend> || ed25519_export<Backend>() == (capability_supported<capabilities::ed25519_export, Backend> ? 1U : 0U), "crypto.json's cell ed25519_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_export (design D5)");
-    static_assert(!linked<Backend> || ed25519_signing<Backend>() == (capability_supported<capabilities::ed25519_signing, Backend> ? 1U : 0U), "crypto.json's cell ed25519_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_signing (design D5)");
-    static_assert(!linked<Backend> || ed25519_verifying<Backend>() == (capability_supported<capabilities::ed25519_verifying, Backend> ? 1U : 0U), "crypto.json's cell ed25519_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_verifying (design D5)");
-    static_assert(!linked<Backend> || ed25519_to_x25519<Backend>() == (capability_supported<capabilities::ed25519_to_x25519, Backend> ? 1U : 0U), "crypto.json's cell ed25519_to_x25519 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_to_x25519 (design D5)");
-    static_assert(!linked<Backend> || ed25519ph<Backend>() == (capability_supported<capabilities::ed25519ph, Backend> ? 1U : 0U), "crypto.json's cell ed25519ph disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519ph (design D5)");
-    static_assert(!linked<Backend> || x25519_import<Backend>() == (capability_supported<capabilities::x25519_import, Backend> ? 1U : 0U), "crypto.json's cell x25519_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_import (design D5)");
-    static_assert(!linked<Backend> || x25519_generate<Backend>() == (capability_supported<capabilities::x25519_generate, Backend> ? 1U : 0U), "crypto.json's cell x25519_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_generate (design D5)");
-    static_assert(!linked<Backend> || x25519_public<Backend>() == (capability_supported<capabilities::x25519_public, Backend> ? 1U : 0U), "crypto.json's cell x25519_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_public (design D5)");
-    static_assert(!linked<Backend> || x25519_export<Backend>() == (capability_supported<capabilities::x25519_export, Backend> ? 1U : 0U), "crypto.json's cell x25519_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_export (design D5)");
-    static_assert(!linked<Backend> || x25519_agreement<Backend>() == (capability_supported<capabilities::x25519_agreement, Backend> ? 1U : 0U), "crypto.json's cell x25519_agreement disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_agreement (design D5)");
-    static_assert(!linked<Backend> || kx<Backend>() == (capability_supported<capabilities::kx, Backend> ? 1U : 0U), "crypto.json's cell kx disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::kx (design D5)");
-    static_assert(!linked<Backend> || chacha20_poly1305<Backend>() == (capability_supported<capabilities::chacha20_poly1305, Backend> ? 1U : 0U), "crypto.json's cell chacha20_poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
-    static_assert(!linked<Backend> || chacha20_poly1305_original<Backend>() == (capability_supported<capabilities::chacha20_poly1305_original, Backend> ? 1U : 0U), "crypto.json's cell chacha20_poly1305_original disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
-    static_assert(!linked<Backend> || xchacha20_poly1305<Backend>() == (capability_supported<capabilities::xchacha20_poly1305, Backend> ? 1U : 0U), "crypto.json's cell xchacha20_poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
-    static_assert(!linked<Backend> || chacha20<Backend>() == (capability_supported<capabilities::chacha20, Backend> ? 1U : 0U), "crypto.json's cell chacha20 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::stream_cipher (design D5)");
-    static_assert(!linked<Backend> || poly1305<Backend>() == (capability_supported<capabilities::poly1305, Backend> ? 1U : 0U), "crypto.json's cell poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticator (design D5)");
-    static_assert(!linked<Backend> || secretbox_xsalsa20poly1305<Backend>() == (capability_supported<capabilities::secretbox_xsalsa20poly1305, Backend> ? 1U : 0U), "crypto.json's cell secretbox_xsalsa20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticated_box (design D5)");
-    static_assert(!linked<Backend> || secretbox_xchacha20poly1305<Backend>() == (capability_supported<capabilities::secretbox_xchacha20poly1305, Backend> ? 1U : 0U), "crypto.json's cell secretbox_xchacha20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticated_box (design D5)");
-    static_assert(!linked<Backend> || box_xsalsa20poly1305<Backend>() == (capability_supported<capabilities::box_xsalsa20poly1305, Backend> ? 1U : 0U), "crypto.json's cell box_xsalsa20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::box (design D5)");
-    static_assert(!linked<Backend> || box_xchacha20poly1305<Backend>() == (capability_supported<capabilities::box_xchacha20poly1305, Backend> ? 1U : 0U), "crypto.json's cell box_xchacha20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::box (design D5)");
-    static_assert(!linked<Backend> || sealed_box<Backend>() == (capability_supported<capabilities::sealed_box, Backend> ? 1U : 0U), "crypto.json's cell sealed_box disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::sealed_box (design D5)");
-    static_assert(!linked<Backend> || secp256k1_ellswift<Backend>() == (capability_supported<capabilities::secp256k1_ellswift, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_ellswift disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ellswift (design D5)");
-    static_assert(!linked<Backend> || secp256k1_musig<Backend>() == (capability_supported<capabilities::secp256k1_musig, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_musig disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_musig (design D5)");
-    static_assert(!linked<Backend> || secp256k1_silent_payments<Backend>() == (capability_supported<capabilities::secp256k1_silent_payments, Backend> ? 1U : 0U), "crypto.json's cell secp256k1_silent_payments disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_silent_payments (design D5)");
-    static_assert(!linked<Backend> || p256_import<Backend>() == (capability_supported<capabilities::p256_import, Backend> ? 1U : 0U), "crypto.json's cell p256_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_import (design D5)");
-    static_assert(!linked<Backend> || p256_generate<Backend>() == (capability_supported<capabilities::p256_generate, Backend> ? 1U : 0U), "crypto.json's cell p256_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_generate (design D5)");
-    static_assert(!linked<Backend> || p256_public<Backend>() == (capability_supported<capabilities::p256_public, Backend> ? 1U : 0U), "crypto.json's cell p256_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_public (design D5)");
-    static_assert(!linked<Backend> || p256_export<Backend>() == (capability_supported<capabilities::p256_export, Backend> ? 1U : 0U), "crypto.json's cell p256_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_export (design D5)");
-    static_assert(!linked<Backend> || p256_point<Backend>() == (capability_supported<capabilities::p256_point, Backend> ? 1U : 0U), "crypto.json's cell p256_point disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_point (design D5)");
-    static_assert(!linked<Backend> || p256_ecdsa_signing<Backend>() == (capability_supported<capabilities::p256_ecdsa_signing, Backend> ? 1U : 0U), "crypto.json's cell p256_ecdsa_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_signing (design D5)");
-    static_assert(!linked<Backend> || p256_ecdsa_verifying<Backend>() == (capability_supported<capabilities::p256_ecdsa_verifying, Backend> ? 1U : 0U), "crypto.json's cell p256_ecdsa_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_verifying (design D5)");
-    static_assert(!linked<Backend> || p256_ecdsa_message_signing<Backend>() == (capability_supported<capabilities::p256_ecdsa_message_signing, Backend> ? 1U : 0U), "crypto.json's cell p256_ecdsa_message_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_message_signing (design D5)");
-    static_assert(!linked<Backend> || p256_ecdsa_message_verifying<Backend>() == (capability_supported<capabilities::p256_ecdsa_message_verifying, Backend> ? 1U : 0U), "crypto.json's cell p256_ecdsa_message_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_message_verifying (design D5)");
-    static_assert(!linked<Backend> || p256_ecdh<Backend>() == (capability_supported<capabilities::p256_ecdh, Backend> ? 1U : 0U), "crypto.json's cell p256_ecdh disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdh (design D5)");
-    static_assert(!linked<Backend> || p256_ecdsa_der<Backend>() == (capability_supported<capabilities::p256_ecdsa_der, Backend> ? 1U : 0U), "crypto.json's cell p256_ecdsa_der disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ecdsa_der (design D5)");
-    static_assert(!linked<Backend> || exports_secret_keys_v<Backend> || (secp256k1_export<Backend>() + ed25519_export<Backend>() + ed25519_to_x25519<Backend>() + x25519_export<Backend>() + p256_export<Backend>()) == 0U, "a backend whose exports_secret_keys_v is false has an engine that meets a export concept");
-    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> || secp256k1_import<Backend>() == 0U || (secp256k1_export<Backend>() == 1U), "a backend whose exports_secret_keys_v is true lacks secp256k1's export, which its import asks");
-    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> || ed25519_import<Backend>() == 0U || (ed25519_export<Backend>() == 1U && ed25519_to_x25519<Backend>() == 1U), "a backend whose exports_secret_keys_v is true lacks Ed25519's export, which its import asks");
-    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> || x25519_import<Backend>() == 0U || (x25519_export<Backend>() == 1U), "a backend whose exports_secret_keys_v is true lacks X25519's export, which its import asks");
-    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> || p256_import<Backend>() == 0U || (p256_export<Backend>() == 1U), "a backend whose exports_secret_keys_v is true lacks P-256's export, which its import asks");
-    static_assert(!linked<Backend> || imports_secret_keys_v<Backend> || (secp256k1_import<Backend>() + ed25519_import<Backend>() + x25519_import<Backend>() + p256_import<Backend>()) == 0U, "a backend whose imports_secret_keys_v is false has an engine that meets a import concept");
-    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> || secp256k1_public<Backend>() == 0U || (secp256k1_import<Backend>() == 1U), "a backend whose imports_secret_keys_v is true lacks secp256k1's import, which its public asks");
-    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> || ed25519_public<Backend>() == 0U || (ed25519_import<Backend>() == 1U), "a backend whose imports_secret_keys_v is true lacks Ed25519's import, which its public asks");
-    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> || x25519_public<Backend>() == 0U || (x25519_import<Backend>() == 1U), "a backend whose imports_secret_keys_v is true lacks X25519's import, which its public asks");
-    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> || p256_public<Backend>() == 0U || (p256_import<Backend>() == 1U), "a backend whose imports_secret_keys_v is true lacks P-256's import, which its public asks");
+    static_assert(!linked<Backend> || gcm<Backend>() ==
+                      (capability_supported<capabilities::gcm, Backend> ? 3U : 0U),
+                  "crypto.json's cell gcm disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::gcm (design D5)");
+    static_assert(!linked<Backend> || aes_block<Backend>() ==
+                      (capability_supported<capabilities::aes_block, Backend> ? 3U : 0U),
+                  "crypto.json's cell aes_block disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::block_cipher (design D5)");
+    static_assert(!linked<Backend> || secp256k1_import<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_import, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_import (design D5)");
+    static_assert(!linked<Backend> || secp256k1_generate<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_generate, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_generate (design D5)");
+    static_assert(!linked<Backend> || secp256k1_public<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_public, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_public (design D5)");
+    static_assert(!linked<Backend> || secp256k1_export<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_export, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_export (design D5)");
+    static_assert(!linked<Backend> || secp256k1_point<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_point, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_point disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_point (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ecdsa_signing<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ecdsa_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ecdsa_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_signing (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ecdsa_verifying<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ecdsa_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ecdsa_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_verifying (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ecdsa_forms<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ecdsa_forms, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ecdsa_forms disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_forms (design D5)");
+    static_assert(!linked<Backend> || secp256k1_schnorr_signing<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_schnorr_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_schnorr_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_schnorr_signing (design D5)");
+    static_assert(!linked<Backend> || secp256k1_schnorr_verifying<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_schnorr_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_schnorr_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_schnorr_verifying (design D5)");
+    static_assert(!linked<Backend> || secp256k1_recoverable<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_recoverable, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_recoverable disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_recoverable (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ecdh<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ecdh, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ecdh disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdh (design D5)");
+    static_assert(!linked<Backend> || secp256k1_tweak<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_tweak, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_tweak disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_tweak (design D5)");
+    static_assert(!linked<Backend> || ed25519_import<Backend>() ==
+                      (capability_supported<capabilities::ed25519_import, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_import (design D5)");
+    static_assert(!linked<Backend> || ed25519_generate<Backend>() ==
+                      (capability_supported<capabilities::ed25519_generate, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_generate (design D5)");
+    static_assert(!linked<Backend> || ed25519_public<Backend>() ==
+                      (capability_supported<capabilities::ed25519_public, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_public (design D5)");
+    static_assert(!linked<Backend> || ed25519_export<Backend>() ==
+                      (capability_supported<capabilities::ed25519_export, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_export (design D5)");
+    static_assert(!linked<Backend> || ed25519_signing<Backend>() ==
+                      (capability_supported<capabilities::ed25519_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_signing (design D5)");
+    static_assert(!linked<Backend> || ed25519_verifying<Backend>() ==
+                      (capability_supported<capabilities::ed25519_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_verifying (design D5)");
+    static_assert(!linked<Backend> || ed25519_to_x25519<Backend>() ==
+                      (capability_supported<capabilities::ed25519_to_x25519, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_to_x25519 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_to_x25519 (design D5)");
+    static_assert(!linked<Backend> || ed25519ph<Backend>() ==
+                      (capability_supported<capabilities::ed25519ph, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519ph disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519ph (design D5)");
+    static_assert(!linked<Backend> || x25519_import<Backend>() ==
+                      (capability_supported<capabilities::x25519_import, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_import (design D5)");
+    static_assert(!linked<Backend> || x25519_generate<Backend>() ==
+                      (capability_supported<capabilities::x25519_generate, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_generate (design D5)");
+    static_assert(!linked<Backend> || x25519_public<Backend>() ==
+                      (capability_supported<capabilities::x25519_public, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_public (design D5)");
+    static_assert(!linked<Backend> || x25519_export<Backend>() ==
+                      (capability_supported<capabilities::x25519_export, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_export (design D5)");
+    static_assert(!linked<Backend> || x25519_agreement<Backend>() ==
+                      (capability_supported<capabilities::x25519_agreement, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_agreement disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_agreement (design D5)");
+    static_assert(!linked<Backend> || kx<Backend>() ==
+                      (capability_supported<capabilities::kx, Backend> ? 1U : 0U),
+                  "crypto.json's cell kx disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::kx (design D5)");
+    static_assert(!linked<Backend> || chacha20_poly1305<Backend>() ==
+                      (capability_supported<capabilities::chacha20_poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell chacha20_poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
+    static_assert(!linked<Backend> || chacha20_poly1305_original<Backend>() ==
+                      (capability_supported<capabilities::chacha20_poly1305_original, Backend> ? 1U : 0U),
+                  "crypto.json's cell chacha20_poly1305_original disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
+    static_assert(!linked<Backend> || xchacha20_poly1305<Backend>() ==
+                      (capability_supported<capabilities::xchacha20_poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell xchacha20_poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
+    static_assert(!linked<Backend> || chacha20<Backend>() ==
+                      (capability_supported<capabilities::chacha20, Backend> ? 1U : 0U),
+                  "crypto.json's cell chacha20 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::stream_cipher (design D5)");
+    static_assert(!linked<Backend> || poly1305<Backend>() ==
+                      (capability_supported<capabilities::poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticator (design D5)");
+    static_assert(!linked<Backend> || secretbox_xsalsa20poly1305<Backend>() ==
+                      (capability_supported<capabilities::secretbox_xsalsa20poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell secretbox_xsalsa20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticated_box (design D5)");
+    static_assert(!linked<Backend> || secretbox_xchacha20poly1305<Backend>() ==
+                      (capability_supported<capabilities::secretbox_xchacha20poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell secretbox_xchacha20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticated_box (design D5)");
+    static_assert(!linked<Backend> || box_xsalsa20poly1305<Backend>() ==
+                      (capability_supported<capabilities::box_xsalsa20poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell box_xsalsa20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::box (design D5)");
+    static_assert(!linked<Backend> || box_xchacha20poly1305<Backend>() ==
+                      (capability_supported<capabilities::box_xchacha20poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell box_xchacha20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::box (design D5)");
+    static_assert(!linked<Backend> || sealed_box<Backend>() ==
+                      (capability_supported<capabilities::sealed_box, Backend> ? 1U : 0U),
+                  "crypto.json's cell sealed_box disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::sealed_box (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ellswift<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ellswift, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ellswift disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ellswift (design D5)");
+    static_assert(!linked<Backend> || secp256k1_musig<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_musig, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_musig disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_musig (design D5)");
+    static_assert(!linked<Backend> || secp256k1_silent_payments<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_silent_payments, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_silent_payments disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_silent_payments (design D5)");
+    static_assert(!linked<Backend> || p256_import<Backend>() ==
+                      (capability_supported<capabilities::p256_import, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_import (design D5)");
+    static_assert(!linked<Backend> || p256_generate<Backend>() ==
+                      (capability_supported<capabilities::p256_generate, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_generate (design D5)");
+    static_assert(!linked<Backend> || p256_public<Backend>() ==
+                      (capability_supported<capabilities::p256_public, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_public (design D5)");
+    static_assert(!linked<Backend> || p256_export<Backend>() ==
+                      (capability_supported<capabilities::p256_export, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_export (design D5)");
+    static_assert(!linked<Backend> || p256_point<Backend>() ==
+                      (capability_supported<capabilities::p256_point, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_point disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_point (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_signing<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_signing (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_verifying<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_verifying (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_message_signing<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_message_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_message_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_message_signing (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_message_verifying<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_message_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_message_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_message_verifying (design D5)");
+    static_assert(!linked<Backend> || p256_ecdh<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdh, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdh disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdh (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_der<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_der, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_der disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ecdsa_der (design D5)");
+    static_assert(!linked<Backend> || exports_secret_keys_v<Backend> ||
+                      (secp256k1_export<Backend>() + ed25519_export<Backend>() + ed25519_to_x25519<Backend>() + x25519_export<Backend>() + p256_export<Backend>()) == 0U,
+                  "a backend whose exports_secret_keys_v is false has an engine that meets a export concept");
+    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||
+                      secp256k1_import<Backend>() == 0U || (secp256k1_export<Backend>() == 1U),
+                  "a backend whose exports_secret_keys_v is true lacks secp256k1's export, which its import asks");
+    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||
+                      ed25519_import<Backend>() == 0U || (ed25519_export<Backend>() == 1U && ed25519_to_x25519<Backend>() == 1U),
+                  "a backend whose exports_secret_keys_v is true lacks Ed25519's export, which its import asks");
+    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||
+                      x25519_import<Backend>() == 0U || (x25519_export<Backend>() == 1U),
+                  "a backend whose exports_secret_keys_v is true lacks X25519's export, which its import asks");
+    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||
+                      p256_import<Backend>() == 0U || (p256_export<Backend>() == 1U),
+                  "a backend whose exports_secret_keys_v is true lacks P-256's export, which its import asks");
+    static_assert(!linked<Backend> || imports_secret_keys_v<Backend> ||
+                      (secp256k1_import<Backend>() + ed25519_import<Backend>() + x25519_import<Backend>() + p256_import<Backend>()) == 0U,
+                  "a backend whose imports_secret_keys_v is false has an engine that meets a import concept");
+    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> ||
+                      secp256k1_public<Backend>() == 0U || (secp256k1_import<Backend>() == 1U),
+                  "a backend whose imports_secret_keys_v is true lacks secp256k1's import, which its public asks");
+    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> ||
+                      ed25519_public<Backend>() == 0U || (ed25519_import<Backend>() == 1U),
+                  "a backend whose imports_secret_keys_v is true lacks Ed25519's import, which its public asks");
+    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> ||
+                      x25519_public<Backend>() == 0U || (x25519_import<Backend>() == 1U),
+                  "a backend whose imports_secret_keys_v is true lacks X25519's import, which its public asks");
+    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> ||
+                      p256_public<Backend>() == 0U || (p256_import<Backend>() == 1U),
+                  "a backend whose imports_secret_keys_v is true lacks P-256's import, which its public asks");
     // clang-format on
 
     /** Read by the fold below, which instantiates the class. */

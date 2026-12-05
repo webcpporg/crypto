@@ -9,14 +9,17 @@
 // cells asked are those a program choosing a backend would ask: P-256's partial capability on
 // BearSSL (its digest form, no generation, no message form), OpenSSL's AES block cipher, absent on
 // Emscripten, where webcpp does not build OpenSSL, and libsodium's keys, which it imports and
-// exports.
+// exports. A public algorithm type, AES-256-GCM's, is asked too, with its header, which includes no
+// backend's when none is linked: the stand-in `algorithm` below mirrors what `supports_v` reads of
+// it. generate.py checks that the guards below name every tag of `backends`.
 
+#include <webcpp/crypto/ciphers/aes256_gcm.hpp>
 #include <webcpp/crypto/supports.hpp>
 
 #if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP) || defined(WEBCPP_CRYPTO_BACKENDS_OPENSSL_HPP) || \
     defined(WEBCPP_CRYPTO_BACKENDS_CTAES_HPP) || defined(WEBCPP_CRYPTO_BACKENDS_SECP256K1_HPP) || \
     defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP)
-#error "supports.hpp includes a backend's header"
+#error "supports.hpp or aes256_gcm.hpp includes a backend's header"
 #endif
 
 namespace {
@@ -50,6 +53,10 @@ static_assert(!crypto::supports_capability_v<capabilities::p256_generate, backen
 static_assert(
     !crypto::supports_capability_v<capabilities::p256_ecdsa_message_signing, backends::bearssl>);
 static_assert(!crypto::supports_capability_v<capabilities::p256_import, backends::sodium>);
+
+// A program's own algorithm type: AES-256-GCM on BearSSL, on every target.
+static_assert(crypto::supports_v<crypto::ciphers::aes256_gcm, backends::bearssl>);
+static_assert(!crypto::supports_v<crypto::ciphers::aes256_gcm, backends::sodium>);
 
 // OpenSSL's AES block cipher, on every target but Emscripten.
 #ifdef WEBCPP_TARGET_EMSCRIPTEN

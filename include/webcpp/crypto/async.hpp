@@ -701,9 +701,10 @@ auto initiate_generate(Executor const& completion_executor, CompletionToken&& co
 
 /**
  * The initiation of `async_sign` once its guard is held, for the free function and the member:
- * the key pair, the scheme and the input checked as `crypto::can_sign` checks them, then the
- * engine of a backend that completes by itself, or `key_pair.sign` run when the operation is
- * initiated.
+ * the key pair, the scheme and the input checked as `crypto::can_sign` checks the scheme and the
+ * input (a digest on a synchronous backend without the curve's digest form is refused by
+ * `key_pair.sign`, by its own message), then the engine of a backend that completes by itself, or
+ * `key_pair.sign` run when the operation is initiated.
  *
  * @tparam Keypair An Ed25519 or a P-256 key pair.
  * @param completion_executor The executor the completion is posted to.
@@ -752,7 +753,8 @@ auto initiate_sign(Executor const& completion_executor, Keypair const& key_pair,
 /**
  * Ed25519's `async_verify` once its guard is held, for the free functions and the members, under
  * `eddsa` and `eddsa_prehashed`: the scheme, the policy, the signature and the input checked as
- * `crypto::can_verify` checks them, then the engine of a backend that completes by itself
+ * `crypto::can_verify` checks the scheme, the policy, the signature and the input, then the engine
+ * of a backend that completes by itself
  * (`eddsa` alone: the public functions refuse `eddsa_prehashed` there first), or the key's
  * `verify` run when the operation is initiated.
  *
@@ -1373,9 +1375,11 @@ void async_verify(Arguments&&... /*arguments*/) noexcept {
  * ECDSA with SHA-256 signs, or `crypto::signing_schemes::prehashed{digest}` (RFC 6979's nonce: the
  * same key and input give the same signature; S low).
  *
- * The key pair, the scheme and the input are checked as `crypto::can_sign` checks them, before
- * anything else: another pair stops the build with its reason, and so does a marker on a backend
- * that completes by itself (WebCrypto has no prehash mode). `key_pair` and the bytes the input
+ * The key pair, the scheme and the input are checked as `crypto::can_sign` checks the scheme and
+ * the input, before anything else: another pair stops the build with its reason, and so does a
+ * marker on a backend that completes by itself (WebCrypto has no prehash mode); a digest on a
+ * synchronous backend without P-256's digest form is refused by the key pair's `sign`, by its own
+ * message. `key_pair` and the bytes the input
  * views are the caller's until the completion.
  *
  * @tparam Keypair A `curves::ed25519::basic_keypair<Backend>` or a
@@ -1453,10 +1457,11 @@ void async_sign([[maybe_unused]] Executor const& completion_executor,
  * arguments other than `public_key`, the scheme `crypto::signing_schemes::eddsa` among them, and
  * which runs the key's `verify`, with the same work.
  *
- * The policy, the signature and the input are checked as `crypto::can_verify` checks them, before
- * anything else: another policy than `canonical` stops the build, as does a signature of another
- * type, bytes included, and a marker (Ed25519 signs the message itself). The message's bytes are
- * the caller's until the completion; the signature and the public key are copied.
+ * The policy, the signature and the input are checked as `crypto::can_verify` checks the scheme,
+ * the policy, the signature and the input, before anything else: another policy than `canonical`
+ * stops the build, as does a signature of another type, bytes included, and a marker (Ed25519 signs
+ * the message itself). The message's bytes are the caller's until the completion; the signature and
+ * the public key are copied.
  *
  * @tparam Backend The backend; by default the asynchronous family's.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
@@ -1498,10 +1503,11 @@ auto async_verify(Executor const& completion_executor, signing_schemes::eddsa_t 
  * them, and which runs the key's `verify`, with the same work. It runs on a native backend: on one
  * that completes by itself it stops the build first (WebCrypto has no Ed25519ph).
  *
- * The policy, the signature and the input are checked as `crypto::can_verify` checks them, before
- * anything else: another policy than `canonical` stops the build, as does a signature of another
- * type, bytes included, a message and a digest of another size. The digest's bytes are the
- * caller's until the completion; the signature and the public key are copied.
+ * The policy, the signature and the input are checked as `crypto::can_verify` checks the scheme,
+ * the policy, the signature and the input, before anything else: another policy than `canonical`
+ * stops the build, as does a signature of another type, bytes included, a message and a digest of
+ * another size. The digest's bytes are the caller's until the completion; the signature and the
+ * public key are copied.
  *
  * @tparam Backend The backend; by default the asynchronous family's.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
@@ -1552,9 +1558,11 @@ auto async_verify(Executor const& completion_executor,
  *
  * Under `crypto::verification_policies::low_s_only` a high S is refused before any backend call;
  * under `any_s` a high S and a low S are both accepted, as WebCrypto accepts them. The policy, the
- * signature and the input are checked as `crypto::can_verify` checks them, before anything else:
- * another policy stops the build, as does a signature of another type, bytes included, and a
- * marker on a backend that completes by itself. The key and the bytes the input views are the
+ * signature and the input are checked as `crypto::can_verify` checks the scheme, the policy, the
+ * signature and the input, before anything else: another policy stops the build, as does a
+ * signature of another type, bytes included, and a marker on a backend that completes by itself;
+ * a digest on a synchronous backend without P-256's digest form is refused by the key's `verify`,
+ * by its own message. The key and the bytes the input views are the
  * caller's until the completion; the signature is copied.
  *
  * @tparam Backend The key's backend, which verifies: deduced from the key, or named first, as on

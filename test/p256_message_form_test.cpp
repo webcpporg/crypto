@@ -59,6 +59,24 @@ static_assert(!crypto::can_verify<
               crypto::signing_schemes::ecdsa_sha256_t, crypto::verification_policies::low_s_only_t,
               crypto::curves::p256::ecdsa_signature, digest_marker, p256_public_key>);
 
+// The query stays a query where no backend's header specialises P-256's engine (final re-review
+// N1): on a backend without P-256 (libsodium) and on the default key pair, whose backend's header
+// this test does not include, the primary engine is taken at its word and nothing stops the build;
+// the key pair's own sign is what refuses it.
+using sodium_keypair = crypto::curves::p256::basic_keypair<crypto::backends::sodium>;
+using sodium_public_key = crypto::curves::p256::basic_public_key<crypto::backends::sodium>;
+static_assert(
+    crypto::can_sign<sodium_keypair, crypto::signing_schemes::ecdsa_sha256_t, digest_marker>);
+static_assert(crypto::can_verify<
+              crypto::signing_schemes::ecdsa_sha256_t, crypto::verification_policies::low_s_only_t,
+              crypto::curves::p256::ecdsa_signature, digest_marker, sodium_public_key>);
+static_assert(crypto::can_sign<crypto::curves::p256::keypair,
+                               crypto::signing_schemes::ecdsa_sha256_t, digest_marker>);
+static_assert(
+    crypto::can_verify<
+        crypto::signing_schemes::ecdsa_sha256_t, crypto::verification_policies::low_s_only_t,
+        crypto::curves::p256::ecdsa_signature, digest_marker, crypto::curves::p256::public_key>);
+
 /** A message whose SHA-256 is 32 bytes, so a signature of the digest would carry 32 in r. */
 constexpr std::array<std::uint8_t, 5> message{'h', 'e', 'l', 'l', 'o'};
 

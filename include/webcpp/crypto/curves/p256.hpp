@@ -1259,6 +1259,40 @@ inline constexpr bool
         true;
 
 /**
+ * Whether the P-256 engine `Engine` signs a digest, as a query: `true` for an engine no backend's
+ * header specialises, taken at its word (its generated refusal is the key pair's to say, when the
+ * program uses it), else whether it has `backend::p256_ecdsa_signing`. The concept is formed only
+ * for a specialised engine, so that asking never instantiates a refusing primary.
+ *
+ * @tparam Engine The P-256 engine of the key pair's backend.
+ * @return Whether `can_sign` admits a prehashed digest.
+ */
+template <class Engine>
+consteval bool p256_signs_digest() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        return backend::p256_ecdsa_signing<Engine>;
+    }
+}
+
+/**
+ * Whether the P-256 engine `Engine` verifies a digest, as `p256_signs_digest` asks the signing
+ * form.
+ *
+ * @tparam Engine The P-256 engine of the key's backend.
+ * @return Whether `can_verify` admits a prehashed digest.
+ */
+template <class Engine>
+consteval bool p256_verifies_digest() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        return backend::p256_ecdsa_verifying<Engine>;
+    }
+}
+
+/**
  * A P-256 key pair signs a digest where its backend's engine has the digest form,
  * `capabilities::p256_ecdsa_signing`, as `sign` of `signing_schemes::prehashed` asks it.
  *
@@ -1267,8 +1301,7 @@ inline constexpr bool
 template <class Backend>
 inline constexpr bool
     signs_digest_v<curves::p256::basic_keypair<Backend>, signing_schemes::ecdsa_sha256_t> =
-        !specialized_engine_v<p_curve_engine<families::p256, Backend>> ||
-        backend::p256_ecdsa_signing<p_curve_engine<families::p256, Backend>>;
+        p256_signs_digest<p_curve_engine<families::p256, Backend>>();
 
 /**
  * A P-256 public key verifies a digest where its backend's engine has the digest form,
@@ -1279,8 +1312,7 @@ inline constexpr bool
 template <class Backend>
 inline constexpr bool
     verifies_digest_v<curves::p256::basic_public_key<Backend>, signing_schemes::ecdsa_sha256_t> =
-        !specialized_engine_v<p_curve_engine<families::p256, Backend>> ||
-        backend::p256_ecdsa_verifying<p_curve_engine<families::p256, Backend>>;
+        p256_verifies_digest<p_curve_engine<families::p256, Backend>>();
 
 /**
  * A P-256 key pair's signature under ECDSA over SHA-256, `curves::p256::ecdsa_signature`.

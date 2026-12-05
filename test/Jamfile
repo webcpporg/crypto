@@ -1312,9 +1312,9 @@ browser-run browser_static_initializer : browser_static_initializer_test.cpp
   : <library>/webcpp/crypto//browser ;
 
 # The backend before any algorithm (design D1, D3, D6, D8, D9): its tag, the
-# test's own operation through both waits, the cancellations, the key table;
-# with pthreads, a key on another thread and a type-erased main_thread_context
-# executor refused.
+# test's own operation through both waits, the cancellations, the key table,
+# handles of 2^31 and above; with pthreads, a key on another thread and a
+# type-erased executor over a thread_pool refused.
 browser-run browser_backend : browser_backend_test.cpp
   : <library>/webcpp/crypto//browser ;
 browser-run browser_backend_threads : browser_backend_test.cpp

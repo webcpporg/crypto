@@ -38,6 +38,7 @@
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/secret_key_encryption/aead.hpp>  // detail::concept_check_backend
 #include <webcpp/crypto/single_use_key_authentication/authenticator.hpp>  // its free forms (D13)
@@ -56,18 +57,6 @@
 #if defined(WEBCPP_CRYPTO_DETAIL_DEFAULT_POLY1305_SODIUM) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
 #include <webcpp/crypto/backends/sodium.hpp>
 #endif
-
-namespace webcpp::crypto::families {
-
-/** RFC 8439's Poly1305: a 32-byte one-time key, r and s, and a 16-byte tag. */
-struct poly1305 {
-    /** The key's size: r and s, RFC 8439 section 2.5. */
-    static constexpr std::size_t key_size = 32;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-};
-
-}  // namespace webcpp::crypto::families
 
 namespace webcpp::crypto::detail {
 

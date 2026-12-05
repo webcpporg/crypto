@@ -23,6 +23,7 @@
 #include <webcpp/crypto/config.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/detail/backend/ed25519.hpp>
 #include <webcpp/crypto/detail/backend/entropy.hpp>
 #include <webcpp/crypto/detail/backend/keys.hpp>
@@ -39,20 +40,31 @@ namespace backends = webcpp::crypto::backends;
 
 namespace {
 
-// The shipped engines whose shape is the concepts' today.
+// The shipped curve engines, every concept their table cells promise: their backend headers
+// assert the same after each specialization (design D5), and this test names them again.
 
 #ifdef WEBCPP_CRYPTO_HAS_SODIUM
 using sodium_ed25519 = detail::ed25519_engine<families::ed25519, backends::sodium>;
-static_assert(backend::ed25519_verifying<sodium_ed25519>);
+static_assert(backend::ed25519_import<sodium_ed25519> && backend::ed25519_public<sodium_ed25519> &&
+              backend::ed25519_export<sodium_ed25519>);
+static_assert(backend::ed25519_signing<sodium_ed25519> &&
+              backend::ed25519_verifying<sodium_ed25519> &&
+              backend::ed25519_to_x25519<sodium_ed25519>);
 static_assert(
     backend::ed25519ph<detail::ed25519ph_engine<webcpp::crypto::tags::ed25519ph, backends::sodium>,
                        sodium_ed25519>);
+
+using sodium_x25519 = detail::x25519_engine<families::x25519, backends::sodium>;
+static_assert(backend::x25519_import<sodium_x25519> && backend::x25519_public<sodium_x25519> &&
+              backend::x25519_export<sodium_x25519> && backend::x25519_agreement<sodium_x25519>);
 #endif
 
 #ifdef WEBCPP_CRYPTO_HAS_BEARSSL
 using bearssl_p256 = detail::p_curve_engine<families::p256, backends::bearssl>;
-static_assert(backend::p256_point<bearssl_p256>);
-static_assert(backend::p256_ecdsa_verifying<bearssl_p256>);
+static_assert(backend::p256_import<bearssl_p256> && backend::p256_public<bearssl_p256> &&
+              backend::p256_export<bearssl_p256>);
+static_assert(backend::p256_point<bearssl_p256> && backend::p256_ecdsa_signing<bearssl_p256> &&
+              backend::p256_ecdsa_verifying<bearssl_p256> && backend::p256_ecdh<bearssl_p256>);
 static_assert(backend::ecdsa_der<bearssl_p256>);
 #endif
 

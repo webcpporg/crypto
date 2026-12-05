@@ -15,8 +15,9 @@
 namespace webcpp::crypto::detail::backend {
 
 /**
- * The entropy source (design D4): `fill(bytes)` fills every byte or fails with
- * `entropy_unavailable`, never a partial fill reported as success.
+ * The entropy source (design D4): `fill(bytes)` fills every byte or fails, with
+ * `entropy_unavailable`, or `errc::not_supported` where there is no source; never a partial fill
+ * reported as success.
  */
 template <class Source>
 concept entropy_source = requires(std::span<std::uint8_t> output_bytes) {

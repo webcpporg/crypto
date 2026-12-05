@@ -46,6 +46,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 namespace webcpp::crypto::detail {
@@ -292,7 +293,15 @@ private:
         return derived_keys;
     }
 
-    keypair_type key_pair_;
+    // On a backend without crypto_kx the engine's refusal stops the build, and the key pair holds
+    // no X25519 key pair: X25519's special members, which call its engine, would add X25519's
+    // own refusal after the first (never compiled into a program).
+    struct refused_keypair {};
+
+    using held_type =
+        std::conditional_t<detail::kx_engine_defined<Backend>, keypair_type, refused_keypair>;
+
+    held_type key_pair_;
 };
 
 }  // namespace webcpp::crypto::key_exchange

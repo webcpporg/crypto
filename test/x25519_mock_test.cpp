@@ -32,7 +32,7 @@ struct x25519_stand_in {};
 struct x25519_stand_in_knobs {
     /** The byte every byte of the shared secret is set to. */
     std::uint8_t fill = 0;
-    /** The error base and agree return, when set. */
+    /** The error every operation returns, when set. */
     boost::system::error_code error;
 };
 
@@ -45,13 +45,33 @@ x25519_stand_in_knobs x25519_stand_in_control{};
 namespace webcpp::crypto::detail {
 
 /** The stand-in's engine: agree writes the knob's byte and succeeds, as a backend that does
- *  not refuse an all-zero shared secret would. */
+ *  not refuse an all-zero shared secret would. Its state holds nothing. */
 template <>
 struct x25519_engine<families::x25519, test::x25519_stand_in> {
+    using state = x25519_state<families::x25519, test::x25519_stand_in>;
+
+    /** Succeeds, or returns the knob's error. */
+    [[nodiscard]] static boost::system::result<void> import_secret(
+        state& /*keyed_state*/, std::span<std::uint8_t const, 32> /*secret_key*/) noexcept {
+        if (test::x25519_stand_in_control.error) {
+            return test::x25519_stand_in_control.error;
+        }
+        return {};
+    }
+
     /** Writes the knob's byte, or returns the knob's error. */
-    [[nodiscard]] static boost::system::result<void> base(
-        std::span<std::uint8_t const, 32> /*secret_key*/,
-        std::span<std::uint8_t, 32> out) noexcept {
+    [[nodiscard]] static boost::system::result<void> public_key(
+        state const& /*keyed_state*/, std::span<std::uint8_t, 32> out) noexcept {
+        if (test::x25519_stand_in_control.error) {
+            return test::x25519_stand_in_control.error;
+        }
+        std::ranges::fill(out, test::x25519_stand_in_control.fill);
+        return {};
+    }
+
+    /** Writes the knob's byte, or returns the knob's error. */
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        state const& /*keyed_state*/, std::span<std::uint8_t, 32> out) noexcept {
         if (test::x25519_stand_in_control.error) {
             return test::x25519_stand_in_control.error;
         }
@@ -61,8 +81,7 @@ struct x25519_engine<families::x25519, test::x25519_stand_in> {
 
     /** Writes the knob's byte, or returns the knob's error. */
     [[nodiscard]] static boost::system::result<void> agree(
-        std::span<std::uint8_t const, 32> /*secret_key*/,
-        std::span<std::uint8_t const, 32> /*peer_public_key*/,
+        state const& /*keyed_state*/, std::span<std::uint8_t const, 32> /*peer_public_key*/,
         std::span<std::uint8_t, 32> out) noexcept {
         if (test::x25519_stand_in_control.error) {
             return test::x25519_stand_in_control.error;
@@ -70,6 +89,12 @@ struct x25519_engine<families::x25519, test::x25519_stand_in> {
         std::ranges::fill(out, test::x25519_stand_in_control.fill);
         return {};
     }
+
+    /** Nothing to move. */
+    static void move(state& /*target_state*/, state& /*source_state*/) noexcept {}
+
+    /** Nothing to wipe. */
+    static void reset(state& /*keyed_state*/) noexcept {}
 };
 
 }  // namespace webcpp::crypto::detail

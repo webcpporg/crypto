@@ -37,7 +37,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/detail/backend/ed25519.hpp crypto/detail/backend/x25519.hpp
   crypto/detail/backend/p256.hpp crypto/detail/backend/entropy.hpp
   crypto/detail/backend/asynchronous.hpp crypto/detail/backend/concepts.hpp
-  crypto/detail/windows.hpp
+  crypto/detail/windows.hpp crypto/detail/families.hpp crypto/detail/rfc8410.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
   crypto/ciphers/chacha20_poly1305.hpp

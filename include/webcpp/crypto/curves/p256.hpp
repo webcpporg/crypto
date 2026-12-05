@@ -653,8 +653,7 @@ public:
      */
     basic_keypair(basic_keypair&& moved_from) noexcept
         : keyed_(std::exchange(moved_from.keyed_, false)) {
-        state_ = moved_from.state_;
-        engine::reset(moved_from.state_);
+        engine::move(state_, moved_from.state_);
     }
 
     /**
@@ -667,8 +666,7 @@ public:
         if (this != &moved_from) {
             engine::reset(state_);
             keyed_ = std::exchange(moved_from.keyed_, false);
-            state_ = moved_from.state_;
-            engine::reset(moved_from.state_);
+            engine::move(state_, moved_from.state_);
         }
         return *this;
     }
@@ -684,14 +682,18 @@ public:
     /**
      * The public key, computed when the key pair was made.
      *
-     * @return The public key; `invalid_state` moved from.
+     * @return The public key; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<basic_public_key<Backend>> public_key() const noexcept {
         if (!keyed_) {
             return error::invalid_state;
         }
         auto made_key = detail::p_curve_access::blank<basic_public_key<Backend>>();
-        engine::public_point(state_, detail::p_curve_access::point(made_key));
+        auto const engine_done =
+            engine::public_key(state_, detail::p_curve_access::point(made_key));
+        if (!engine_done) {
+            return engine_done.error();
+        }
         return made_key;
     }
 
@@ -699,14 +701,17 @@ public:
      * The secret scalar, for a program that keeps the key pair and makes it again with
      * `from_secret`.
      *
-     * @return 32 secret bytes, big-endian; `invalid_state` moved from.
+     * @return 32 secret bytes, big-endian; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<secure::secret<secret_key_size>> secret() const noexcept {
         if (!keyed_) {
             return error::invalid_state;
         }
         secure::secret<secret_key_size> scalar_bytes;
-        engine::scalar(state_, scalar_bytes.writable());
+        auto const engine_done = engine::export_secret(state_, scalar_bytes.writable());
+        if (!engine_done) {
+            return engine_done.error();
+        }
         return scalar_bytes;
     }
 
@@ -1143,13 +1148,23 @@ struct p_curve_engine<families::p256, Backend> {
         return false;
     }
 
-    /** Never called. */
+    /** Never called; fails closed. */
     template <class... Arguments>
-    static void public_point(Arguments&&... /*arguments*/) noexcept {}
+    [[nodiscard]] static boost::system::result<void> public_key(
+        Arguments&&... /*arguments*/) noexcept {
+        return error::backend_failure;
+    }
+
+    /** Never called; fails closed. */
+    template <class... Arguments>
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        Arguments&&... /*arguments*/) noexcept {
+        return error::backend_failure;
+    }
 
     /** Never called. */
     template <class... Arguments>
-    static void scalar(Arguments&&... /*arguments*/) noexcept {}
+    static void move(Arguments&&... /*arguments*/) noexcept {}
 
     /** Never called. */
     template <class... Arguments>

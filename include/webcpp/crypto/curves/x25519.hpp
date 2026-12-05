@@ -50,46 +50,44 @@
 
 namespace webcpp::crypto::detail {
 
+/**
+ * What an X25519 key pair stores on a backend: the backend's own key, its bytes or a handle; a
+ * backend's header specialises it with its engine. The primary is empty: nothing names it on a
+ * backend without the family, since its engine refuses the backend where the family is called.
+ */
+template <class Name, class Backend>
+struct x25519_state {};
+
 /** The work of X25519 on a backend; the primary refuses (defined at the end of this header). */
 template <class Name, class Backend>
 struct x25519_engine;
 
 /**
- * X25519's work on a backend, without a guard (design R16): the public key of a secret key and
- * the shared secret of a secret key and a peer's public key, which the key pair and the
- * asynchronous family call once their own guard is held.
+ * X25519's work on a backend, without a guard (design R16): the shared secret of a key pair's state
+ * and a peer's public key, which the key pair and the asynchronous family call once their own
+ * guard is held.
  *
  * @tparam Backend The backend.
  */
 template <class Backend>
 struct x25519_operations {
-    /**
-     * The public key of a secret key: its product with the base point, `u = 9`.
-     *
-     * @param secret_key 32 bytes; any 32 bytes are a secret key (RFC 7748 clamps them).
-     * @param public_bytes The public key's 32 bytes, written.
-     * @return Nothing; `backend_failure`.
-     */
-    [[nodiscard]] static boost::system::result<void> base(
-        std::span<std::uint8_t const, 32> secret_key,
-        std::span<std::uint8_t, 32> public_bytes) noexcept {
-        return engine::base(secret_key, public_bytes);
-    }
+    /** The key pair's state on the backend. */
+    using state = x25519_state<families::x25519, Backend>;
 
     /**
-     * The shared secret of a secret key and a peer's public key, refused when it is all zero.
+     * The shared secret of a key pair's state and a peer's public key, refused when it is all
+     * zero.
      *
-     * @param secret_key 32 bytes.
+     * @param keyed_state A key pair's state.
      * @param peer_public_key 32 bytes.
      * @return 32 secret bytes; `weak_public_key` for a peer key of low order, whose shared secret
      * is all zero; `backend_failure`.
      */
     [[nodiscard]] static boost::system::result<secure::secret<32>> agree(
-        std::span<std::uint8_t const, 32> secret_key,
-        std::span<std::uint8_t const, 32> peer_public_key) noexcept {
+        state const& keyed_state, std::span<std::uint8_t const, 32> peer_public_key) noexcept {
         secure::secret<32> shared_bytes;
         auto const engine_done =
-            engine::agree(secret_key, peer_public_key, shared_bytes.writable());
+            engine::agree(keyed_state, peer_public_key, shared_bytes.writable());
         if (!engine_done) {
             return engine_done.error();
         }
@@ -207,8 +205,9 @@ private:
 };
 
 /**
- * An X25519 key pair (RFC 7748): its 32-byte secret key, wiped by every move and by the
- * destructor, and its public key, computed once when it is made.
+ * An X25519 key pair (RFC 7748): its backend's state, which holds the 32-byte secret key (or a
+ * handle to it) and is wiped by every move and by the destructor, and its public key, computed once
+ * when it is made.
  *
  * It agrees, with `agree(peer)`; it does not sign.
  *
@@ -217,6 +216,8 @@ private:
 template <class Backend = default_backend_t<families::x25519>>
 class basic_keypair {
     using operations = detail::x25519_operations<Backend>;
+    using state_type = detail::x25519_state<families::x25519, Backend>;
+    using engine = detail::x25519_engine<families::x25519, Backend>;
 
     friend struct detail::x25519_access;
     // The asynchronous family's error completions make the empty object a move leaves.
@@ -255,9 +256,12 @@ public:
                 return error::invalid_key_size;
             }
             basic_keypair made_pair;
-            std::ranges::copy(secret_bytes, made_pair.secret_value_.writable().begin());
-            auto const engine_done =
-                operations::base(made_pair.secret_value_.bytes(), made_pair.public_bytes_);
+            auto const engine_keyed = engine::import_secret(
+                made_pair.state_, secret_bytes.template first<secret_key_size>());
+            if (!engine_keyed) {
+                return engine_keyed.error();
+            }
+            auto const engine_done = engine::public_key(made_pair.state_, made_pair.public_bytes_);
             if (!engine_done) {
                 return engine_done.error();
             }
@@ -344,9 +348,9 @@ public:
      * @param moved_from The key pair moved from.
      */
     basic_keypair(basic_keypair&& moved_from) noexcept
-        : secret_value_(std::move(moved_from.secret_value_)),
-          public_bytes_(moved_from.public_bytes_),
-          keyed_(std::exchange(moved_from.keyed_, false)) {}
+        : public_bytes_(moved_from.public_bytes_), keyed_(std::exchange(moved_from.keyed_, false)) {
+        engine::move(state_, moved_from.state_);
+    }
 
     /**
      * Moves over this key pair, whose secret key is wiped first.
@@ -356,7 +360,8 @@ public:
      */
     basic_keypair& operator=(basic_keypair&& moved_from) noexcept {
         if (this != &moved_from) {
-            secret_value_ = std::move(moved_from.secret_value_);
+            engine::reset(state_);
+            engine::move(state_, moved_from.state_);
             public_bytes_ = moved_from.public_bytes_;
             keyed_ = std::exchange(moved_from.keyed_, false);
         }
@@ -369,7 +374,7 @@ public:
     basic_keypair& operator=(basic_keypair const&) = delete;
 
     /** Wipes the secret key. */
-    ~basic_keypair() = default;
+    ~basic_keypair() { engine::reset(state_); }
 
     /**
      * The public key, which a peer's `agree` takes: a copy of the one computed when the key pair
@@ -388,14 +393,17 @@ public:
      * The secret key, for a program that keeps the key pair and makes it again with
      * `from_secret`, or exports it: a copy.
      *
-     * @return 32 secret bytes; `invalid_state` moved from.
+     * @return 32 secret bytes; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<secure::secret<secret_key_size>> secret() const noexcept {
         if (!keyed_) {
             return error::invalid_state;
         }
         secure::secret<secret_key_size> secret_copy;
-        std::ranges::copy(secret_value_.bytes(), secret_copy.writable().begin());
+        auto const engine_done = engine::export_secret(state_, secret_copy.writable());
+        if (!engine_done) {
+            return engine_done.error();
+        }
         return secret_copy;
     }
 
@@ -423,7 +431,7 @@ public:
             if (!keyed_) {
                 return error::invalid_state;
             }
-            return operations::agree(secret_value_.bytes(), peer_key.bytes());
+            return operations::agree(state_, peer_key.bytes());
         }
     }
 
@@ -486,7 +494,7 @@ public:
 private:
     basic_keypair() noexcept = default;
 
-    secure::secret<secret_key_size> secret_value_;
+    state_type state_{};
     std::array<std::uint8_t, public_key_type::public_key_size> public_bytes_{};
     bool keyed_ = false;
 };
@@ -526,7 +534,9 @@ struct x25519_access {
     }
 
     /**
-     * A key pair's secret key, viewed: valid while the key pair lives and is not moved from.
+     * A key pair's secret key, viewed, on a backend whose state holds the secret key's bytes as
+     * `secret_key` (libsodium's, whose crypto_kx, boxes and sealed box take them): valid while the
+     * key pair lives and is not moved from.
      *
      * @tparam Backend The key pair's backend.
      * @param key_pair A key pair that holds a key (the caller checks with `keyed`); a moved-from
@@ -536,7 +546,24 @@ struct x25519_access {
     template <class Backend>
     [[nodiscard]] static std::span<std::uint8_t const, 32> secret_bytes(
         curves::x25519::basic_keypair<Backend> const& key_pair) noexcept {
-        return key_pair.secret_value_.bytes();
+        return key_pair.state_.secret_key;
+    }
+
+    /**
+     * Writes a key pair's secret key through its engine's `export_secret` (`x25519_export`), for
+     * its private formats.
+     *
+     * @tparam Backend The key pair's backend.
+     * @param key_pair A key pair that holds a key (the caller checks with `keyed`).
+     * @param output_bytes 32 bytes, written only on success.
+     * @return Nothing; `backend_failure`.
+     */
+    template <class Backend>
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        curves::x25519::basic_keypair<Backend> const& key_pair,
+        std::span<std::uint8_t, 32> output_bytes) noexcept {
+        return x25519_engine<families::x25519, Backend>::export_secret(key_pair.state_,
+                                                                       output_bytes);
     }
 
     /**
@@ -566,7 +593,22 @@ struct x25519_engine {
 
     /** Never called; fails closed. */
     template <class... Arguments>
-    [[nodiscard]] static boost::system::result<void> base(Arguments&&... /*arguments*/) noexcept {
+    [[nodiscard]] static boost::system::result<void> import_secret(
+        Arguments&&... /*arguments*/) noexcept {
+        return error::backend_failure;
+    }
+
+    /** Never called; fails closed. */
+    template <class... Arguments>
+    [[nodiscard]] static boost::system::result<void> public_key(
+        Arguments&&... /*arguments*/) noexcept {
+        return error::backend_failure;
+    }
+
+    /** Never called; fails closed. */
+    template <class... Arguments>
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        Arguments&&... /*arguments*/) noexcept {
         return error::backend_failure;
     }
 
@@ -575,6 +617,14 @@ struct x25519_engine {
     [[nodiscard]] static boost::system::result<void> agree(Arguments&&... /*arguments*/) noexcept {
         return error::backend_failure;
     }
+
+    /** Never called. */
+    template <class... Arguments>
+    static void move(Arguments&&... /*arguments*/) noexcept {}
+
+    /** Never called. */
+    template <class... Arguments>
+    static void reset(Arguments&&... /*arguments*/) noexcept {}
 };
 
 }  // namespace webcpp::crypto::detail

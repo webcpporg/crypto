@@ -25,6 +25,7 @@
 #include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/detail/limits.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>  // crypto::from_key, which serves its from_key (design R23)
@@ -41,55 +42,6 @@
 #include <cstdint>
 #include <span>
 #include <utility>
-
-namespace webcpp::crypto::families {
-
-/** RFC 8439's ChaCha20-Poly1305: a 32-byte key, a 12-byte nonce, a 16-byte tag. */
-struct chacha20_poly1305 {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly (RFC 8439 section 2.8). */
-    static constexpr std::size_t nonce_size = 12;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-    /** The longest message, 2^38 - 64 bytes: ChaCha20's 32-bit block counter (section 2.8). */
-    static constexpr std::uint64_t max_message_size = (std::uint64_t{1} << 38U) - 64;
-    /** The longest associated data, 2^64 - 1 bytes (section 2.8). */
-    static constexpr std::uint64_t max_associated_data_size = ~std::uint64_t{0};
-};
-
-/**
- * The original ChaCha20-Poly1305, an 8-byte nonce and a 64-bit block counter, as libsodium's
- * `crypto_aead_chacha20poly1305` has it.
- */
-struct chacha20_poly1305_original {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly. */
-    static constexpr std::size_t nonce_size = 8;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-    /** The longest message, 2^64 - 17 bytes. */
-    static constexpr std::uint64_t max_message_size = ~std::uint64_t{0} - 16;
-    /** The longest associated data, 2^64 - 1 bytes. */
-    static constexpr std::uint64_t max_associated_data_size = ~std::uint64_t{0};
-};
-
-/** XChaCha20-Poly1305, a 24-byte nonce safe to draw at random. */
-struct xchacha20_poly1305 {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly. */
-    static constexpr std::size_t nonce_size = 24;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-    /** The longest message, 2^64 - 17 bytes. */
-    static constexpr std::uint64_t max_message_size = ~std::uint64_t{0} - 16;
-    /** The longest associated data, 2^64 - 1 bytes. */
-    static constexpr std::uint64_t max_associated_data_size = ~std::uint64_t{0};
-};
-
-}  // namespace webcpp::crypto::families
 
 namespace webcpp::crypto::detail {
 

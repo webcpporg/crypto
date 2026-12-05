@@ -34,6 +34,7 @@
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/detail/limits.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>  // crypto::from_key, which serves its from_key (design R23)
@@ -50,46 +51,6 @@
 #include <cstdint>
 #include <span>
 #include <utility>
-
-namespace webcpp::crypto::families {
-
-/**
- * NaCl's and libsodium's `crypto_secretbox`, XSalsa20-Poly1305: a 32-byte key, a 24-byte nonce
- * safe to draw at random, a 16-byte tag, and no associated data.
- */
-struct secretbox_xsalsa20poly1305 {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly. */
-    static constexpr std::size_t nonce_size = 24;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-    /**
-     * The longest message, 2^64 - 17 bytes: libsodium's `crypto_secretbox_MESSAGEBYTES_MAX` on a
-     * 64-bit target.
-     *
-     * On a 32-bit target, wasm32 among them, libsodium's is 2^32 - 17 bytes, more than a
-     * message there can be, since the 4 GiB of memory also hold the program.
-     */
-    static constexpr std::uint64_t max_message_size = ~std::uint64_t{0} - 16;
-};
-
-/**
- * libsodium's `crypto_secretbox_xchacha20poly1305`: `crypto_secretbox` with XChaCha20 in place
- * of XSalsa20, a 24-byte nonce safe to draw at random, and no associated data.
- */
-struct secretbox_xchacha20poly1305 {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly. */
-    static constexpr std::size_t nonce_size = 24;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-    /** The longest message, 2^64 - 17 bytes. */
-    static constexpr std::uint64_t max_message_size = ~std::uint64_t{0} - 16;
-};
-
-}  // namespace webcpp::crypto::families
 
 namespace webcpp::crypto::detail {
 

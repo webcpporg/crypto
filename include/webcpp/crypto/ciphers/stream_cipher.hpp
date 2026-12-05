@@ -26,6 +26,7 @@
 #include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>  // crypto::from_key, which serves its from_key
 #include <webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>  // its free form (design D3)
@@ -40,24 +41,6 @@
 #include <cstdint>
 #include <span>
 #include <utility>
-
-namespace webcpp::crypto::families {
-
-/** RFC 8439's ChaCha20: a 32-byte key, a 12-byte nonce, a 32-bit block counter. */
-struct chacha20 {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly (RFC 8439 section 2.3). */
-    static constexpr std::size_t nonce_size = 12;
-    /** The block's size: the keystream is made one 64-byte block per counter value. */
-    static constexpr std::size_t block_size = 64;
-    /** The block counter, RFC 8439's 32 bits. */
-    using counter_type = std::uint32_t;
-    /** The longest data from counter 0, 2^38 bytes: 2^32 blocks of 64 bytes. */
-    static constexpr std::uint64_t max_message_size = std::uint64_t{1} << 38U;
-};
-
-}  // namespace webcpp::crypto::families
 
 namespace webcpp::crypto::detail {
 

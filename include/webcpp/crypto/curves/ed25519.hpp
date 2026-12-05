@@ -544,7 +544,7 @@ public:
             }
             basic_keypair made_pair;
             auto const engine_keyed =
-                engine::seed_keypair(made_pair.state_, seed_bytes.template first<seed_size>());
+                engine::import_secret(made_pair.state_, seed_bytes.template first<seed_size>());
             if (!engine_keyed) {
                 return engine_keyed.error();
             }
@@ -632,8 +632,7 @@ public:
      */
     basic_keypair(basic_keypair&& moved_from) noexcept
         : keyed_(std::exchange(moved_from.keyed_, false)) {
-        state_ = moved_from.state_;
-        engine::reset(moved_from.state_);
+        engine::move(state_, moved_from.state_);
     }
 
     /**
@@ -646,8 +645,7 @@ public:
         if (this != &moved_from) {
             engine::reset(state_);
             keyed_ = std::exchange(moved_from.keyed_, false);
-            state_ = moved_from.state_;
-            engine::reset(moved_from.state_);
+            engine::move(state_, moved_from.state_);
         }
         return *this;
     }
@@ -663,7 +661,7 @@ public:
     /**
      * The public key, which `crypto::verify` takes.
      *
-     * @return The public key; `invalid_state` moved from.
+     * @return The public key; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<public_key_type> public_key() const noexcept {
         secure::timing_guard const timing_scope;
@@ -671,7 +669,10 @@ public:
             return error::invalid_state;
         }
         std::array<std::uint8_t, public_key_type::size> key_bytes{};
-        engine::public_key(state_, key_bytes);
+        auto const engine_done = engine::public_key(state_, key_bytes);
+        if (!engine_done) {
+            return engine_done.error();
+        }
         return public_key_type::from_bytes(key_bytes);
     }
 
@@ -679,7 +680,7 @@ public:
      * The seed, RFC 8032's secret key, for a program that keeps the key pair and makes it again
      * with `from_secret`, or exports it (PKCS#8 holds the seed alone).
      *
-     * @return 32 secret bytes; `invalid_state` moved from.
+     * @return 32 secret bytes; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<secure::secret<secret_key_size>> secret() const noexcept {
         secure::timing_guard const timing_scope;
@@ -687,7 +688,10 @@ public:
             return error::invalid_state;
         }
         secure::secret<secret_key_size> seed_secret;
-        engine::seed(state_, seed_secret.writable());
+        auto const engine_done = engine::export_secret(state_, seed_secret.writable());
+        if (!engine_done) {
+            return engine_done.error();
+        }
         return seed_secret;
     }
 
@@ -1357,18 +1361,24 @@ struct ed25519_engine {
 
     /** Never called; fails closed. */
     template <class... Arguments>
-    [[nodiscard]] static boost::system::result<void> seed_keypair(
+    [[nodiscard]] static boost::system::result<void> import_secret(
         Arguments&&... /*arguments*/) noexcept {
         return error::backend_failure;
     }
 
-    /** Never called. */
+    /** Never called; fails closed. */
     template <class... Arguments>
-    static void public_key(Arguments&&... /*arguments*/) noexcept {}
+    [[nodiscard]] static boost::system::result<void> public_key(
+        Arguments&&... /*arguments*/) noexcept {
+        return error::backend_failure;
+    }
 
-    /** Never called. */
+    /** Never called; fails closed. */
     template <class... Arguments>
-    static void seed(Arguments&&... /*arguments*/) noexcept {}
+    [[nodiscard]] static boost::system::result<void> export_secret(
+        Arguments&&... /*arguments*/) noexcept {
+        return error::backend_failure;
+    }
 
     /** Never called; fails closed. */
     template <class... Arguments>
@@ -1395,6 +1405,10 @@ struct ed25519_engine {
         Arguments&&... /*arguments*/) noexcept {
         return error::backend_failure;
     }
+
+    /** Never called. */
+    template <class... Arguments>
+    static void move(Arguments&&... /*arguments*/) noexcept {}
 
     /** Never called. */
     template <class... Arguments>

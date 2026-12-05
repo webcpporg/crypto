@@ -1,0 +1,75 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+/**
+ How a synchronous form of `backends::browser` waits for WebCrypto (design D4, D5): it asks
+ `require_suspension` first, which refuses with `error::cannot_suspend` where the WebAssembly stack
+ cannot suspend, and then `wait`s for its operation's promise by suspending the stack, under JSPI
+ or Asyncify, the variant the program's `webcpp-suspend` links.
+
+ The two imports are crypto's JavaScript library, `src/browser/webcrypto.js`, and read the
+ bookkeeping of its pre-js, `src/browser/suspension.js`; `/webcpp/crypto//browser` links both.
+ Two cases are out of the detector's sight (ruling R6): under JSPI, a plain export called
+ synchronously from JavaScript that C++ called gives JSPI's `SuspendError`; under Asyncify, a plain
+ export called directly, not through `ccall` with `{async: true}`, is refused only while something
+ sleeps or before the runtime is initialized.
+*/
+#ifndef WEBCPP_CRYPTO_DETAIL_BROWSER_SUSPENSION_HPP
+#define WEBCPP_CRYPTO_DETAIL_BROWSER_SUSPENSION_HPP
+
+#if !defined(__EMSCRIPTEN__)
+#error \
+    "webcpp::crypto: backends::browser is WebCrypto in a browser or node, on Emscripten only; on this target use the family's default backend"
+#else
+
+#include <webcpp/crypto/error.hpp>
+
+#include <boost/system/result.hpp>
+
+#include <cstdint>
+
+extern "C" {
+/** 1 where the current WebAssembly activation can suspend, else 0 (webcrypto.js). */
+int webcpp_crypto_can_suspend() noexcept;
+/**
+ Waits for the pending promise `promise_handle` of webcrypto.js's table by suspending the stack and
+ returns the handle of its envelope; the promise never rejects (webcrypto.js).
+*/
+int webcpp_crypto_wait(int promise_handle) noexcept;
+}
+
+namespace webcpp::crypto::detail::browser {
+
+/**
+ Whether the stack can suspend here: success on `main`'s stack after the static initializers and in
+ an export listed for suspension, `error::cannot_suspend` in a static initializer, a plain export
+ called from a JavaScript event, a `main_thread_context` handler or a worker thread.
+
+ @return Nothing, or `error::cannot_suspend`.
+*/
+[[nodiscard]] inline boost::system::result<void> require_suspension() noexcept {
+    if (webcpp_crypto_can_suspend() == 0) {
+        return error::cannot_suspend;
+    }
+    return {};
+}
+
+/**
+ Waits for the pending promise `promise_handle` by suspending the stack, after
+ `require_suspension` succeeded.
+
+ @param promise_handle A handle of webcrypto.js's table of pending promises.
+ @return The handle of the promise's envelope.
+*/
+[[nodiscard]] inline std::uint32_t wait(std::uint32_t promise_handle) noexcept {
+    return static_cast<std::uint32_t>(webcpp_crypto_wait(static_cast<int>(promise_handle)));
+}
+
+}  // namespace webcpp::crypto::detail::browser
+
+#endif
+
+#endif

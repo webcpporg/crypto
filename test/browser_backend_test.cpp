@@ -315,6 +315,25 @@ void key_on_another_thread() {
 }
 
 /**
+ A key whose thread was joined, used on a thread made after it (review 2 I1): the later thread can
+ reuse the first one's pthread_t, but never its identity, and is refused.
+*/
+void key_of_a_joined_thread() {
+    crypto::detail::browser_key_state key{};
+    std::thread maker([&key] { key = settled::adopt_key(browser::keep_key()); });
+    maker.join();
+    for (int attempt = 0; attempt < 4; ++attempt) {
+        boost::system::error_code seen_later;
+        std::thread later([&key, &seen_later] {
+            auto const there = settled::require_key(key);
+            seen_later = there ? boost::system::error_code{} : there.error();
+        });
+        later.join();
+        BOOST_TEST(seen_later == crypto::error::key_on_another_thread);
+    }
+}
+
+/**
  A type-erased executor over another context than an io_context (an any_io_executor over a
  thread_pool's executor): refused at run time, posted to that executor, no promise started.
  (A main_thread_context's executor is of the older model, which no type-erased executor of the
@@ -362,6 +381,7 @@ int main() {
     high_handles();
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
     key_on_another_thread();
+    key_of_a_joined_thread();
     erased_pool_executor();
 #endif
     return webcpp::test::exit_status(boost::report_errors());

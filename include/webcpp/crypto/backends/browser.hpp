@@ -38,8 +38,7 @@
 
 #include <boost/system/result.hpp>
 
-#include <pthread.h>
-
+#include <atomic>
 #include <cstdint>
 #include <string_view>
 
@@ -77,14 +76,17 @@ namespace browser {
  The calling thread, as the key table's realm: each pthread of a program built with pthreads is a
  JavaScript realm of its own, with its own table; without pthreads there is one.
 
+ The identifier is drawn from a counter the first time a thread asks, and never given to another
+ thread: a `pthread_t`, the address of the thread's structure, is reused by a thread made after
+ one that was joined, which may run on another Worker, another realm (review 2 I1). Two threads
+ that share a Worker have two identifiers, and each refuses the other's keys: the safe side.
+
  @return An identifier of the calling thread, never 0.
 */
 [[nodiscard]] inline std::uint32_t current_thread() noexcept {
-    // NOLINTNEXTLINE(cppcoreguidelines-pro-type-reinterpret-cast): pthread_t is the thread's
-    // address
-    auto const thread =
-        static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(pthread_self()));
-    return thread == 0 ? 1 : thread;
+    static std::atomic<std::uint32_t> next_thread{1};
+    thread_local std::uint32_t const thread = next_thread.fetch_add(1, std::memory_order_relaxed);
+    return thread;
 }
 
 /**

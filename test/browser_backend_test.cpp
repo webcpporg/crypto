@@ -187,6 +187,8 @@ struct completion {
     bool after_initiation = false;
     boost::system::error_code code;
     std::uint32_t value = 0;
+    // The envelopes abandoned when the handler ran: a cancelled wait's promise has not settled.
+    int abandoned_at_completion = -1;
 };
 
 /** Starts the asynchronous echo on context's executor; `initiated` is set once the call returned.
@@ -203,6 +205,7 @@ void start_echo(asio::io_context& context, int value, browser::echo_mode mode, c
                 seen.after_initiation = initiated;
                 seen.code = code;
                 seen.value = result;
+                seen.abandoned_at_completion = browser::held(browser::table::abandoned);
             }));
 }
 
@@ -258,6 +261,8 @@ void asynchronous_wait() {
         BOOST_TEST_EQ(aborted.calls, 1);
         BOOST_TEST(aborted.code == asio::error::operation_aborted);
         BOOST_TEST_EQ(aborted.value, 0U);
+        // At once (review 2 m7): the handler ran while the echo's promise was still pending.
+        BOOST_TEST_EQ(aborted.abandoned_at_completion, 1);
         check_tables_empty();
     }
 }

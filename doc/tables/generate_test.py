@@ -1674,10 +1674,13 @@ def test_the_catalogue_names_each_capability_and_its_backends(_: Path) -> None:
     assert ('\n|`+ed25519_signing+`\n|use\n|signing\n'
             '|BearSSL (native, wasip2), libsodium\n') in page, page
     assert '\n|`+ed25519_generate+`\n|generate\n|`+generate+`\n|none yet\n' in page, page
+    # The catalogue is one table; the traits are a page of their own.
+    assert page.count('|===') == 2 and 'imports_secret_keys' not in page, page
+    traits = generate.secret_key_traits_page(data)
     # Each tag of `backends` has its traits, true unless its row says false; the system's
     # generator, no tag, has none.
-    assert '\n|BearSSL\n|yes\n|no\n' in page and '\n|libsodium\n|yes\n|yes\n' in page, page
-    assert 'The system' not in page, page
+    assert '\n|BearSSL\n|yes\n|no\n' in traits and '\n|libsodium\n|yes\n|yes\n' in traits, traits
+    assert 'The system' not in traits, traits
 
 
 def test_the_namespaces_and_backends_come_from_the_data(_: Path) -> None:

@@ -1794,8 +1794,7 @@ def matrix_page(data: Data, matrix: Matrix) -> str:
 def capabilities_page(data: Data) -> str:
     """The catalogue (design D4) as a program asks it: each family's capabilities, the family's
     title spanning its rows, each with its tag of `capabilities`, its kind, what it gives and the
-    backends whose cell has it, with their targets where fewer than the backend's own; then each
-    backend's secret-key traits (design D3's and D6's amendments)."""
+    backends whose cell has it, with their targets where fewer than the backend's own."""
     lines = ['[cols="2,3,1,4,3",options="header"]', '|===',
              '|Family |Capability |Kind |What it gives |Backends']
     for family in data['families']:
@@ -1820,15 +1819,19 @@ def capabilities_page(data: Data) -> str:
                           f"|{cell(marked(capability['text']))}",
                           f"|{', '.join(having) if having else 'none yet'}"])
     lines.append('|===')
+    return '\n'.join(lines) + '\n'
+
+
+def secret_key_traits_page(data: Data) -> str:
+    """Each tag of `backends` with its secret-key traits (design D3's and D6's amendments):
+    whether a secret key's bytes leave it and whether they enter it."""
     traits: List[List[str]] = []
     for backend in tags_of(data):
         traits.append([data['backends'][backend]['title'],
                        'yes' if trait_of(data, backend, 'exports_secret_keys') else 'no',
                        'yes' if trait_of(data, backend, 'imports_secret_keys') else 'no'])
-    return ('\n'.join(lines) + '\n'
-            + '\nThe secret-key traits of each backend: whether a secret key leaves it '
-              '(`exports_secret_keys_v`) and whether one enters it (`imports_secret_keys_v`).\n\n'
-            + table(['Backend', 'Secret keys leave it', 'Secret keys enter it'], traits))
+    return table(['Backend', 'Secret keys leave it (`exports_secret_keys_v`)',
+                  'Secret keys enter it (`imports_secret_keys_v`)'], traits)
 
 
 def facts_page(data: Data, matrix: Matrix) -> str:
@@ -2730,6 +2733,7 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
     files[generated / 'matrix.adoc'] = matrix_page(data, matrix)
     files[generated / 'backend-facts.adoc'] = facts_page(data, matrix)
     files[generated / 'capabilities.adoc'] = capabilities_page(data)
+    files[generated / 'secret-key-traits.adoc'] = secret_key_traits_page(data)
     files[generated / 'defaults.adoc'] = defaults_page(data)
     files[generated / 'constant-time.adoc'] = constant_time_page(data)
     files[generated / 'sizes.adoc'] = sizes_page(data, read_sizes(library))

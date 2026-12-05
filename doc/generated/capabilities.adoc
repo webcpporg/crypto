@@ -296,30 +296,3 @@
 |a P-256 ECDSA signature's DER, written and read
 |BearSSL
 |===
-
-The secret-key traits of each backend: whether a secret key leaves it (`exports_secret_keys_v`) and whether one enters it (`imports_secret_keys_v`).
-
-[options="header"]
-|===
-|Backend |Secret keys leave it |Secret keys enter it
-
-|BearSSL
-|yes
-|yes
-
-|OpenSSL
-|yes
-|yes
-
-|ctaes
-|yes
-|yes
-
-|libsecp256k1
-|yes
-|yes
-
-|libsodium
-|yes
-|yes
-|===

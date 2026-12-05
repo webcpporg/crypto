@@ -72,9 +72,10 @@ inline constexpr bool exports_secret_keys_v = detail::exports_secret_keys_v<Back
 /**
  * Whether the bytes of a secret key may enter `Backend`.
  *
- * They enter it through `from_secret`, `from_key` and the private decodes. True for every backend
- * crypto ships; false for a backend that only generates its keys, which then has no import
- * capability. It needs no backend's header and no library.
+ * They enter it through a key pair's `from_secret`, `async_from_secret` and private decodes; a
+ * cipher's `from_key` does not consult it. True for every backend crypto ships; false for a backend
+ * that only generates its keys, which then has no import capability. It needs no backend's header
+ * and no library.
  *
  * @tparam Backend A backend tag of `backends`.
  */

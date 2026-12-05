@@ -8,6 +8,7 @@
 #define WEBCPP_CRYPTO_DETAIL_BACKEND_BOXES_HPP
 
 #include <webcpp/crypto/detail/backend/common.hpp>
+#include <webcpp/crypto/detail/backend/x25519.hpp>
 
 #include <boost/hash2/digest.hpp>
 
@@ -21,9 +22,6 @@
  * crypto_kx, over X25519 keys of 32 bytes.
  */
 namespace webcpp::crypto::detail::backend {
-
-/** The size of an X25519 key, secret or public. */
-inline constexpr std::size_t x25519_key_size = 32;
 
 /**
  * The nonce and tag sizes of both crypto_box families (XSalsa20-Poly1305 and

@@ -316,7 +316,8 @@ static_assert(backend_stand_in::rejects_every_shape<secretbox_satisfied, secretb
                                                     secretbox_check_shape>);
 
 // stream_cipher: apply, the family's nonce size and counter type. The counter is taken by value,
-// so a wider integer would convert; the wrong shape is a counter the family's type cannot become.
+// so any integer type converts, wider or narrower; the wrong shape is a counter the family's type
+// cannot become, and the width is the family's, pinned by the public type.
 
 using stream_family = families::chacha20;
 inline constexpr int apply_op = first_op;

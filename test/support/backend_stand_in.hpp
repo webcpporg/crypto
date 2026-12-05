@@ -145,6 +145,16 @@ inline constexpr bool rejects_every_defect =
       !Satisfied<defect{.target = Operations, .kind = flaw::wrong_result}>::value) &&
      ...);
 
+/**
+ * Whether `Satisfied<defect>::value` holds for the complete stand-in and fails when any one of
+ * `Operations` is missing: for the asynchronous operations, whose noexcept and result are the
+ * completion token's, not the concept's.
+ */
+template <template <defect> class Satisfied, int... Operations>
+inline constexpr bool rejects_every_absence =
+    Satisfied<defect{}>::value &&
+    (!Satisfied<defect{.target = Operations, .kind = flaw::missing}>::value && ...);
+
 /** Whether `Satisfied<defect>::value` fails for the wrong-shape defect of every shape listed. */
 template <template <defect> class Satisfied, int... Shapes>
 inline constexpr bool rejects_every_shape =

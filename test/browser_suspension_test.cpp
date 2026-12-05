@@ -110,7 +110,7 @@ int main() {
             browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(9))), 9);
         handled = true;
     });
-    context.run();
+    context.run();  // lint-run: main waits in run while the driver calls the exports
     BOOST_TEST(handled);
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
 

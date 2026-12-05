@@ -33,6 +33,19 @@ webcpp.run bearssl_test_crypto : $(BEARSSL)/test/test_crypto.c bearssl_bound.cpp
     <library>/third_party//bearssl-test-config <define>main=bearssl_test_main
     <warnings>off <warnings-as-errors>off ;
 
+# BearSSL's ECDSA tests alone (ECDSA_i15 and ECDSA_i31: RFC 6979's vectors on
+# P-256, P-384 and P-521, then random signatures), on every ordinary lane: a
+# change of the pinned BearSSL that computes a signing nonce wrong fails every
+# lane, not only c-suites. webcpporg/bearssl's 32381d6 (2026-11-21) computed
+# P-521's nonce without its top bits, a bias that lattice attacks exploit. Only
+# c-suites ran test_crypto, every CI run from the pin (2026-11-22) to
+# 2026-12-02 was cancelled, and the bias was found on 2026-12-02 by a local run
+# of c-suites. Both tests take about 7 s natively in a debug build.
+webcpp.run bearssl_test_ecdsa : $(BEARSSL)/test/test_crypto.c bearssl_bound.cpp
+  : <testing.arg>ecdsa <library>/third_party//bearssl
+    <library>/third_party//bearssl-test-config <define>main=bearssl_test_main
+    <warnings>off <warnings-as-errors>off ;
+
 # ctaes's own test program (spec section 8.1): asserts, so NDEBUG stays off. It
 # is fast, so it is not in the lane c-suites: it runs on every ordinary lane, on
 # every compiler, which the lane's four toolsets would only repeat.

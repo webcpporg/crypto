@@ -61,9 +61,17 @@ constexpr std::size_t count = 2'000'000;
  * these cases follows the processor of the runner they run on, not the code measured, so a
  * verdict there would pass or fail with the machine drawn. On GitHub's hosted AMD EPYC 9V74,
  * wasip2 runs read |t| 30 to 150 on constant_time_equal and 11 to 12 on gcm_seal and
- * ctaes_encrypt, failing pull requests and main that changed none of them. Every case is still
- * measured and printed there, once (`measure_case`), so that its value stays in the log; the
- * program then passes, and the CI's judge, which measures again only a case printed
+ * ctaes_encrypt, failing pull requests and main that changed none of them. Probed on 24 hosted
+ * runners (2026-12-05, wasmtime 50.0.1, all-zero key against a fixed 0x42 key, 3 rounds each):
+ * the leak is in bitsliced AES as wasmtime compiles it for AMD Zen 3 and Zen 4 alone. BearSSL's
+ * ct64 CTR (this backend's choice on wasm) read up to 6.3 on the 9V74 and its ct CTR up to 8.7,
+ * against A/A controls below 2.7; gcm_seal read up to 74 and ctaes_encrypt up to 12 on the 7763.
+ * The same code natively on the same processors, every GHASH (ctmul64, ctmul32, ctmul), a plain
+ * store and load by value, the Zen 5 9V45 and the Intel 8370C, 8573C and 6975P-C all read below
+ * 4.1; BearSSL's table AES, the probe's positive control, read 43 to 816. No constant-time AES of
+ * BearSSL is clean there, so no backend choice removes it; the harness is not its cause. Every
+ * case is still measured and printed there, once (`measure_case`), so that its value stays in the
+ * log; the program then passes, and the CI's judge, which measures again only a case printed
  * `judged=yes`, measures none of them again.
  * Natively every case is judged, as are memcheck's and MemorySanitizer's runs of the same code,
  * and dudect_sodium and dudect_secp256k1 keep their own verdicts under wasmtime.

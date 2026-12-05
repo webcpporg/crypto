@@ -84,8 +84,8 @@ constexpr bool kx_capability_checked() noexcept {
         return true;
     } else {
         static_assert(backend::kx<Engine>,
-                      "webcpp::crypto: this backend has crypto_kx but not its capability, kx: the "
-                      "session keys are not available on it.");
+                      "webcpp::crypto: this backend has crypto_kx but not "
+                      "crypto::capabilities::kx: the session keys are not available on it.");
         return backend::kx<Engine>;
     }
 }

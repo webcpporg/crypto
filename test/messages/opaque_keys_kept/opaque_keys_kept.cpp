@@ -7,19 +7,21 @@
 // On the test-only opaque backend (test/backends/opaque.hpp), whose keys never leave it, a P-256
 // key pair's from_secret and secret(), an X25519 key pair's from_secret and secret(), a P-256 key
 // pair's pkcs8 and an X25519 key pair's raw form each stop with the refusal of the secret-key
-// trait, which names imports_secret_keys_v or exports_secret_keys_v, and with those errors alone:
-// the trait speaks before the capability its engine lacks (p256_import, p256_export, x25519_import,
+// trait, which names crypto::imports_secret_keys_v or crypto::exports_secret_keys_v (raw with its
+// own sentence, pkcs8 with the one pem(pkcs8) shares), and with those errors alone: the trait
+// speaks before the capability its engine lacks (p256_import, p256_export, x25519_import,
 // x25519_export), whose assertion would name it (backend-concepts design D3's and D6's amendments,
 // D9). The key pairs are parameters of their callers.
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key enters it (imports_secret_keys_v is false), so P-256's from_secret, which needs p256_import, is not available on it; make a key with generate.}}
-// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key leaves it (exports_secret_keys_v is false), so P-256's secret(), which needs p256_export, is not available on it.}}
-// expected-error@webcpp/crypto/curves/x25519.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key enters it (imports_secret_keys_v is false), so X25519's from_secret, which needs x25519_import, is not available on it; make a key with generate.}}
-// expected-error@webcpp/crypto/curves/x25519.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key leaves it (exports_secret_keys_v is false), so X25519's secret(), which needs x25519_export, is not available on it.}}
-// expected-error@webcpp/crypto/formats.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it (exports_secret_keys_v or imports_secret_keys_v is false), so a key pair's private formats are not available on it}}
+// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so P-256's from_secret, which needs crypto::capabilities::p256_import, is not available on it; make a key with generate.}}
+// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so P-256's secret(), which needs crypto::capabilities::p256_export, is not available on it.}}
+// expected-error@webcpp/crypto/curves/x25519.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so X25519's from_secret, which needs crypto::capabilities::x25519_import, is not available on it; make a key with generate.}}
+// expected-error@webcpp/crypto/curves/x25519.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so X25519's secret(), which needs crypto::capabilities::x25519_export, is not available on it.}}
+// expected-error@webcpp/crypto/formats.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it (crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a key pair's formats::raw, its secret key's bytes, is not available on it}}
+// expected-error@webcpp/crypto/formats.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it (crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a key pair's formats::pkcs8 and formats::pem(formats::pkcs8) are not available on it}}
 // clang-format on
 #include "../../backends/opaque.hpp"
 

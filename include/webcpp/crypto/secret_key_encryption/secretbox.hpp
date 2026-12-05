@@ -176,16 +176,16 @@ constexpr bool secretbox_capability_checked() noexcept {
         return true;
     } else {
         if constexpr (std::is_same_v<Family, families::secretbox_xsalsa20poly1305>) {
-            static_assert(
-                backend::authenticated_box<Engine, Family>,
-                "webcpp::crypto: this backend has the XSalsa20-Poly1305 secret box but not its "
-                "capability, secretbox_xsalsa20poly1305: the box is not available on it.");
+            static_assert(backend::authenticated_box<Engine, Family>,
+                          "webcpp::crypto: this backend has the XSalsa20-Poly1305 secret box but "
+                          "not crypto::capabilities::secretbox_xsalsa20poly1305: the box is not "
+                          "available on it.");
         }
         if constexpr (std::is_same_v<Family, families::secretbox_xchacha20poly1305>) {
-            static_assert(
-                backend::authenticated_box<Engine, Family>,
-                "webcpp::crypto: this backend has the XChaCha20-Poly1305 secret box but not its "
-                "capability, secretbox_xchacha20poly1305: the box is not available on it.");
+            static_assert(backend::authenticated_box<Engine, Family>,
+                          "webcpp::crypto: this backend has the XChaCha20-Poly1305 secret box but "
+                          "not crypto::capabilities::secretbox_xchacha20poly1305: the box is not "
+                          "available on it.");
         }
         return backend::authenticated_box<Engine, Family>;
     }

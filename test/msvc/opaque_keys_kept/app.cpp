@@ -10,8 +10,9 @@
 // On the test-only opaque backend (test/backends/opaque.hpp), whose keys never leave it, a P-256
 // key pair's from_secret and secret(), an X25519 key pair's from_secret and secret(), a P-256 key
 // pair's pkcs8 and an X25519 key pair's raw form each stop with the refusal of the secret-key
-// trait, which names imports_secret_keys_v or exports_secret_keys_v, and with those errors alone:
-// the trait speaks before the capability its engine lacks (p256_import, p256_export, x25519_import,
+// trait, which names crypto::imports_secret_keys_v or crypto::exports_secret_keys_v (raw with its
+// own sentence, pkcs8 with the one pem(pkcs8) shares), and with those errors alone: the trait
+// speaks before the capability its engine lacks (p256_import, p256_export, x25519_import,
 // x25519_export), whose assertion would name it (backend-concepts design D3's and D6's amendments,
 // D9). The key pairs are parameters of their callers.
 

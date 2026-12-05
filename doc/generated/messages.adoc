@@ -339,9 +339,9 @@ The fix: Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20pol
 
 |`+chacha20_capability_missing+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: this backend has ChaCha20 but not its capability, chacha20: the stream cipher is not available on it.+`
+|`+webcpp::crypto: this backend has ChaCha20 but not crypto::capabilities::chacha20: the stream cipher is not available on it.+`
 
-The fix: Name a backend whose ChaCha20 has `+crypto::capabilities::chacha20+`, which `+crypto::supports_capability_v+` answers; a backend's header that lacks an operation of a capability its table cell promises is the backend's own fault, which the notes name.
+The fix: Name a backend whose ChaCha20 has `+crypto::capabilities::chacha20+`, which `+crypto::supports_capability_v+` answers; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
 
 |`+chacha20_default_not_linked+`
 |native, wasip2, wasip3
@@ -799,7 +799,7 @@ The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, wh
 
 |`+opaque_async_from_secret+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (imports_secret_keys_v is false), so async_from_secret is not available on it; make a key with async_generate.+`
+|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so async_from_secret is not available on it; make a key with async_generate.+`
 
 The fix: Make the key pair with `+async_generate+` on a backend that keeps its keys: no secret key enters it, so it has no `+async_from_secret+`; `+crypto::imports_secret_keys_v+` names the backends that take one.
 
@@ -815,15 +815,17 @@ The fix: Call `+async_generate+`, `+async_sign+` or `+async_agree+` on a backend
 
 |`+opaque_keys_kept+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (imports_secret_keys_v is false), so P-256's from_secret, which needs p256_import, is not available on it; make a key with generate.+`
+|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so P-256's from_secret, which needs crypto::capabilities::p256_import, is not available on it; make a key with generate.+`
 
-`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (exports_secret_keys_v is false), so P-256's secret(), which needs p256_export, is not available on it.+`
+`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so P-256's secret(), which needs crypto::capabilities::p256_export, is not available on it.+`
 
-`+webcpp::crypto: this backend keeps its keys: no secret key enters it (imports_secret_keys_v is false), so X25519's from_secret, which needs x25519_import, is not available on it; make a key with generate.+`
+`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so X25519's from_secret, which needs crypto::capabilities::x25519_import, is not available on it; make a key with generate.+`
 
-`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (exports_secret_keys_v is false), so X25519's secret(), which needs x25519_export, is not available on it.+`
+`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so X25519's secret(), which needs crypto::capabilities::x25519_export, is not available on it.+`
 
-`+webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it (exports_secret_keys_v or imports_secret_keys_v is false), so a key pair's private formats are not available on it+`
+`+webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it (crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a key pair's formats::raw, its secret key's bytes, is not available on it+`
+
+`+webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it (crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a key pair's formats::pkcs8 and formats::pem(formats::pkcs8) are not available on it+`
 
 The fix: Make the key pair with `+generate+` on a backend that keeps its keys, which no secret key enters or leaves, and keep the key pair itself: `+crypto::imports_secret_keys_v+` and `+crypto::exports_secret_keys_v+` name the backends that take and give secret bytes, through `+from_secret+`, `+secret()+` and a key pair's private formats.
 
@@ -877,17 +879,17 @@ The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backe
 
 |`+p256_operation_named+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: this backend has P-256 but not p256_point: a public key's point cannot be checked, and from_bytes is not available on it.+`
+|`+webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_point: a public key's point cannot be checked, and from_bytes is not available on it.+`
 
-The fix: Name a backend whose P-256 has `+crypto::capabilities::p256_point+`, which `+crypto::supports_capability_v+` answers, to make a public key from its bytes; a backend's header that lacks an operation of a capability its table cell promises is the backend's own fault, which the notes name.
+The fix: Name a backend whose P-256 has `+crypto::capabilities::p256_point+`, which `+crypto::supports_capability_v+` answers, to make a public key from its bytes; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
 
 |`+p256_prehashed_message_only+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: this backend has P-256 but not p256_ecdsa_signing: it signs no digest, so neither sign of a message, which hashes first, nor of crypto::signing_schemes::prehashed is available on it.+`
+|`+webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_ecdsa_signing: sign of crypto::signing_schemes::prehashed is not available on it; sign the message.+`
 
-`+webcpp::crypto: this backend has P-256 but not p256_ecdsa_verifying: it verifies no digest, so neither verify of a message, which hashes first, nor of crypto::signing_schemes::prehashed is available on it.+`
+`+webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_ecdsa_verifying: verify of crypto::signing_schemes::prehashed is not available on it; verify the message.+`
 
-The fix: Name a backend with P-256's digest form, `+crypto::capabilities::p256_ecdsa_signing+` and `+crypto::capabilities::p256_ecdsa_verifying+`, for `+sign+` and `+verify+` of a digest: `+crypto::supports_capability_v+` says which backends have each.
+The fix: Sign and verify the message itself, which a backend with P-256's message form hashes, or name a backend with P-256's digest form, `+crypto::capabilities::p256_ecdsa_signing+` and `+crypto::capabilities::p256_ecdsa_verifying+`, for `+sign+` and `+verify+` of a digest: `+crypto::supports_capability_v+` says which backends have each.
 
 |`+pem_decode_from_bytes+`
 |native, wasip2, wasip3
@@ -1157,9 +1159,9 @@ The fix: Name `+webcpp::secure::secret<N>+`, from `+<webcpp/secure/secret.hpp>+`
 
 |`+secretbox_capability_missing+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: this backend has the XSalsa20-Poly1305 secret box but not its capability, secretbox_xsalsa20poly1305: the box is not available on it.+`
+|`+webcpp::crypto: this backend has the XSalsa20-Poly1305 secret box but not crypto::capabilities::secretbox_xsalsa20poly1305: the box is not available on it.+`
 
-The fix: Name a backend whose secret box has `+crypto::capabilities::secretbox_xsalsa20poly1305+`, which `+crypto::supports_capability_v+` answers; a backend's header that lacks an operation of a capability its table cell promises is the backend's own fault, which the notes name.
+The fix: Name a backend whose secret box has `+crypto::capabilities::secretbox_xsalsa20poly1305+`, which `+crypto::supports_capability_v+` answers; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
 
 |`+secretbox_header_removed+`
 |native, wasip2, wasip3
@@ -2382,7 +2384,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+chacha20_capability_missing+`
 |the compile
-|Name a backend whose ChaCha20 has `+crypto::capabilities::chacha20+`, which `+crypto::supports_capability_v+` answers; a backend's header that lacks an operation of a capability its table cell promises is the backend's own fault, which the notes name.
+|Name a backend whose ChaCha20 has `+crypto::capabilities::chacha20+`, which `+crypto::supports_capability_v+` answers; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
 
 |`+chacha20_default_not_linked+`
 |the compile
@@ -2726,11 +2728,11 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+p256_operation_named+`
 |the compile
-|Name a backend whose P-256 has `+crypto::capabilities::p256_point+`, which `+crypto::supports_capability_v+` answers, to make a public key from its bytes; a backend's header that lacks an operation of a capability its table cell promises is the backend's own fault, which the notes name.
+|Name a backend whose P-256 has `+crypto::capabilities::p256_point+`, which `+crypto::supports_capability_v+` answers, to make a public key from its bytes; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
 
 |`+p256_prehashed_message_only+`
 |the compile
-|Name a backend with P-256's digest form, `+crypto::capabilities::p256_ecdsa_signing+` and `+crypto::capabilities::p256_ecdsa_verifying+`, for `+sign+` and `+verify+` of a digest: `+crypto::supports_capability_v+` says which backends have each.
+|Sign and verify the message itself, which a backend with P-256's message form hashes, or name a backend with P-256's digest form, `+crypto::capabilities::p256_ecdsa_signing+` and `+crypto::capabilities::p256_ecdsa_verifying+`, for `+sign+` and `+verify+` of a digest: `+crypto::supports_capability_v+` says which backends have each.
 
 |`+pem_decode_from_bytes+`
 |the compile
@@ -2886,7 +2888,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+secretbox_capability_missing+`
 |the compile
-|Name a backend whose secret box has `+crypto::capabilities::secretbox_xsalsa20poly1305+`, which `+crypto::supports_capability_v+` answers; a backend's header that lacks an operation of a capability its table cell promises is the backend's own fault, which the notes name.
+|Name a backend whose secret box has `+crypto::capabilities::secretbox_xsalsa20poly1305+`, which `+crypto::supports_capability_v+` answers; when `+crypto::supports_capability_v+` says the backend has it, the error is a defect of the backend, not of the program: report it.
 
 |`+secretbox_header_removed+`
 |the compile

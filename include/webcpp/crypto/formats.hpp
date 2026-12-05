@@ -650,9 +650,22 @@ enum class refusal_reason : unsigned char {
     xonly_into_public_key,
     /** A private format of a key pair whose secret lives in WebCrypto. */
     private_on_asynchronous,
-    /** A private format of a key pair whose backend keeps its keys (design D3's amendment). */
-    private_kept,
+    /** `raw` of a key pair whose backend keeps its keys (design D3's amendment). */
+    private_kept_raw,
+    /** `pkcs8` or `pem(pkcs8)` of a key pair whose backend keeps its keys, as `private_kept_raw`.
+     */
+    private_kept_pkcs8,
 };
+
+/**
+ * The reason of a private format refused because its backend keeps its keys: `raw`'s, or the one
+ * `pkcs8` and `pem(pkcs8)` share.
+ *
+ * @tparam Raw Whether the format is `raw`.
+ */
+template <bool Raw>
+inline constexpr refusal_reason private_kept_reason_v =
+    Raw ? refusal_reason::private_kept_raw : refusal_reason::private_kept_pkcs8;
 
 /**
  * The reason a curve gives for refusing `Format` on `T` in both directions; `none` unless the
@@ -820,10 +833,15 @@ constexpr void refuse_for_reason() noexcept {
     static_assert(Reason != refusal_reason::private_on_asynchronous,
                   "webcpp::crypto: this key pair's secret lives in WebCrypto: export it with "
                   "WebCrypto's exportKey, which this backend does not offer synchronously");
-    static_assert(Reason != refusal_reason::private_kept,
+    static_assert(Reason != refusal_reason::private_kept_raw,
                   "webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it "
-                  "(exports_secret_keys_v or imports_secret_keys_v is false), so a key pair's "
-                  "private formats are not available on it");
+                  "(crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a "
+                  "key pair's formats::raw, its secret key's bytes, is not available on it");
+    static_assert(
+        Reason != refusal_reason::private_kept_pkcs8,
+        "webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it "
+        "(crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a key "
+        "pair's formats::pkcs8 and formats::pem(formats::pkcs8) are not available on it");
 }
 
 /**

@@ -12,7 +12,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/async.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key enters it (imports_secret_keys_v is false), so async_from_secret is not available on it; make a key with async_generate.}}
+// expected-error@webcpp/crypto/async.hpp:* {{webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so async_from_secret is not available on it; make a key with async_generate.}}
 // clang-format on
 #include "../../backends/opaque.hpp"
 

@@ -1225,6 +1225,11 @@ crypto-run backend_concepts_keys : backend_concepts_keys_test.cpp
   : native wasip2 wasip3 emscripten ;
 crypto-run backend_concepts_asynchronous : backend_concepts_asynchronous_test.cpp
   : : native wasip2 wasip3 emscripten ;
+# P-256's sign and verify of a message on a backend whose engine has the message
+# form alone (backends/message_only.hpp, design D9): the message reaches the
+# engine whole, and the signature comes back low S.
+crypto-run p256_message_form : p256_message_form_test.cpp
+  : : native wasip2 wasip3 emscripten ;
 crypto-run backend_concepts_secp256k1 : backend_concepts_secp256k1_test.cpp
   : <library>/third_party//secp256k1
   : native wasip2 wasip3 emscripten ;

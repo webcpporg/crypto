@@ -13,7 +13,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/secret_key_encryption/secretbox.hpp:* {{webcpp::crypto: this backend has the XSalsa20-Poly1305 secret box but not its capability, secretbox_xsalsa20poly1305: the box is not available on it.}}
+// expected-error@webcpp/crypto/secret_key_encryption/secretbox.hpp:* {{webcpp::crypto: this backend has the XSalsa20-Poly1305 secret box but not crypto::capabilities::secretbox_xsalsa20poly1305: the box is not available on it.}}
 // expected-note@webcpp/crypto/secret_key_encryption/secretbox.hpp:* {{because 'backend::authenticated_box<}}
 // expected-note@webcpp/crypto/detail/backend/symmetric.hpp:* {{no member named 'open'}}
 // clang-format on

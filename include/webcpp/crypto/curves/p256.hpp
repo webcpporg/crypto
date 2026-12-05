@@ -91,8 +91,8 @@ template <class Policy>
             signature_bytes.template last<curves::p256::coordinate_size>());
     } else {
         static_assert(std::is_same_v<Policy, verification_policies::any_s_t>,
-                      "webcpp::crypto: P-256 verifies under crypto::verification_policies::"
-                      "low_s_only or any_s.");
+                      "webcpp::crypto: P-256 verifies under "
+                      "crypto::verification_policies::low_s_only or any_s.");
         return true;
     }
 }
@@ -142,19 +142,91 @@ struct p256_ecdsa_signature_tag {
 };
 
 /**
+ * Whether the P-256 engine `Engine` signs a message, or with `Prehashed` a digest given as
+ * `crypto::signing_schemes::prehashed` (design D9): a digest on the digest form,
+ * `backend::p256_ecdsa_signing`; a message on the message form,
+ * `backend::p256_ecdsa_message_signing`, or else on the digest form after SHA-256, so that `sign`
+ * agrees with `supports_v`, which counts either form. True for the family's primary engine, whose
+ * generated refusal speaks, and for a test's unmarked stand-in, taken at its word; for an engine a
+ * backend's header specialises (`specialized_engine_v`), the form asserted by a message that names
+ * it. A function template per engine and kind of input, so that a refusal is said once.
+ *
+ * @tparam Engine The P-256 engine of the key pair's backend.
+ * @tparam Prehashed Whether the input is the marker of a digest.
+ * @return Whether the key pair may call the engine.
+ */
+template <class Engine, bool Prehashed>
+constexpr bool p256_signing_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine> ||
+                  (!Prehashed && backend::p256_ecdsa_message_signing<Engine>)) {
+        return true;
+    } else {
+        if constexpr (Prehashed) {
+            static_assert(
+                backend::p256_ecdsa_signing<Engine>,
+                "webcpp::crypto: this backend has P-256 but not "
+                "crypto::capabilities::p256_ecdsa_signing: sign of "
+                "crypto::signing_schemes::prehashed is not available on it; sign the message.");
+        } else {
+            static_assert(backend::p256_ecdsa_signing<Engine>,
+                          "webcpp::crypto: this backend has P-256 but neither "
+                          "crypto::capabilities::p256_ecdsa_message_signing nor "
+                          "crypto::capabilities::p256_ecdsa_signing: sign of a message is not "
+                          "available on it.");
+        }
+        return backend::p256_ecdsa_signing<Engine>;
+    }
+}
+
+/**
+ * Whether the P-256 engine `Engine` verifies a message, or with `Prehashed` a digest given as
+ * `crypto::signing_schemes::prehashed`, as `p256_signing_checked` asks the signing forms: a digest
+ * on `backend::p256_ecdsa_verifying`; a message on `backend::p256_ecdsa_message_verifying`, or else
+ * on the digest form after SHA-256.
+ *
+ * @tparam Engine The P-256 engine of the key's backend.
+ * @tparam Prehashed Whether the input is the marker of a digest.
+ * @return Whether the key may call the engine.
+ */
+template <class Engine, bool Prehashed>
+constexpr bool p256_verifying_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine> ||
+                  (!Prehashed && backend::p256_ecdsa_message_verifying<Engine>)) {
+        return true;
+    } else {
+        if constexpr (Prehashed) {
+            static_assert(
+                backend::p256_ecdsa_verifying<Engine>,
+                "webcpp::crypto: this backend has P-256 but not "
+                "crypto::capabilities::p256_ecdsa_verifying: verify of "
+                "crypto::signing_schemes::prehashed is not available on it; verify the message.");
+        } else {
+            static_assert(backend::p256_ecdsa_verifying<Engine>,
+                          "webcpp::crypto: this backend has P-256 but neither "
+                          "crypto::capabilities::p256_ecdsa_message_verifying nor "
+                          "crypto::capabilities::p256_ecdsa_verifying: verify of a message is not "
+                          "available on it.");
+        }
+        return backend::p256_ecdsa_verifying<Engine>;
+    }
+}
+
+/**
  * Verifies an ECDSA signature over SHA-256 with a P-256 point on `Backend` under `Policy`: the
  * work of `basic_public_key::verify` and of `crypto::verify` of `ecdsa_sha256`, which hold the
- * guard and have checked the policy.
+ * guard and have checked the policy. A message goes to the engine's message form when it has one,
+ * else it is hashed here for the digest form; a digest goes to the digest form.
  *
  * @tparam Backend The key's backend.
  * @tparam Policy `verification_policies::low_s_only_t` or `verification_policies::any_s_t`.
  * @tparam Input A message or `crypto::signing_schemes::prehashed<32>`; anything else stops the
  * build.
  * @param signature_bytes The signature's 64 bytes, r then s.
- * @param signing_input The signed message, hashed with SHA-256 here, or the marker of its digest.
+ * @param signing_input The signed message, or the marker of its digest.
  * @param point_bytes The public key's point, validated when the key was made.
  * @return Nothing; `invalid_signature` for a signature out of range, a high S under `low_s_only`,
- * both refused before the backend, and a signature that does not verify.
+ * both refused before the backend, and a signature that does not verify; the message form's other
+ * error when its backend fails.
  */
 template <class Backend, class Policy, class Input>
 [[nodiscard]] boost::system::result<void> p256_verify(
@@ -163,30 +235,30 @@ template <class Backend, class Policy, class Input>
     std::span<std::uint8_t const, curves::p256::public_key_size> point_bytes) noexcept {
     check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
     using engine = p_curve_engine<families::p256, Backend>;
-    // The capability, for an engine the backend's header specialises (design D9).
-    if constexpr (specialized_engine_v<engine>) {
-        static_assert(backend::p256_ecdsa_verifying<engine>,
-                      "webcpp::crypto: this backend has P-256 but not p256_ecdsa_verifying: it "
-                      "verifies no digest, so neither verify of a message, which hashes first, nor "
-                      "of crypto::signing_schemes::prehashed is available on it.");
-    }
+    constexpr bool prehashed = is_prehashed_v<Input>;
     if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend> &&
-                  capability_usable_v<engine, backend::p256_ecdsa_verifying<engine>>) {
+                  p256_verifying_checked<engine, prehashed>()) {
         if (!p256_policy_admits<Policy>(signature_bytes)) {
             return error::invalid_signature;
         }
-        std::array<std::uint8_t, curves::p256::digest_size> digest_bytes{};
-        if constexpr (is_prehashed_v<Input>) {
-            std::ranges::copy(signing_input.digest, digest_bytes.begin());
+        if constexpr (!prehashed && backend::p256_ecdsa_message_verifying<engine>) {
+            return engine::verify_message(point_bytes, message_bytes(signing_input),
+                                          signature_bytes);
         } else {
-            digest_bytes = sha256_of(message_bytes(signing_input));
+            std::array<std::uint8_t, curves::p256::digest_size> digest_bytes{};
+            if constexpr (prehashed) {
+                std::ranges::copy(signing_input.digest, digest_bytes.begin());
+            } else {
+                digest_bytes = sha256_of(message_bytes(signing_input));
+            }
+            if (!engine::verify(point_bytes, digest_bytes, signature_bytes)) {
+                return error::invalid_signature;
+            }
+            return {};
         }
-        if (!engine::verify(point_bytes, digest_bytes, signature_bytes)) {
-            return error::invalid_signature;
-        }
-        return {};
     } else {
-        // Never compiled into a program: check_input or the assertion above stopped the build.
+        // Never compiled into a program: check_input or an assertion of p256_verifying_checked
+        // stopped the build.
         return error::invalid_signature;
     }
 }
@@ -250,9 +322,10 @@ public:
         std::span<std::uint8_t const> encoded_point) noexcept {
         secure::timing_guard const timing_scope;
         if constexpr (detail::specialized_engine_v<engine>) {
-            static_assert(detail::backend::p256_point<engine>,
-                          "webcpp::crypto: this backend has P-256 but not p256_point: a public "
-                          "key's point cannot be checked, and from_bytes is not available on it.");
+            static_assert(
+                detail::backend::p256_point<engine>,
+                "webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_point: "
+                "a public key's point cannot be checked, and from_bytes is not available on it.");
         }
         if constexpr (!detail::capability_usable_v<engine, detail::backend::p256_point<engine>>) {
             // Never compiled into a program: the assertion above stopped the build.
@@ -388,9 +461,9 @@ public:
         static_assert(
             std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>,
             "webcpp::crypto: a P-256 public key verifies crypto::signing_schemes::ecdsa_sha256.");
-        static_assert(!detail::asynchronous_backend_v<Backend>,
-                      "webcpp::crypto: verify on this backend completes asynchronously: call "
-                      "async_verify.");
+        static_assert(
+            !detail::asynchronous_backend_v<Backend>,
+            "webcpp::crypto: verify on this backend completes asynchronously: call async_verify.");
         if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> &&
                       !detail::asynchronous_backend_v<Backend>) {
             if constexpr (detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
@@ -516,10 +589,10 @@ private:
     [[nodiscard]] static boost::system::result<basic_public_key> checked(
         std::span<std::uint8_t const, public_key_size> point_bytes) noexcept {
         if constexpr (detail::specialized_engine_v<engine>) {
-            static_assert(
-                detail::backend::p256_point<engine>,
-                "webcpp::crypto: this backend has P-256 but not p256_point: a public key's point "
-                "cannot be checked, and from_coordinates is not available on it.");
+            static_assert(detail::backend::p256_point<engine>,
+                          "webcpp::crypto: this backend has P-256 but not "
+                          "crypto::capabilities::p256_point: a public key's point cannot be "
+                          "checked, and from_coordinates is not available on it.");
         }
         if constexpr (!detail::capability_usable_v<engine, detail::backend::p256_point<engine>>) {
             // Never compiled into a program: the assertion above stopped the build.
@@ -589,13 +662,15 @@ public:
             // The trait first, then the capability (design D3's amendment, D9).
             static_assert(detail::secret_keys_enter_v<engine, Backend>,
                           "webcpp::crypto: this backend keeps its keys: no secret key enters it "
-                          "(imports_secret_keys_v is false), so P-256's from_secret, which needs "
-                          "p256_import, is not available on it; make a key with generate.");
+                          "(crypto::imports_secret_keys_v is false), so P-256's from_secret, which "
+                          "needs crypto::capabilities::p256_import, is not available on it; make a "
+                          "key with generate.");
             if constexpr (detail::specialized_engine_v<engine> &&
                           detail::secret_keys_enter_v<engine, Backend>) {
                 static_assert(detail::backend::p256_import<engine>,
-                              "webcpp::crypto: this backend has P-256 but not p256_import: "
-                              "from_secret is not available on it; make a key with generate.");
+                              "webcpp::crypto: this backend has P-256 but not "
+                              "crypto::capabilities::p256_import: from_secret is not available on "
+                              "it; make a key with generate.");
             }
             if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
                           !detail::capability_usable_v<engine,
@@ -728,9 +803,10 @@ public:
      */
     [[nodiscard]] boost::system::result<basic_public_key<Backend>> public_key() const noexcept {
         if constexpr (detail::specialized_engine_v<engine>) {
-            static_assert(detail::backend::p256_public<engine>,
-                          "webcpp::crypto: this backend has P-256 but not p256_public: a key "
-                          "pair's public_key() is not available on it.");
+            static_assert(
+                detail::backend::p256_public<engine>,
+                "webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_public: "
+                "a key pair's public_key() is not available on it.");
         }
         if constexpr (!detail::capability_usable_v<engine, detail::backend::p256_public<engine>>) {
             // Never compiled into a program: the assertion above stopped the build.
@@ -759,13 +835,13 @@ public:
         // The trait first, then the capability (design D3's amendment, D9).
         static_assert(detail::secret_keys_leave_v<engine, Backend>,
                       "webcpp::crypto: this backend keeps its keys: no secret key leaves it "
-                      "(exports_secret_keys_v is false), so P-256's secret(), which needs "
-                      "p256_export, is not available on it.");
+                      "(crypto::exports_secret_keys_v is false), so P-256's secret(), which needs "
+                      "crypto::capabilities::p256_export, is not available on it.");
         if constexpr (detail::specialized_engine_v<engine> &&
                       detail::secret_keys_leave_v<engine, Backend>) {
             static_assert(detail::backend::p256_export<engine>,
-                          "webcpp::crypto: this backend has P-256 but not p256_export: secret() is "
-                          "not available on it.");
+                          "webcpp::crypto: this backend has P-256 but not "
+                          "crypto::capabilities::p256_export: secret() is not available on it.");
         }
         if constexpr (!detail::secret_keys_leave_v<engine, Backend> ||
                       !detail::capability_usable_v<engine, detail::backend::p256_export<engine>>) {
@@ -806,9 +882,9 @@ public:
         static_assert(
             std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>,
             "webcpp::crypto: a P-256 key signs with crypto::signing_schemes::ecdsa_sha256.");
-        static_assert(!detail::asynchronous_backend_v<Backend>,
-                      "webcpp::crypto: sign on this backend completes asynchronously: call "
-                      "async_sign.");
+        static_assert(
+            !detail::asynchronous_backend_v<Backend>,
+            "webcpp::crypto: sign on this backend completes asynchronously: call async_sign.");
         if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> &&
                       !detail::asynchronous_backend_v<Backend>) {
             detail::check_input<Scheme, Input, Backend>();
@@ -816,7 +892,7 @@ public:
                 if constexpr (detail::is_prehashed_v<Input>) {
                     return signed_digest(signing_input.digest);
                 } else {
-                    return signed_digest(detail::sha256_of(detail::message_bytes(signing_input)));
+                    return signed_message(detail::message_bytes(signing_input));
                 }
             } else {
                 // Never compiled into a program: check_input stopped the build.
@@ -960,7 +1036,8 @@ private:
             static_assert(
                 detail::secret_keys_enter_v<engine, Backend> &&
                     (!detail::specialized_engine_v<engine> || detail::backend::p256_import<engine>),
-                "webcpp::crypto: this backend has P-256 but neither p256_generate nor p256_import: "
+                "webcpp::crypto: this backend has P-256 but neither "
+                "crypto::capabilities::p256_generate nor crypto::capabilities::p256_import: "
                 "generate has no way to make a key on it.");
             secure::secret<secret_key_size> scalar_bytes;
             random_device random_source;  // lint-world: the scalar
@@ -987,8 +1064,8 @@ private:
         basic_public_key<Backend> const& peer_key) const noexcept {
         if constexpr (detail::specialized_engine_v<engine>) {
             static_assert(detail::backend::p256_ecdh<engine>,
-                          "webcpp::crypto: this backend has P-256 but not p256_ecdh: agree is not "
-                          "available on it.");
+                          "webcpp::crypto: this backend has P-256 but not "
+                          "crypto::capabilities::p256_ecdh: agree is not available on it.");
         }
         if constexpr (!detail::capability_usable_v<engine, detail::backend::p256_ecdh<engine>>) {
             // Never compiled into a program: the assertion above stopped the build.
@@ -1007,21 +1084,36 @@ private:
         }
     }
 
-    // The work of sign, which holds the guard: RFC 6979's signature of a digest, made low S in
-    // constant time: n - s is computed always and selected with a mask, with no branch on s and
-    // nothing declassified, so that the signature stays as secret to a constant-time checker as
-    // the engine made it.
+    // The work of sign, which holds the guard, for a message: the engine's message form when it
+    // has one, else the message's SHA-256 signed on the digest form.
+    [[nodiscard]] boost::system::result<ecdsa_signature> signed_message(
+        std::span<std::uint8_t const> message_bytes) const noexcept {
+        if constexpr (!detail::p256_signing_checked<engine, false>()) {
+            // Never compiled into a program: the assertion of p256_signing_checked stopped the
+            // build.
+            return error::backend_failure;
+        } else if constexpr (detail::backend::p256_ecdsa_message_signing<engine>) {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            std::array<std::uint8_t, signature_size> signature_bytes{};
+            auto const sign_result = engine::sign_message(state_, message_bytes, signature_bytes);
+            if (!sign_result) {
+                return sign_result.error();
+            }
+            return low_s_signature(signature_bytes);
+        } else {
+            return signed_digest(detail::sha256_of(message_bytes));
+        }
+    }
+
+    // The work of sign, which holds the guard, for a digest: RFC 6979's signature of it on the
+    // digest form.
     [[nodiscard]] boost::system::result<ecdsa_signature> signed_digest(
         std::span<std::uint8_t const, digest_size> digest_bytes) const noexcept {
-        if constexpr (detail::specialized_engine_v<engine>) {
-            static_assert(detail::backend::p256_ecdsa_signing<engine>,
-                          "webcpp::crypto: this backend has P-256 but not p256_ecdsa_signing: it "
-                          "signs no digest, so neither sign of a message, which hashes first, nor "
-                          "of crypto::signing_schemes::prehashed is available on it.");
-        }
-        if constexpr (!detail::capability_usable_v<engine,
-                                                   detail::backend::p256_ecdsa_signing<engine>>) {
-            // Never compiled into a program: the assertion above stopped the build.
+        if constexpr (!detail::p256_signing_checked<engine, true>()) {
+            // Never compiled into a program: the assertion of p256_signing_checked stopped the
+            // build.
             return error::backend_failure;
         } else {
             if (!keyed_) {
@@ -1032,19 +1124,27 @@ private:
             if (!sign_result) {
                 return sign_result.error();
             }
-            auto const s_value = std::span<std::uint8_t const, signature_size>(signature_bytes)
-                                     .template last<coordinate_size>();
-            std::array<std::uint8_t, coordinate_size> negated_s{};
-            detail::p_curve_negate_scalar<families::p256>(s_value, negated_s);
-            unsigned const high_mask = detail::p_curve_high_s_mask<families::p256>(s_value);
-            for (std::size_t byte_index = 0; byte_index < coordinate_size; ++byte_index) {
-                auto& s_byte = signature_bytes[coordinate_size + byte_index];
-                unsigned const kept_byte = s_byte;
-                s_byte = static_cast<std::uint8_t>(
-                    kept_byte ^ (high_mask & (kept_byte ^ unsigned{negated_s[byte_index]})));
-            }
-            return detail::signature_access::of<ecdsa_signature>(signature_bytes);
+            return low_s_signature(signature_bytes);
         }
+    }
+
+    // The engine's signature made low S in constant time: n - s is computed always and selected
+    // with a mask, with no branch on s and nothing declassified, so that the signature stays as
+    // secret to a constant-time checker as the engine made it.
+    [[nodiscard]] static ecdsa_signature low_s_signature(
+        std::array<std::uint8_t, signature_size>& signature_bytes) noexcept {
+        auto const s_value = std::span<std::uint8_t const, signature_size>(signature_bytes)
+                                 .template last<coordinate_size>();
+        std::array<std::uint8_t, coordinate_size> negated_s{};
+        detail::p_curve_negate_scalar<families::p256>(s_value, negated_s);
+        unsigned const high_mask = detail::p_curve_high_s_mask<families::p256>(s_value);
+        for (std::size_t byte_index = 0; byte_index < coordinate_size; ++byte_index) {
+            auto& s_byte = signature_bytes[coordinate_size + byte_index];
+            unsigned const kept_byte = s_byte;
+            s_byte = static_cast<std::uint8_t>(
+                kept_byte ^ (high_mask & (kept_byte ^ unsigned{negated_s[byte_index]})));
+        }
+        return detail::signature_access::of<ecdsa_signature>(signature_bytes);
     }
 
     state_type state_{};
@@ -1095,9 +1195,9 @@ template <class Backend, class Policy, class Signature, class Input>
     Input const& signing_input,
     curves::p256::basic_public_key<Backend> const& public_key) noexcept {
     secure::timing_guard const timing_scope;
-    static_assert(!detail::asynchronous_backend_v<Backend>,
-                  "webcpp::crypto: verify on this backend completes asynchronously: call "
-                  "async_verify.");
+    static_assert(
+        !detail::asynchronous_backend_v<Backend>,
+        "webcpp::crypto: verify on this backend completes asynchronously: call async_verify.");
     if constexpr (!detail::asynchronous_backend_v<Backend>) {
         if constexpr (detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
                                            curves::p256::basic_public_key<Backend>>()) {

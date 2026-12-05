@@ -149,8 +149,8 @@ constexpr bool stream_capability_checked() noexcept {
         return true;
     } else {
         static_assert(backend::stream_cipher<Engine, Family>,
-                      "webcpp::crypto: this backend has ChaCha20 but not its capability, chacha20: "
-                      "the stream cipher is not available on it.");
+                      "webcpp::crypto: this backend has ChaCha20 but not "
+                      "crypto::capabilities::chacha20: the stream cipher is not available on it.");
         return backend::stream_cipher<Engine, Family>;
     }
 }

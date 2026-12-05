@@ -68,8 +68,8 @@ constexpr bool sealed_box_capability_checked() noexcept {
         return true;
     } else {
         static_assert(backend::sealed_box<Engine>,
-                      "webcpp::crypto: this backend has the sealed box but not its capability, "
-                      "sealed_box: the box is not available on it.");
+                      "webcpp::crypto: this backend has the sealed box but not "
+                      "crypto::capabilities::sealed_box: the box is not available on it.");
         return backend::sealed_box<Engine>;
     }
 }

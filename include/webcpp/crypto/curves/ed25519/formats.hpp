@@ -142,15 +142,16 @@ inline constexpr bool ed25519_private_formats_v =
     ed25519_secret_passes_v<Backend> && !asynchronous_backend_v<Backend>;
 
 /**
- * Why a key pair of `Backend` has no private formats: its backend keeps its keys, which is said
- * first, or its secret lives in WebCrypto.
+ * Why a key pair of `Backend` has no private format: its backend keeps its keys, which is said
+ * first, for `raw` apart from `pkcs8` and `pem(pkcs8)`, or its secret lives in WebCrypto.
  *
  * @tparam Backend The key pair's backend, one without Ed25519's private formats.
+ * @tparam Raw Whether the format is `raw`.
  */
-template <class Backend>
+template <class Backend, bool Raw>
 inline constexpr refusal_reason ed25519_private_refusal_v =
     ed25519_secret_passes_v<Backend> ? refusal_reason::private_on_asynchronous
-                                     : refusal_reason::private_kept;
+                                     : private_kept_reason_v<Raw>;
 
 /** An Ed25519 public key has `raw`, `spki` and `pem(spki)`. */
 template <>
@@ -194,7 +195,7 @@ template <class Backend>
     requires(!ed25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::raw_t<>, curves::ed25519::basic_keypair<Backend>> =
-        ed25519_private_refusal_v<Backend>;
+        ed25519_private_refusal_v<Backend, true>;
 
 /**
  * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pkcs8`
@@ -206,7 +207,7 @@ template <class Backend>
     requires(!ed25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pkcs8_t, curves::ed25519::basic_keypair<Backend>> =
-        ed25519_private_refusal_v<Backend>;
+        ed25519_private_refusal_v<Backend, false>;
 
 /**
  * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pem(pkcs8)`
@@ -218,7 +219,7 @@ template <class Backend>
     requires(!ed25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pem_t<formats::pkcs8_t>, curves::ed25519::basic_keypair<Backend>> =
-        ed25519_private_refusal_v<Backend>;
+        ed25519_private_refusal_v<Backend, false>;
 
 }  // namespace webcpp::crypto::detail
 

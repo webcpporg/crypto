@@ -111,14 +111,16 @@ constexpr bool box_capability_checked() noexcept {
         return true;
     } else {
         if constexpr (std::is_same_v<Family, families::box_xsalsa20poly1305>) {
-            static_assert(backend::box<Engine>,
-                          "webcpp::crypto: this backend has the XSalsa20-Poly1305 box but not its "
-                          "capability, box_xsalsa20poly1305: the box is not available on it.");
+            static_assert(
+                backend::box<Engine>,
+                "webcpp::crypto: this backend has the XSalsa20-Poly1305 box but not "
+                "crypto::capabilities::box_xsalsa20poly1305: the box is not available on it.");
         }
         if constexpr (std::is_same_v<Family, families::box_xchacha20poly1305>) {
-            static_assert(backend::box<Engine>,
-                          "webcpp::crypto: this backend has the XChaCha20-Poly1305 box but not its "
-                          "capability, box_xchacha20poly1305: the box is not available on it.");
+            static_assert(
+                backend::box<Engine>,
+                "webcpp::crypto: this backend has the XChaCha20-Poly1305 box but not "
+                "crypto::capabilities::box_xchacha20poly1305: the box is not available on it.");
         }
         return backend::box<Engine>;
     }

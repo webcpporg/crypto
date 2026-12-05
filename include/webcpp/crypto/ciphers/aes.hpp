@@ -134,8 +134,8 @@ constexpr bool aes_block_capability_checked() noexcept {
         return true;
     } else {
         static_assert(backend::block_cipher<Engine>,
-                      "webcpp::crypto: this backend has AES but not its capability, aes_block: the "
-                      "block cipher is not available on it.");
+                      "webcpp::crypto: this backend has AES but not "
+                      "crypto::capabilities::aes_block: the block cipher is not available on it.");
         return backend::block_cipher<Engine>;
     }
 }

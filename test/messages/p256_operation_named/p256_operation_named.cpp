@@ -13,7 +13,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: this backend has P-256 but not p256_point: a public key's point cannot be checked, and from_bytes is not available on it.}}
+// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_point: a public key's point cannot be checked, and from_bytes is not available on it.}}
 // expected-note@webcpp/crypto/curves/p256.hpp:* {{does not satisfy 'p256_point'}}
 // expected-note@webcpp/crypto/detail/backend/p256.hpp:* {{because 'Engine::decompress(parity_prefix, x_bytes, y_output)' would be invalid: no member named 'decompress'}}
 // clang-format on

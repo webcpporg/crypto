@@ -257,19 +257,21 @@ public:
             // The trait first, then the capabilities (design D3's amendment, D9).
             static_assert(detail::secret_keys_enter_v<engine, Backend>,
                           "webcpp::crypto: this backend keeps its keys: no secret key enters it "
-                          "(imports_secret_keys_v is false), so X25519's from_secret, which needs "
-                          "x25519_import, is not available on it; make a key with generate.");
+                          "(crypto::imports_secret_keys_v is false), so X25519's from_secret, "
+                          "which needs crypto::capabilities::x25519_import, is not available on "
+                          "it; make a key with generate.");
             if constexpr (detail::specialized_engine_v<engine> &&
                           detail::secret_keys_enter_v<engine, Backend>) {
                 static_assert(detail::backend::x25519_import<engine>,
-                              "webcpp::crypto: this backend has X25519 but not x25519_import: "
-                              "from_secret is not available on it; make a key with generate.");
+                              "webcpp::crypto: this backend has X25519 but not "
+                              "crypto::capabilities::x25519_import: from_secret is not available "
+                              "on it; make a key with generate.");
             }
             if constexpr (detail::specialized_engine_v<engine>) {
-                static_assert(
-                    detail::backend::x25519_public<engine>,
-                    "webcpp::crypto: this backend has X25519 but not x25519_public: a key pair's "
-                    "public key cannot be computed, and from_secret is not available on it.");
+                static_assert(detail::backend::x25519_public<engine>,
+                              "webcpp::crypto: this backend has X25519 but not "
+                              "crypto::capabilities::x25519_public: a key pair's public key cannot "
+                              "be computed, and from_secret is not available on it.");
             }
             if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
                           !detail::capability_usable_v<engine,
@@ -421,13 +423,13 @@ public:
         // The trait first, then the capability (design D3's amendment, D9).
         static_assert(detail::secret_keys_leave_v<engine, Backend>,
                       "webcpp::crypto: this backend keeps its keys: no secret key leaves it "
-                      "(exports_secret_keys_v is false), so X25519's secret(), which needs "
-                      "x25519_export, is not available on it.");
+                      "(crypto::exports_secret_keys_v is false), so X25519's secret(), which needs "
+                      "crypto::capabilities::x25519_export, is not available on it.");
         if constexpr (detail::specialized_engine_v<engine> &&
                       detail::secret_keys_leave_v<engine, Backend>) {
             static_assert(detail::backend::x25519_export<engine>,
-                          "webcpp::crypto: this backend has X25519 but not x25519_export: secret() "
-                          "is not available on it.");
+                          "webcpp::crypto: this backend has X25519 but not "
+                          "crypto::capabilities::x25519_export: secret() is not available on it.");
         }
         if constexpr (!detail::secret_keys_leave_v<engine, Backend> ||
                       !detail::capability_usable_v<engine,
@@ -537,10 +539,10 @@ private:
     [[nodiscard]] static boost::system::result<basic_keypair> generated() noexcept {
         if constexpr (detail::backend::x25519_generate<engine>) {
             if constexpr (detail::specialized_engine_v<engine>) {
-                static_assert(
-                    detail::backend::x25519_public<engine>,
-                    "webcpp::crypto: this backend has X25519 but not x25519_public: a key pair's "
-                    "public key cannot be computed, and generate is not available on it.");
+                static_assert(detail::backend::x25519_public<engine>,
+                              "webcpp::crypto: this backend has X25519 but not "
+                              "crypto::capabilities::x25519_public: a key pair's public key cannot "
+                              "be computed, and generate is not available on it.");
             }
             if constexpr (!detail::capability_usable_v<engine,
                                                        detail::backend::x25519_public<engine>>) {
@@ -562,11 +564,13 @@ private:
             }
         } else {
             // A backend that neither draws its keys nor imports them has no way to make one.
-            static_assert(detail::secret_keys_enter_v<engine, Backend> &&
-                              (!detail::specialized_engine_v<engine> ||
-                               detail::backend::x25519_import<engine>),
-                          "webcpp::crypto: this backend has X25519 but neither x25519_generate nor "
-                          "x25519_import: generate has no way to make a key on it.");
+            static_assert(
+                detail::secret_keys_enter_v<engine, Backend> &&
+                    (!detail::specialized_engine_v<engine> ||
+                     detail::backend::x25519_import<engine>),
+                "webcpp::crypto: this backend has X25519 but neither "
+                "crypto::capabilities::x25519_generate nor crypto::capabilities::x25519_import: "
+                "generate has no way to make a key on it.");
             secure::secret<secret_key_size> drawn_secret;
             auto const entropy_drawn =
                 random_device().fill(drawn_secret.writable());  // lint-world: the secret key
@@ -591,8 +595,8 @@ private:
         public_key_type const& peer_key) const noexcept {
         if constexpr (detail::specialized_engine_v<engine>) {
             static_assert(detail::backend::x25519_agreement<engine>,
-                          "webcpp::crypto: this backend has X25519 but not x25519_agreement: agree "
-                          "is not available on it.");
+                          "webcpp::crypto: this backend has X25519 but not "
+                          "crypto::capabilities::x25519_agreement: agree is not available on it.");
         }
         if constexpr (!detail::capability_usable_v<engine,
                                                    detail::backend::x25519_agreement<engine>>) {

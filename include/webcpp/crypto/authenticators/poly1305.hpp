@@ -105,8 +105,8 @@ constexpr bool poly1305_capability_checked() noexcept {
         return true;
     } else {
         static_assert(backend::authenticator<Engine, families::poly1305>,
-                      "webcpp::crypto: this backend has Poly1305 but not its capability, poly1305: "
-                      "the authenticator is not available on it.");
+                      "webcpp::crypto: this backend has Poly1305 but not "
+                      "crypto::capabilities::poly1305: the authenticator is not available on it.");
         return backend::authenticator<Engine, families::poly1305>;
     }
 }

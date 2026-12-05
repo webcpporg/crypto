@@ -177,20 +177,22 @@ constexpr bool aead_capability_checked() noexcept {
         return true;
     } else {
         if constexpr (std::is_same_v<Family, families::chacha20_poly1305>) {
-            static_assert(backend::aead<Engine, Family>,
-                          "webcpp::crypto: this backend has ChaCha20-Poly1305 but not its "
-                          "capability, chacha20_poly1305: the cipher is not available on it.");
-        }
-        if constexpr (std::is_same_v<Family, families::chacha20_poly1305_original>) {
             static_assert(
                 backend::aead<Engine, Family>,
-                "webcpp::crypto: this backend has the original ChaCha20-Poly1305 but not its "
-                "capability, chacha20_poly1305_original: the cipher is not available on it.");
+                "webcpp::crypto: this backend has ChaCha20-Poly1305 but not "
+                "crypto::capabilities::chacha20_poly1305: the cipher is not available on it.");
+        }
+        if constexpr (std::is_same_v<Family, families::chacha20_poly1305_original>) {
+            static_assert(backend::aead<Engine, Family>,
+                          "webcpp::crypto: this backend has the original ChaCha20-Poly1305 but not "
+                          "crypto::capabilities::chacha20_poly1305_original: the cipher is not "
+                          "available on it.");
         }
         if constexpr (std::is_same_v<Family, families::xchacha20_poly1305>) {
-            static_assert(backend::aead<Engine, Family>,
-                          "webcpp::crypto: this backend has XChaCha20-Poly1305 but not its "
-                          "capability, xchacha20_poly1305: the cipher is not available on it.");
+            static_assert(
+                backend::aead<Engine, Family>,
+                "webcpp::crypto: this backend has XChaCha20-Poly1305 but not "
+                "crypto::capabilities::xchacha20_poly1305: the cipher is not available on it.");
         }
         return backend::aead<Engine, Family>;
     }

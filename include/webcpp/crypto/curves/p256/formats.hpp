@@ -143,15 +143,39 @@ inline constexpr bool p256_private_formats_v =
     p256_secret_passes_v<Backend> && !asynchronous_backend_v<Backend>;
 
 /**
- * Why a key pair of `Backend` has no private formats: its backend keeps its keys, which is said
- * first, or its secret lives in WebCrypto.
+ * Why a key pair of `Backend` has no private format: its backend keeps its keys, which is said
+ * first, for `raw` apart from `pkcs8` and `pem(pkcs8)`, or its secret lives in WebCrypto.
  *
  * @tparam Backend The key pair's backend, one without P-256's private formats.
+ * @tparam Raw Whether the format is `raw`.
  */
-template <class Backend>
+template <class Backend, bool Raw>
 inline constexpr refusal_reason p256_private_refusal_v =
     p256_secret_passes_v<Backend> ? refusal_reason::private_on_asynchronous
-                                  : refusal_reason::private_kept;
+                                  : private_kept_reason_v<Raw>;
+
+/**
+ * Whether the P-256 engine `Engine` converts a signature to and from DER (design D9): true for the
+ * family's primary engine, whose generated refusal speaks, and for a test's unmarked stand-in,
+ * taken at its word; for an engine a backend's header specialises (`specialized_engine_v`),
+ * `backend::ecdsa_der`, asserted by a message that names it. A function template per engine, so
+ * that `encode` and `decode` say a refusal once.
+ *
+ * @tparam Engine The P-256 engine of the backend.
+ * @return Whether the codec may call the engine.
+ */
+template <class Engine>
+constexpr bool p256_der_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(
+            backend::ecdsa_der<Engine>,
+            "webcpp::crypto: this backend has P-256 but not crypto::capabilities::p256_ecdsa_der: "
+            "a signature's formats::der is not available on it.");
+        return backend::ecdsa_der<Engine>;
+    }
+}
 
 /**
  * The point form a P-256 value codec of `raw` or `spki` writes and reads: the default and
@@ -259,7 +283,7 @@ template <class Backend>
     requires(!p256_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::raw_t<>, curves::p256::basic_keypair<Backend>> =
-        p256_private_refusal_v<Backend>;
+        p256_private_refusal_v<Backend, true>;
 
 /**
  * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pkcs8`
@@ -271,7 +295,7 @@ template <class Backend>
     requires(!p256_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pkcs8_t, curves::p256::basic_keypair<Backend>> =
-        p256_private_refusal_v<Backend>;
+        p256_private_refusal_v<Backend, false>;
 
 /**
  * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pem(pkcs8)`
@@ -283,7 +307,7 @@ template <class Backend>
     requires(!p256_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pem_t<formats::pkcs8_t>, curves::p256::basic_keypair<Backend>> =
-        p256_private_refusal_v<Backend>;
+        p256_private_refusal_v<Backend, false>;
 
 }  // namespace webcpp::crypto::detail
 
@@ -768,14 +792,8 @@ struct value_codec<crypto::formats::der_t, crypto::curves::p256::ecdsa_signature
         std::span<std::uint8_t> output_bytes) noexcept {
         secure::timing_guard const timing_scope;
         using engine = crypto::detail::p_curve_engine<crypto::families::p256, Backend>;
-        if constexpr (crypto::detail::specialized_engine_v<engine>) {
-            static_assert(crypto::detail::backend::ecdsa_der<engine>,
-                          "webcpp::crypto: this backend has P-256 but not ecdsa_der: a signature's "
-                          "formats::der is not available on it.");
-        }
-        if constexpr (!crypto::detail::capability_usable_v<
-                          engine, crypto::detail::backend::ecdsa_der<engine>>) {
-            // Never compiled into a program: the assertion above stopped the build.
+        if constexpr (!crypto::detail::p256_der_checked<engine>()) {
+            // Never compiled into a program: the assertion of p256_der_checked stopped the build.
             return crypto::error::backend_failure;
         } else {
             std::span<std::uint8_t const, crypto::curves::p256::signature_size> const
@@ -814,14 +832,8 @@ struct value_codec<crypto::formats::der_t, crypto::curves::p256::ecdsa_signature
         std::span<std::uint8_t const> input_bytes) noexcept {
         secure::timing_guard const timing_scope;
         using engine = crypto::detail::p_curve_engine<crypto::families::p256, Backend>;
-        if constexpr (crypto::detail::specialized_engine_v<engine>) {
-            static_assert(crypto::detail::backend::ecdsa_der<engine>,
-                          "webcpp::crypto: this backend has P-256 but not ecdsa_der: a signature's "
-                          "formats::der is not available on it.");
-        }
-        if constexpr (!crypto::detail::capability_usable_v<
-                          engine, crypto::detail::backend::ecdsa_der<engine>>) {
-            // Never compiled into a program: the assertion above stopped the build.
+        if constexpr (!crypto::detail::p256_der_checked<engine>()) {
+            // Never compiled into a program: the assertion of p256_der_checked stopped the build.
             return crypto::error::invalid_signature;
         } else {
             if (input_bytes.empty() || input_bytes.size() > max_decode_input_size) {

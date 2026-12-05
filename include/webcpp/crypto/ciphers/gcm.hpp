@@ -121,8 +121,8 @@ constexpr bool gcm_capability_checked() noexcept {
         return true;
     } else {
         static_assert(backend::gcm<Engine>,
-                      "webcpp::crypto: this backend has AES-GCM but not its capability, gcm: the "
-                      "cipher is not available on it.");
+                      "webcpp::crypto: this backend has AES-GCM but not crypto::capabilities::gcm: "
+                      "the cipher is not available on it.");
         return backend::gcm<Engine>;
     }
 }

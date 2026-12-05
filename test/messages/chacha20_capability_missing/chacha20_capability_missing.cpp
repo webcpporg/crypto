@@ -13,7 +13,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/ciphers/stream_cipher.hpp:* {{webcpp::crypto: this backend has ChaCha20 but not its capability, chacha20: the stream cipher is not available on it.}}
+// expected-error@webcpp/crypto/ciphers/stream_cipher.hpp:* {{webcpp::crypto: this backend has ChaCha20 but not crypto::capabilities::chacha20: the stream cipher is not available on it.}}
 // expected-note@webcpp/crypto/ciphers/stream_cipher.hpp:* {{because 'backend::stream_cipher<}}
 // expected-note@webcpp/crypto/detail/backend/symmetric.hpp:* {{no member named 'apply'}}
 // clang-format on

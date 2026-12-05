@@ -229,12 +229,14 @@ static_assert(crypto::detail::specialized_engine_v<p256_engine<opaque>> &&
 static_assert(!crypto::detail::secret_keys_leave_v<p256_engine<opaque>, opaque> &&
               !crypto::detail::secret_keys_enter_v<x25519_engine<opaque_async>, opaque_async>);
 
-/** Whether crypto refuses `Format` on `Keypair`, both ways, because its backend keeps its keys. */
-template <class Format, class Keypair>
+/**
+ * Whether crypto refuses `Format` on `Keypair`, both ways, because its backend keeps its keys, for
+ * the reason `Reason`: `raw` has its own, `pkcs8` and `pem(pkcs8)` share one.
+ */
+template <class Format, class Keypair, crypto::detail::refusal_reason Reason>
 constexpr bool refused_as_kept() noexcept {
     using declaration = webcpp::codecs::value_formats<Keypair>;
-    return crypto::detail::refusal_reason_v<Format, Keypair> ==
-               crypto::detail::refusal_reason::private_kept &&
+    return crypto::detail::refusal_reason_v<Format, Keypair> == Reason &&
            declaration::template has_reason<Format, webcpp::codecs::direction::encode> &&
            declaration::template has_reason<Format, webcpp::codecs::direction::decode> &&
            !webcpp::codecs::encodable<Keypair, Format> &&
@@ -244,9 +246,12 @@ constexpr bool refused_as_kept() noexcept {
 /** The private formats of `Keypair`, each refused because its backend keeps its keys. */
 template <class Keypair>
 constexpr bool private_formats_kept =
-    refused_as_kept<crypto::formats::raw_t<>, Keypair>() &&
-    refused_as_kept<crypto::formats::pkcs8_t, Keypair>() &&
-    refused_as_kept<crypto::formats::pem_t<crypto::formats::pkcs8_t>, Keypair>();
+    refused_as_kept<crypto::formats::raw_t<>, Keypair,
+                    crypto::detail::refusal_reason::private_kept_raw>() &&
+    refused_as_kept<crypto::formats::pkcs8_t, Keypair,
+                    crypto::detail::refusal_reason::private_kept_pkcs8>() &&
+    refused_as_kept<crypto::formats::pem_t<crypto::formats::pkcs8_t>, Keypair,
+                    crypto::detail::refusal_reason::private_kept_pkcs8>();
 static_assert(private_formats_kept<p256_keypair> && private_formats_kept<p256_async_keypair>);
 static_assert(private_formats_kept<x25519_keypair> && private_formats_kept<x25519_async_keypair>);
 

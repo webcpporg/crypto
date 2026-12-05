@@ -13,9 +13,10 @@
 addToLibrary({
     // The tables C++ names by handle: the keys (CryptoKey objects), the pending promises a wait
     // takes, the envelopes a wait gives and the envelopes a cancelled wait abandoned. A handle is
-    // an unsigned 32-bit number counted from 1, never 0, which wraps from 2^32 - 1 back to 1 (a
-    // handle is reused only after 2^32 - 1 others). C++ passes it as an int, which a handle of 2^31
-    // and above turns negative: every function that takes one reads it with >>> 0.
+    // an unsigned 32-bit number counted from 1, never 0, which wraps from 2^32 - 1 back to 1 and
+    // skips every number a table still holds, so that a handle is never given twice while it names
+    // something (design D6). C++ passes it as an int, which a handle of 2^31 and above turns
+    // negative: every function that takes one reads it with >>> 0.
     $webcppCrypto: {
         next: 1,
         // How many operations settle started: every WebCrypto call goes through it, so that a
@@ -40,10 +41,18 @@ addToLibrary({
         copy(pointer, size) {
             return HEAPU8.slice(pointer, pointer + size);
         },
-        // The next handle.
+        // Whether a table holds `handle`.
+        held(handle) {
+            return this.keys.has(handle) || this.pending.has(handle) ||
+                this.envelopes.has(handle) || this.abandoned.has(handle);
+        },
+        // The next handle no table holds.
         handle() {
-            const handle = this.next;
-            this.next = handle >= 0xffffffff ? 1 : handle + 1;
+            let handle;
+            do {
+                handle = this.next;
+                this.next = handle >= 0xffffffff ? 1 : handle + 1;
+            } while (this.held(handle));
             return handle;
         },
         // Stores a key and returns its handle.

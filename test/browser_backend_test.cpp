@@ -295,6 +295,22 @@ void high_handles() {
         settled::reset_key(key);
         check_tables_empty();
     }
+    // The wrap skips every handle a table still holds (design D6, review 2 I2): a key kept at 1
+    // and alive across the wrap is never overwritten; the handle after 2^32 - 1 is 2.
+    browser::set_next_handle(1);
+    auto first_key = settled::adopt_key(browser::keep_key());
+    BOOST_TEST_EQ(first_key.handle, 1U);
+    browser::set_next_handle(0xffffffffU);
+    auto last_key = settled::adopt_key(browser::keep_key());
+    BOOST_TEST_EQ(last_key.handle, 0xffffffffU);
+    auto wrapped_key = settled::adopt_key(browser::keep_key());
+    BOOST_TEST_EQ(wrapped_key.handle, 2U);
+    BOOST_TEST_EQ(browser::held(browser::table::keys), 3);
+    settled::reset_key(wrapped_key);
+    settled::reset_key(last_key);
+    BOOST_TEST_EQ(browser::held(browser::table::keys), 1);
+    settled::reset_key(first_key);
+    check_tables_empty();
     browser::set_next_handle(1);
 }
 

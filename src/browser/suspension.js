@@ -35,6 +35,9 @@
 // Asyncify's count of ccall's calls has the same window, two microtasks long (ccall's own
 // settlement, then this count's).
 //
+// Each library object is named, never `this`: Closure Compiler turns its methods into free
+// functions (review 1 fix N3).
+//
 // Under Asyncify it counts the calls in flight of Module.ccall with {async: true} and of the
 // functions Module.cwrap makes with {async: true}, the ways to call an export that may suspend
 // besides main. The runtime's own ccall, which a program's EM_ASM or post-js may call, is not
@@ -65,15 +68,15 @@ addToLibrary({
             }
 #endif
 #if ASYNCIFY == 2
-            this.trackActivations();
+            webcppCryptoSuspension.trackActivations();
 #elif ASYNCIFY == 1
-            this.recordMain();
-            addOnPostCtor(() => this.countAsyncCcall());
+            webcppCryptoSuspension.recordMain();
+            addOnPostCtor(() => webcppCryptoSuspension.countAsyncCcall());
 #endif
         },
 #if ASYNCIFY == 2
         trackActivations() {
-            const state = this;
+            const state = webcppCryptoSuspension;
             // The mark every webcpp::crypto module's wrapper carries, shared across the page: the
             // function it wrapped and whether it is retired.
             const mark = Symbol.for('webcpp.crypto.suspension');
@@ -172,7 +175,7 @@ addToLibrary({
                 stack.push = (...exported) => {
                     if (entered && stack.length === 0 && exported.length === 1) {
                         restore();
-                        this.mains.push(exported[0]);
+                        webcppCryptoSuspension.mains.push(exported[0]);
                     }
                     return push.apply(stack, exported);
                 };
@@ -193,21 +196,22 @@ addToLibrary({
             };
         },
         countAsyncCcall() {
+            const state = webcppCryptoSuspension;
             const count = (call) => {
-                this.asyncCcall += 1;
+                state.asyncCcall += 1;
                 let result;
                 try {
                     result = call();
                 } catch (error) {
-                    this.asyncCcall -= 1;
+                    state.asyncCcall -= 1;
                     throw error;
                 }
                 if (result && typeof result.then === 'function') {
                     return result.finally(() => {
-                        this.asyncCcall -= 1;
+                        state.asyncCcall -= 1;
                     });
                 }
-                this.asyncCcall -= 1;
+                state.asyncCcall -= 1;
                 return result;
             };
             // Read through their descriptors: a debug build that does not export one defines a

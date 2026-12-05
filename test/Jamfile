@@ -1299,11 +1299,12 @@ browser-suspension-run browser_suspension_abort_on_exceptions
   : <linkflags>-sABORT_ON_WASM_EXCEPTIONS ;
 # main with its parameters (review 1 fix N1), whose callMain calls an export
 # before main; a build that minifies the exports' names (-O3 at link, in the
-# debug lane too).
+# debug lane too); and Closure Compiler's renaming (review 1 fix N3).
 browser-suspension-run browser_suspension_main_arguments
   : <define>WEBCPP_TEST_CRYPTO_MAIN_ARGUMENTS ;
 browser-suspension-run browser_suspension_minified
   : <debug-symbols>off <linkflags>-O3 <linkflags>-sASSERTIONS=0 ;
+browser-suspension-run browser_suspension_closure : <linkflags>-O2 <linkflags>"--closure 1" ;
 # Two webcpp::crypto modules of one page (review I1; ruling R5): the post-js
 # loads a second instance of the program, a module of its own, while the
 # first one instantiates.

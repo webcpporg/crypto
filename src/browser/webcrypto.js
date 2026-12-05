@@ -10,6 +10,8 @@
 // {ok, bytes, key, name}. Each thread of a program with pthreads is a realm of its own, with its own
 // tables: a handle names an entry of the realm that made it, which C++ checks (design D6).
 
+// The library object is named, never `this`: Closure Compiler turns its methods into free functions
+// (review 1 fix N3).
 addToLibrary({
     // The tables C++ names by handle: the keys (CryptoKey objects), the pending promises a wait
     // takes, the envelopes a wait gives and the envelopes a cancelled wait abandoned. A handle is
@@ -45,23 +47,23 @@ addToLibrary({
         },
         // Whether a table holds `handle`.
         held(handle) {
-            return this.keys.has(handle) || this.pending.has(handle) ||
-                this.settling.has(handle) || this.envelopes.has(handle) ||
-                this.abandoned.has(handle);
+            return webcppCrypto.keys.has(handle) || webcppCrypto.pending.has(handle) ||
+                webcppCrypto.settling.has(handle) || webcppCrypto.envelopes.has(handle) ||
+                webcppCrypto.abandoned.has(handle);
         },
         // The next handle no table holds.
         handle() {
             let handle;
             do {
-                handle = this.next;
-                this.next = handle >= 0xffffffff ? 1 : handle + 1;
-            } while (this.held(handle));
+                handle = webcppCrypto.next;
+                webcppCrypto.next = handle >= 0xffffffff ? 1 : handle + 1;
+            } while (webcppCrypto.held(handle));
             return handle;
         },
         // Stores a key and returns its handle.
         keep(key) {
-            const handle = this.handle();
-            this.keys.set(handle, key);
+            const handle = webcppCrypto.handle();
+            webcppCrypto.keys.set(handle, key);
             return handle;
         },
         // An operation's result as an envelope: a CryptoKey is kept and named by its handle; an
@@ -71,7 +73,7 @@ addToLibrary({
         envelope(result) {
             const settled = { ok: true, bytes: null, key: 0, name: '' };
             if (typeof CryptoKey !== 'undefined' && result instanceof CryptoKey) {
-                settled.key = this.keep(result);
+                settled.key = webcppCrypto.keep(result);
             } else if (typeof result === 'boolean') {
                 settled.bytes = new Uint8Array([result ? 1 : 0]);
             } else if (result instanceof ArrayBuffer) {
@@ -84,7 +86,7 @@ addToLibrary({
                     settled.bytes = new Uint8Array(result.bytes);
                 }
                 if (result.key) {
-                    settled.key = this.keep(result.key);
+                    settled.key = webcppCrypto.keep(result.key);
                 }
             }
             return settled;
@@ -103,33 +105,33 @@ addToLibrary({
         // and a result the envelope cannot convert, become a failed envelope too. Every
         // Uint8Array of `wipe` (a secret's copy) is zeroed when the operation settles.
         settle(operation, wipe) {
-            const handle = this.handle();
-            this.calls += 1;
+            const handle = webcppCrypto.handle();
+            webcppCrypto.calls += 1;
             let started;
             try {
                 started = Promise.resolve(operation());
             } catch (thrown) {
                 started = Promise.reject(thrown);
             }
-            const settled = started.then((result) => this.envelope(result))
-                .catch((thrown) => this.failure(thrown))
+            const settled = started.then((result) => webcppCrypto.envelope(result))
+                .catch((thrown) => webcppCrypto.failure(thrown))
                 .finally(() => {
                     for (const secret of wipe || []) {
                         secret.fill(0);
                     }
                 });
-            this.pending.set(handle, settled);
+            webcppCrypto.pending.set(handle, settled);
             return handle;
         },
         // Stores the envelope of `handle`, unless its wait was cancelled: then it is dropped, its
         // bytes zeroed and its key deleted.
         store(handle, settled) {
-            this.settling.delete(handle);
-            if (this.abandoned.delete(handle)) {
-                this.drop(settled);
+            webcppCrypto.settling.delete(handle);
+            if (webcppCrypto.abandoned.delete(handle)) {
+                webcppCrypto.drop(settled);
                 return;
             }
-            this.envelopes.set(handle, settled);
+            webcppCrypto.envelopes.set(handle, settled);
         },
         // Zeroes an envelope's bytes, which may be a secret (a plaintext, a shared secret).
         drop(settled) {
@@ -137,7 +139,7 @@ addToLibrary({
                 settled.bytes.fill(0);
             }
             if (settled.key !== 0) {
-                this.keys.delete(settled.key);
+                webcppCrypto.keys.delete(settled.key);
             }
         },
         // The failed envelope of a handle the table does not hold.

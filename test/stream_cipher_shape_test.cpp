@@ -196,7 +196,7 @@ public:
             return inner.error();
         }
         private_empty_stream_cipher made;
-        made.inner_ = *inner;
+        made.inner_ = inner.unsafe_value();
         return made;
     }
 

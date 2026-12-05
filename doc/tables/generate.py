@@ -1842,8 +1842,11 @@ def facts_page(data: Data, matrix: Matrix) -> str:
     suites: List[str] = []
     for backend in libraries(data):
         facts = data['backends'][backend]
-        named.append([facts['title'], code(facts['jamfile']), names(facts['header']),
-                      ', '.join(matrix.targets_of(backend))])
+        # A backend without a tested cell yet shows the targets its row declares, so that the
+        # cell is never blank.
+        targets = ', '.join(matrix.targets_of(backend)) or \
+            ', '.join(facts['targets']) + ' (no operation yet)'
+        named.append([facts['title'], code(facts['jamfile']), names(facts['header']), targets])
         rows.append([facts['title'], marked(facts['library']), facts['licence'],
                      marked(facts['own_api']), marked(cite(data, facts['allocation']))])
         if 'own_suite' in facts:

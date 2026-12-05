@@ -65,7 +65,7 @@ template <std::size_t BlockSize, std::unsigned_integral Counter>
                                                Counter initial_counter) noexcept {
     std::uint64_t const blocks = (data_size / BlockSize) + (data_size % BlockSize != 0 ? 1U : 0U);
     std::uint64_t const blocks_after_first =
-        std::uint64_t{std::numeric_limits<Counter>::max()} - initial_counter;
+        std::uint64_t{(std::numeric_limits<Counter>::max)()} - initial_counter;
     return blocks != 0 && blocks - 1 > blocks_after_first;
 }
 

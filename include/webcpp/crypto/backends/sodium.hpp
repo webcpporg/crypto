@@ -534,9 +534,9 @@ struct authenticator_engine<families::poly1305, backends::sodium> {
             return library_ready;
         }
         static constexpr unsigned char empty_byte = 0;
-        unsigned char const* const message =
+        unsigned char const* const message_start =
             message_bytes.empty() ? &empty_byte : message_bytes.data();
-        if (crypto_onetimeauth_poly1305(tag_bytes.data(), message, message_bytes.size(),
+        if (crypto_onetimeauth_poly1305(tag_bytes.data(), message_start, message_bytes.size(),
                                         key_bytes.data()) != 0) {
             return error::backend_failure;
         }

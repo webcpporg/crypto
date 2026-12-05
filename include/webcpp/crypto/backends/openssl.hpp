@@ -830,12 +830,12 @@ struct authenticator_engine<families::poly1305, backends::openssl> {
             return boost::system::errc::make_error_code(boost::system::errc::not_enough_memory);
         }
         static constexpr unsigned char empty_byte = 0;
-        unsigned char const* const message =
+        unsigned char const* const message_start =
             message_bytes.empty() ? &empty_byte : message_bytes.data();
         std::size_t written_count = 0;
         bool const tagged =
             EVP_MAC_init(mac_context, key_bytes.data(), key_bytes.size(), nullptr) == 1 &&
-            EVP_MAC_update(mac_context, message, message_bytes.size()) == 1 &&
+            EVP_MAC_update(mac_context, message_start, message_bytes.size()) == 1 &&
             EVP_MAC_final(mac_context, tag_bytes.data(), &written_count, tag_bytes.size()) == 1 &&
             written_count == tag_bytes.size();
         EVP_MAC_CTX_free(mac_context);

@@ -80,13 +80,15 @@ test::t_statistic measure_agree(bool judged_case, std::array<std::uint8_t, 32>& 
         },
         [&] {
 #ifdef WEBCPP_TEST_CRYPTO_PLANTED_LEAK
-            // The planted leak: four early-exit scans of the secret key, 128 reads for the
-            // all-zero key and about four for a random one, some tens of nanoseconds. They run
+            // The planted leak: sixteen early-exit scans of the secret key, 512 reads for the
+            // all-zero key and about sixteen for a random one, a few hundred nanoseconds. Four
+            // scans, some tens of nanoseconds, sat at the threshold where the clock is coarse:
+            // |t| 9.88 on GitHub's AMD EPYC 9V45 (clock resolution 20 ns, 2026-12-05). They run
             // inside the library's own guard, as a public operation's code would, so that DIT is
             // set over them where the CPU has it and the lane shows it does not hide a leak of
             // that size; the agreement's own guard then finds DIT set and leaves it so.
             webcpp::secure::timing_guard const timing;
-            for (int scan = 0; scan < 4; ++scan) {
+            for (int scan = 0; scan < 16; ++scan) {
                 for (auto const& byte : secret_key) {
                     if (*static_cast<std::uint8_t const volatile*>(&byte) != 0) {
                         break;

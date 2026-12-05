@@ -11,16 +11,26 @@
 // agreement's |t| is printed and not judged, an open finding whose cause is the host's DIT,
 // which wasmtime does not set (see the end of main). The agreement is measured once more as the
 // program's A/A control (x25519_agree_aa), both classes the all-zero secret key, prepared by the
-// same instructions; `--case <name>` measures one case alone. The planted build
-// (dudect_planted_test.cpp) has the agreement alone, and no control.
+// same instructions. Poly1305's authenticate is timed against its one-time key (case
+// poly1305_authenticate: the all-zero key against random ones, 64 bytes of message fixed), and its
+// verify against the tag (case poly1305_verify: the right tag with its last byte flipped against
+// the right tag with its first byte flipped, the probe of a comparison that exits early; the key
+// and the message fixed). Both of verify's classes fail: a success and a failure return by
+// different paths, a difference of about 0.4 ns that dudect finds (|t| 13.7 to 32.7 natively on an
+// Apple M5 Max, 2026-12-05, the matching tag against either wrong one) and that is public by
+// design, the verdict being reported; the two failures read |t| 0.87. `--case <name>` measures
+// one case alone. The planted build (dudect_planted_test.cpp) has the agreement alone, and no
+// control.
 
 #include "dudect.hpp"
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/signing.hpp>
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -42,6 +52,10 @@ using x25519_keypair = x25519::basic_keypair<sodium>;
 // seconds: the CI gives crypto's constant-time lane WEBCPP_WASIP2_TEST_TIMEOUT=1800, and a local
 // wasip2 run of the lane may need the same variable.
 constexpr std::size_t count = 1'000'000;
+
+// Poly1305 of 64 bytes takes some tens of nanoseconds, as an AES block does: dudect_test.cpp's
+// 2,000,000 measurements.
+constexpr std::size_t poly1305_count = 2'000'000;
 
 /**
  * Times X25519's agreement against its secret key: all zero, against random ones, or, with
@@ -91,8 +105,14 @@ int main(int argc, char** argv) {
 #ifdef WEBCPP_TEST_CRYPTO_PLANTED_LEAK
     auto const selection = test::select_case(argc, argv, {"x25519_agree"});
 #else
-    auto const selection =
-        test::select_case(argc, argv, {"x25519_agree", "ed25519_sign", "x25519_agree_aa"});
+    auto const selection = test::select_case(argc, argv,
+                                             {
+                                                 "x25519_agree",
+                                                 "ed25519_sign",
+                                                 "poly1305_authenticate",
+                                                 "poly1305_verify",
+                                                 "x25519_agree_aa",
+                                             });
 #endif
     if (!selection) {
         return 2;
@@ -159,6 +179,40 @@ int main(int argc, char** argv) {
         results.record(
             "ed25519_sign", "Ed25519 signing", sign_t, true,
             {{"secret_key", secret_key.data()}, {"message", message.data()}, {"object", &*signer}});
+    }
+
+    if (selection->runs("poly1305_authenticate") || selection->runs("poly1305_verify")) {
+        using poly1305 = crypto::authenticators::poly1305<sodium>;
+        std::array<std::uint8_t, poly1305::key_size> const zero_key{};
+        std::array<std::uint8_t, poly1305::key_size> key{};
+        std::array<std::uint8_t, 64> message{};
+        message.fill(0x17);
+        if (selection->runs("poly1305_authenticate")) {
+            auto const authenticate_t = test::twice(
+                poly1305_count,
+                [&](int which, auto& generator) { test::choose(which, generator, zero_key, key); },
+                [&] { static_cast<void>(poly1305::authenticate(key, message)); });
+            results.record("poly1305_authenticate", "Poly1305 authenticate", authenticate_t, true,
+                           {{"key", key.data()}, {"message", message.data()}});
+        }
+        if (selection->runs("poly1305_verify")) {
+            key.fill(0x42);
+            auto const right = *poly1305::authenticate(key, message);
+            std::array<std::uint8_t, poly1305::tag_size> nearly_right{};
+            std::copy(right.data(), right.data() + right.size(), nearly_right.begin());
+            auto wrong_at_start = nearly_right;
+            nearly_right[poly1305::tag_size - 1] ^= 1U;
+            wrong_at_start[0] ^= 1U;
+            std::array<std::uint8_t, poly1305::tag_size> tag{};
+            auto const verify_t = test::twice(
+                poly1305_count,
+                [&](int which, auto& generator) {
+                    test::choose_between(which, generator, nearly_right, wrong_at_start, tag);
+                },
+                [&] { static_cast<void>(poly1305::verify(key, message, tag)); });
+            results.record("poly1305_verify", "Poly1305 verify", verify_t, true,
+                           {{"tag", tag.data()}, {"key", key.data()}, {"message", message.data()}});
+        }
     }
 
     if (selection->runs("x25519_agree_aa")) {

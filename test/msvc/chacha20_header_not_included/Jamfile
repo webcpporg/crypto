@@ -7,5 +7,5 @@
 import webcpp ;
 
 webcpp.compile-fail chacha20_header_not_included : app.cpp
-  : <library>/webcpp/crypto//crypto <library>/third_party//sodium
+  : <library>/webcpp/crypto//crypto
   : native ;

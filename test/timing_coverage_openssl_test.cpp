@@ -26,6 +26,7 @@
 
 #include <webcpp/crypto/backends/openssl.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/test/exit_status.hpp>
@@ -58,6 +59,7 @@ void cover_ciphers() {
         "aes256_gcm", "openssl");
     webcpp::test::cover_aead<crypto::ciphers::chacha20_poly1305<openssl>>("chacha20_poly1305",
                                                                           "openssl");
+    webcpp::test::cover_stream_cipher<crypto::ciphers::chacha20<openssl>>("chacha20", "openssl");
 }
 
 }  // namespace

@@ -865,6 +865,32 @@ crypto-run chacha20_sodium : chacha20_sodium_test.cpp : <library>/third_party//s
 crypto-run stream_cipher_concepts : stream_cipher_concepts_test.cpp
   : <library>/third_party//sodium ;
 crypto-run stream_cipher_shape : stream_cipher_shape_test.cpp ;
+
+# ChaCha20 on BearSSL, on every target, its portable code through the seam
+# too, and on OpenSSL, on native, wasip2 and wasip3: every check of
+# support/stream_cipher_checks.hpp. The three backends against one another and
+# the test's reference on random keys, nonces, counters and lengths; on
+# Emscripten, which has no OpenSSL, libsodium against BearSSL.
+crypto-run chacha20_bearssl : chacha20_bearssl_test.cpp : <library>/third_party//bearssl ;
+crypto-run chacha20_bearssl_portable : chacha20_bearssl_portable_test.cpp
+  : <library>/third_party//bearssl <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE ;
+crypto-run chacha20_openssl : chacha20_openssl_test.cpp : <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run agreement_chacha20 : agreement_chacha20_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run agreement_chacha20_emscripten : agreement_chacha20_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+  : emscripten ;
+crypto-run agreement_chacha20_portable : agreement_chacha20_portable_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/crypto//openssl <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE
+  : native wasip2 wasip3 ;
+crypto-run agreement_chacha20_portable_emscripten : agreement_chacha20_portable_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE
+  : emscripten ;
 # HPKE allocates nothing on libsodium and BearSSL, every suite, and caps no
 # input: long inputs round-trip and match webcpp::hash's HKDF on the joined
 # labeled inputs.

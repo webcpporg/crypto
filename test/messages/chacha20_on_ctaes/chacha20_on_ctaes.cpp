@@ -9,7 +9,7 @@
 // detail/capabilities.hpp).
 
 // clang-format off
-// expected-error@webcpp/crypto/ciphers/stream_cipher.hpp:* {{webcpp::crypto: ctaes has no ChaCha20. The backends that have it: sodium (native, wasip2, wasip3, emscripten).}}
+// expected-error@webcpp/crypto/ciphers/stream_cipher.hpp:* {{webcpp::crypto: ctaes has no ChaCha20. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).}}
 // clang-format on
 #include <webcpp/crypto/backends/ctaes.hpp>
 #include <webcpp/crypto/ciphers/chacha20.hpp>

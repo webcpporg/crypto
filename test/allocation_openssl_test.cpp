@@ -6,14 +6,15 @@
 
 // On OpenSSL a message allocates nothing (spec section 8.5): after from_key, which allocates
 // through OpenSSL's functions (counted here and printed, not refused), seal, open (good and
-// failed), the incremental seal, encrypt and decrypt, and ChaCha20-Poly1305's seal and open
-// (good and failed) make no call of OpenSSL's allocator, of
-// operator new, nor of the C library's allocator where the target lets a program count it.
-// OpenSSL's allocations are outside the user's allocator (the accepted departure); its count
-// is measured per target on OpenSSL 3.5.9 (native with assembly; MSVC, wasip2 and wasip3
+// failed), the incremental seal, encrypt and decrypt, ChaCha20-Poly1305's seal and open
+// (good and failed) and ChaCha20's apply_keystream, twice on one object, make no call of OpenSSL's
+// allocator, of operator new, nor of the C library's allocator where the target lets a program
+// count it. OpenSSL's allocations are outside the user's allocator (the accepted departure); its
+// count is measured per target on OpenSSL 3.5.9 (native with assembly; MSVC, wasip2 and wasip3
 // without it).
 
 #include <webcpp/crypto/backends/openssl.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -85,7 +86,12 @@ int main() {
     std::size_t const chacha_count = openssl_allocations.load() - chacha_first;
     BOOST_TEST(chacha.has_value());
     std::printf("ChaCha20-Poly1305's from_key: %zu\n", chacha_count);
-    if (!made.has_value() || !second.has_value() || !chacha.has_value()) {
+    std::size_t const stream_first = openssl_allocations.load();
+    auto stream = crypto::ciphers::chacha20<crypto::backends::openssl>::from_key(key);
+    std::size_t const stream_count = openssl_allocations.load() - stream_first;
+    BOOST_TEST(stream.has_value());
+    std::printf("ChaCha20's from_key: %zu\n", stream_count);
+    if (!made.has_value() || !second.has_value() || !chacha.has_value() || !stream.has_value()) {
         return webcpp::test::exit_status(boost::report_errors());
     }
 
@@ -112,6 +118,8 @@ int main() {
     bool const chacha_opened =
         chacha_sealed && chacha->open(nonce, nonce, data, *chacha_tag).has_value();
     bool const chacha_refused = !chacha->open(nonce, nonce, data, wrong).has_value();
+    bool const streamed = stream->apply_keystream(nonce, data, 1).has_value() &&
+                          stream->apply_keystream(nonce, data, 7).has_value();
     std::size_t const after = webcpp::test::allocations();
     std::size_t const own_after = openssl_allocations.load();
     BOOST_TEST(sealed);
@@ -126,6 +134,7 @@ int main() {
     BOOST_TEST(chacha_sealed);
     BOOST_TEST(chacha_opened);
     BOOST_TEST(chacha_refused);
+    BOOST_TEST(streamed);
     BOOST_TEST_EQ(own_after, own_before);
     BOOST_TEST_EQ(after, before);
     return webcpp::test::exit_status(boost::report_errors());

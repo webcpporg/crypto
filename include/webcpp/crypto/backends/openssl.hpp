@@ -692,6 +692,88 @@ struct aead_engine<families::chacha20_poly1305, backends::openssl> {
     }
 };
 
+/** ChaCha20's state on OpenSSL: one context, keyed once. */
+template <>
+struct stream_state<families::chacha20, backends::openssl> {
+    /** The context, keyed for ChaCha20; null when the object holds no key. */
+    EVP_CIPHER_CTX* context = nullptr;
+};
+
+/**
+ * ChaCha20 on OpenSSL ("ChaCha20", fetched by name). OpenSSL's IV is 16 bytes, the block counter
+ * little-endian, then the 12-byte nonce (providers/implementations/ciphers/cipher_chacha20.c):
+ * each call sets it on the keyed context, then XORs the data in place in pieces EVP's `int` can
+ * hold. A stream cipher has no final block, so no `EVP_CipherFinal` is called. The error queue is
+ * left as GCM's engine leaves it.
+ */
+template <>
+struct stream_engine<families::chacha20, backends::openssl> {
+    /** The state. */
+    using state = stream_state<families::chacha20, backends::openssl>;
+
+    /**
+     * Keys a context for ChaCha20 with the key, and no IV yet.
+     *
+     * @param engine_state An empty state.
+     * @param key_bytes 32 bytes.
+     * @return Nothing; `errc::not_enough_memory`; `backend_failure`.
+     */
+    [[nodiscard]] static boost::system::result<void> init(
+        state& engine_state, std::span<std::uint8_t const> key_bytes) noexcept {
+        EVP_CIPHER_CTX* made_context = nullptr;
+        if (auto const failure_code =
+                openssl_context(made_context, "ChaCha20", key_bytes, true, false)) {
+            return failure_code;
+        }
+        engine_state.context = made_context;
+        return {};
+    }
+
+    /**
+     * Sets the IV, the counter then the nonce, and XORs the keystream into `data_bytes`.
+     *
+     * @param engine_state A keyed state.
+     * @param nonce_bytes The nonce, a copy of the caller's.
+     * @param initial_counter The block counter of the first block.
+     * @param data_bytes The data, not empty, within the counter.
+     * @return Nothing; `backend_failure`.
+     */
+    [[nodiscard]] static boost::system::result<void> apply(
+        state& engine_state, std::span<std::uint8_t const, 12> nonce_bytes,
+        std::uint32_t initial_counter, std::span<std::uint8_t> data_bytes) noexcept {
+        std::array<unsigned char, 16> iv_bytes{};
+        for (std::size_t index = 0; index < 4; ++index) {
+            iv_bytes[index] = static_cast<unsigned char>(initial_counter >> (8U * index));
+        }
+        std::ranges::copy(nonce_bytes, iv_bytes.begin() + 4);
+        if (EVP_CipherInit_ex(engine_state.context, nullptr, nullptr, nullptr, iv_bytes.data(),
+                              1) != 1) {
+            return openssl_failed();
+        }
+        return openssl_update(engine_state.context, data_bytes);
+    }
+
+    /**
+     * Moves the context, leaving the source empty.
+     *
+     * @param target_state An empty state.
+     * @param source_state A keyed state, emptied.
+     */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.context = std::exchange(source_state.context, nullptr);
+    }
+
+    /**
+     * Frees the context, which `EVP_CIPHER_CTX_free` cleanses first; the pointer is then zeroed.
+     *
+     * @param engine_state Any state.
+     */
+    static void reset(state& engine_state) noexcept {
+        EVP_CIPHER_CTX_free(engine_state.context);
+        secure::erase_secret(std::span(&engine_state, 1));
+    }
+};
+
 /**
  * The block cipher's state on OpenSSL: a context per direction, since a context keyed for
  * encryption keeps the encryption schedule only.

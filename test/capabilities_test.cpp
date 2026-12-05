@@ -387,10 +387,18 @@ static_assert(crypto::supports_v<algorithm<families::xchacha20_poly1305, familie
 #else
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::sodium>);
 #endif
-// ChaCha20 on bearssl: none.
+// ChaCha20 on bearssl: native, wasip2, wasip3, emscripten.
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::bearssl>);
+#else
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::bearssl>);
-// ChaCha20 on openssl: none.
+#endif
+// ChaCha20 on openssl: native, wasip2, wasip3.
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::openssl>);
+#else
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::openssl>);
+#endif
 // ChaCha20 on ctaes: none.
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::ctaes>);
 // ChaCha20 on secp256k1: none.
@@ -597,6 +605,12 @@ int main() {
 #endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
     BOOST_TEST((webcpp::test::made<crypto::ciphers::xchacha20_poly1305<backends::sodium>, families::xchacha20_poly1305, families::xchacha20_poly1305, backends::sodium>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BEARSSL)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::chacha20<backends::bearssl>, families::chacha20, families::chacha20, backends::bearssl>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)) && defined(WEBCPP_CRYPTO_HAS_OPENSSL)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::chacha20<backends::openssl>, families::chacha20, families::chacha20, backends::openssl>()));
 #endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
     BOOST_TEST((webcpp::test::made<crypto::ciphers::chacha20<backends::sodium>, families::chacha20, families::chacha20, backends::sodium>()));

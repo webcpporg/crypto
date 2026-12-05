@@ -267,15 +267,15 @@ The fix: Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20pol
 
 |`+chacha20_default_not_linked+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: ChaCha20's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//chacha20-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//chacha20-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+|`+webcpp::crypto: ChaCha20's default backend on this target is libsodium, which is not linked. Add /webcpp/crypto//chacha20-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//chacha20-default ; or name another backend in the type, as in ciphers::chacha20<backends::bearssl>. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
-The fix: ChaCha20's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//chacha20-default+`, which links `+/third_party//sodium+`.
+The fix: ChaCha20's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//chacha20-default+`, which links `+/third_party//sodium+`, or name another backend in the type, as `+chacha20<backends::bearssl>+`.
 
 |`+chacha20_header_not_included+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: sodium's ChaCha20 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile.+`
+|`+webcpp::crypto: bearssl's ChaCha20 is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile.+`
 
-The fix: Include the backend's header the message names, as `+<webcpp/crypto/backends/sodium.hpp>+`, and add its library, as `+/third_party//sodium+`.
+The fix: Include the backend's header the message names, as `+<webcpp/crypto/backends/bearssl.hpp>+`, and add its library, as `+/third_party//bearssl+`.
 
 |`+chacha20_not_a_family+`
 |native, wasip2, wasip3
@@ -285,13 +285,13 @@ The fix: Name the family `+families::chacha20+`, or use the alias `+ciphers::cha
 
 |`+chacha20_on_ctaes+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: ctaes has no ChaCha20. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+|`+webcpp::crypto: ctaes has no ChaCha20. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
-The fix: Name a backend that has ChaCha20, as in `+chacha20<backends::sodium>+`, or its default, `+chacha20<>+`, and link its library.
+The fix: Name a backend that has ChaCha20, as in `+chacha20<backends::bearssl>+`, or its default, `+chacha20<>+`, and link its library.
 
 |`+chacha20_unknown_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: ChaCha20 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+|`+webcpp::crypto: ChaCha20 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a backend of `+webcpp::crypto::backends+` that has ChaCha20, as `+backends::sodium+`, or leave the backend out for the family's default: `+chacha20<>+`.
 
@@ -2128,11 +2128,11 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+chacha20_default_not_linked+`
 |the compile
-|ChaCha20's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//chacha20-default+`, which links `+/third_party//sodium+`.
+|ChaCha20's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//chacha20-default+`, which links `+/third_party//sodium+`, or name another backend in the type, as `+chacha20<backends::bearssl>+`.
 
 |`+chacha20_header_not_included+`
 |the compile
-|Include the backend's header the message names, as `+<webcpp/crypto/backends/sodium.hpp>+`, and add its library, as `+/third_party//sodium+`.
+|Include the backend's header the message names, as `+<webcpp/crypto/backends/bearssl.hpp>+`, and add its library, as `+/third_party//bearssl+`.
 
 |`+chacha20_not_a_family+`
 |the compile
@@ -2140,7 +2140,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+chacha20_on_ctaes+`
 |the compile
-|Name a backend that has ChaCha20, as in `+chacha20<backends::sodium>+`, or its default, `+chacha20<>+`, and link its library.
+|Name a backend that has ChaCha20, as in `+chacha20<backends::bearssl>+`, or its default, `+chacha20<>+`, and link its library.
 
 |`+chacha20_unknown_backend+`
 |the compile

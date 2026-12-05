@@ -489,13 +489,22 @@ struct stream_engine<families::chacha20, backends::sodium> {
         return {};
     }
 
-    /** Moves the key; the source is wiped. */
+    /**
+     * Moves the key into an empty state, and wipes the source.
+     *
+     * @param target_state An empty state.
+     * @param source_state A keyed state, wiped.
+     */
     static void move(state& target_state, state& source_state) noexcept {
         target_state.key = source_state.key;
         secure::erase_secret(source_state.key);
     }
 
-    /** Wipes the key. */
+    /**
+     * Wipes the key; the state is empty.
+     *
+     * @param engine_state Any state.
+     */
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
 };
 

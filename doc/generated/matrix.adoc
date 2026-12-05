@@ -197,6 +197,16 @@
 |`+xchacha_sodium+`, `+chacha_wycheproof_sodium+`, `+allocation_sodium+`
 
 |`+ciphers::chacha20+`
+|BearSSL
+|native, wasip2, wasip3, emscripten
+|`+chacha20_bearssl+`, `+chacha20_bearssl_portable+`, `+allocation_bearssl+`, `+timing_coverage_bearssl+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+agreement_chacha20_portable+`, `+agreement_chacha20_portable_emscripten+`
+
+|`+ciphers::chacha20+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+chacha20_openssl+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_chacha20+`, `+agreement_chacha20_portable+`
+
+|`+ciphers::chacha20+`
 |ctaes
 |refused at compile time
 |`+chacha20_on_ctaes+`
@@ -204,7 +214,7 @@
 |`+ciphers::chacha20+`
 |libsodium
 |native, wasip2, wasip3, emscripten
-|`+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`
+|`+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`
 
 |`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
 |libsodium
@@ -495,10 +505,10 @@ The same, by target: the backends each operation runs on.
 |libsodium
 
 |`+ciphers::chacha20+`
-|libsodium
-|libsodium
-|libsodium
-|libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, libsodium
 
 |`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
 |libsodium

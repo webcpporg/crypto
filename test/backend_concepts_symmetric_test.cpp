@@ -4,12 +4,15 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// The symmetric and box capability concepts of detail::backend (backend-concepts design D1, D2,
-// D4): every engine the table lists for the AES block cipher, GCM, the AEADs, the secret boxes,
-// the raw stream cipher, the single-use key authenticator, crypto_box, the sealed box and
-// crypto_kx satisfies its concept on every backend this target links; and a stand-in engine that
-// lacks one operation, or gives it the wrong result or no noexcept, satisfies none, one stand-in
-// per requirement, so that each requirement is shown to be checked.
+// The symmetric capability concepts of detail::backend (backend-concepts design D1, D2, D4):
+// every engine the table lists for the AES block cipher, GCM, the AEADs, the secret boxes, the raw
+// stream cipher and the single-use key authenticator satisfies its concept on every backend this
+// target links; and for each concept a stand-in engine (support/backend_stand_in.hpp) satisfies
+// it when complete and fails it with any one operation missing, not noexcept or of another result,
+// or any one size or type parameter of another shape, so that each requirement is shown to be
+// checked.
+
+#include "support/backend_stand_in.hpp"
 
 #include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/ciphers/aead.hpp>
@@ -17,11 +20,7 @@
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/ciphers/stream_cipher.hpp>
 #include <webcpp/crypto/config.hpp>
-#include <webcpp/crypto/detail/backend/boxes.hpp>
 #include <webcpp/crypto/detail/backend/symmetric.hpp>
-#include <webcpp/crypto/key_exchange/kx.hpp>
-#include <webcpp/crypto/public_key_encryption/box.hpp>
-#include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
 
 #ifdef WEBCPP_CRYPTO_HAS_BEARSSL
@@ -38,12 +37,10 @@
 #endif
 
 #include <boost/hash2/digest.hpp>
-#include <boost/system/result.hpp>
 
 #include <array>
 #include <cstddef>
 #include <cstdint>
-#include <span>
 
 namespace backend = webcpp::crypto::detail::backend;
 namespace detail = webcpp::crypto::detail;
@@ -51,8 +48,6 @@ namespace families = webcpp::crypto::families;
 namespace backends = webcpp::crypto::backends;
 
 namespace {
-
-using fallible = boost::system::result<void>;
 
 // The shipped engines, on the backends this target links (the table's cells, crypto.json).
 
@@ -106,364 +101,291 @@ static_assert(backend::authenticated_box<
 static_assert(backend::authenticated_box<
               detail::secretbox_engine<families::secretbox_xchacha20poly1305, backends::sodium>,
               families::secretbox_xchacha20poly1305>);
-static_assert(backend::box<detail::box_engine<families::box_xsalsa20poly1305, backends::sodium>,
-                           families::box_xsalsa20poly1305>);
-static_assert(backend::box<detail::box_engine<families::box_xchacha20poly1305, backends::sodium>,
-                           families::box_xchacha20poly1305>);
-static_assert(
-    backend::sealed_box<detail::sealed_box_engine<families::sealed_box, backends::sodium>>);
-static_assert(backend::kx<detail::kx_engine<families::kx, backends::sodium>>);
 #endif
 
-// Stand-ins: a complete engine per concept, then one stand-in per requirement that breaks it.
+// Stand-ins, their sizes and types the families' own.
 
-struct stand_in_state {};
+using backend_stand_in::bytes;
+using backend_stand_in::const_bytes;
+using backend_stand_in::defect;
+using backend_stand_in::done;
+using backend_stand_in::first_op;
+using backend_stand_in::init_op;
+using backend_stand_in::keyed_operations;
+using backend_stand_in::move_op;
+using backend_stand_in::nothrow;
+using backend_stand_in::present;
+using backend_stand_in::reset_op;
+using backend_stand_in::result_of;
+using backend_stand_in::result_void;
+using backend_stand_in::shape_of;
+using backend_stand_in::sized_input;
+using backend_stand_in::sized_output;
+using backend_stand_in::state_type;
 
-using digest = boost::hash2::digest<16>;
-using tag_array = std::array<std::uint8_t, 16>;
-using bytes = std::span<std::uint8_t>;
-using const_bytes = std::span<std::uint8_t const>;
+/** A tag output of `Size` bytes, or of one byte less under shape `Target`'s defect. */
+template <defect Defect, int Target, std::size_t Size>
+using tag_output =
+    shape_of<Defect, Target, boost::hash2::digest<Size>&, boost::hash2::digest<Size - 1>&>;
 
-struct keyed_base {
-    using state = stand_in_state;
+/** An expected tag of `Size` bytes, or of one byte less under shape `Target`'s defect. */
+template <defect Defect, int Target, std::size_t Size>
+using expected_tag = shape_of<Defect, Target, std::array<std::uint8_t, Size> const&,
+                              std::array<std::uint8_t, Size - 1> const&>;
 
-    static fallible init(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/) noexcept {
-        return {};
+// block_cipher: encrypt and decrypt, over keyed state operations.
+
+inline constexpr int encrypt_op = first_op;
+inline constexpr int decrypt_op = first_op + 1;
+
+template <defect Defect>
+struct block_stand_in : keyed_operations<Defect> {
+    static result_of<Defect, encrypt_op, result_void> encrypt(
+        state_type& /*engine_state*/, bytes /*block_bytes*/) noexcept(nothrow<Defect, encrypt_op>)
+        requires present<Defect, encrypt_op>
+    {
+        return done<result_of<Defect, encrypt_op, result_void>>();
     }
 
-    static void move(stand_in_state& /*engine_state*/, state& /*argument*/) noexcept {}
-
-    static void reset(stand_in_state& /*engine_state*/) noexcept {}
-};
-
-struct block_complete : keyed_base {
-    static fallible encrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-
-    static fallible decrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-};
-
-struct block_without_decrypt : keyed_base {
-    static fallible encrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-};
-
-struct block_throwing_encrypt : keyed_base {
-    static fallible encrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) { return {}; }
-
-    static fallible decrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-};
-
-struct block_without_reset {
-    using state = stand_in_state;
-
-    static fallible init(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/) noexcept {
-        return {};
-    }
-
-    static void move(stand_in_state& /*engine_state*/, state& /*argument*/) noexcept {}
-
-    static fallible encrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-
-    static fallible decrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
+    static result_of<Defect, decrypt_op, result_void> decrypt(
+        state_type& /*engine_state*/, bytes /*block_bytes*/) noexcept(nothrow<Defect, decrypt_op>)
+        requires present<Defect, decrypt_op>
+    {
+        return done<result_of<Defect, decrypt_op, result_void>>();
     }
 };
 
-struct block_bool_init {
-    using state = stand_in_state;
+template <defect Defect>
+struct block_satisfied {
+    static constexpr bool value = backend::block_cipher<block_stand_in<Defect>>;
+};
 
-    static bool init(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/) noexcept {
-        return true;
+static_assert(backend_stand_in::rejects_every_defect<block_satisfied, move_op, reset_op, init_op,
+                                                     encrypt_op, decrypt_op>);
+
+// gcm: start, run, tag, check and abandon; the tag's two sizes.
+
+inline constexpr int start_op = first_op;
+inline constexpr int run_op = first_op + 1;
+inline constexpr int tag_op = first_op + 2;
+inline constexpr int check_op = first_op + 3;
+inline constexpr int abandon_op = first_op + 4;
+inline constexpr int gcm_tag_shape = first_op + 5;
+inline constexpr int gcm_check_shape = first_op + 6;
+inline constexpr std::size_t gcm_tag_size = 16;
+
+template <defect Defect>
+struct gcm_stand_in : keyed_operations<Defect> {
+    static result_of<Defect, start_op, result_void> start(
+        state_type& /*engine_state*/, bool /*is_sealing*/, const_bytes /*nonce_bytes*/,
+        const_bytes /*associated_data_bytes*/) noexcept(nothrow<Defect, start_op>)
+        requires present<Defect, start_op>
+    {
+        return done<result_of<Defect, start_op, result_void>>();
     }
 
-    static void move(stand_in_state& /*engine_state*/, state& /*argument*/) noexcept {}
-
-    static void reset(stand_in_state& /*engine_state*/) noexcept {}
-
-    static fallible encrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
+    static result_of<Defect, run_op, result_void> run(
+        state_type& /*engine_state*/, bytes /*data_bytes*/) noexcept(nothrow<Defect, run_op>)
+        requires present<Defect, run_op>
+    {
+        return done<result_of<Defect, run_op, result_void>>();
     }
 
-    static fallible decrypt(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
+    static result_of<Defect, tag_op, result_void> tag(
+        state_type& /*engine_state*/,
+        tag_output<Defect, gcm_tag_shape, gcm_tag_size> /*tag_bytes*/) noexcept(nothrow<Defect,
+                                                                                        tag_op>)
+        requires present<Defect, tag_op>
+    {
+        return done<result_of<Defect, tag_op, result_void>>();
+    }
+
+    static result_of<Defect, check_op, result_void> check(
+        state_type& /*engine_state*/,
+        expected_tag<Defect, gcm_check_shape,
+                     gcm_tag_size> /*tag_bytes*/) noexcept(nothrow<Defect, check_op>)
+        requires present<Defect, check_op>
+    {
+        return done<result_of<Defect, check_op, result_void>>();
+    }
+
+    static result_of<Defect, abandon_op, void> abandon(state_type& /*engine_state*/) noexcept(
+        nothrow<Defect, abandon_op>)
+        requires present<Defect, abandon_op>
+    {
+        return done<result_of<Defect, abandon_op, void>>();
     }
 };
 
-static_assert(backend::block_cipher<block_complete>);
-static_assert(!backend::block_cipher<block_without_decrypt>);
-static_assert(!backend::block_cipher<block_throwing_encrypt>);
-static_assert(!backend::block_cipher<block_without_reset>);
-static_assert(!backend::block_cipher<block_bool_init>);
-
-struct gcm_operations : keyed_base {
-    static fallible start(stand_in_state& /*engine_state*/, bool /*is_sealing*/,
-                          const_bytes /*input_bytes*/, const_bytes /*input_bytes_2*/) noexcept {
-        return {};
-    }
-
-    static fallible run(stand_in_state& /*engine_state*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-
-    static fallible tag(stand_in_state& /*engine_state*/, digest& /*tag_output*/) noexcept {
-        return {};
-    }
+template <defect Defect>
+struct gcm_satisfied {
+    static constexpr bool value = backend::gcm<gcm_stand_in<Defect>>;
 };
 
-struct gcm_complete : gcm_operations {
-    static fallible check(stand_in_state& /*engine_state*/,
-                          tag_array const& /*expected_tag*/) noexcept {
-        return {};
-    }
-
-    static void abandon(stand_in_state& /*engine_state*/) noexcept {}
-};
-
-struct gcm_without_check : gcm_operations {
-    static void abandon(stand_in_state& /*engine_state*/) noexcept {}
-};
-
-struct gcm_without_abandon : gcm_operations {
-    static fallible check(stand_in_state& /*engine_state*/,
-                          tag_array const& /*expected_tag*/) noexcept {
-        return {};
-    }
-};
-
-static_assert(backend::gcm<gcm_complete>);
-static_assert(!backend::gcm<gcm_without_check>);
-static_assert(!backend::gcm<gcm_without_abandon>);
-
-struct aead_complete : keyed_base {
-    static fallible seal(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/,
-                         const_bytes /*input_bytes_2*/, bytes /*data_bytes*/,
-                         digest& /*tag_output*/) noexcept {
-        return {};
-    }
-
-    static fallible open(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/,
-                         const_bytes /*input_bytes_2*/, bytes /*data_bytes*/,
-                         tag_array const& /*expected_tag*/) noexcept {
-        return {};
-    }
-};
-
-struct aead_without_open : keyed_base {
-    static fallible seal(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/,
-                         const_bytes /*input_bytes_2*/, bytes /*data_bytes*/,
-                         digest& /*tag_output*/) noexcept {
-        return {};
-    }
-};
-
-struct aead_without_associated_data : keyed_base {
-    static fallible seal(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/,
-                         bytes /*data_bytes*/, digest& /*tag_output*/) noexcept {
-        return {};
-    }
-
-    static fallible open(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/,
-                         bytes /*data_bytes*/, tag_array const& /*expected_tag*/) noexcept {
-        return {};
-    }
-};
-
-static_assert(backend::aead<aead_complete, families::chacha20_poly1305>);
-static_assert(!backend::aead<aead_without_open, families::chacha20_poly1305>);
-static_assert(!backend::aead<aead_without_associated_data, families::chacha20_poly1305>);
-
-struct stream_complete : keyed_base {
-    static fallible apply(stand_in_state& /*engine_state*/,
-                          std::span<std::uint8_t const, 12> /*nonce_bytes*/,
-                          std::uint32_t /*initial_counter*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-};
-
-struct stream_without_counter : keyed_base {
-    static fallible apply(stand_in_state& /*engine_state*/,
-                          std::span<std::uint8_t const, 12> /*nonce_bytes*/,
-                          bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-};
-
-struct stream_without_move {
-    using state = stand_in_state;
-
-    static fallible init(stand_in_state& /*engine_state*/, const_bytes /*input_bytes*/) noexcept {
-        return {};
-    }
-
-    static void reset(stand_in_state& /*engine_state*/) noexcept {}
-
-    static fallible apply(stand_in_state& /*engine_state*/,
-                          std::span<std::uint8_t const, 12> /*nonce_bytes*/,
-                          std::uint32_t /*initial_counter*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-};
-
-static_assert(backend::stream_cipher<stream_complete, families::chacha20>);
-static_assert(!backend::stream_cipher<stream_without_counter, families::chacha20>);
-static_assert(!backend::stream_cipher<stream_without_move, families::chacha20>);
-// A stream cipher is no AEAD, and an AEAD no stream cipher.
-static_assert(!backend::aead<stream_complete, families::chacha20_poly1305>);
-static_assert(!backend::stream_cipher<aead_complete, families::chacha20>);
-
-struct authenticator_complete {
-    static fallible authenticate(std::span<std::uint8_t const, 32> /*key_bytes*/,
-                                 const_bytes /*input_bytes*/,
-                                 std::span<std::uint8_t, 16> /*tag_bytes*/) noexcept {
-        return {};
-    }
-};
-
-struct authenticator_throwing {
-    static fallible authenticate(std::span<std::uint8_t const, 32> /*key_bytes*/,
-                                 const_bytes /*input_bytes*/,
-                                 std::span<std::uint8_t, 16> /*tag_bytes*/) {
-        return {};
-    }
-};
-
-struct authenticator_void {
-    static void authenticate(std::span<std::uint8_t const, 32> /*key_bytes*/,
-                             const_bytes /*input_bytes*/,
-                             std::span<std::uint8_t, 16> /*tag_bytes*/) noexcept {}
-};
-
-static_assert(backend::authenticator<authenticator_complete, families::poly1305>);
-static_assert(!backend::authenticator<authenticator_throwing, families::poly1305>);
-static_assert(!backend::authenticator<authenticator_void, families::poly1305>);
-
-struct box_like_secretbox : keyed_base {
-    static fallible seal(stand_in_state& /*engine_state*/,
-                         std::span<std::uint8_t const, 24> /*nonce_bytes*/, bytes /*data_bytes*/,
-                         digest& /*tag_output*/) noexcept {
-        return {};
-    }
-
-    static fallible open(stand_in_state& /*engine_state*/,
-                         std::span<std::uint8_t const, 24> /*nonce_bytes*/, bytes /*data_bytes*/,
-                         tag_array const& /*expected_tag*/) noexcept {
-        return {};
-    }
-};
-
-struct secretbox_wrong_nonce : keyed_base {
-    static fallible seal(stand_in_state& /*engine_state*/,
-                         std::span<std::uint8_t const, 12> /*nonce_bytes*/, bytes /*data_bytes*/,
-                         digest& /*tag_output*/) noexcept {
-        return {};
-    }
-
-    static fallible open(stand_in_state& /*engine_state*/,
-                         std::span<std::uint8_t const, 12> /*nonce_bytes*/, bytes /*data_bytes*/,
-                         tag_array const& /*expected_tag*/) noexcept {
-        return {};
-    }
-};
-
-static_assert(backend::authenticated_box<box_like_secretbox, families::secretbox_xsalsa20poly1305>);
 static_assert(
-    !backend::authenticated_box<secretbox_wrong_nonce, families::secretbox_xsalsa20poly1305>);
+    backend_stand_in::rejects_every_defect<gcm_satisfied, move_op, reset_op, init_op, start_op,
+                                           run_op, tag_op, check_op, abandon_op>);
+static_assert(backend_stand_in::rejects_every_shape<gcm_satisfied, gcm_tag_shape, gcm_check_shape>);
 
-struct box_complete {
-    using state = stand_in_state;
+// aead: seal and open, the family's tag size.
 
-    static fallible init(stand_in_state& /*engine_state*/,
-                         std::span<std::uint8_t const, 32> /*key_bytes*/,
-                         std::span<std::uint8_t const, 32> /*key_bytes_2*/) noexcept {
-        return {};
+using aead_family = families::chacha20_poly1305;
+inline constexpr int seal_op = first_op;
+inline constexpr int open_op = first_op + 1;
+inline constexpr int aead_tag_shape = first_op + 2;
+inline constexpr int aead_check_shape = first_op + 3;
+
+template <defect Defect>
+struct aead_stand_in : keyed_operations<Defect> {
+    static result_of<Defect, seal_op, result_void> seal(
+        state_type& /*engine_state*/, const_bytes /*nonce_bytes*/,
+        const_bytes /*associated_data_bytes*/, bytes /*data_bytes*/,
+        tag_output<Defect, aead_tag_shape,
+                   aead_family::tag_size> /*tag_bytes*/) noexcept(nothrow<Defect, seal_op>)
+        requires present<Defect, seal_op>
+    {
+        return done<result_of<Defect, seal_op, result_void>>();
     }
 
-    static void move(stand_in_state& /*engine_state*/, state& /*argument*/) noexcept {}
-
-    static void reset(stand_in_state& /*engine_state*/) noexcept {}
-
-    static fallible seal(stand_in_state& /*engine_state*/,
-                         std::span<std::uint8_t const, 24> /*nonce_bytes*/, bytes /*data_bytes*/,
-                         digest& /*tag_output*/) noexcept {
-        return {};
-    }
-
-    static fallible open(stand_in_state& /*engine_state*/,
-                         std::span<std::uint8_t const, 24> /*nonce_bytes*/, bytes /*data_bytes*/,
-                         tag_array const& /*expected_tag*/) noexcept {
-        return {};
-    }
-};
-
-// A secret box's init takes one key; a box's, the own secret key and the peer's public key.
-static_assert(backend::box<box_complete, families::box_xsalsa20poly1305>);
-static_assert(!backend::box<box_like_secretbox, families::box_xsalsa20poly1305>);
-static_assert(!backend::authenticated_box<box_complete, families::secretbox_xsalsa20poly1305>);
-
-struct sealed_box_complete {
-    static fallible seal(std::span<std::uint8_t const, 32> /*key_bytes*/,
-                         const_bytes /*input_bytes*/, bytes /*data_bytes*/) noexcept {
-        return {};
-    }
-
-    static fallible open(std::span<std::uint8_t const, 32> /*key_bytes*/,
-                         std::span<std::uint8_t const, 32> /*key_bytes_2*/,
-                         const_bytes /*input_bytes*/, bytes /*data_bytes*/) noexcept {
-        return {};
+    static result_of<Defect, open_op, result_void> open(
+        state_type& /*engine_state*/, const_bytes /*nonce_bytes*/,
+        const_bytes /*associated_data_bytes*/, bytes /*data_bytes*/,
+        expected_tag<Defect, aead_check_shape,
+                     aead_family::tag_size> /*tag_bytes*/) noexcept(nothrow<Defect, open_op>)
+        requires present<Defect, open_op>
+    {
+        return done<result_of<Defect, open_op, result_void>>();
     }
 };
 
-struct sealed_box_without_open {
-    static fallible seal(std::span<std::uint8_t const, 32> /*key_bytes*/,
-                         const_bytes /*input_bytes*/, bytes /*data_bytes*/) noexcept {
-        return {};
+template <defect Defect>
+struct aead_satisfied {
+    static constexpr bool value = backend::aead<aead_stand_in<Defect>, aead_family>;
+};
+
+static_assert(backend_stand_in::rejects_every_defect<aead_satisfied, move_op, reset_op, init_op,
+                                                     seal_op, open_op>);
+static_assert(
+    backend_stand_in::rejects_every_shape<aead_satisfied, aead_tag_shape, aead_check_shape>);
+
+// authenticated_box: seal and open without associated data, the family's nonce and tag sizes.
+
+using secretbox_family = families::secretbox_xsalsa20poly1305;
+inline constexpr int secretbox_seal_nonce_shape = first_op + 2;
+inline constexpr int secretbox_open_nonce_shape = first_op + 3;
+inline constexpr int secretbox_tag_shape = first_op + 4;
+inline constexpr int secretbox_check_shape = first_op + 5;
+
+template <defect Defect>
+struct secretbox_stand_in : keyed_operations<Defect> {
+    static result_of<Defect, seal_op, result_void> seal(
+        state_type& /*engine_state*/,
+        sized_input<Defect, secretbox_seal_nonce_shape, secretbox_family::nonce_size>
+        /*nonce_bytes*/,
+        bytes /*data_bytes*/,
+        tag_output<Defect, secretbox_tag_shape,
+                   secretbox_family::tag_size> /*tag_bytes*/) noexcept(nothrow<Defect, seal_op>)
+        requires present<Defect, seal_op>
+    {
+        return done<result_of<Defect, seal_op, result_void>>();
+    }
+
+    static result_of<Defect, open_op, result_void> open(
+        state_type& /*engine_state*/,
+        sized_input<Defect, secretbox_open_nonce_shape, secretbox_family::nonce_size>
+        /*nonce_bytes*/,
+        bytes /*data_bytes*/,
+        expected_tag<Defect, secretbox_check_shape, secretbox_family::tag_size>
+        /*tag_bytes*/) noexcept(nothrow<Defect, open_op>)
+        requires present<Defect, open_op>
+    {
+        return done<result_of<Defect, open_op, result_void>>();
     }
 };
 
-static_assert(backend::sealed_box<sealed_box_complete>);
-static_assert(!backend::sealed_box<sealed_box_without_open>);
+template <defect Defect>
+struct secretbox_satisfied {
+    static constexpr bool value =
+        backend::authenticated_box<secretbox_stand_in<Defect>, secretbox_family>;
+};
 
-using key32 = std::span<std::uint8_t const, 32>;
-using out32 = std::span<std::uint8_t, 32>;
+static_assert(backend_stand_in::rejects_every_defect<secretbox_satisfied, move_op, reset_op,
+                                                     init_op, seal_op, open_op>);
+static_assert(backend_stand_in::rejects_every_shape<secretbox_satisfied, secretbox_seal_nonce_shape,
+                                                    secretbox_open_nonce_shape, secretbox_tag_shape,
+                                                    secretbox_check_shape>);
 
-struct kx_complete {
-    static fallible seed_keypair(key32 /*key_bytes*/, out32 /*output_bytes*/) noexcept {
-        return {};
-    }
+// stream_cipher: apply, the family's nonce size and counter type. The counter is taken by value,
+// so a wider integer would convert; the wrong shape is a counter the family's type cannot become.
 
-    static fallible client(key32 /*key_bytes*/, key32 /*key_bytes_2*/, key32 /*key_bytes_3*/,
-                           out32 /*output_bytes*/, out32 /*output_bytes_2*/) noexcept {
-        return {};
-    }
+using stream_family = families::chacha20;
+inline constexpr int apply_op = first_op;
+inline constexpr int stream_nonce_shape = first_op + 1;
+inline constexpr int stream_counter_shape = first_op + 2;
 
-    static fallible server(key32 /*key_bytes*/, key32 /*key_bytes_2*/, key32 /*key_bytes_3*/,
-                           out32 /*output_bytes*/, out32 /*output_bytes_2*/) noexcept {
-        return {};
+/** A counter the family's `counter_type` does not convert to. */
+struct unrelated_counter {};
+
+template <defect Defect>
+struct stream_stand_in : keyed_operations<Defect> {
+    static result_of<Defect, apply_op, result_void> apply(
+        state_type& /*engine_state*/,
+        sized_input<Defect, stream_nonce_shape, stream_family::nonce_size> /*nonce_bytes*/,
+        shape_of<Defect, stream_counter_shape, stream_family::counter_type, unrelated_counter>
+        /*initial_counter*/,
+        bytes /*data_bytes*/) noexcept(nothrow<Defect, apply_op>)
+        requires present<Defect, apply_op>
+    {
+        return done<result_of<Defect, apply_op, result_void>>();
     }
 };
 
-struct kx_without_server {
-    static fallible seed_keypair(key32 /*key_bytes*/, out32 /*output_bytes*/) noexcept {
-        return {};
-    }
+template <defect Defect>
+struct stream_satisfied {
+    static constexpr bool value = backend::stream_cipher<stream_stand_in<Defect>, stream_family>;
+};
 
-    static fallible client(key32 /*key_bytes*/, key32 /*key_bytes_2*/, key32 /*key_bytes_3*/,
-                           out32 /*output_bytes*/, out32 /*output_bytes_2*/) noexcept {
-        return {};
+static_assert(
+    backend_stand_in::rejects_every_defect<stream_satisfied, move_op, reset_op, init_op, apply_op>);
+static_assert(backend_stand_in::rejects_every_shape<stream_satisfied, stream_nonce_shape,
+                                                    stream_counter_shape>);
+
+// authenticator: one static authenticate, no state; the family's key and tag sizes.
+
+using authenticator_family = families::poly1305;
+inline constexpr int authenticate_op = 0;
+inline constexpr int authenticator_key_shape = 1;
+inline constexpr int authenticator_tag_shape = 2;
+
+template <defect Defect>
+struct authenticator_stand_in {
+    static result_of<Defect, authenticate_op, result_void> authenticate(
+        sized_input<Defect, authenticator_key_shape, authenticator_family::key_size>
+        /*key_bytes*/,
+        const_bytes /*message_bytes*/,
+        sized_output<Defect, authenticator_tag_shape, authenticator_family::tag_size>
+        /*tag_bytes*/) noexcept(nothrow<Defect, authenticate_op>)
+        requires present<Defect, authenticate_op>
+    {
+        return done<result_of<Defect, authenticate_op, result_void>>();
     }
 };
 
-static_assert(backend::kx<kx_complete>);
-static_assert(!backend::kx<kx_without_server>);
+template <defect Defect>
+struct authenticator_satisfied {
+    static constexpr bool value =
+        backend::authenticator<authenticator_stand_in<Defect>, authenticator_family>;
+};
+
+static_assert(backend_stand_in::rejects_every_defect<authenticator_satisfied, authenticate_op>);
+static_assert(backend_stand_in::rejects_every_shape<
+              authenticator_satisfied, authenticator_key_shape, authenticator_tag_shape>);
+
+// The concepts do not overlap: a stream cipher is no AEAD, an AEAD no stream cipher, and a secret
+// box (no associated data) no AEAD.
+static_assert(!backend::aead<stream_stand_in<defect{}>, aead_family>);
+static_assert(!backend::stream_cipher<aead_stand_in<defect{}>, stream_family>);
+static_assert(!backend::aead<secretbox_stand_in<defect{}>, aead_family>);
 
 }  // namespace
 

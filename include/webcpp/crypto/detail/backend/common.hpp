@@ -14,8 +14,9 @@
 /**
  * The capability concepts: what crypto's public types require of the engines of the backends
  * crypto ships, an internal contract (design D1, D10). Each concept is named after the
- * capability, never after a backend, and is a conjunction of named requirements so that a
- * compiler names the operation an engine lacks.
+ * capability, never after a backend, and is a conjunction of the shared requirements
+ * (`stateful_engine`, `keyed_init`) and one requires-expression that lists the operations, so that
+ * a compiler names the requirement an engine fails.
  *
  * What every capability shares (design D2), beyond what a concept checks:
  *
@@ -43,8 +44,8 @@ concept fallible = std::same_as<T, boost::system::result<void>>;
  */
 template <class Engine>
 concept stateful_engine = requires(Engine::state& target_state, Engine::state& source_state) {
-    { Engine::move(target_state, source_state) } noexcept;
-    { Engine::reset(target_state) } noexcept;
+    { Engine::move(target_state, source_state) } noexcept -> std::same_as<void>;
+    { Engine::reset(target_state) } noexcept -> std::same_as<void>;
 };
 
 }  // namespace webcpp::crypto::detail::backend

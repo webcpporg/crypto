@@ -33,12 +33,18 @@ inline constexpr std::size_t box_nonce_size = 24;
 /** See @ref box_nonce_size. */
 inline constexpr std::size_t box_tag_size = 16;
 
+/** crypto_kx's seed, an X25519 secret's size. */
+inline constexpr std::size_t kx_seed_size = x25519_key_size;
+/** crypto_kx's session keys' size, each. */
+inline constexpr std::size_t kx_session_key_size = 32;
+
 /**
- * crypto_box of a family: `init(state, own_secret_key, peer_public_key)` precomputes the shared
- * key, then `seal` and `open` as a secret box's, with a nonce of `box_nonce_size` bytes. `Family`
- * names the family the engine serves; both families share the sizes.
+ * crypto_box: `init(state, own_secret_key, peer_public_key)` precomputes the shared key, then
+ * `seal` and `open` as a secret box's, with a nonce of `box_nonce_size` bytes. Both families
+ * (XSalsa20-Poly1305, XChaCha20-Poly1305) share the sizes and their family types are tags without
+ * them, so the concept takes no family (D4 wrote `box<E, Family>`; STATUS.md ruling 1.1-M1).
  */
-template <class Engine, class Family>
+template <class Engine>
 concept box =
     stateful_engine<Engine> &&
     requires(Engine::state& engine_state,
@@ -54,7 +60,9 @@ concept box =
 
 /**
  * The sealed box: static `seal(recipient_public_key, message, output)` with a fresh ephemeral key,
- * and `open(recipient_public_key, recipient_secret_key, sealed, output)`; no state.
+ * and `open(recipient_public_key, recipient_secret_key, sealed, output)`; no state. D4's text had
+ * `open(recipient, sealed, out)`; the concept follows the engine, which takes the recipient's two
+ * keys (STATUS.md ruling 1.1-M2).
  */
 template <class Engine>
 concept sealed_box =
@@ -68,16 +76,19 @@ concept sealed_box =
     };
 
 /**
- * crypto_kx: `seed_keypair(seed, secret_key)` derives a key pair from a 32-byte seed, and
- * `client` and `server` derive the two session keys from the own key pair and the peer's public
- * key; no state.
+ * crypto_kx: `seed_keypair(seed, secret_key)` derives a key pair from a seed, and `client` and
+ * `server` derive the two session keys from the own key pair and the peer's public key; no state.
+ * D4's text named them `derive_from_seed`, `client_session_keys` and `server_session_keys`; the
+ * concept follows the engine's names (STATUS.md ruling 1.1-M2).
  */
 template <class Engine>
-concept kx = requires(
-    std::span<std::uint8_t const, 32> seed_bytes, std::span<std::uint8_t, 32> secret_key_output,
-    std::span<std::uint8_t const, 32> secret_key, std::span<std::uint8_t const, 32> public_key,
-    std::span<std::uint8_t const, 32> peer_public_key, std::span<std::uint8_t, 32> receive_key,
-    std::span<std::uint8_t, 32> transmit_key) {
+concept kx = requires(std::span<std::uint8_t const, kx_seed_size> seed_bytes,
+                      std::span<std::uint8_t, x25519_key_size> secret_key_output,
+                      std::span<std::uint8_t const, x25519_key_size> secret_key,
+                      std::span<std::uint8_t const, x25519_key_size> public_key,
+                      std::span<std::uint8_t const, x25519_key_size> peer_public_key,
+                      std::span<std::uint8_t, kx_session_key_size> receive_key,
+                      std::span<std::uint8_t, kx_session_key_size> transmit_key) {
     { Engine::seed_keypair(seed_bytes, secret_key_output) } noexcept -> fallible;
     {
         Engine::client(secret_key, public_key, peer_public_key, receive_key, transmit_key)

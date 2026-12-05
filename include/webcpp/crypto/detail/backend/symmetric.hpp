@@ -12,6 +12,7 @@
 #include <boost/hash2/digest.hpp>
 
 #include <array>
+#include <concepts>
 #include <cstddef>
 #include <cstdint>
 #include <span>
@@ -31,8 +32,12 @@ concept keyed_init =
     };
 
 /**
- * The AES block cipher of a key size: `init`, then `encrypt` and `decrypt` of one 16-byte block
- * in place.
+ * The AES block cipher: `init`, then `encrypt` and `decrypt` of one 16-byte block in place.
+ *
+ * The key size is not a parameter of the concept (D4 wrote `block_cipher<E, KeySize>`): `init`
+ * takes the key as a dynamic span the public type has sized, so no expression could check it; the
+ * engine is one class per key size, `block_engine<Backend, KeySize>`, and the table's cells assert
+ * the concept per key size (STATUS.md ruling 1.1-I2).
  */
 template <class Engine>
 concept block_cipher = stateful_engine<Engine> && keyed_init<Engine> &&
@@ -46,6 +51,8 @@ concept block_cipher = stateful_engine<Engine> && keyed_init<Engine> &&
  * associated_data)`, `run(state, data)` in place, any number of times, then `tag(state, out)` on
  * sealing or `check(state, tag)` on opening (the comparison in constant time, its verdict
  * `authentication_failed`), and `abandon(state)` for a message left unfinished.
+ *
+ * As for @ref block_cipher, the key size is the engine class's, not the concept's (ruling 1.1-I2).
  */
 template <class Engine>
 concept gcm =
@@ -60,13 +67,15 @@ concept gcm =
         { Engine::run(engine_state, data_bytes) } noexcept -> fallible;
         { Engine::tag(engine_state, tag_output) } noexcept -> fallible;
         { Engine::check(engine_state, expected_tag) } noexcept -> fallible;
-        { Engine::abandon(engine_state) } noexcept;
+        { Engine::abandon(engine_state) } noexcept -> std::same_as<void>;
     };
 
 /**
  * An AEAD of a family: `seal(state, nonce, associated_data, data, tag)` encrypts the data in place
  * and writes the tag; `open(state, nonce, associated_data, data, tag)` checks the tag in constant
- * time and decrypts in place only when it holds (`authentication_failed` otherwise).
+ * time and decrypts in place only when it holds (`authentication_failed` otherwise). The tag has
+ * the family's `tag_size`; the nonce is a dynamic span, its size the family's, checked by the
+ * public type, so it is not part of the contract.
  */
 template <class Engine, class Family>
 concept aead =

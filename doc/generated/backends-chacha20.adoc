@@ -16,12 +16,12 @@ The backends of `+ciphers::chacha20+`, from the test programs that run it:
 |BearSSL
 |`+/third_party//bearssl+`
 |`+<webcpp/crypto/backends/bearssl.hpp>+`
-|native, wasip2, wasip3, emscripten (tested by `+chacha20_bearssl+`, `+chacha20_bearssl_portable+`, `+allocation_bearssl+`, `+timing_coverage_bearssl+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+agreement_chacha20_portable+`, `+agreement_chacha20_portable_emscripten+`)
+|native, wasip2, wasip3, emscripten (tested by `+chacha20_bearssl+`, `+chacha20_bearssl_portable+`, `+allocation_bearssl+`, `+timing_coverage_bearssl+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+agreement_chacha20_portable+`, `+agreement_chacha20_portable_emscripten+`, `+chacha20_nip44_bearssl+`)
 
 |OpenSSL
 |`+/webcpp/crypto//openssl+`
 |`+<webcpp/crypto/backends/openssl.hpp>+`
-|native, wasip2, wasip3 (tested by `+chacha20_openssl+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_chacha20+`, `+agreement_chacha20_portable+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|native, wasip2, wasip3 (tested by `+chacha20_openssl+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_chacha20+`, `+agreement_chacha20_portable+`, `+chacha20_nip44_openssl+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
 
 |ctaes
 |`+/third_party//ctaes+`
@@ -31,7 +31,7 @@ The backends of `+ciphers::chacha20+`, from the test programs that run it:
 |libsodium
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
-|native, wasip2, wasip3, emscripten (tested by `+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`)
+|native, wasip2, wasip3, emscripten (tested by `+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+chacha20_nip44_sodium+`)
 |===
 
 `+chacha20<>+` names the default backend. The default per target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

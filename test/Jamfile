@@ -903,6 +903,20 @@ crypto-run agreement_chacha20_portable_emscripten : agreement_chacha20_portable_
   : <library>/third_party//sodium <library>/third_party//bearssl
     <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE
   : emscripten ;
+# NIP-44 version 2's valid vectors end to end through ChaCha20 on each backend,
+# NIP-44 composed in the tests alone from secp256k1's agree, webcpp::hash's
+# HKDF and HMAC and webcpp::codecs' base64: OpenSSL's on native, wasip2 and
+# wasip3, the others' on every target.
+crypto-run chacha20_nip44_sodium : chacha20_nip44_sodium_test.cpp
+  : <library>/third_party//nip44 <library>/third_party//secp256k1
+    <library>/third_party//sodium <library>/webcpp//boost_json ;
+crypto-run chacha20_nip44_bearssl : chacha20_nip44_bearssl_test.cpp
+  : <library>/third_party//nip44 <library>/third_party//secp256k1
+    <library>/third_party//bearssl <library>/webcpp//boost_json ;
+crypto-run chacha20_nip44_openssl : chacha20_nip44_openssl_test.cpp
+  : <library>/third_party//nip44 <library>/third_party//secp256k1
+    <library>/webcpp/crypto//openssl <library>/webcpp//boost_json
+  : native wasip2 wasip3 ;
 # HPKE allocates nothing on libsodium and BearSSL, every suite, and caps no
 # input: long inputs round-trip and match webcpp::hash's HKDF on the joined
 # labeled inputs.

@@ -41,13 +41,21 @@
 // counted: such a call is refused, the safe side.
 
 addToLibrary({
-    $webcppCryptoSuspension__deps: ['$addOnPostCtor'],
+    $webcppCryptoSuspension__deps: [
+        '$addOnPostCtor',
+#if ASYNCIFY == 1
+        '$Asyncify',
+#endif
+    ],
     $webcppCryptoSuspension__postset: 'webcppCryptoSuspension.install();',
     $webcppCryptoSuspension: {
         // The running promising activations, innermost last (JSPI).
         running: [],
         // The calls of ccall with {async: true} in flight (Asyncify).
         asyncCcall: 0,
+        // The module's own main, as WebAssembly exports it (Asyncify): what Asyncify's stack of
+        // exports holds, whatever wrappers Emscripten puts around it afterwards.
+        mains: [],
         install() {
 #if PTHREADS
             // A worker thread never suspends for WebCrypto (webcpp_crypto_can_suspend), and its
@@ -59,6 +67,7 @@ addToLibrary({
 #if ASYNCIFY == 2
             this.trackActivations();
 #elif ASYNCIFY == 1
+            this.recordMain();
             addOnPostCtor(() => this.countAsyncCcall());
 #endif
         },
@@ -138,6 +147,17 @@ addToLibrary({
         },
 #endif
 #if ASYNCIFY == 1
+        recordMain() {
+            // Asyncify's stack of exports holds the exports WebAssembly gave, which Asyncify's
+            // instrumentation receives; the functions it returns may be wrapped again
+            // (-sABORT_ON_WASM_EXCEPTIONS), so wasmExports' main is not one of them.
+            const instrument = Asyncify.instrumentWasmExports;
+            Asyncify.instrumentWasmExports = (exports) => {
+                this.mains = [exports['main'], exports['__main_argc_argv']]
+                    .filter((main) => typeof main === 'function');
+                return instrument.call(Asyncify, exports);
+            };
+        },
         countAsyncCcall() {
             const count = (call) => {
                 this.asyncCcall += 1;
@@ -200,9 +220,7 @@ addToLibrary({
             return 0;
         }
         const outermost = Asyncify.exportCallStack[0];
-        const wrapper = outermost && Asyncify.funcWrappers.get(outermost);
-        const main = wrapper !== undefined &&
-            (wrapper === wasmExports['main'] || wrapper === wasmExports['__main_argc_argv']);
+        const main = outermost !== undefined && webcppCryptoSuspension.mains.includes(outermost);
         return main || webcppCryptoSuspension.asyncCcall > 0 ? 1 : 0;
 #elif ASYNCIFY == 2
         return webcppCryptoSuspension.running.length > 0 ? 1 : 0;

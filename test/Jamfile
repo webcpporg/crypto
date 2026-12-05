@@ -1293,6 +1293,10 @@ browser-suspension-run browser_suspension_late_hooks
     <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_late_hooks.mjs ;
 browser-suspension-run browser_suspension_narrow_module_api
   : <linkflags>-sINCOMING_MODULE_JS_API=postRun,print,printErr,arguments,thisProgram ;
+# And where Emscripten wraps the exports once more after Asyncify's own
+# wrappers (-sABORT_ON_WASM_EXCEPTIONS; review m7): main is still known.
+browser-suspension-run browser_suspension_abort_on_exceptions
+  : <linkflags>-sABORT_ON_WASM_EXCEPTIONS ;
 # Two webcpp::crypto modules of one page (review I1; ruling R5): the post-js
 # loads a second instance of the program, a module of its own, while the
 # first one instantiates.

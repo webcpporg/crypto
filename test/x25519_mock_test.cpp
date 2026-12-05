@@ -149,7 +149,7 @@ void all_zero_refused() {
 
 void other_result_kept() {
     auto const key = made_keypair();
-    test::x25519_stand_in_control = {.fill = 0x5a, .error = {}};
+    test::x25519_stand_in_control = {.fill = 0x5a, .error = {}, .public_key_error = {}};
     auto const shared = key.agree(peer_key());
     BOOST_TEST(shared.has_value());
     if (shared) {
@@ -160,7 +160,11 @@ void other_result_kept() {
 
 void engine_error_passed_on() {
     auto const key = made_keypair();
-    test::x25519_stand_in_control = {.fill = 0, .error = crypto::error::backend_failure};
+    test::x25519_stand_in_control = {
+        .fill = 0,
+        .error = crypto::error::backend_failure,
+        .public_key_error = {},
+    };
     auto const shared = key.agree(peer_key());
     BOOST_TEST(!shared.has_value());
     if (!shared) {
@@ -176,7 +180,11 @@ void engine_error_passed_on() {
 
 void export_error_passed_on() {
     auto const key = made_keypair();
-    test::x25519_stand_in_control = {.fill = 0, .error = crypto::error::backend_failure};
+    test::x25519_stand_in_control = {
+        .fill = 0,
+        .error = crypto::error::backend_failure,
+        .public_key_error = {},
+    };
     auto const secret_key = key.secret();
     BOOST_TEST(!secret_key.has_value());
     if (!secret_key) {
@@ -203,8 +211,6 @@ void export_error_passed_on() {
     test::x25519_stand_in_control = {};
 }
 
-}  // namespace
-
 /** from_secret passes on the engine's public_key error after a successful import. */
 void public_key_error_passed_on() {
     test::x25519_stand_in_control = {};
@@ -214,6 +220,8 @@ void public_key_error_passed_on() {
     BOOST_TEST(!made.has_value() && made.error() == crypto::error::backend_failure);
     test::x25519_stand_in_control = {};
 }
+
+}  // namespace
 
 int main() {
     all_zero_refused();

@@ -713,6 +713,12 @@ The fix: Name `+crypto::public_key_encryption::box+`, `+box_xchacha20poly1305+` 
 
 The fix: Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
 
+|`+kept_async_engine_imports+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so async_from_secret is not available on it; make a key with async_generate.+`
+
+The fix: Make the key pair with `+async_generate+` on a backend that keeps its keys (`+crypto::imports_secret_keys_v+` is false); no secret key enters it, whatever its engine has.
+
 |`+keypair_decode_resource_composition+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: a key pair decodes with a memory resource from formats::raw, formats::pkcs8 or formats::pem(formats::pkcs8)+`
@@ -2631,6 +2637,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+iv_size_removed+`
 |the compile
 |Name nonce_size, max_nonce_size and error::invalid_nonce_size: crypto spells its names out.
+
+|`+kept_async_engine_imports+`
+|the compile
+|Make the key pair with `+async_generate+` on a backend that keeps its keys (`+crypto::imports_secret_keys_v+` is false); no secret key enters it, whatever its engine has.
 
 |`+keypair_decode_resource_composition+`
 |the compile

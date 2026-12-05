@@ -166,7 +166,7 @@ namespace detail {
 
 /**
  * The operations of a backend that completes by itself: part B specialises it for
- * `backends::browser`, and the tests for their opaque backend (`test/backends/opaque.hpp`).
+ * `backends::browser`, and the tests' opaque backend (`test/backends/opaque.hpp`) does too.
  * Declared only: no synchronous backend reaches it.
  *
  * Each asynchronous function whose backend satisfies @ref asynchronous_backend_v calls one static
@@ -608,14 +608,14 @@ auto initiate_from_secret(Executor const& completion_executor,
         constexpr bool imports =
             detail::backend::async_import_secret<async_engine<backend>, Keypair, Executor,
                                                  CompletionToken>;
-        static_assert(imports || imports_secret_keys_v<backend>,
+        static_assert(imports_secret_keys_v<backend>,
                       "webcpp::crypto: this backend keeps its keys: no secret key enters it "
                       "(crypto::imports_secret_keys_v is false), so async_from_secret is not "
                       "available on it; make a key with async_generate.");
-        static_assert(imports || !imports_secret_keys_v<backend>,
+        static_assert(!imports_secret_keys_v<backend> || imports,
                       "webcpp::crypto: this backend completes by itself, and its engine has no "
                       "async_import_secret: async_from_secret is not available on it.");
-        if constexpr (imports) {
+        if constexpr (imports_secret_keys_v<backend> && imports) {
             return async_engine<backend>::template from_secret<Keypair>(
                 completion_executor, secret_bytes, std::forward<CompletionToken>(completion_token));
         } else {
@@ -717,7 +717,10 @@ template <class Keypair, class Executor, class Scheme, class Input, class Comple
 auto initiate_sign(Executor const& completion_executor, Keypair const& key_pair,
                    Scheme signing_scheme, Input const& signing_input,
                    CompletionToken&& completion_token) {
-    if constexpr (!can_sign<Keypair, Scheme, Input>) {
+    // The scheme and the input as `can_sign` checks them; a digest on a backend without the
+    // curve's digest form is the synchronous `sign`'s to refuse, by its own message.
+    if constexpr (!signs_with_v<Keypair, Scheme> ||
+                  !input_valid_v<Scheme, Input, typename key_backend<Keypair>::type>) {
         refuse_async_sign<Keypair, Scheme, Input>();
     } else {
         using backend = Keypair::backend_type;

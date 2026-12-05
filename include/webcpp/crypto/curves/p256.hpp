@@ -1259,6 +1259,30 @@ inline constexpr bool
         true;
 
 /**
+ * A P-256 key pair signs a digest where its backend's engine has the digest form,
+ * `capabilities::p256_ecdsa_signing`, as `sign` of `signing_schemes::prehashed` asks it.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool
+    signs_digest_v<curves::p256::basic_keypair<Backend>, signing_schemes::ecdsa_sha256_t> =
+        !specialized_engine_v<p_curve_engine<families::p256, Backend>> ||
+        backend::p256_ecdsa_signing<p_curve_engine<families::p256, Backend>>;
+
+/**
+ * A P-256 public key verifies a digest where its backend's engine has the digest form,
+ * `capabilities::p256_ecdsa_verifying`, as `verify` of `signing_schemes::prehashed` asks it.
+ *
+ * @tparam Backend The public key's backend.
+ */
+template <class Backend>
+inline constexpr bool
+    verifies_digest_v<curves::p256::basic_public_key<Backend>, signing_schemes::ecdsa_sha256_t> =
+        !specialized_engine_v<p_curve_engine<families::p256, Backend>> ||
+        backend::p256_ecdsa_verifying<p_curve_engine<families::p256, Backend>>;
+
+/**
  * A P-256 key pair's signature under ECDSA over SHA-256, `curves::p256::ecdsa_signature`.
  *
  * @tparam Backend The key's backend.

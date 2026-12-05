@@ -140,6 +140,7 @@ build-project opaque_async_synchronous ;
 build-project opaque_keys_kept ;
 build-project opaque_async_from_secret ;
 build-project opaque_async_engine_missing ;
+build-project kept_async_engine_imports ;
 build-project p256_prehashed_message_only ;
 build-project p256_operation_named ;
 build-project secp256k1_other_backend_first ;

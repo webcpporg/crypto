@@ -10,8 +10,8 @@
 // and the policy is checked before the engine (backend-concepts design D9, review 3.2's I1). The
 // calls ask the predicate by which supports_v counts a message signed on either form, which the
 // static_asserts below check of the helpers; the stand-in is outside the table, so supports_v
-// itself is not asked. Prehashed input refuses on such a backend: message test
-// p256_prehashed_message_only.
+// itself is not asked. Prehashed input refuses on such a backend (message test
+// p256_prehashed_message_only), and can_sign and can_verify say so.
 
 #include "backends/message_only.hpp"
 
@@ -43,6 +43,21 @@ static_assert(crypto::detail::backend::p256_ecdsa_message_verifying<engine> &&
               !crypto::detail::backend::p256_ecdsa_verifying<engine>);
 static_assert(crypto::detail::p256_signing_checked<engine, false>() &&
               crypto::detail::p256_verifying_checked<engine, false>());
+
+// can_sign and can_verify agree with sign and verify (final review M4): a message, yes; a digest,
+// which needs the digest form the backend lacks, no, as sign and verify refuse it.
+using message_view = std::span<std::uint8_t const>;
+using digest_marker = crypto::signing_schemes::prehashed<32>;
+static_assert(
+    crypto::can_sign<p256_keypair, crypto::signing_schemes::ecdsa_sha256_t, message_view>);
+static_assert(
+    !crypto::can_sign<p256_keypair, crypto::signing_schemes::ecdsa_sha256_t, digest_marker>);
+static_assert(crypto::can_verify<
+              crypto::signing_schemes::ecdsa_sha256_t, crypto::verification_policies::low_s_only_t,
+              crypto::curves::p256::ecdsa_signature, message_view, p256_public_key>);
+static_assert(!crypto::can_verify<
+              crypto::signing_schemes::ecdsa_sha256_t, crypto::verification_policies::low_s_only_t,
+              crypto::curves::p256::ecdsa_signature, digest_marker, p256_public_key>);
 
 /** A message whose SHA-256 is 32 bytes, so a signature of the digest would carry 32 in r. */
 constexpr std::array<std::uint8_t, 5> message{'h', 'e', 'l', 'l', 'o'};

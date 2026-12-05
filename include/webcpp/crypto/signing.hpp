@@ -560,6 +560,31 @@ template <class PublicKey, class Scheme>
 inline constexpr bool verifies_with_v = false;
 
 /**
+ * Whether the key pair `Keypair` signs a digest given as `signing_schemes::prehashed` with
+ * `Scheme`, where its curve signs with the scheme: true, unless the curve's header says its
+ * backend's engine lacks the digest form (P-256's on a backend with the message form alone).
+ *
+ * A curve's header specialises it, as `signs_with_v`.
+ *
+ * @tparam Keypair A key pair's type, without its reference and qualifiers.
+ * @tparam Scheme A scheme tag.
+ */
+template <class Keypair, class Scheme>
+inline constexpr bool signs_digest_v = true;
+
+/**
+ * Whether the public key `PublicKey` verifies a digest given as `signing_schemes::prehashed` with
+ * `Scheme`, as `signs_digest_v` asks the key pair.
+ *
+ * A curve's header specialises it, as `verifies_with_v`.
+ *
+ * @tparam PublicKey A curve's public key type, without its reference and qualifiers.
+ * @tparam Scheme A scheme tag.
+ */
+template <class PublicKey, class Scheme>
+inline constexpr bool verifies_digest_v = true;
+
+/**
  * The backend of a key type, `void` for a byte key; each curve specialises it for its own, in
  * its header, which is included before the trait is used on its keys.
  *
@@ -1035,7 +1060,8 @@ constexpr void refuse_missing_policy() noexcept {
 
 /**
  * Whether the key pair `Keypair` signs `Input` with `Scheme`: when its curve has the scheme and
- * the input is a message, or a marker of the scheme's digest size on a backend that signs one.
+ * the input is a message, or a marker of the scheme's digest size on a backend that signs one
+ * (for P-256, one with `capabilities::p256_ecdsa_signing`).
  *
  * @tparam Keypair A key pair's type.
  * @tparam Scheme A scheme tag.
@@ -1045,14 +1071,17 @@ template <class Keypair, class Scheme, class Input>
 concept can_sign =
     detail::signs_with_v<std::remove_cvref_t<Keypair>, Scheme> &&
     detail::input_valid_v<Scheme, std::remove_cvref_t<Input>,
-                          typename detail::key_backend<std::remove_cvref_t<Keypair>>::type>;
+                          typename detail::key_backend<std::remove_cvref_t<Keypair>>::type> &&
+    (!detail::is_prehashed_v<std::remove_cvref_t<Input>> ||
+     detail::signs_digest_v<std::remove_cvref_t<Keypair>, Scheme>);
 
 /**
  * Whether `crypto::verify` checks a signature of the type `Signature` and of `Scheme` over `Input`
  * against `PublicKey` under `Policy`: when the key's curve has the scheme, the scheme accepts the
  * policy on that key (design D9), the signature is the type of the key's curve and scheme
  * (`curves::p256::ecdsa_signature` for a P-256 key, ...), and the input is a message, or a marker
- * of the scheme's digest size on a backend that verifies one.
+ * of the scheme's digest size on a backend that verifies one (for P-256, one with
+ * `capabilities::p256_ecdsa_verifying`).
  *
  * @tparam Scheme A scheme tag.
  * @tparam Policy A verification policy's type.
@@ -1068,7 +1097,9 @@ concept can_verify =
     std::is_same_v<std::remove_cvref_t<Signature>,
                    detail::signature_of_t<std::remove_cvref_t<PublicKey>, Scheme>> &&
     detail::input_valid_v<Scheme, std::remove_cvref_t<Input>,
-                          typename detail::key_backend<std::remove_cvref_t<PublicKey>>::type>;
+                          typename detail::key_backend<std::remove_cvref_t<PublicKey>>::type> &&
+    (!detail::is_prehashed_v<std::remove_cvref_t<Input>> ||
+     detail::verifies_digest_v<std::remove_cvref_t<PublicKey>, Scheme>);
 
 /**
  * Stops the build: no curve verifies a signature of `Scheme` against this public key.

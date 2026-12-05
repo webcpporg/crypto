@@ -763,11 +763,13 @@ auto async_from_secret(Executor const& completion_executor,
  * offered: any other type stops the build (design D6).
  *
  * @tparam Cipher A `secret_key_encryption::aead::cipher` (`ciphers::gcm<BlockCipher>`,
- * ChaCha20-Poly1305 and its forms), a `unauthenticated_encryption::stream_cipher`
- * (`ciphers::basic_chacha20`; one without the member `async_from_key` has its synchronous
- * `from_key` run when the operation is initiated, its result posted to `completion_executor`) or a
- * `secret_key_encryption::basic_secretbox`, on any backend that has it; a crypto_box is made by
- * `from_keys`, synchronously.
+ * ChaCha20-Poly1305 and its forms) or a `secret_key_encryption::basic_secretbox`, with the member
+ * `async_from_key`, or a `unauthenticated_encryption::stream_cipher` (`ciphers::basic_chacha20`),
+ * on any backend that has it. A stream cipher without the member has its synchronous `from_key`
+ * run when the operation is initiated, its result posted to `completion_executor`: its error
+ * completion needs an empty cipher, made by a `noexcept` default constructor, public or private
+ * with `detail::async_access` a friend; without one, as for an AEAD or a secret box without the
+ * member, the build stops. A crypto_box is made by `from_keys`, synchronously.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
  * @tparam CompletionToken Any completion token for the signature `completion_token` states.
  * @param completion_executor The executor the completion is posted to.
@@ -803,6 +805,17 @@ auto async_from_key(Executor const& completion_executor, std::span<std::uint8_t 
                          }) {
         return Cipher::async_from_key(completion_executor, key_bytes,
                                       std::forward<CompletionToken>(completion_token));
+    } else if constexpr (!unauthenticated_encryption::stream_cipher<Cipher>) {
+        static_assert(detail::refused_v<Cipher>,
+                      "webcpp::crypto: async_from_key runs the synchronous from_key of a stream "
+                      "cipher alone: an AEAD or a secret box without the member async_from_key "
+                      "cannot be made asynchronously.");
+    } else if constexpr (!detail::async_access::makes_empty_v<Cipher>) {
+        static_assert(
+            detail::refused_v<Cipher>,
+            "webcpp::crypto: async_from_key posts a stream cipher's synchronous from_key, whose "
+            "error completion gives an empty cipher: give the type a noexcept default "
+            "constructor, public or private with webcpp::crypto::detail::async_access a friend.");
     } else {
         // A stream cipher without the member: its synchronous from_key, posted.
         return detail::complete_by_post(
@@ -1070,9 +1083,10 @@ namespace unauthenticated_encryption {
  * zeroes it, as `apply_keystream` does.
  *
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
- * @tparam Cipher A `stream_cipher`; one without the member `async_apply_keystream` has its
- * synchronous `apply_keystream` run when the operation is initiated, its result posted to
- * `completion_executor`.
+ * @tparam Cipher A `stream_cipher`, which the signature requires; one without the member
+ * `async_apply_keystream` has its synchronous `apply_keystream` run when the operation is
+ * initiated, its result posted to `completion_executor`. The completion carries no value, so the
+ * fallback needs nothing beyond the concept.
  * @tparam CompletionToken Any completion token for the signature `completion_token` states.
  * @param completion_executor The executor the completion is posted to.
  * @param keyed_cipher The keyed object.

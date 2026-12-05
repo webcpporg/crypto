@@ -115,6 +115,12 @@ The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such a
 
 The fix: Give `+single_use_key_authentication::async_authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
 
+|`+async_from_key_aead_without_member+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: async_from_key runs the synchronous from_key of a stream cipher alone: an AEAD or a secret box without the member async_from_key cannot be made asynchronously.+`
+
+The fix: Give the AEAD or the secret box a static member `+async_from_key+`, as crypto's have, or call its synchronous `+from_key+`: only a stream cipher's `+from_key+` is run and posted by the free `+async_from_key+` itself.
+
 |`+async_from_key_chacha20_asynchronous_backend+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
@@ -132,6 +138,12 @@ The fix: Give `+async_from_key+` an AEAD, a stream cipher or a secret box; make 
 |`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for the secret box's `+async_from_key+`: WebCrypto has no secret box.
+
+|`+async_from_key_stream_cipher_without_empty+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: async_from_key posts a stream cipher's synchronous from_key, whose error completion gives an empty cipher: give the type a noexcept default constructor, public or private with webcpp::crypto::detail::async_access a friend.+`
+
+The fix: Give the stream cipher a `+noexcept+` default constructor that makes an empty object (public, or private with `+webcpp::crypto::detail::async_access+` a friend), or a static member `+async_from_key+`: the free form's error completion gives the empty cipher.
 
 |`+async_from_key_xchacha+`
 |native, wasip2, wasip3
@@ -2094,6 +2106,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Give `+single_use_key_authentication::async_authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
 
+|`+async_from_key_aead_without_member+`
+|the compile
+|Give the AEAD or the secret box a static member `+async_from_key+`, as crypto's have, or call its synchronous `+from_key+`: only a stream cipher's `+from_key+` is run and posted by the free `+async_from_key+` itself.
+
 |`+async_from_key_chacha20_async_bk+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for `+async_from_key+`: WebCrypto has no ChaCha20, so no form of the raw stream cipher runs on the browser's backend.
@@ -2105,6 +2121,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+async_from_key_secretbox_async_backend+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for the secret box's `+async_from_key+`: WebCrypto has no secret box.
+
+|`+async_from_key_stream_cipher_no_empty+`
+|the compile
+|Give the stream cipher a `+noexcept+` default constructor that makes an empty object (public, or private with `+webcpp::crypto::detail::async_access+` a friend), or a static member `+async_from_key+`: the free form's error completion gives the empty cipher.
 
 |`+async_from_key_xchacha+`
 |the compile

@@ -67,7 +67,7 @@ import re
 import sys
 import textwrap
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Callable, Dict, List, Optional, Tuple
 
 HERE = Path(__file__).resolve().parent
 DOC = HERE.parent
@@ -2070,16 +2070,48 @@ def class_body(text: str, name: str) -> str:
     return text[found.end():]
 
 
+# A line that opens or closes a namespace, at the start of the line as clang-format writes it.
+NAMESPACE_LINE = re.compile(r'^(?:namespace ([\w:]+) \{|\}  // namespace ([\w:]+))$', re.M)
+
+
+def namespace_at(text: str) -> Callable[[int], str]:
+    """The namespace that holds each offset of a header's text, under webcpp::crypto: '' for
+    webcpp::crypto itself, 'single_use_key_authentication' for a namespace in it."""
+    opened: List[Tuple[int, str]] = []
+    stack: List[str] = []
+    for line in NAMESPACE_LINE.finditer(text):
+        if line.group(1):
+            stack.append(line.group(1))
+        elif stack:
+            stack.pop()
+        opened.append((line.end(), '::'.join(stack)))
+
+    def at(offset: int) -> str:
+        held = ''
+        for end, name in opened:
+            if end > offset:
+                break
+            held = name
+        if held == ROOT_NAMESPACE:
+            return ''
+        return held[len(ROOT_NAMESPACE) + 2:] if held.startswith(f'{ROOT_NAMESPACE}::') else held
+    return at
+
+
 def declared_brief(library: Path, operation: Data, function: str) -> str:
     """The first sentence of the Doc Comment of a function an operation names, read from the
     operation's headers: the description llms.txt gives it. A function written `class::name` is
-    read in that class's body alone, for a name that another class of the header declares first.
-    A function the operation's `function_headers` map to a header is read in that header instead
-    of the operation's. A function the operation's `overloads` name is read in the first
-    declaration that holds the text they give it, for a name another family's overload declares
-    first; a function written `name(text)`, beside `name`, is read in the first declaration that
-    holds text, so that each of a member's overloads has a line of its own. A function no header
-    declares is a fault."""
+    read in that class's body alone, for a name that another class of the header declares first;
+    one written `namespace::name`, where no class of that name is defined, is read in that
+    namespace's own declarations alone (`crypto::name` in webcpp::crypto's, its nested namespaces
+    left out), for a free function that another namespace of the header also declares. A plain
+    name that free functions of two namespaces declare is a fault, which names them: the first
+    is not necessarily the function meant. A function the operation's `function_headers` map to
+    a header is read in that header instead of the operation's. A function the operation's
+    `overloads` name is read in the first declaration that holds the text they give it, for a
+    name another family's overload declares first; a function written `name(text)`, beside
+    `name`, is read in the first declaration that holds text, so that each of a member's
+    overloads has a line of its own. A function no header declares is a fault."""
     listed = function
     overload = operation.get('overloads', {}).get(function)
     if function.endswith(')') and '(' in function:
@@ -2093,17 +2125,29 @@ def declared_brief(library: Path, operation: Data, function: str) -> str:
     # the signature template, names it in `function_headers`.
     headers = operation.get('function_headers', {}).get(
         listed, operation.get('function_headers', {}).get(function, operation['header']))
+    found_in: List[Tuple[str, str]] = []
     for header in HEADER.findall(headers):
         text = (library / 'include' / header).read_text(encoding='utf-8')
+        in_namespace: Optional[str] = None
         if scope:
-            text = class_body(text, scope)
+            body = class_body(text, scope)
+            if body:
+                text = body
+            else:
+                in_namespace = '' if scope == 'crypto' else scope
+        namespace = namespace_at(text)
         for comment in DOC_COMMENT.finditer(text):
             rest = text[comment.end():]
             declaration = rest[:rest.find('{') if '{' in rest else len(rest)]
             declaration = declaration.split(';', 1)[0]
             declaration = '\n'.join(line.split('//', 1)[0] for line in declaration.splitlines())
             free = not declaration.lstrip('\n').startswith(' ')
-            if operation.get('free') and not free and not scope:
+            unscoped = not scope or in_namespace is not None
+            if (operation.get('free') or in_namespace is not None) and not free and unscoped:
+                continue
+            held = namespace(comment.start())
+            if in_namespace is not None and held != in_namespace and \
+                    not held.endswith(f'::{in_namespace}'):
                 continue
             if overload is not None and overload not in declaration:
                 continue
@@ -2113,7 +2157,15 @@ def declared_brief(library: Path, operation: Data, function: str) -> str:
                 words = ' '.join(line.strip().lstrip('*').strip()
                                  for line in comment.group(1).splitlines()).strip()
                 words = LINE_REFERENCE.sub('', words.replace('@ref ', ''))
-                return re.split(r'(?<=\.)\s', words, maxsplit=1)[0]
+                found_in.append((held, re.split(r'(?<=\.)\s', words, maxsplit=1)[0]))
+    if found_in:
+        namespaces = list(dict.fromkeys(held for held, _ in found_in))
+        if not scope and operation.get('free') and len(namespaces) > 1:
+            named = ', '.join(held or 'crypto' for held in namespaces)
+            raise Fault(f'crypto.json names {listed} of {operation["id"]}, which free functions of '
+                        f'the namespaces {named} declare: write it namespace::{name}, '
+                        f'crypto::{name} for webcpp::crypto\'s own')
+        return found_in[0][1]
     held = f' with {overload} in its declaration' if overload is not None else ''
     raise Fault(f'crypto.json names {listed} of {operation["id"]}, which no Doc Comment of '
                 f'{operation["header"]} declares{held}')

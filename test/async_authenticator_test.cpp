@@ -166,7 +166,11 @@ void callback_case(asio::io_context& context) {
     single_use_key_authentication::async_verify<Authenticator>(
         executor, std::span(answer.key).first(31), answer.message, std::span(answer.tag).first(15),
         keep_verdict(verdicts[7]));
+    // Nothing completes inline, an error included: each completion is posted.
     for (auto const& done : tags) {
+        BOOST_TEST_EQ(done.calls, 0);
+    }
+    for (auto const& done : verdicts) {
         BOOST_TEST_EQ(done.calls, 0);
     }
     run(context);

@@ -269,6 +269,12 @@ The fix: As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` un
 
 The fix: As `+async_verify_wrong_key+`: naming the backend does not add a scheme; call `+crypto::verify+` for `+crypto::signing_schemes::schnorr+` and secp256k1's keys.
 
+|`+async_verify_not_a_single_use_key_authenticator+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: single_use_key_authentication::async_verify takes a single-use key authenticator (authenticators::poly1305); a reusable key's MAC is webcpp::hash::async_hmac (HMAC).+`
+
+The fix: Give `+single_use_key_authentication::async_verify+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
+
 |`+async_verify_p256_bytes_signature+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: verify: a P-256 key verifies a curves::p256::ecdsa_signature: make one from 64 bytes with curves::p256::ecdsa_signature::from_bytes.+`
@@ -2205,6 +2211,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+async_verify_named_backend+`
 |the compile
 |As `+async_verify_wrong_key+`: naming the backend does not add a scheme; call `+crypto::verify+` for `+crypto::signing_schemes::schnorr+` and secp256k1's keys.
+
+|`+async_verify_not_an_authenticator+`
+|the compile
+|Give `+single_use_key_authentication::async_verify+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
 
 |`+async_verify_p256_bytes_signature+`
 |the compile

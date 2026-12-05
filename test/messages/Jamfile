@@ -76,6 +76,7 @@ build-project verify_poly1305_asynchronous_backend ;
 build-project async_authenticate_asynchronous_backend ;
 build-project async_verify_asynchronous_backend ;
 build-project async_authenticate_not_a_single_use_key_authenticator ;
+build-project async_verify_not_a_single_use_key_authenticator ;
 build-project ed25519_unknown_policy ;
 build-project equal_header_removed ;
 build-project equal_removed ;

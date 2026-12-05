@@ -260,7 +260,7 @@
         {
             "id": "async_gcm",
             "free": true,
-            "functions": ["async_from_key", "async_seal", "async_open"],
+            "functions": ["async_from_key", "secret_key_encryption::aead::async_seal", "secret_key_encryption::aead::async_open"],
             "namespace": "root",
             "api": "async_from_key, secret_key_encryption::aead::async_seal, secret_key_encryption::aead::async_open",
             "header": "<webcpp/crypto/async.hpp>",
@@ -290,7 +290,7 @@
         {
             "id": "async_ed25519",
             "free": true,
-            "functions": ["async_from_secret", "async_generate", "async_sign", "async_verify"],
+            "functions": ["async_from_secret", "async_generate", "async_sign", "crypto::async_verify"],
             "namespace": "root",
             "api": "async_from_secret, async_generate, async_sign, async_verify",
             "header": "<webcpp/crypto/async.hpp>",
@@ -685,7 +685,7 @@
         {
             "id": "async_single_use_key_authenticator",
             "free": true,
-            "functions": ["async_authenticate", "async_verify"],
+            "functions": ["single_use_key_authentication::async_authenticate", "single_use_key_authentication::async_verify"],
             "namespace": "single_use_key_authentication",
             "api": "single_use_key_authentication::async_authenticate, single_use_key_authentication::async_verify",
             "header": "<webcpp/crypto/async.hpp>",
@@ -1568,6 +1568,7 @@
         "async_authenticate_asynchronous_backend": "As `authenticate_asynchronous_backend`: name a native backend, such as `backends::sodium`, for Poly1305's `async_authenticate`, static or free.",
         "async_verify_asynchronous_backend": "As `authenticate_asynchronous_backend`: name a native backend, such as `backends::sodium`, for Poly1305's `async_verify`, static or free.",
         "async_authenticate_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::async_authenticate` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by `webcpp::hash`'s HMAC, asynchronously by `webcpp::hash::async_hmac`.",
+        "async_verify_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::async_verify` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by `webcpp::hash`'s HMAC, asynchronously by `webcpp::hash::async_hmac`.",
         "x25519_constructions_other_backend": "Name a backend that has X25519 as well, as libsodium, the default of crypto_kx, the boxes and the sealed box on every target: each takes an X25519 key pair of its own backend.",
         "box_not_a_family": "Name `families::box_xsalsa20poly1305` or `families::box_xchacha20poly1305`, or use `public_key_encryption::box` or `public_key_encryption::box_xchacha20poly1305`.",
         "aead_not_a_family": "Name one of the three ChaCha20-Poly1305 families; AES-GCM is `ciphers::gcm`, as in `aes256_gcm`, and a secret box `secret_key_encryption::basic_secretbox`, as in `secret_key_encryption::secretbox<>`.",

@@ -11,7 +11,8 @@
 // a 64-bit counter's; its asynchronous free forms, crypto::async_from_key and
 // unauthenticated_encryption::async_apply_keystream, run it too: through the stand-in's members
 // made with detail::complete_by_post where it has them, and over its synchronous from_key and
-// apply_keystream, posted, where it has none. No backend is linked.
+// apply_keystream, posted, where it has none, a private noexcept default constructor that
+// befriends detail::async_access giving the error completion's empty object. No backend is linked.
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -32,6 +33,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <type_traits>
 #include <utility>
 
 namespace crypto = webcpp::crypto;
@@ -156,6 +158,68 @@ private:
     std::array<std::uint8_t, key_size> key_{};
 };
 
+/** No friend of the stand-in below: makes_empty_v finds its constructor out of reach. */
+struct nobody {};
+
+/**
+ * The stand-in without the asynchronous members, with a private `noexcept` default constructor
+ * that `Friend` reaches: through `crypto::detail::async_access`, the free `async_from_key` posts
+ * its synchronous `from_key` and gives the empty object on an error.
+ *
+ * @tparam Friend The class befriended.
+ */
+template <class Friend>
+class private_empty_stream_cipher {
+    friend Friend;
+    using inner_type = stand_in_stream_cipher<false>;
+
+public:
+    /** The key's size. */
+    static constexpr std::size_t key_size = inner_type::key_size;
+    /** The nonce's size. */
+    static constexpr std::size_t nonce_size = inner_type::nonce_size;
+    /** The block's size. */
+    static constexpr std::size_t block_size = inner_type::block_size;
+    /** The block counter: the inner stand-in's. */
+    using counter_type = inner_type::counter_type;
+
+    /**
+     * Keys a stand-in.
+     *
+     * @param key_bytes The key, `key_size` bytes.
+     * @return The keyed object, or `invalid_key_size`.
+     */
+    [[nodiscard]] static boost::system::result<private_empty_stream_cipher> from_key(
+        std::span<std::uint8_t const> key_bytes) noexcept {
+        auto inner = inner_type::from_key(key_bytes);
+        if (!inner) {
+            return inner.error();
+        }
+        private_empty_stream_cipher made;
+        made.inner_ = *inner;
+        return made;
+    }
+
+    /**
+     * XORs the inner stand-in's keystream into `data_bytes`.
+     *
+     * @param nonce_bytes The nonce, `nonce_size` bytes.
+     * @param data_bytes The data.
+     * @param initial_counter The first block's counter.
+     * @return Nothing, or `invalid_nonce_size`, or `counter_overflow`.
+     */
+    [[nodiscard]] boost::system::result<void> apply_keystream(
+        std::span<std::uint8_t const> nonce_bytes, std::span<std::uint8_t> data_bytes,
+        counter_type initial_counter) noexcept {
+        return inner_.apply_keystream(nonce_bytes, data_bytes, initial_counter);
+    }
+
+private:
+    private_empty_stream_cipher() noexcept = default;
+
+    inner_type inner_;
+};
+
 }  // namespace
 }  // namespace webcpp::test
 
@@ -165,6 +229,11 @@ namespace {
 using stand_in = webcpp::test::stand_in_stream_cipher<true>;
 /** The stand-in without them, which the free forms run over its synchronous members. */
 using bare_stand_in = webcpp::test::stand_in_stream_cipher<false>;
+
+/** The stand-in whose private default constructor `crypto::detail::async_access` reaches. */
+using befriended_stand_in = webcpp::test::private_empty_stream_cipher<crypto::detail::async_access>;
+/** The same stand-in, its private default constructor reached by no class of crypto's. */
+using unfriended_stand_in = webcpp::test::private_empty_stream_cipher<webcpp::test::nobody>;
 
 /** Whether `Cipher` has the members `async_from_key` and `async_apply_keystream`. */
 template <class Cipher>
@@ -178,6 +247,12 @@ concept has_async_members = requires(Cipher& cipher, webcpp::asio::io_context& c
 
 static_assert(unauthenticated_encryption::stream_cipher<stand_in>);
 static_assert(unauthenticated_encryption::stream_cipher<bare_stand_in>);
+static_assert(unauthenticated_encryption::stream_cipher<befriended_stand_in>);
+// The fallback's empty object: a private noexcept default constructor counts through friendship
+// alone, so the free async_from_key posts the befriended stand-in and refuses the other.
+static_assert(crypto::detail::async_access::makes_empty_v<befriended_stand_in>);
+static_assert(!crypto::detail::async_access::makes_empty_v<unfriended_stand_in>);
+static_assert(!std::is_default_constructible_v<befriended_stand_in>);
 static_assert(has_async_members<stand_in>);
 static_assert(!has_async_members<bare_stand_in>);
 static_assert(requires(stand_in& cipher, std::array<std::uint8_t, 8> const& nonce,
@@ -304,5 +379,6 @@ int main() {
     stand_in_runs();
     stand_in_runs_asynchronously<stand_in>();
     stand_in_runs_asynchronously<bare_stand_in>();
+    stand_in_runs_asynchronously<befriended_stand_in>();
     return webcpp::test::exit_status(boost::report_errors());
 }

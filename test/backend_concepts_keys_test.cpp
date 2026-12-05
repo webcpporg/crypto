@@ -643,6 +643,36 @@ static_assert(backend::p256_ecdsa_message_signing<message_p256_engine> &&
               backend::p256_ecdsa_message_verifying<message_p256_engine>);
 static_assert(!backend::p256_ecdsa_signing<message_p256_engine> &&
               !backend::p256_ecdsa_verifying<message_p256_engine>);
+// The forms differ by name, not by shape: an engine whose `sign` and `verify` take a view of any
+// length satisfies the digest concepts (a 32-byte digest converts to it) and never the message
+// ones, which only `sign_message` and `verify_message` satisfy.
+
+/** An engine whose digest-form `sign` and `verify` take a view of any length. */
+struct dynamic_digest_p256_engine {
+    using state = state_type;
+
+    static void move(state_type& /*target_state*/, state_type& /*source_state*/) noexcept {}
+
+    static void reset(state_type& /*engine_state*/) noexcept {}
+
+    static result_void sign(state_type const& /*engine_state*/, const_bytes /*digest_bytes*/,
+                            backend_stand_in::fixed_output<
+                                backend::p256_signature_size> /*signature_output*/) noexcept {
+        return {};
+    }
+
+    static bool verify(
+        backend_stand_in::fixed_input<backend::p256_point_size> /*point_bytes*/,
+        const_bytes /*digest_bytes*/,
+        backend_stand_in::fixed_input<backend::p256_signature_size> /*signature_bytes*/) noexcept {
+        return true;
+    }
+};
+
+static_assert(backend::p256_ecdsa_signing<dynamic_digest_p256_engine> &&
+              backend::p256_ecdsa_verifying<dynamic_digest_p256_engine>);
+static_assert(!backend::p256_ecdsa_message_signing<dynamic_digest_p256_engine> &&
+              !backend::p256_ecdsa_message_verifying<dynamic_digest_p256_engine>);
 #ifdef WEBCPP_CRYPTO_HAS_BEARSSL
 static_assert(!backend::p256_ecdsa_message_signing<bearssl_p256> &&
               !backend::p256_ecdsa_message_verifying<bearssl_p256>);

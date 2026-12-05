@@ -203,8 +203,9 @@ namespace detail {
  * the free function that calls it) before it calls the engine.
  * These shapes are the asynchronous capability concepts of `detail/backend/asynchronous.hpp`
  * (`async_import_secret`, `async_import_key`, `async_generate`, `async_seal`, `async_open`,
- * `async_sign`, `async_verify`, `async_agree`); there is no asynchronous export, since a backend
- * that completes by itself keeps its keys (the browser backend's owner decision 6).
+ * `async_sign`, `async_verify`, `async_agree`); there is no asynchronous export: a backend that
+ * completes by itself keeps every key non-extractable, so its keys never leave it and there is no
+ * export to give.
  *
  * @tparam Backend `backends::browser`.
  */

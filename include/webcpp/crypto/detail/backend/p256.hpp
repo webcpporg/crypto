@@ -81,7 +81,12 @@ concept p256_ecdsa_verifying =
  * `sign_message(state, message, signature)`: ECDSA with SHA-256 over the message itself, the
  * signature r || s. The form of a backend that hashes inside and takes no digest, as WebCrypto's
  * ECDSA does (the browser backend's synchronous `sign`); a backend has this form, the digest one
- * (@ref p256_ecdsa_signing) or both, and P-256 signs on it when it has either.
+ * (@ref p256_ecdsa_signing) or both. A message is signed on either form; a prehashed digest only on
+ * the digest form, which a message-only backend refuses.
+ *
+ * The two forms differ by name on purpose: a 32-byte digest view converts to a view of any length,
+ * so an engine's `sign` that took a message would also satisfy the digest concept were the names
+ * the same. `sign` is always the digest form, `sign_message` always the message form.
  */
 template <class Engine>
 concept p256_ecdsa_message_signing =

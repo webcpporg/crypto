@@ -32,6 +32,8 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/ciphers/aes.hpp crypto/ciphers/gcm.hpp crypto/random_device.hpp
   crypto/detail/bytes.hpp
   crypto/detail/engines.hpp crypto/detail/entropy.hpp crypto/detail/limits.hpp
+  crypto/detail/backend/common.hpp crypto/detail/backend/symmetric.hpp
+  crypto/detail/backend/boxes.hpp
   crypto/detail/windows.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
@@ -1181,3 +1183,18 @@ webcpp.compile doc_sign : ../../../tools/test/fixtures/crypto_jamfiles/sign/sign
 webcpp.compile doc_sign_small
   : ../../../tools/test/fixtures/crypto_jamfiles/sign_small/sign.cpp
   : <library>/third_party//secp256k1 <webcpp-secp256k1-tables>small ;
+
+# The symmetric and box capability concepts of detail::backend (backend-concepts
+# design D4): every engine the table lists for the AES block cipher, GCM, the
+# AEADs, the secret boxes, the stream cipher, the authenticator, crypto_box,
+# the sealed box and crypto_kx satisfies its concept, on every backend the
+# target builds; a stand-in that lacks one operation, or gives it another
+# result or no noexcept, satisfies none.
+crypto-run backend_concepts_symmetric : backend_concepts_symmetric_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//ctaes
+    <library>/third_party//sodium <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run backend_concepts_symmetric_emscripten : backend_concepts_symmetric_test.cpp
+  : <library>/third_party//bearssl <library>/third_party//ctaes
+    <library>/third_party//sodium
+  : emscripten ;

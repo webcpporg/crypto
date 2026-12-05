@@ -155,8 +155,8 @@ inline constexpr std::size_t entropy_piece = 256;
 }
 
 /**
- * The system's entropy as an entropy source (`backend::entropy_source`, design D4): what
- * `random_device` draws from, and what a backend's own generation would draw from.
+ * The system's entropy as an entropy source (`backend::entropy_source`, design D4): what the
+ * library's generator draws from, and what a backend's own generation would draw from.
  */
 struct system_entropy {
     /**

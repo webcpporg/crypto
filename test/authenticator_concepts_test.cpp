@@ -52,6 +52,7 @@ static_assert(!single_use_key_authentication::single_use_key_authenticator<
               crypto::ciphers::gcm<crypto::ciphers::aes256<check>>>);
 static_assert(!single_use_key_authentication::single_use_key_authenticator<
               crypto::secret_key_encryption::secretbox<check>>);
+// HMAC-SHA-256 as webcpp::hash names it: the reusable key's MAC that the refusal points to.
 static_assert(!single_use_key_authentication::single_use_key_authenticator<
               hash::macs::hmac<hash::digests::sha2_256>>);
 static_assert(!crypto::unauthenticated_encryption::stream_cipher<poly1305>);

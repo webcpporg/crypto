@@ -1180,6 +1180,12 @@ void cover_single_use_key_authenticator(std::string const& family, std::string c
                     single_use_key_authentication::verify<Authenticator>(key, message, mismatching)
                         .error() == webcpp::crypto::error::authentication_failed);
             });
+    covered(
+        family + " single_use_key_authentication::verify with a short tag" + on,
+        "single_use_key_authentication::verify", [&] {
+            BOOST_TEST(single_use_key_authentication::verify<Authenticator>(key, message, short_tag)
+                           .error() == webcpp::crypto::error::invalid_tag_size);
+        });
 }
 
 }  // namespace webcpp::test

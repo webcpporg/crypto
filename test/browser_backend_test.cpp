@@ -1,0 +1,305 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+// backends::browser before any algorithm (design D1, D3, D6, D8, D9): its tag and its traits, and
+// the test's own operation `echo` (test/support/browser.hpp), started through webcrypto.js's
+// settle, through both waits: the synchronous wait on main's stack, and async_settle on an
+// io_context. Each gives the value, backend_failure for a rejection and for a synchronous throw
+// (every C++ frame unwound normally), errc::not_supported without crypto.subtle; async_settle
+// completes never inline, and a cancellation of each type completes at once with operation_aborted
+// and the empty value, its envelope dropped when the promise settles. A key of the table is deleted
+// by its reset; a moved-from key is invalid_state. With pthreads: a key used on another thread is
+// key_on_another_thread, and a type-erased executor over a thread_pool is refused with
+// errc::invalid_argument, posted.
+
+#include <webcpp/crypto/backends/browser.hpp>
+
+#include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/browser/envelope.hpp>
+#include <webcpp/crypto/detail/browser/suspension.hpp>
+#include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/supports.hpp>
+
+#include <webcpp/asio/bind_cancellation_slot.hpp>
+#include <webcpp/asio/cancellation_signal.hpp>
+#include <webcpp/asio/cancellation_type.hpp>
+#include <webcpp/asio/error.hpp>
+#include <webcpp/asio/io_context.hpp>
+#include <webcpp/asio/post.hpp>
+#include <webcpp/asio/steady_timer.hpp>
+
+#ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
+#include <webcpp/asio/any_io_executor.hpp>
+#include <webcpp/asio/executor_work_guard.hpp>
+#include <webcpp/asio/thread_pool.hpp>
+
+#include <atomic>
+#include <latch>
+#include <thread>
+#endif
+
+#include <boost/core/lightweight_test.hpp>
+#include <boost/system/errc.hpp>
+#include <boost/system/error_code.hpp>
+#include <boost/system/result.hpp>
+
+#include <webcpp/test/exit_status.hpp>
+
+#include "support/browser.hpp"
+
+#include <array>
+#include <chrono>
+#include <cstdint>
+#include <type_traits>
+
+namespace asio = webcpp::asio;
+namespace crypto = webcpp::crypto;
+namespace settled = webcpp::crypto::detail::browser;
+namespace browser = webcpp::test::crypto::browser;
+
+namespace {
+
+/** The echo's value from its envelope: its four bytes, little-endian, or the mapped error. */
+boost::system::result<void> finish_echo(settled::envelope const& envelope, std::uint32_t& value) {
+    if (!envelope.ok()) {
+        return settled::map_error(settled::operation_kind::sign, envelope.error_name());
+    }
+    std::array<std::uint8_t, 4> bytes{};
+    if (envelope.copy_bytes(bytes) != bytes.size()) {
+        return crypto::error::backend_failure;
+    }
+    value = static_cast<std::uint32_t>(bytes[0]) | (static_cast<std::uint32_t>(bytes[1]) << 8U) |
+            (static_cast<std::uint32_t>(bytes[2]) << 16U) |
+            (static_cast<std::uint32_t>(bytes[3]) << 24U);
+    return {};
+}
+
+/** The synchronous form of the echo: the one implementation, waited for on the stack. */
+boost::system::result<std::uint32_t> echo_now(int value, browser::echo_mode mode) {
+    if (auto const allowed = settled::require_suspension(); !allowed) {
+        return allowed.error();
+    }
+    settled::envelope const envelope(settled::wait(browser::echo(value, mode)));
+    std::uint32_t result = 0;
+    if (auto const finished = finish_echo(envelope, result); !finished) {
+        return finished.error();
+    }
+    return result;
+}
+
+/** Counts its destructions: a frame unwound normally runs it. */
+struct counted {
+    explicit counted(int& count) noexcept : destroyed(&count) {}
+
+    ~counted() { ++*destroyed; }
+
+    counted(counted const&) = delete;
+    counted& operator=(counted const&) = delete;
+    counted(counted&&) = delete;
+    counted& operator=(counted&&) = delete;
+
+private:
+    int* destroyed;
+};
+
+/** A frame with a local whose destructor counts, around the synchronous echo. */
+boost::system::result<std::uint32_t> echo_in_frame(int value, browser::echo_mode mode,
+                                                   int& destroyed) {
+    counted const local(destroyed);
+    return echo_now(value, mode);
+}
+
+/** The tables empty: no key, no pending promise, no envelope, no abandoned envelope. */
+void check_tables_empty() {
+    BOOST_TEST_EQ(browser::held(browser::table::keys), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::envelopes), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
+}
+
+/** The tag, its name, and the trait every header reads. */
+void tag() {
+    static_assert(crypto::backends::browser::name == "browser");
+    static_assert(crypto::detail::asynchronous_backend_v<crypto::backends::browser>);
+    // Secret keys enter WebCrypto (from_secret, the private decodes) and never leave it.
+    static_assert(!crypto::exports_secret_keys_v<crypto::backends::browser>);
+    static_assert(crypto::imports_secret_keys_v<crypto::backends::browser>);
+    BOOST_TEST_EQ(crypto::backends::browser::name, "browser");
+}
+
+/** The synchronous wait: the value, a rejection, a synchronous throw, no crypto.subtle. */
+void synchronous_wait() {
+    auto const fulfilled = echo_now(0x01020304, browser::echo_mode::fulfil);
+    BOOST_TEST(fulfilled.has_value());
+    BOOST_TEST_EQ(fulfilled.has_value() ? *fulfilled : 0U, 0x01020304U);
+
+    int destroyed = 0;
+    auto const rejected = echo_in_frame(1, browser::echo_mode::reject, destroyed);
+    BOOST_TEST(rejected.error() == crypto::error::backend_failure);
+    BOOST_TEST_EQ(destroyed, 1);
+    auto const thrown = echo_in_frame(1, browser::echo_mode::throw_now, destroyed);
+    BOOST_TEST(thrown.error() == crypto::error::backend_failure);
+    BOOST_TEST_EQ(destroyed, 2);
+
+    browser::hide_subtle(true);
+    auto const missing = echo_now(1, browser::echo_mode::subtle);
+    browser::hide_subtle(false);
+    BOOST_TEST(missing.error() == boost::system::errc::not_supported);
+    // SHA-256 of one zero byte, 6e340b9c..., its first four bytes read little-endian.
+    auto const present = echo_now(1, browser::echo_mode::subtle);
+    BOOST_TEST(present.has_value());
+    BOOST_TEST_EQ(present.has_value() ? *present : 0U, 0x9c0b346eU);
+    check_tables_empty();
+}
+
+/** What an asynchronous echo completed with. */
+struct completion {
+    int calls = 0;
+    bool after_initiation = false;
+    boost::system::error_code code;
+    std::uint32_t value = 0;
+};
+
+/** Starts the asynchronous echo on context's executor; `initiated` is set once the call returned.
+ */
+template <class Token>
+void start_echo(asio::io_context& context, int value, browser::echo_mode mode, completion& seen,
+                bool const& initiated, Token token) {
+    settled::async_settle<std::uint32_t>(
+        context.get_executor(), [value, mode] { return browser::echo(value, mode, 20); },
+        finish_echo,
+        asio::bind_cancellation_slot(
+            token, [&seen, &initiated](boost::system::error_code code, std::uint32_t result) {
+                ++seen.calls;
+                seen.after_initiation = initiated;
+                seen.code = code;
+                seen.value = result;
+            }));
+}
+
+/** async_settle: the value, a rejection, a throw, never inline, every cancellation type. */
+void asynchronous_wait() {
+    asio::io_context context;
+    asio::cancellation_signal unused;
+    std::array<completion, 3> seen{};
+    bool initiated = false;
+    start_echo(context, 77, browser::echo_mode::fulfil, seen[0], initiated, unused.slot());
+    start_echo(context, 1, browser::echo_mode::reject, seen[1], initiated, unused.slot());
+    start_echo(context, 1, browser::echo_mode::throw_now, seen[2], initiated, unused.slot());
+    initiated = true;
+    context.run();  // lint-run: the test's event loop, which returns when every echo completed
+    for (auto const& each : seen) {
+        BOOST_TEST_EQ(each.calls, 1);
+        BOOST_TEST(each.after_initiation);
+    }
+    BOOST_TEST(!seen[0].code);
+    BOOST_TEST_EQ(seen[0].value, 77U);
+    BOOST_TEST(seen[1].code == crypto::error::backend_failure);
+    BOOST_TEST_EQ(seen[1].value, 0U);
+    BOOST_TEST(seen[2].code == crypto::error::backend_failure);
+    BOOST_TEST_EQ(seen[2].value, 0U);
+    check_tables_empty();
+
+    for (auto const type : {asio::cancellation_type::terminal, asio::cancellation_type::partial,
+                            asio::cancellation_type::total}) {
+        asio::io_context cancelled;
+        asio::cancellation_signal signal;
+        completion aborted;
+        bool started = false;
+        start_echo(cancelled, 5, browser::echo_mode::fulfil, aborted, started, signal.slot());
+        started = true;
+        signal.emit(type);
+        // The echo's promise settles 20 ms later; a timer keeps the loop until it has, so that its
+        // abandoned envelope is dropped before the tables are read.
+        asio::steady_timer after(cancelled, std::chrono::milliseconds(60));
+        after.async_wait([](boost::system::error_code const&) {});
+        cancelled.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(aborted.calls, 1);
+        BOOST_TEST(aborted.code == asio::error::operation_aborted);
+        BOOST_TEST_EQ(aborted.value, 0U);
+        check_tables_empty();
+    }
+}
+
+/** A key of the table: deleted by its reset; a state without a key is invalid_state. */
+void key_table() {
+    auto key = settled::adopt_key(browser::keep_key());
+    BOOST_TEST_NE(key.handle, 0U);
+    BOOST_TEST_EQ(browser::held(browser::table::keys), 1);
+    BOOST_TEST(settled::require_key(key).has_value());
+    settled::reset_key(key);
+    BOOST_TEST_EQ(key.handle, 0U);
+    BOOST_TEST_EQ(browser::held(browser::table::keys), 0);
+    BOOST_TEST(settled::require_key(key).error() == crypto::error::invalid_state);
+}
+
+#ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
+/** A key used on another thread than the one that made it; it is still usable at home. */
+void key_on_another_thread() {
+    auto key = settled::adopt_key(browser::keep_key());
+    boost::system::error_code seen_there;
+    std::thread other([&] {
+        auto const there = settled::require_key(key);
+        seen_there = there ? boost::system::error_code{} : there.error();
+    });
+    other.join();
+    BOOST_TEST(seen_there == crypto::error::key_on_another_thread);
+    BOOST_TEST(settled::require_key(key).has_value());
+    settled::reset_key(key);
+    BOOST_TEST_EQ(browser::held(browser::table::keys), 0);
+}
+
+/**
+ A type-erased executor over another context than an io_context (an any_io_executor over a
+ thread_pool's executor): refused at run time, posted to that executor, no promise started.
+ (A main_thread_context's executor is of the older model, which no type-erased executor of the
+ standard model holds: it is refused at compile time, the message test
+ browser_async_main_thread_context.)
+*/
+void erased_pool_executor() {
+    // The pool's one thread waits at the gate until the call has returned, so that the refusal,
+    // queued behind, cannot run before it.
+    asio::thread_pool pool(1);
+    std::latch gate(1);
+    asio::post(pool, [&gate] { gate.wait(); });
+    asio::any_io_executor const erased = pool.get_executor();
+    completion seen;
+    std::atomic<bool> initiated{false};
+    std::atomic<bool> done{false};
+    settled::async_settle<std::uint32_t>(
+        erased, [] { return browser::echo(1, browser::echo_mode::fulfil, 1); }, finish_echo,
+        [&](boost::system::error_code code, std::uint32_t result) {
+            ++seen.calls;
+            seen.after_initiation = initiated.load();
+            seen.code = code;
+            seen.value = result;
+            done = true;
+        });
+    initiated = true;
+    gate.count_down();
+    pool.join();
+    BOOST_TEST(done.load());
+    BOOST_TEST_EQ(seen.calls, 1);
+    BOOST_TEST(seen.after_initiation);
+    BOOST_TEST(seen.code == boost::system::errc::invalid_argument);
+    BOOST_TEST_EQ(seen.value, 0U);
+    BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
+}
+#endif
+
+}  // namespace
+
+int main() {
+    tag();
+    synchronous_wait();
+    asynchronous_wait();
+    key_table();
+#ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
+    key_on_another_thread();
+    erased_pool_executor();
+#endif
+    return webcpp::test::exit_status(boost::report_errors());
+}

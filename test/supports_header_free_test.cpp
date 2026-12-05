@@ -18,7 +18,7 @@
 
 #if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP) || defined(WEBCPP_CRYPTO_BACKENDS_OPENSSL_HPP) || \
     defined(WEBCPP_CRYPTO_BACKENDS_CTAES_HPP) || defined(WEBCPP_CRYPTO_BACKENDS_SECP256K1_HPP) || \
-    defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP)
+    defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP) || defined(WEBCPP_CRYPTO_BACKENDS_BROWSER_HPP)
 #error "supports.hpp or aes256_gcm.hpp includes a backend's header"
 #endif
 

@@ -261,6 +261,12 @@ struct secp256k1;
 /** libsodium 1.0.22, built from its sources by `/third_party//sodium`. */
 struct sodium;  // NOLINT(bugprone-forward-declaration-namespace)
 /**
+ The browser's WebCrypto (`crypto.subtle`) on Emscripten, by `/webcpp/crypto//browser`: its keys
+ are non-extractable `CryptoKey` objects, and it completes by itself
+ (`detail::asynchronous_backend_v`). Defined by `<webcpp/crypto/backends/browser.hpp>`.
+*/
+struct browser;
+/**
  The default backend of whichever family takes it: a name only, of no library, which each family
  resolves to its own default on the target (`default_backend_t<Family>`).
 

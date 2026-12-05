@@ -6,20 +6,126 @@
 
 // webcpp::crypto's JavaScript library on Emscripten (--js-library): the functions C++ calls for
 // backends::browser (design D3). Every function C++ calls returns a value and never throws (ruling
-// R2); a WebCrypto operation is a promise that always fulfils, with an envelope {ok, value, name}.
+// R2); a WebCrypto operation is a promise that always fulfils, with an envelope
+// {ok, bytes, key, name}. Each thread of a program with pthreads is a realm of its own, with its own
+// tables: a handle names an entry of the realm that made it, which C++ checks (design D6).
 
 addToLibrary({
-    // The tables C++ names by handle: the pending promises a wait takes, and the envelopes a wait
-    // returns. A handle is never 0, so that 0 can mean "none".
+    // The tables C++ names by handle: the keys (CryptoKey objects), the pending promises a wait
+    // takes, the envelopes a wait gives and the envelopes a cancelled wait abandoned. A handle is
+    // counted from 1, never 0, and never reused while the module lives.
     $webcppCrypto: {
         next: 1,
-        promises: new Map(),
+        keys: new Map(),
+        pending: new Map(),
         envelopes: new Map(),
-        // Registers a promise that never rejects and returns its handle.
-        track(promise) {
+        abandoned: new Set(),
+        // The runtime's SubtleCrypto, or a throw whose name the envelope maps to no_subtle.
+        subtle() {
+            const subtle = globalThis.crypto && globalThis.crypto.subtle;
+            if (!subtle) {
+                const missing = new Error('this runtime has no crypto.subtle');
+                missing.name = 'webcpp.NoSubtle';
+                throw missing;
+            }
+            return subtle;
+        },
+        // Copies `size` bytes of WebAssembly memory at `pointer` into a fresh Uint8Array, so that
+        // neither a memory growth nor a later change of the caller's bytes affects the operation.
+        copy(pointer, size) {
+            return HEAPU8.slice(pointer, pointer + size);
+        },
+        // Stores a key and returns its handle.
+        keep(key) {
             const handle = this.next++;
-            this.promises.set(handle, promise);
+            this.keys.set(handle, key);
             return handle;
+        },
+        // An operation's result as an envelope: a CryptoKey is kept and named by its handle; an
+        // object {key, bytes} gives both; bytes (an ArrayBuffer or a view) are copied; a boolean
+        // (a verification) is one byte.
+        envelope(result) {
+            const settled = { ok: true, bytes: null, key: 0, name: '' };
+            if (typeof CryptoKey !== 'undefined' && result instanceof CryptoKey) {
+                settled.key = this.keep(result);
+            } else if (typeof result === 'boolean') {
+                settled.bytes = new Uint8Array([result ? 1 : 0]);
+            } else if (result instanceof ArrayBuffer) {
+                settled.bytes = new Uint8Array(result);
+            } else if (ArrayBuffer.isView(result)) {
+                settled.bytes = new Uint8Array(result.buffer, result.byteOffset, result.byteLength);
+            } else if (result && typeof result === 'object') {
+                if (result.key) {
+                    settled.key = this.keep(result.key);
+                }
+                if (result.bytes) {
+                    settled.bytes = new Uint8Array(result.bytes);
+                }
+            }
+            return settled;
+        },
+        // Starts `operation`, a function that returns WebCrypto's promise, and returns the handle
+        // of a promise that always fulfils with an envelope; a synchronous throw of the operation
+        // becomes a failed envelope too. Every Uint8Array of `wipe` (a secret's copy) is zeroed
+        // when the operation settles.
+        settle(operation, wipe) {
+            const handle = this.next++;
+            let started;
+            try {
+                started = Promise.resolve(operation());
+            } catch (thrown) {
+                started = Promise.reject(thrown);
+            }
+            const settled = started.then(
+                (result) => this.envelope(result),
+                (thrown) => ({
+                    ok: false,
+                    bytes: null,
+                    key: 0,
+                    name: (thrown && typeof thrown.name === 'string') ? thrown.name : '',
+                })).finally(() => {
+                    for (const secret of wipe || []) {
+                        secret.fill(0);
+                    }
+                });
+            this.pending.set(handle, settled);
+            return handle;
+        },
+        // Stores the envelope of `handle`, unless its wait was cancelled: then it is dropped, its
+        // bytes zeroed and its key deleted.
+        store(handle, settled) {
+            if (this.abandoned.delete(handle)) {
+                this.drop(settled);
+                return;
+            }
+            this.envelopes.set(handle, settled);
+        },
+        // Zeroes an envelope's bytes, which may be a secret (a plaintext, a shared secret).
+        drop(settled) {
+            if (settled.bytes) {
+                settled.bytes.fill(0);
+            }
+            if (settled.key !== 0) {
+                this.keys.delete(settled.key);
+            }
+        },
+        // The failed envelope of a handle the table does not hold.
+        missing() {
+            return { ok: false, bytes: null, key: 0, name: 'InvalidStateError' };
+        },
+        // The value of dom_error for an envelope's name.
+        error(settled) {
+            if (settled.ok) {
+                return 0;
+            }
+            switch (settled.name) {
+                case 'OperationError': return 1;
+                case 'NotSupportedError': return 2;
+                case 'DataError': return 3;
+                case 'InvalidAccessError': return 4;
+                case 'webcpp.NoSubtle': return 6;
+                default: return 5;
+            }
         },
     },
 
@@ -65,12 +171,76 @@ addToLibrary({
     webcpp_crypto_wait__deps: ['$webcppCrypto'],
     webcpp_crypto_wait__async: 'auto',
     webcpp_crypto_wait: async (promise_handle) => {
-        const promise = webcppCrypto.promises.get(promise_handle);
-        webcppCrypto.promises.delete(promise_handle);
-        const envelope = promise === undefined
-            ? { ok: false, value: undefined, name: 'InvalidStateError' }
-            : await promise;
-        webcppCrypto.envelopes.set(promise_handle, envelope);
+        const promise = webcppCrypto.pending.get(promise_handle);
+        webcppCrypto.pending.delete(promise_handle);
+        const settled = promise === undefined ? webcppCrypto.missing() : await promise;
+        webcppCrypto.store(promise_handle, settled);
         return promise_handle;
+    },
+
+    // The asynchronous wait's promise (design D9): takes the pending promise promise_handle out
+    // of the table and returns, as an embind handle for browser::async_await, a promise that
+    // stores its envelope under the same handle and fulfils with the handle.
+    webcpp_crypto_promise_value__deps: ['$webcppCrypto', '$Emval'],
+    webcpp_crypto_promise_value: (promise_handle) => {
+        const promise = webcppCrypto.pending.get(promise_handle);
+        webcppCrypto.pending.delete(promise_handle);
+        const settling = (promise === undefined ? Promise.resolve(webcppCrypto.missing()) : promise)
+            .then((settled) => {
+                webcppCrypto.store(promise_handle, settled);
+                return promise_handle;
+            });
+        return Emval.toHandle(settling);
+    },
+
+    // The envelope's fields, read by envelope.hpp.
+    webcpp_crypto_envelope_ok__deps: ['$webcppCrypto'],
+    webcpp_crypto_envelope_ok: (handle) => {
+        const settled = webcppCrypto.envelopes.get(handle);
+        return settled !== undefined && settled.ok ? 1 : 0;
+    },
+    webcpp_crypto_envelope_error__deps: ['$webcppCrypto'],
+    webcpp_crypto_envelope_error: (handle) =>
+        webcppCrypto.error(webcppCrypto.envelopes.get(handle) || webcppCrypto.missing()),
+    webcpp_crypto_envelope_copy__deps: ['$webcppCrypto'],
+    webcpp_crypto_envelope_copy: (handle, output, capacity) => {
+        const settled = webcppCrypto.envelopes.get(handle);
+        if (settled === undefined || !settled.bytes) {
+            return 0;
+        }
+        const count = Math.min(capacity, settled.bytes.length);
+        HEAPU8.set(settled.bytes.subarray(0, count), output);
+        return count;
+    },
+    // The key an import or a generation made: the envelope gives it up, so that releasing the
+    // envelope leaves it in the table.
+    webcpp_crypto_envelope_key__deps: ['$webcppCrypto'],
+    webcpp_crypto_envelope_key: (handle) => {
+        const settled = webcppCrypto.envelopes.get(handle);
+        if (settled === undefined) {
+            return 0;
+        }
+        const key = settled.key;
+        settled.key = 0;
+        return key;
+    },
+    // Releases an envelope, its bytes zeroed and a key it still holds deleted; for a handle whose
+    // promise has not settled (a cancelled wait), marks it abandoned.
+    webcpp_crypto_envelope_release__deps: ['$webcppCrypto'],
+    webcpp_crypto_envelope_release: (handle) => {
+        const settled = webcppCrypto.envelopes.get(handle);
+        if (settled === undefined) {
+            webcppCrypto.abandoned.add(handle);
+            return;
+        }
+        webcppCrypto.envelopes.delete(handle);
+        webcppCrypto.drop(settled);
+    },
+
+    // Deletes a key of the table (a key pair's or a cipher's reset): an operation in flight keeps
+    // its CryptoKey in its own closure.
+    webcpp_crypto_key_delete__deps: ['$webcppCrypto'],
+    webcpp_crypto_key_delete: (handle) => {
+        webcppCrypto.keys.delete(handle);
     },
 });

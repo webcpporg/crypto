@@ -265,3 +265,4 @@ build-project hpke_receiving_sender_keypair ;
 build-project hpke_seal_export_only ;
 build-project hpke_sending_sender_public_key ;
 build-project hpke_span_as_pre_shared_key ;
+build-project browser_off_emscripten ;

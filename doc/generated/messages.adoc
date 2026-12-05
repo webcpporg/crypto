@@ -337,6 +337,24 @@ The fix: The secret boxes', the boxes' and the sealed boxes' default is libsodiu
 
 The fix: Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20poly1305+`, or use `+public_key_encryption::box+` or `+public_key_encryption::box_xchacha20poly1305+`.
 
+|`+browser_async_main_thread_context+`
+|emscripten
+|`+webcpp::crypto: the browser's asynchronous calls need an io_context's executor: WebCrypto's promise settles on the JavaScript event loop, which an io_context run on the calling thread returns to; pass that io_context's executor, not a main_thread_context's or a thread_pool's.+`
+
+The fix: Pass the executor of the `+io_context+` run on the calling thread: WebCrypto's promise settles on the JavaScript event loop, which that `+io_context+`'s run returns to; a `+main_thread_context+`'s executor cannot await it.
+
+|`+browser_not_linked+`
+|emscripten
+|`+webcpp::crypto: the backend browser is used and not linked. In the program's Jamfile, add /webcpp/crypto//browser beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BROWSER=1 and link with --js-library src/browser/webcrypto.js, --pre-js src/browser/suspension.js and -lembind)+`
+
+The fix: Add `+/webcpp/crypto//browser+` to the program's Jamfile beside `+/webcpp/crypto//crypto+`: it links crypto's JavaScript and defines what the header checks.
+
+|`+browser_off_emscripten+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: backends::browser is WebCrypto in a browser or node, on Emscripten only; on this target use the family's default backend+`
+
+The fix: Use `+backends::browser+` on Emscripten only; on another target name the family's default backend, or another backend the target has.
+
 |`+chacha20_capability_missing+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: this backend has ChaCha20 but not crypto::capabilities::chacha20: the stream cipher is not available on it.+`
@@ -2357,6 +2375,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+box_not_a_family+`
 |the compile
 |Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20poly1305+`, or use `+public_key_encryption::box+` or `+public_key_encryption::box_xchacha20poly1305+`.
+
+|`+browser_off_emscripten+`
+|the compile
+|Use `+backends::browser+` on Emscripten only; on another target name the family's default backend, or another backend the target has.
 
 |`+canary_ctaes_missing+`
 |the link

@@ -46,6 +46,13 @@
 |not measured yet
 |not measured yet
 
+|the browser's WebCrypto
+|the runtime's: WebCrypto states no constant-time property, and webcpp's lane measures none of its operations
+|not measured yet
+|not measured yet
+|not measured yet
+|not measured yet
+
 |the system's generator
 |not applicable: it reads the system's generator
 |not measured yet

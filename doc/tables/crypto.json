@@ -218,6 +218,20 @@
                 "programs": ["sign", "box", "box2", "box7", "box8", "box_easy", "box_easy2", "box_seal", "secretbox", "secretbox2", "secretbox7", "secretbox8", "secretbox_easy", "secretbox_easy2", "xchacha20", "aead_chacha20poly1305", "aead_chacha20poly13052", "aead_xchacha20poly1305", "kx", "scalarmult", "ed25519_convert", "codecs"]
             }
         },
+        "browser": {
+            "title": "the browser's WebCrypto",
+            "library": "the browser's or node's Web Cryptography API (`crypto.subtle`), reached on Emscripten through crypto's JavaScript library (src/browser/webcrypto.js); nothing is built",
+            "licence": "the runtime's",
+            "header": "<webcpp/crypto/backends/browser.hpp>",
+            "jamfile": "/webcpp/crypto//browser",
+            "targets": ["emscripten"],
+            "exports_secret_keys": false,
+            "own_api": "`crypto.subtle`, through `emscripten::val` and crypto's JavaScript library",
+            "allocation": "each operation copies its inputs into JavaScript memory and its result back; its keys are `CryptoKey` objects of the runtime, outside the program's memory",
+            "constant_time": "the runtime's: WebCrypto states no constant-time property, and webcpp's lane measures none of its operations",
+            "constant_time_sources": [],
+            "without_b2": "link with --js-library src/browser/webcrypto.js and --pre-js src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY"
+        },
         "system": {
             "title": "the system's generator",
             "jamfile": "/webcpp/crypto//crypto",
@@ -1830,6 +1844,9 @@
         "agree_asynchronous_backend": "Call `async_agree` on a backend that completes by itself: its synchronous forms cannot wait for it.",
         "x25519_asynchronous_backend": "Call `async_from_secret`, `async_generate` or `async_agree` on a backend that completes by itself: an X25519 key pair's synchronous forms cannot wait for it.",
         "opaque_async_synchronous": "Call `async_generate`, `async_sign` or `async_agree` on a backend that completes by itself: a P-256 or X25519 key pair's synchronous forms cannot wait for it.",
+        "browser_off_emscripten": "Use `backends::browser` on Emscripten only; on another target name the family's default backend, or another backend the target has.",
+        "browser_not_linked": "Add `/webcpp/crypto//browser` to the program's Jamfile beside `/webcpp/crypto//crypto`: it links crypto's JavaScript and defines what the header checks.",
+        "browser_async_main_thread_context": "Pass the executor of the `io_context` run on the calling thread: WebCrypto's promise settles on the JavaScript event loop, which that `io_context`'s run returns to; a `main_thread_context`'s executor cannot await it.",
         "opaque_keys_kept": "Make the key pair with `generate` on a backend that keeps its keys, which no secret key enters or leaves, and keep the key pair itself: `crypto::imports_secret_keys_v` and `crypto::exports_secret_keys_v` name the backends that take and give secret bytes, through `from_secret`, `secret()` and a key pair's private formats.",
         "opaque_async_from_secret": "Make the key pair with `async_generate` on a backend that keeps its keys: no secret key enters it, so it has no `async_from_secret`; `crypto::imports_secret_keys_v` names the backends that take one.",
         "opaque_async_engine_missing": "Name, for the operation, a backend that completes by itself and whose engine has its asynchronous form, or a synchronous backend, which every `async_*` function takes; when `crypto::supports_v` says the backend has the operation, the error is a defect of the backend, not of the program: report it.",

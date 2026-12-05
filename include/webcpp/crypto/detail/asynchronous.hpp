@@ -12,8 +12,9 @@
 namespace webcpp::crypto::detail {
 
 /**
- * Whether `Backend` completes by itself, asynchronously: no backend yet; part B's
- * `backends::browser` alone will, through `async.hpp`'s `async_engine`.
+ * Whether `Backend` completes by itself, asynchronously: `backends::browser` alone of the shipped
+ * backends, through `async.hpp`'s `async_engine`, specialised below beside the tag `config.hpp`
+ * declares, so that every header that reads it sees it without the browser's header.
  *
  * Every synchronous form of an operation on such a backend stops the build with a message that
  * names its `async_` form (design D9), but for the constructions WebCrypto lacks, which name a
@@ -24,6 +25,10 @@ namespace webcpp::crypto::detail {
  */
 template <class Backend>
 inline constexpr bool asynchronous_backend_v = false;
+
+/** The browser's WebCrypto completes by itself (design D1). */
+template <>
+inline constexpr bool asynchronous_backend_v<backends::browser> = true;
 
 /**
  * Stops the build: a construction WebCrypto lacks (ChaCha20-Poly1305 and its forms, the secret

@@ -20,8 +20,10 @@
  `ciphers::chacha20_poly1305<backends::bearssl>`, or, for the original ChaCha20-Poly1305,
  XChaCha20-Poly1305 and the secret boxes, which libsodium alone has, links libsodium.
 
- It leaves out `<webcpp/crypto/async.hpp>`, the asynchronous family, which brings webcpp::asio
- (`<library>/webcpp/asio//asio`): a program includes it by itself.
+ It leaves out `<webcpp/crypto/async.hpp>`, the asynchronous family, and
+ `<webcpp/crypto/backends/browser.hpp>`, the browser's WebCrypto on Emscripten, both of which bring
+ webcpp::asio (`<library>/webcpp/asio//asio`, which `/webcpp/crypto//browser` names): a program
+ includes them by itself.
 */
 #ifndef WEBCPP_CRYPTO_HPP
 #define WEBCPP_CRYPTO_HPP

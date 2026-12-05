@@ -50,6 +50,9 @@
 #ifdef WEBCPP_CRYPTO_HAS_SODIUM
 #include <webcpp/crypto/backends/sodium.hpp>
 #endif
+#ifdef WEBCPP_CRYPTO_HAS_BROWSER
+#include <webcpp/crypto/backends/browser.hpp>
+#endif
 
 #include "support/capabilities.hpp"
 
@@ -1486,6 +1489,11 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::sodium>);
+// AES-GCM on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::browser>);
 // AES block cipher on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::bearssl>);
@@ -1543,6 +1551,11 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, ba
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::sodium>);
+// AES block cipher on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::browser>);
 // secp256k1 on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::bearssl>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::bearssl>);
@@ -1670,6 +1683,21 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_rec
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::sodium>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::sodium>);
+// secp256k1 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::browser>);
 // Ed25519 on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::bearssl>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::bearssl>);
@@ -1761,6 +1789,17 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519ph, bac
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::sodium>);
 #endif
+// Ed25519 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::browser>);
 // X25519 on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::bearssl>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::bearssl>);
@@ -1816,6 +1855,13 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_agreeme
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::sodium>);
 #endif
+// X25519 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::browser>);
 // crypto_kx on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::bearssl>);
@@ -1839,6 +1885,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::kx, backends::
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::sodium>);
 #endif
+// crypto_kx on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::browser>);
 // ChaCha20-Poly1305 on bearssl: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::bearssl>);
@@ -1878,6 +1927,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20_poly1
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::sodium>);
 #endif
+// ChaCha20-Poly1305 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::browser>);
 // original ChaCha20-Poly1305 on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::bearssl>);
@@ -1901,6 +1953,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20_poly1
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::sodium>);
 #endif
+// original ChaCha20-Poly1305 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::browser>);
 // XChaCha20-Poly1305 on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::bearssl>);
@@ -1924,6 +1979,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::xchacha20_poly
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::sodium>);
 #endif
+// XChaCha20-Poly1305 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::browser>);
 // ChaCha20 on bearssl: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::bearssl>);
@@ -1963,6 +2021,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20, back
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::sodium>);
 #endif
+// ChaCha20 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::browser>);
 // Poly1305 on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::bearssl>);
@@ -1994,6 +2055,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::poly1305, back
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::sodium>);
 #endif
+// Poly1305 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::browser>);
 // XSalsa20-Poly1305 secret box on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::bearssl>);
@@ -2017,6 +2081,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::secretbox_xsal
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::sodium>);
 #endif
+// XSalsa20-Poly1305 secret box on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::browser>);
 // XChaCha20-Poly1305 secret box on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::bearssl>);
@@ -2040,6 +2107,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::secretbox_xcha
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::sodium>);
 #endif
+// XChaCha20-Poly1305 secret box on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::browser>);
 // X25519-XSalsa20-Poly1305 box on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::bearssl>);
@@ -2063,6 +2133,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::box_xsalsa20po
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::sodium>);
 #endif
+// X25519-XSalsa20-Poly1305 box on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::browser>);
 // X25519-XChaCha20-Poly1305 box on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::bearssl>);
@@ -2086,6 +2159,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::box_xchacha20p
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::sodium>);
 #endif
+// X25519-XChaCha20-Poly1305 box on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::browser>);
 // X25519-XSalsa20-Poly1305 sealed box on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::bearssl>);
@@ -2109,6 +2185,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::sealed_box, ba
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::sodium>);
 #endif
+// X25519-XSalsa20-Poly1305 sealed box on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::browser>);
 // ElligatorSwift on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::bearssl>);
@@ -2132,6 +2211,9 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ell
 // ElligatorSwift on sodium: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::sodium>);
+// ElligatorSwift on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::browser>);
 // MuSig2 on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::bearssl>);
@@ -2155,6 +2237,9 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_mus
 // MuSig2 on sodium: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::sodium>);
+// MuSig2 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::browser>);
 // BIP 352 silent payments on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::bearssl>);
@@ -2178,6 +2263,9 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_sil
 // BIP 352 silent payments on sodium: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::sodium>);
+// BIP 352 silent payments on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::browser>);
 // P-256 on bearssl: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::p256, families::p256>, backends::bearssl>);
@@ -2279,6 +2367,19 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_me
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::sodium>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::sodium>);
+// P-256 on browser: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::browser>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::browser>);
+static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::browser>);
 static_assert(crypto::exports_secret_keys_v<backends::bearssl>);
 static_assert(crypto::imports_secret_keys_v<backends::bearssl>);
 static_assert(crypto::exports_secret_keys_v<backends::openssl>);
@@ -2289,6 +2390,8 @@ static_assert(crypto::exports_secret_keys_v<backends::secp256k1>);
 static_assert(crypto::imports_secret_keys_v<backends::secp256k1>);
 static_assert(crypto::exports_secret_keys_v<backends::sodium>);
 static_assert(crypto::imports_secret_keys_v<backends::sodium>);
+static_assert(!crypto::exports_secret_keys_v<backends::browser>);
+static_assert(crypto::imports_secret_keys_v<backends::browser>);
 // clang-format on
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity): one check per cell

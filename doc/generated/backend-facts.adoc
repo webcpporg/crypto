@@ -36,6 +36,11 @@
 |`+<webcpp/crypto/backends/sodium.hpp>+`
 |native, wasip2, wasip3, emscripten
 
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|
+
 |the system's generator
 |`+/webcpp/crypto//crypto+`
 |`+<webcpp/crypto/random_device.hpp>+`
@@ -82,6 +87,12 @@ The library behind each, and what it costs a program:
 |ISC
 |`+<sodium.h>+`, all of it
 |none: libsodium's operations allocate nothing on the heap, password hashing and its guarded allocator apart, which crypto does not call (link:https://doc.libsodium.org/internals#branches[libsodium's documentation, internals: branches]); a box, a key pair and an AEAD hold their keys inside the object
+
+|the browser's WebCrypto
+|the browser's or node's Web Cryptography API (`+crypto.subtle+`), reached on Emscripten through crypto's JavaScript library (src/browser/webcrypto.js); nothing is built
+|the runtime's
+|`+crypto.subtle+`, through `+emscripten::val+` and crypto's JavaScript library
+|each operation copies its inputs into JavaScript memory and its result back; its keys are `+CryptoKey+` objects of the runtime, outside the program's memory
 
 |the system's generator
 |getentropy on Linux, macOS and WASI; BCryptGenRandom on Windows; crypto.getRandomValues through Emscripten

@@ -24,6 +24,8 @@ addToLibrary({
         calls: 0,
         keys: new Map(),
         pending: new Map(),
+        // The handles of the promises a wait took that have not settled yet.
+        settling: new Set(),
         envelopes: new Map(),
         abandoned: new Set(),
         // The runtime's SubtleCrypto, or a throw whose name the envelope maps to no_subtle.
@@ -44,7 +46,8 @@ addToLibrary({
         // Whether a table holds `handle`.
         held(handle) {
             return this.keys.has(handle) || this.pending.has(handle) ||
-                this.envelopes.has(handle) || this.abandoned.has(handle);
+                this.settling.has(handle) || this.envelopes.has(handle) ||
+                this.abandoned.has(handle);
         },
         // The next handle no table holds.
         handle() {
@@ -120,6 +123,7 @@ addToLibrary({
         // Stores the envelope of `handle`, unless its wait was cancelled: then it is dropped, its
         // bytes zeroed and its key deleted.
         store(handle, settled) {
+            this.settling.delete(handle);
             if (this.abandoned.delete(handle)) {
                 this.drop(settled);
                 return;
@@ -167,6 +171,7 @@ addToLibrary({
         promise_handle >>>= 0;
         const promise = webcppCrypto.pending.get(promise_handle);
         webcppCrypto.pending.delete(promise_handle);
+        webcppCrypto.settling.add(promise_handle);
         let settled = webcppCrypto.missing();
         if (promise !== undefined) {
             try {
@@ -188,6 +193,7 @@ addToLibrary({
         promise_handle >>>= 0;
         const promise = webcppCrypto.pending.get(promise_handle);
         webcppCrypto.pending.delete(promise_handle);
+        webcppCrypto.settling.add(promise_handle);
         const settling = (promise === undefined ? Promise.resolve(webcppCrypto.missing()) : promise)
             .catch((thrown) => webcppCrypto.failure(thrown))
             .then((settled) => {
@@ -231,18 +237,28 @@ addToLibrary({
         settled.key = 0;
         return key;
     },
-    // Releases an envelope, its bytes zeroed and a key it still holds deleted; for a handle whose
-    // promise has not settled (a cancelled wait), marks it abandoned.
+    // Releases an envelope, its bytes zeroed and a key it still holds deleted. For a handle whose
+    // promise a wait took and has not settled (a cancelled wait), marks it abandoned; for a promise
+    // no wait took, drops its envelope when it settles. A handle that names none of them (a
+    // double release) changes nothing.
     webcpp_crypto_envelope_release__deps: ['$webcppCrypto'],
     webcpp_crypto_envelope_release: (handle) => {
         handle >>>= 0;
         const settled = webcppCrypto.envelopes.get(handle);
-        if (settled === undefined) {
-            webcppCrypto.abandoned.add(handle);
+        if (settled !== undefined) {
+            webcppCrypto.envelopes.delete(handle);
+            webcppCrypto.drop(settled);
             return;
         }
-        webcppCrypto.envelopes.delete(handle);
-        webcppCrypto.drop(settled);
+        const untaken = webcppCrypto.pending.get(handle);
+        if (untaken !== undefined) {
+            webcppCrypto.pending.delete(handle);
+            untaken.then((late) => webcppCrypto.drop(late), () => {});
+            return;
+        }
+        if (webcppCrypto.settling.has(handle)) {
+            webcppCrypto.abandoned.add(handle);
+        }
     },
 
     // Deletes a key of the table (a key pair's or a cipher's reset): an operation in flight keeps

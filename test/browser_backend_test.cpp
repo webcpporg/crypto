@@ -119,12 +119,16 @@ boost::system::result<std::uint32_t> echo_in_frame(int value, browser::echo_mode
     return echo_now(value, mode);
 }
 
-/** The tables empty: no key, no pending promise, no envelope, no abandoned envelope. */
+/**
+ The tables empty: no key, no pending promise, no envelope, no abandoned envelope, no promise
+ settling.
+*/
 void check_tables_empty() {
     BOOST_TEST_EQ(browser::held(browser::table::keys), 0);
     BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
     BOOST_TEST_EQ(browser::held(browser::table::envelopes), 0);
     BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::settling), 0);
 }
 
 /** The tag, its name, and the trait every header reads. */
@@ -256,6 +260,28 @@ void asynchronous_wait() {
         BOOST_TEST_EQ(aborted.value, 0U);
         check_tables_empty();
     }
+}
+
+/**
+ A release of a handle that names no envelope and no promise in flight (a double release) marks
+ nothing abandoned, and a release of a promise no wait took drops its envelope when it settles
+ (review 2 m4).
+*/
+void stray_releases() {
+    auto const handle = settled::wait(browser::echo(5, browser::echo_mode::fulfil));
+    { settled::envelope const once(handle); }
+    webcpp_crypto_envelope_release(static_cast<int>(handle));
+    webcpp_crypto_envelope_release(0x7ffffff0);
+    BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
+
+    auto const untaken = browser::echo(6, browser::echo_mode::fulfil, 5);
+    webcpp_crypto_envelope_release(static_cast<int>(untaken));
+    BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
+    asio::io_context later;
+    asio::steady_timer after(later, std::chrono::milliseconds(40));
+    after.async_wait([](boost::system::error_code const&) {});
+    later.run();  // lint-run: the test's event loop, which returns when the timer fired
+    check_tables_empty();
 }
 
 /** A key of the table: deleted by its reset; a state without a key is invalid_state. */
@@ -531,6 +557,7 @@ int main() {
     synchronous_wait();
     asynchronous_wait();
     key_table();
+    stray_releases();
     high_handles();
     accepted_executors();
     associated_executor();

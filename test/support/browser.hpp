@@ -79,10 +79,10 @@ EM_JS(int, webcpp_crypto_test_envelope_value, (int handle), {
 });
 
 // How many entries each table of webcrypto.js holds: 0 keys, 1 pending promises, 2 envelopes,
-// 3 abandoned envelopes.
+// 3 abandoned envelopes, 4 the promises a wait took that have not settled.
 EM_JS(int, webcpp_crypto_test_held, (int table), {
     return [webcppCrypto.keys, webcppCrypto.pending, webcppCrypto.envelopes,
-            webcppCrypto.abandoned][table].size;
+            webcppCrypto.abandoned, webcppCrypto.settling][table].size;
 });
 
 // Sets the next handle webcrypto.js gives, unsigned.
@@ -152,6 +152,8 @@ enum class table : unsigned char {
     envelopes = 2,
     /** The envelopes of cancelled waits, dropped when they settle. */
     abandoned = 3,
+    /** The promises a wait took that have not settled. */
+    settling = 4,
 };
 
 /** How many entries `which` holds. */

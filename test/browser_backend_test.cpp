@@ -529,6 +529,7 @@ void erased_pool_executor() {
     completion seen;
     std::atomic<bool> initiated{false};
     std::atomic<bool> done{false};
+    int const calls_before = browser::calls();
     settled::async_settle<std::uint32_t>(
         erased, [] { return browser::echo(1, browser::echo_mode::fulfil, 1); }, finish_echo,
         [&](boost::system::error_code code, std::uint32_t result) {
@@ -546,6 +547,8 @@ void erased_pool_executor() {
     BOOST_TEST(seen.after_initiation);
     BOOST_TEST(seen.code == boost::system::errc::invalid_argument);
     BOOST_TEST_EQ(seen.value, 0U);
+    // No promise was started (review 2 m6).
+    BOOST_TEST_EQ(browser::calls(), calls_before);
     BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
 }
 #endif

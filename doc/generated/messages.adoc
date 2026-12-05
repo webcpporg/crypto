@@ -559,11 +559,35 @@ The fix: Include `+<webcpp/crypto/formats.hpp>+`, or the curve's `+<webcpp/crypt
 
 The fix: List `+crypto::formats::default_form_t+` in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
 
+|`+from_key_chacha20_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+
+The fix: As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_key+` of ChaCha20.
+
+|`+from_key_chacha20_poly1305_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+
+The fix: Name a native backend, such as `+backends::sodium+`, for ChaCha20-Poly1305: WebCrypto has no ChaCha20-Poly1305, so neither its `+from_key+` nor its `+async_from_key+` completes on the browser's backend; there, use AES-GCM.
+
 |`+from_key_poly1305+`
 |native, wasip2, wasip3
 |`+no matching function for call to 'from_key'+`
 
 The fix: Poly1305 has no object and no `+from_key+`: call `+authenticators::poly1305<>::authenticate(key, message)+`, or `+single_use_key_authentication::authenticate<authenticators::poly1305<>>(key, message)+`, with a fresh key for each message.
+
+|`+from_key_secretbox_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+
+The fix: As `+seal_secretbox_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_key+` of the secret box.
+
+|`+from_keys_box_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+
+The fix: As `+seal_box_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_keys+` of the crypto_box.
 
 |`+gcm_default_openssl_not_linked+`
 |native
@@ -1312,6 +1336,12 @@ The fix: Verify with `+crypto::signing_schemes::ecdsa_sha256+`, P-256's scheme; 
 |`+webcpp::crypto: a secp256k1 public key verifies crypto::signing_schemes::ecdsa_sha256 or crypto::signing_schemes::schnorr; a crypto::signing_schemes::ecdsa_sha256_recoverable or a crypto::signing_schemes::ecdsa_keccak256_recoverable signature gives its key to curves::secp256k1::recover.+`
 
 The fix: Give a recoverable signature to `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, which gives the signer's key; a public key verifies `+crypto::signing_schemes::ecdsa_sha256+` and `+crypto::signing_schemes::schnorr+`.
+
+|`+verify_not_a_single_use_key_authenticator+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: single_use_key_authentication::verify takes a single-use key authenticator (authenticators::poly1305); a reusable key's MAC is webcpp::hash::mac (HMAC).+`
+
+The fix: Give `+single_use_key_authentication::verify+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by the HMAC of `+webcpp::hash+`.
 
 |`+verify_p256_canonical+`
 |native, wasip2, wasip3
@@ -2432,9 +2462,25 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |List `+crypto::formats::default_form_t+` in each `+detail::forms_of+` specialization, with the other point forms the type accepts.
 
+|`+from_key_chacha20_asynchronous_backend+`
+|the compile
+|As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_key+` of ChaCha20.
+
+|`+from_key_chacha20_poly1305_async_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for ChaCha20-Poly1305: WebCrypto has no ChaCha20-Poly1305, so neither its `+from_key+` nor its `+async_from_key+` completes on the browser's backend; there, use AES-GCM.
+
 |`+from_key_poly1305+`
 |the compile
 |Poly1305 has no object and no `+from_key+`: call `+authenticators::poly1305<>::authenticate(key, message)+`, or `+single_use_key_authentication::authenticate<authenticators::poly1305<>>(key, message)+`, with a fresh key for each message.
+
+|`+from_key_secretbox_asynchronous_backend+`
+|the compile
+|As `+seal_secretbox_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_key+` of the secret box.
+
+|`+from_keys_box_asynchronous_backend+`
+|the compile
+|As `+seal_box_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_keys+` of the crypto_box.
 
 |`+gcm_default_openssl_not_linked+`
 |the compile
@@ -2903,6 +2949,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+verify_member_secp256k1_recoverable+`
 |the compile
 |Give a recoverable signature to `+curves::secp256k1::recover(crypto::signing_schemes::ecdsa_sha256_recoverable, crypto::verification_policies::low_s_only, signature, input)+`, which gives the signer's key; a public key verifies `+crypto::signing_schemes::ecdsa_sha256+` and `+crypto::signing_schemes::schnorr+`.
+
+|`+verify_not_an_authenticator+`
+|the compile
+|Give `+single_use_key_authentication::verify+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by the HMAC of `+webcpp::hash+`.
 
 |`+verify_p256_canonical+`
 |the compile

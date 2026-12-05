@@ -10,7 +10,8 @@
 // key, nonce, initial counter (0, 1, a random one that fits the data, the last that fits) and
 // length (0 to 1024 bytes, or 63, 64, 65, 127, 128, 129 or 64 KiB); two calls that continue by
 // the counter equal one; one object reused with several nonces and counters. Natively in a
-// release build, one case of 2^30 + 64 bytes, past OpenSSL's piece of 2^30 (Review Focus 4).
+// release build, one case of 2^30 + 64 bytes, which OpenSSL takes in two pieces, 2^30 bytes then
+// 64 (its ChaCha20 pieces are 2^30 bytes, design R18; Review Focus 4).
 // agreement_chacha20_portable_test.cpp compiles this source again with
 // WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE defined, so that both of BearSSL's code paths meet the
 // others'; each program first checks that BearSSL runs the code the seam says.
@@ -170,10 +171,11 @@ bool apply_in_place(std::span<std::uint8_t const> key, std::span<std::uint8_t co
 #endif
 
 /**
- * Natively in a release build, one case of 2^30 + 64 bytes, larger than OpenSSL's piece: every
- * backend gives the same bytes. One buffer of the message's size, applied in place: libsodium's
- * keystream, whose last block is the reference's; then each other backend's keystream over it
- * and libsodium's again, which restore the message exactly when the keystreams are equal.
+ * Natively in a release build, one case of 2^30 + 64 bytes, which crosses the end of OpenSSL's
+ * first piece of 2^30 bytes (`detail::openssl_chacha20_piece`): every backend gives the same bytes.
+ * One buffer of the message's size, applied in place: libsodium's keystream, whose last block is
+ * the reference's; then each other backend's keystream over it and libsodium's again, which restore
+ * the message exactly when the keystreams are equal.
  */
 void agree_large() {
 #if !defined(__wasi__) && !defined(__EMSCRIPTEN__) && defined(NDEBUG)

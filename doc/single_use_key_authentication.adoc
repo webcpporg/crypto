@@ -86,9 +86,9 @@ byte of the message before them:
 |the backend fails where it should not, the tag zeroed |`backend_failure`
 |===
 
-On OpenSSL with its memory option, a call also reports
-`memory_functions_not_installed` (<<crypto-memory-openssl>>), and
-`errc::not_enough_memory` when OpenSSL cannot allocate its context.
+On OpenSSL, `authenticate` and `verify` also report `errc::not_enough_memory`
+when OpenSSL cannot allocate the context of the call, and, with its memory
+option, `memory_functions_not_installed` (<<crypto-memory-openssl>>).
 
 *The backends.* libsodium, on every target, and OpenSSL, natively and on WASI,
 give the same tag byte for byte, which the agreement test checks on random keys

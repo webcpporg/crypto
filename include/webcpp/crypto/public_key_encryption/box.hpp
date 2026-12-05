@@ -414,19 +414,25 @@ static_assert(!secret_key_encryption::aead::cipher<
 
 namespace webcpp::crypto::detail {
 
-/** The refusal of a box family on a backend whose header does not specialise its engine. */
-template <class Family, class Backend>
+/**
+ * The refusal of a box family on a backend whose header does not specialise its engine.
+ *
+ * A backend that completes by itself has none here: every member of the box refuses it first
+ * (`detail/asynchronous.hpp`), and that text is the build's one message, while the box's
+ * destructor, which a kept `from_keys` result names, reaches this engine after it.
+ */
+template <class Family, class Backend, bool = asynchronous_backend_v<Backend>>
 struct box_refusal {};
 
 /** X25519-XSalsa20-Poly1305's refusal, which names what the program needs. */
 template <class Backend>
-struct box_refusal<families::box_xsalsa20poly1305, Backend> {
+struct box_refusal<families::box_xsalsa20poly1305, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_BOX_XSALSA20POLY1305(Backend);
 };
 
 /** X25519-XChaCha20-Poly1305's refusal (see the first). */
 template <class Backend>
-struct box_refusal<families::box_xchacha20poly1305, Backend> {
+struct box_refusal<families::box_xchacha20poly1305, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_BOX_XCHACHA20POLY1305(Backend);
 };
 

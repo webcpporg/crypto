@@ -334,6 +334,10 @@ namespace webcpp::crypto::detail {
 /** EVP takes lengths as `int`: a span goes in pieces of at most this many bytes, whole blocks. */
 inline constexpr std::size_t openssl_piece = static_cast<std::size_t>(INT_MAX) / 16 * 16;
 
+/** ChaCha20's pieces on OpenSSL: 2^30 bytes, whole 64-byte blocks (design R18). */
+inline constexpr std::size_t openssl_chacha20_piece = std::size_t{1} << 30U;
+static_assert(openssl_chacha20_piece % 64 == 0 && openssl_chacha20_piece <= openssl_piece);
+
 /**
  * OpenSSL's name of AES with keys of `key_length` bytes: GCM, or ECB, the block cipher.
  *
@@ -420,13 +424,16 @@ inline boost::system::error_code openssl_failed() noexcept {
 /**
  * Runs `EVP_CipherUpdate` over `data_bytes` in place, in pieces EVP's `int` can hold.
  *
+ * @param cipher_context The keyed context.
+ * @param data_bytes The data, in place.
+ * @param piece_bytes The largest piece, whole blocks of the cipher, at most `openssl_piece`.
  * @return Nothing, or `backend_failure`.
  */
 [[nodiscard]] inline boost::system::result<void> openssl_update(
-    EVP_CIPHER_CTX* cipher_context, std::span<std::uint8_t> data_bytes) noexcept {
-    for (std::size_t piece_start = 0; piece_start < data_bytes.size();
-         piece_start += openssl_piece) {
-        std::size_t const piece_size = (std::min)(openssl_piece, data_bytes.size() - piece_start);
+    EVP_CIPHER_CTX* cipher_context, std::span<std::uint8_t> data_bytes,
+    std::size_t piece_bytes = openssl_piece) noexcept {
+    for (std::size_t piece_start = 0; piece_start < data_bytes.size(); piece_start += piece_bytes) {
+        std::size_t const piece_size = (std::min)(piece_bytes, data_bytes.size() - piece_start);
         int written_count = 0;
         if (EVP_CipherUpdate(cipher_context, data_bytes.data() + piece_start, &written_count,
                              data_bytes.data() + piece_start, static_cast<int>(piece_size)) != 1 ||
@@ -705,10 +712,10 @@ struct stream_state<families::chacha20, backends::openssl> {
 
 /**
  * ChaCha20 on OpenSSL ("ChaCha20", fetched by name). OpenSSL's IV is 16 bytes, the block counter
- * little-endian, then the 12-byte nonce (providers/implementations/ciphers/cipher_chacha20.c):
- * each call sets it on the keyed context, then XORs the data in place in pieces EVP's `int` can
- * hold. A stream cipher has no final block, so no `EVP_CipherFinal` is called. The error queue is
- * left as GCM's engine leaves it.
+ * little-endian, then the 12-byte nonce (providers/implementations/ciphers/cipher_chacha20.c): each
+ * call sets it on the keyed context, then XORs the data in place in pieces of 2^30 bytes, whole
+ * 64-byte blocks EVP's `int` holds (`openssl_chacha20_piece`). A stream cipher has no final block,
+ * so no `EVP_CipherFinal` is called. The error queue is left as GCM's engine leaves it.
  */
 template <>
 struct stream_engine<families::chacha20, backends::openssl> {
@@ -756,7 +763,7 @@ struct stream_engine<families::chacha20, backends::openssl> {
                               1) != 1) {
             return openssl_failed();
         }
-        return openssl_update(engine_state.context, data_bytes);
+        return openssl_update(engine_state.context, data_bytes, openssl_chacha20_piece);
     }
 
     /**

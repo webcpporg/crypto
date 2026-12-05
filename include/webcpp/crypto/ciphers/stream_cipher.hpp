@@ -105,13 +105,17 @@ struct stream_sizes<Family, false> {
 /**
  * The refusal of a stream family on a backend whose header does not specialise its engine. A type
  * that is no stream family has none here: `ciphers::basic_chacha20` refuses it first.
+ *
+ * A backend that completes by itself has none here either: every member of the type refuses it
+ * first (`detail/asynchronous.hpp`), and that text is the build's one message, while the object's
+ * destructor, which a kept `from_key` result names, reaches this engine after it.
  */
-template <class Family, class Backend>
+template <class Family, class Backend, bool = asynchronous_backend_v<Backend>>
 struct stream_refusal {};
 
 /** ChaCha20's refusal, which names what the program needs (`detail/capabilities.hpp`). */
 template <class Backend>
-struct stream_refusal<families::chacha20, Backend> {
+struct stream_refusal<families::chacha20, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_CHACHA20(Backend);
 };
 

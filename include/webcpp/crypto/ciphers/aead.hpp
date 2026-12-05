@@ -146,25 +146,29 @@ struct aead_sizes<Family, false> {
  * The refusal of an AEAD family on a backend whose header does not specialise its engine: each
  * family's below. A type that is no AEAD family has none here: `ciphers::basic_chacha20_poly1305`
  * refuses it first.
+ *
+ * A backend that completes by itself has none here either: every member of the type refuses it
+ * first (`detail/asynchronous.hpp`), and that text is the build's one message, while the object's
+ * destructor, which a kept `from_key` result names, reaches this engine after it.
  */
-template <class Family, class Backend>
+template <class Family, class Backend, bool = asynchronous_backend_v<Backend>>
 struct aead_refusal {};
 
 /** ChaCha20-Poly1305's refusal, which names what the program needs (`detail/capabilities.hpp`). */
 template <class Backend>
-struct aead_refusal<families::chacha20_poly1305, Backend> {
+struct aead_refusal<families::chacha20_poly1305, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_CHACHA20_POLY1305(Backend);
 };
 
 /** The original ChaCha20-Poly1305's refusal (see the first). */
 template <class Backend>
-struct aead_refusal<families::chacha20_poly1305_original, Backend> {
+struct aead_refusal<families::chacha20_poly1305_original, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_CHACHA20_POLY1305_ORIGINAL(Backend);
 };
 
 /** XChaCha20-Poly1305's refusal (see the first). */
 template <class Backend>
-struct aead_refusal<families::xchacha20_poly1305, Backend> {
+struct aead_refusal<families::xchacha20_poly1305, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_XCHACHA20_POLY1305(Backend);
 };
 

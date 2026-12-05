@@ -18,7 +18,8 @@
 //   the asynchronous async_from_key, async_seal and async_open, member and free.
 // - ChaCha20, basic_chacha20: from_key, apply_keystream, a short key, a short nonce and an
 //   overflowing counter included; the free crypto::from_key and
-//   unauthenticated_encryption::apply_keystream.
+//   unauthenticated_encryption::apply_keystream; the asynchronous async_from_key and
+//   async_apply_keystream, member and free.
 // - Poly1305, authenticators::poly1305: authenticate, a short key included, and verify, a matching,
 //   a mismatching and a short tag included; the free single_use_key_authentication::authenticate
 //   and single_use_key_authentication::verify; the asynchronous async_authenticate and

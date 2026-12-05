@@ -24,7 +24,12 @@ CPU has AES instructions and the one browsers' WebCrypto offers.
 ChaCha20-Poly1305 needs no such instructions to be fast and constant time
 (link:https://www.rfc-editor.org/rfc/rfc8439[RFC 8439]); its XChaCha20 form
 takes a 24-byte nonce that is safe to draw at random for every message. The raw
-AES block cipher is a building block, never encryption of data. NaCl's and
+AES block cipher is a building block, never encryption of data, and so is
+ChaCha20 alone, the raw stream cipher inside ChaCha20-Poly1305, which
+authenticates nothing: it is for a protocol that fixes its own construction and
+authenticates the ciphertext itself, as NIP-44 does (<<crypto-chacha20>>), and
+its contract is in `unauthenticated_encryption`
+(<<crypto-unauthenticated-encryption>>). NaCl's and
 libsodium's secret boxes, the same idea without associated data, are in
 `secret_key_encryption` (<<crypto-secret-key-encryption>>), with the AEAD
 contract every cipher here satisfies (<<crypto-aead-contract>>).

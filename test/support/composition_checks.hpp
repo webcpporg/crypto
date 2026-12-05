@@ -138,6 +138,7 @@ struct composed_aead {
     std::string failure;
 };
 
+// tag::compose[]
 /**
  * RFC 8439 section 2.8's AEAD of one case composed from `ciphers::chacha20<StreamBackend>` and
  * `authenticators::poly1305<AuthenticatorBackend>`; the one-time key is wiped before it returns.
@@ -162,6 +163,8 @@ composed_aead compose(composition_case const& c) {
     }
     return {.ciphertext = to_hex(ciphertext), .tag = to_hex(*tag), .failure = {}};
 }
+
+// end::compose[]
 
 /** `ciphers::chacha20_poly1305<AeadBackend>`'s seal of one case, in hex, or why it failed. */
 template <class AeadBackend>

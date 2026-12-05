@@ -205,6 +205,43 @@ every message between the two users, in both directions; NIP-44 derives each
 message's keys from it and a fresh 32-byte nonce, and a program that encrypts
 with the conversation key itself repeats its keys across messages.
 
+[#crypto-p2p-nip44]
+=== NIP-44's payloads, composed from webcpp's pieces
+
+*The problem.* The conversation key of the section above is where NIP-44
+starts: each direct message is then encrypted and authenticated under keys
+derived from it, in a payload every Nostr client must read byte for byte
+(link:https://github.com/nostr-protocol/nips/blob/master/44.md[NIP-44]).
+
+*The idea.* NIP-44 fixes its own construction over the raw pieces rather than
+an AEAD: HKDF-Expand with HMAC-SHA256 turns the conversation key and a random
+32-byte nonce into a ChaCha20 key, a ChaCha20 nonce and an HMAC key; the
+message, its length in two bytes before it, is padded and encrypted with raw
+ChaCha20 from counter 0; and HMAC-SHA256 covers the nonce and the ciphertext,
+which the reader checks in constant time before it decrypts. Every piece is
+webcpp's: `agree` and its x coordinate (<<crypto-secp256k1-ecdh>>), webcpp::hash's
+HKDF and HMAC, `ciphers::chacha20` (<<crypto-chacha20>>) and codecs' base64.
+NIP-44 itself is not in crypto: a domain library built on crypto and hash,
+such as a future webcpp::nostr, composes it. crypto's tests compose it as the
+NIP writes it, and run NIP-44's own vectors on each of ChaCha20's backends
+(`chacha20_nip44_sodium`, `chacha20_nip44_bearssl`, `chacha20_nip44_openssl`):
+the conversation keys, the message keys, the padding, every message both ways
+and the long messages. Their encryption is the worked example:
+
+[source,cpp]
+----
+include::{library-root}/test/support/nip44.hpp[tag=encrypt]
+----
+
+The test's helpers record a failure with Boost's test macros; a program returns
+the error instead, and wipes the keys it derives, as `keys.wipe()` does here.
+
+*Mistakes to avoid.* Decrypting before the HMAC is checked, or checking it with
+`==`: compare with `secure::constant_time_equal` and drop the message on a
+mismatch, before ChaCha20 runs. Starting ChaCha20 at counter 1, as RFC 8439's
+AEAD does: NIP-44 starts at 0, and every message then fails to read. Leaving the
+nonce out of the HMAC: it covers the nonce and the ciphertext, both.
+
 [#crypto-p2p-v2]
 === A handshake an observer cannot recognise
 

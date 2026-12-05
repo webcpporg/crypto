@@ -33,5 +33,5 @@
 |NIP-44, whose HMAC-SHA256 covers the nonce and the ciphertext (link:https://github.com/nostr-protocol/nips/blob/master/44.md[Nostr NIP-44, encrypted payloads])
 
 |Choose it when
-|a protocol fixes its own construction over a raw stream cipher, or code is written once for every stream cipher; a program's own messages take `secret_key_encryption`'s AEADs
+|a protocol fixes its own construction over a raw stream cipher, or code is written once for every stream cipher; a program's own messages take the AEADs of `secret_key_encryption`
 |===

@@ -167,6 +167,7 @@ inline webcpp::hash::hmac_sha2_256::result_type message_mac(
     return mac.result();
 }
 
+// tag::encrypt[]
 /**
  * Encrypts a message: its length as two big-endian bytes, the plaintext and zeroes to the padded
  * length, ChaCha20 from counter 0, then `2 || nonce || ciphertext || mac` in base64.
@@ -203,6 +204,8 @@ std::string encrypt(std::span<std::uint8_t const, 32> conversation,
                                               webcpp::codecs::tokens::return_string)
                            .value());
 }
+
+// end::encrypt[]
 
 /**
  * Decrypts a payload: the MAC checked first, in constant time, then ChaCha20 from counter 0 and

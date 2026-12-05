@@ -113,7 +113,7 @@ The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such a
 |native, wasip2, wasip3
 |`+webcpp::crypto: single_use_key_authentication::async_authenticate takes a single-use key authenticator (authenticators::poly1305); a reusable key's MAC is webcpp::hash::async_hmac (HMAC).+`
 
-The fix: Give `+single_use_key_authentication::async_authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
+The fix: Give `+single_use_key_authentication::async_authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by the HMAC of `+webcpp::hash+`, asynchronously by `+webcpp::hash::async_hmac+`.
 
 |`+async_from_key_aead_without_member+`
 |native, wasip2, wasip3
@@ -273,7 +273,7 @@ The fix: As `+async_verify_wrong_key+`: naming the backend does not add a scheme
 |native, wasip2, wasip3
 |`+webcpp::crypto: single_use_key_authentication::async_verify takes a single-use key authenticator (authenticators::poly1305); a reusable key's MAC is webcpp::hash::async_hmac (HMAC).+`
 
-The fix: Give `+single_use_key_authentication::async_verify+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
+The fix: Give `+single_use_key_authentication::async_verify+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by the HMAC of `+webcpp::hash+`, asynchronously by `+webcpp::hash::async_hmac+`.
 
 |`+async_verify_p256_bytes_signature+`
 |native, wasip2, wasip3
@@ -309,7 +309,7 @@ The fix: Name a native backend, such as `+backends::sodium+`, for Poly1305: WebC
 |native, wasip2, wasip3
 |`+webcpp::crypto: single_use_key_authentication::authenticate takes a single-use key authenticator (authenticators::poly1305); a reusable key's MAC is webcpp::hash::mac (HMAC).+`
 
-The fix: Give `+single_use_key_authentication::authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC.
+The fix: Give `+single_use_key_authentication::authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by the HMAC of `+webcpp::hash+`.
 
 |`+bearssl_not_linked+`
 |native, wasip2
@@ -2110,7 +2110,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+async_authenticate_not_an_authenticator+`
 |the compile
-|Give `+single_use_key_authentication::async_authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
+|Give `+single_use_key_authentication::async_authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by the HMAC of `+webcpp::hash+`, asynchronously by `+webcpp::hash::async_hmac+`.
 
 |`+async_from_key_aead_without_member+`
 |the compile
@@ -2214,7 +2214,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+async_verify_not_an_authenticator+`
 |the compile
-|Give `+single_use_key_authentication::async_verify+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC, asynchronously by `+webcpp::hash::async_hmac+`.
+|Give `+single_use_key_authentication::async_verify+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by the HMAC of `+webcpp::hash+`, asynchronously by `+webcpp::hash::async_hmac+`.
 
 |`+async_verify_p256_bytes_signature+`
 |the compile
@@ -2238,7 +2238,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+authenticate_not_an_authenticator+`
 |the compile
-|Give `+single_use_key_authentication::authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by `+webcpp::hash+`'s HMAC.
+|Give `+single_use_key_authentication::authenticate+` a single-use key authenticator, `+authenticators::poly1305+`; a key used for many messages is authenticated by the HMAC of `+webcpp::hash+`.
 
 |`+bearssl_not_linked+`
 |the compile

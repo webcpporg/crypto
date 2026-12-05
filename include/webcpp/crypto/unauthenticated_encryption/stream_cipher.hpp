@@ -111,11 +111,11 @@ concept stream_cipher =
  * XORs the keystream into `data_bytes`, in place,
  * `keyed_cipher.apply_keystream(nonce_bytes, data_bytes, initial_counter)`: the free form of the
  * stream cipher's own `apply_keystream`, which it calls, with its results and its errors.
- * Encryption and decryption are this one call.
  *
- * It authenticates nothing: a bit flipped in the ciphertext flips the same bit of the plaintext.
- * A protocol that uses it authenticates the nonce and the ciphertext itself, as NIP-44 does with
- * HMAC-SHA256; a program's own messages are sealed by `secret_key_encryption`.
+ * Encryption and decryption are this one call. It authenticates nothing: a bit flipped in the
+ * ciphertext flips the same bit of the plaintext. A protocol that uses it authenticates the nonce
+ * and the ciphertext itself, as NIP-44 does with HMAC-SHA256; a program's own messages are sealed
+ * by `secret_key_encryption`.
  *
  * @tparam Cipher A `stream_cipher`: `ciphers::chacha20<Backend>`.
  * @param keyed_cipher The keyed object.

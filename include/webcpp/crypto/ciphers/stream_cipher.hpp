@@ -150,12 +150,12 @@ namespace webcpp::crypto::ciphers {
 
 /**
  * A raw stream cipher of the family `Family` on `Backend`: RFC 8439's ChaCha20, its keystream
- * XORed into the data in place from the block counter the caller names. It authenticates nothing.
+ * XORed into the data in place from the block counter the caller names.
  *
- * An object holds a key: it is used by one thread at a time. A nonce is never repeated under one
- * key: two messages under one key and one nonce reveal the XOR of their plaintexts. A program that
- * needs authenticated encryption uses `chacha20_poly1305`; this cipher is for a protocol that fixes
- * its own construction and its own authentication, as NIP-44 does.
+ * It authenticates nothing. An object holds a key: it is used by one thread at a time. A nonce is
+ * never repeated under one key: two messages under one key and one nonce reveal the XOR of their
+ * plaintexts. A program that needs authenticated encryption uses `chacha20_poly1305`; this cipher
+ * is for a protocol that fixes its own construction and its own authentication, as NIP-44 does.
  *
  * @tparam Family `families::chacha20`.
  * @tparam Backend The backend; `ciphers::chacha20<>` names the family's default.

@@ -213,3 +213,11 @@ webcpp.example async_sign.cpp : <library>/webcpp/asio//asio
 # asynchronous member and its free form, on the default; the four agree.
 webcpp.example four_forms.cpp : <library>/webcpp/asio//asio
   <library>/webcpp/crypto//p256-default ;
+
+# The guide's raw ChaCha20 program: RFC 8439 section 2.4.2's ciphertext in hex, the plaintext
+# back, and counter_overflow at the counter's end, on the family's default.
+webcpp.example chacha20_keystream.cpp : <library>/webcpp/crypto//chacha20-default ;
+
+# The guide's Poly1305 program: RFC 8439 section 2.5.2's tag, verify accepting it and refusing a
+# flipped tag, on the family's default.
+webcpp.example poly1305_one_time_tag.cpp : <library>/webcpp/crypto//poly1305-default ;

@@ -1,0 +1,5 @@
+message: Cryptographic Forum Research Group
+tag: a8061dc1305136c6c22b8baf0c0127a9
+RFC 8439 section 2.5.2's tag: yes
+verify, the tag received: accepted
+verify, one bit of the tag flipped: the authentication tag does not match

@@ -51,6 +51,14 @@ its own, and the handler would run off the program's loop.
 | `async_from_key<Secretbox>(executor, key, token)` for a secret box (a crypto_box is made by `from_keys`), `secret_key_encryption::async_seal(executor, box, nonce, data, token)`, `secret_key_encryption::async_open(executor, box, nonce, data, tag, token)`
 | `void(error_code, Secretbox)` for `async_from_key`, `void(error_code, tag)` for `async_seal`, `void(error_code)` for `async_open`
 
+| ChaCha20, the raw stream cipher (<<crypto-chacha20>>), on a native backend
+| `async_from_key<C>(executor, key, token)`, `unauthenticated_encryption::async_apply_keystream(executor, cipher, nonce, data, initial_counter, token)`
+| `void(error_code, C)` for `async_from_key`, `void(error_code)` for `async_apply_keystream`
+
+| Poly1305 (<<crypto-poly1305>>), on a native backend
+| `single_use_key_authentication::async_authenticate<A>(executor, key, message, token)`, `single_use_key_authentication::async_verify<A>(executor, key, message, tag, token)`
+| `void(error_code, tag)` for `async_authenticate`, `void(error_code)` for `async_verify`
+
 | Ed25519 (<<crypto-ed25519>>)
 | `async_from_secret<Keypair>(executor, seed, token)`, `async_generate<Keypair>(executor, token)`, `async_sign(executor, key_pair, crypto::signing_schemes::eddsa, message, token)`, `async_verify(executor, crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key, token)`; on a native backend the same under `crypto::signing_schemes::eddsa_prehashed` with `+crypto::signing_schemes::prehashed{digest}+`, the message's SHA-512 (<<crypto-ed25519>>), which the browser's backend refuses at compile time
 | `void(error_code, Keypair)` for `async_from_secret` and `async_generate`, `void(error_code, signature)` for `async_sign`, `void(error_code)` for `async_verify`
@@ -71,7 +79,10 @@ same arguments but the object: `Keypair::async_from_secret(executor, bytes, toke
 `public_key.async_verify(executor, scheme, policy, signature, input, token)`,
 `key_pair.async_agree(executor, peer, token)` on X25519 and P-256, and every
 AEAD's and secret box's `C::async_from_key`, `aead.async_seal` and
-`aead.async_open`, and a crypto_box's `box.async_seal` and `box.async_open`.
+`aead.async_open`, a crypto_box's `box.async_seal` and `box.async_open`,
+ChaCha20's `C::async_from_key` and `cipher.async_apply_keystream`, and
+Poly1305's static `A::async_authenticate` and `A::async_verify`, which take the
+free forms' arguments, as an authenticator has no object.
 Both forms share
 one initiation, which runs the synchronous member, so the four forms of an
 operation give the same bytes, errors and refusals
@@ -104,7 +115,8 @@ P-256's own types, the key pair and the validated `public_key`, and
 The AEADs and boxes WebCrypto lacks (ChaCha20-Poly1305 and its forms, the secret
 boxes, crypto_box) have their asynchronous seal, open and from_key on a native
 backend alone, so that a program sealing in an event loop writes one shape for
-every AEAD. On a backend that completes by itself, as the browser's will
+every AEAD, and so do the raw ChaCha20 and Poly1305, which WebCrypto lacks too.
+On a backend that completes by itself, as the browser's will
 (<<crypto-async-webcrypto>>), no form of them runs, synchronous or asynchronous:
 only AES-GCM seals and opens there, and any other stops the build with a message
 that says so and names a native backend. The other algorithms of crypto that
@@ -114,6 +126,10 @@ fixes are in <<crypto-jamfile-messages>>. The synchronous functions are as cheap
 as these, and are called inside a handler.
 
 include::generated/backends-async_gcm.adoc[]
+
+include::generated/backends-async_stream_cipher.adoc[]
+
+include::generated/backends-async_single_use_key_authenticator.adoc[]
 
 include::generated/backends-async_ed25519.adoc[]
 
@@ -189,20 +205,21 @@ HPKE: on the browser's backend they stop the build.
 
 *The completion's value on an error.* A value that is a keyed object or a
 secret has no meaning when the call failed, and the completion gives the
-empty object a move leaves: a `gcm` or a key pair without a key, a `secure::secret<32>`
-or a signature of zeros, a tag of zeros. A program that reads the object by
-mistake gets `invalid_state` from every member of a `gcm` or a key pair, and
-zeros from a secret, never a key. Check the error code first. An operation
-without a value, `async_open` and `async_verify`, completes with the code
-alone.
+empty object a move leaves: a `gcm`, a ChaCha20 or a key pair without a key, a
+`secure::secret<32>` or a signature of zeros, a tag of zeros. A program that
+reads the object by mistake gets `invalid_state` from every member of a `gcm`,
+a ChaCha20 or a key pair, and zeros from a secret, never a key. Check the error
+code first. An operation without a value, `async_open`, `async_verify` and
+`async_apply_keystream`, completes with the code alone.
 
 *What the guards say.* The completion's code is the synchronous function's,
-unchanged: `invalid_key_size`, `invalid_nonce_size`, `message_too_long`,
-`authentication_failed`, `invalid_public_key`, `weak_public_key`,
-`invalid_signature`, `entropy_unavailable`, `backend_failure`
-(<<crypto-errors>>). A refusal is posted like a success, and the data a guard
-refuses is untouched; a failed `async_seal` or `async_open` zeroes it, as
-`seal` and `open` do.
+unchanged: `invalid_key_size`, `invalid_nonce_size`, `invalid_tag_size`,
+`message_too_long`, `counter_overflow`, `authentication_failed`,
+`invalid_public_key`, `weak_public_key`, `invalid_signature`,
+`entropy_unavailable`, `backend_failure` (<<crypto-errors>>). A refusal is
+posted like a success, and the data a guard refuses is untouched; a failed
+`async_seal`, `async_open` or `async_apply_keystream` zeroes it, as `seal`,
+`open` and `apply_keystream` do.
 
 *Pitfalls.*
 

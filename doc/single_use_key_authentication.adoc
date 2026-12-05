@@ -1,0 +1,186 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+[#crypto-single-use-key-authentication]
+== Single-use key authentication: `webcpp::crypto::single_use_key_authentication`
+
+*The rule: a key is used once, for one message.* A single-use key authenticator
+computes a short tag of a message under a key that authenticates that message
+alone. Its key is never used for a second message: an attacker who sees the
+tags of two messages under one key can forge tags for messages of their own
+(link:https://www.rfc-editor.org/rfc/rfc8439#section-2.5[RFC 8439, section
+2.5]). A protocol derives a fresh key for each message, as RFC 8439's AEAD takes
+it from ChaCha20's keystream and NaCl's secret box from XSalsa20's. A key that
+authenticates many messages, a webhook's secret or an API's, is a MAC's key:
+webcpp::hash's HMAC
+(link:{webcpp-libs}/hash/{webcpp-page}#hash-hmac[webcpp::hash's HMAC]), never
+this namespace. One-time passwords, HOTP and TOTP, are not what this namespace
+does either: their "one-time" is the code's, which a person types, not the
+key's; this page points to no library for them.
+
+The namespace `webcpp::crypto::single_use_key_authentication` holds the
+contract, `single_use_key_authenticator`, and its free forms; the algorithm,
+Poly1305, is in `authenticators` under its name (<<crypto-poly1305>>), as the
+ciphers are in `ciphers`. A program's own messages take an AEAD, which derives
+the one-time key, authenticates and checks in one call
+(<<crypto-secret-key-encryption>>); the raw authenticator is for a protocol
+that fixes its own construction, and for a construction a standard writes from
+the raw pieces (<<crypto-single-use-key-authentication-composition>>).
+
+include::generated/namespace-single_use_key_authentication.adoc[]
+
+[#crypto-poly1305]
+=== Poly1305, the one-time authenticator
+
+*Poly1305* is Daniel J. Bernstein's one-time authenticator: a 16-byte tag of a
+message of any length under a 32-byte key, r then s, r clamped by the
+algorithm, not by the caller
+(link:https://www.rfc-editor.org/rfc/rfc8439#section-2.5[RFC 8439, section
+2.5]). It is the tag of ChaCha20-Poly1305 and of NaCl's secret boxes, under a
+key derived for each message.
+
+`authenticators::poly1305<Backend>`, in
+`<webcpp/crypto/authenticators/poly1305.hpp>`, holds no key and makes no
+object: its two functions are static, and the key enters every call.
+`poly1305<>` names the family's default, libsodium on every target
+(<<crypto-backends-defaults>>). `authenticate(key_bytes, message_bytes)` gives
+the tag, a `result_type` of 16 bytes; every message length is accepted, the
+empty message too, whose tag is s. `verify(key_bytes, message_bytes,
+tag_bytes)` computes the tag again and compares it with the tag received in
+constant time (`secure::constant_time_equal`, <<crypto-constant-time-equal>>),
+its own computed tag wiped before it returns: a mismatch is
+`authentication_failed`, as an AEAD's `open` reports it. A program that has a
+tag to check calls `verify`, never `==` on two tags. Nothing is written into
+the caller's spans, and the caller's key is the caller's to wipe: a
+`secure::secret<32>` does it, given by its `bytes()`.
+
+*Example.* RFC 8439 section 2.5.2's key and message give the section's tag;
+`verify` accepts it and refuses it with one bit flipped:
+
+[source,cpp]
+----
+include::{examples}/poly1305_one_time_tag.cpp[tag=program]
+----
+
+[listing]
+----
+include::{examples}/poly1305_one_time_tag.expected[]
+----
+
+[#crypto-poly1305-guards]
+==== The guards
+
+Each function checks its guards first, in the order of the table, and reads no
+byte of the message before them:
+
+[cols="3,1"]
+|===
+|Condition |Error
+
+|a key of another size than 32 bytes |`invalid_key_size`
+|`verify`: a tag of another size than 16 bytes |`invalid_tag_size`
+|`verify`: the tag does not match |`authentication_failed`
+|the backend fails where it should not, the tag zeroed |`backend_failure`
+|===
+
+On OpenSSL with its memory option, a call also reports
+`memory_functions_not_installed` (<<crypto-memory-openssl>>), and
+`errc::not_enough_memory` when OpenSSL cannot allocate its context.
+
+*The backends.* libsodium, on every target, and OpenSSL, natively and on WASI,
+give the same tag byte for byte, which the agreement test checks on random keys
+and lengths. BearSSL has no Poly1305 of its own to call: its Poly1305 lies inside
+its ChaCha20-Poly1305, which derives the key itself, so naming
+`poly1305<backends::bearssl>` stops the build with a message that names
+libsodium and OpenSSL (<<crypto-jamfile-messages>>); ctaes has none either. On
+libsodium nothing allocates; on OpenSSL each call makes and frees its MAC
+context through OpenSSL's memory functions, never through `operator new`
+(<<crypto-memory>>).
+
+include::generated/backends-poly1305.adoc[]
+
+*The four forms.* An authenticator has no object, so its "member" forms are the
+type's static functions: `poly1305<B>::authenticate(key, message)` and
+`verify(key, message, tag)`; the free forms
+`single_use_key_authentication::authenticate<A>(key, message)` and
+`verify<A>(key, message, tag)`, the type given as the template argument; and,
+in `<webcpp/crypto/async.hpp>`, `poly1305<B>::async_authenticate(executor, key,
+message, token)` and `async_verify(executor, key, message, tag, token)` and
+their free forms `single_use_key_authentication::async_authenticate<A>` and
+`async_verify<A>`, with the same arguments (<<crypto-async>>). The four give the
+same tag and the same errors. There is no `from_key`: `crypto::from_key` given
+Poly1305 stops the build.
+
+*The browser.* WebCrypto has no Poly1305: on a backend that completes by itself,
+as the browser's will (<<crypto-async-webcrypto>>), no form runs, synchronous or
+asynchronous, and the build stops with a message that names a native backend.
+On Emscripten the default, libsodium compiled to WebAssembly, runs every form.
+
+[#crypto-single-use-key-authenticator-contract]
+=== The contract: `single_use_key_authentication::single_use_key_authenticator`
+
+`<webcpp/crypto/single_use_key_authentication/authenticator.hpp>`, which
+`authenticators/poly1305.hpp` includes and which needs no backend, declares, in
+namespace `webcpp::crypto::single_use_key_authentication`:
+
+* `single_use_key_authenticator<A>`, what every authenticator whose key is used
+once is: `A::key_size`, `A::tag_size`, `typename A::result_type`, the tag;
+the static `A::authenticate(key, message)` giving `result<result_type>` and
+`A::verify(key, message, tag)` giving `result<void>`;
+* `authenticate<A>(key, message)` and `verify<A>(key, message, tag)`,
+constrained by the concept, which call the static functions and give their
+results and their errors.
+
+No AEAD, stream cipher or webcpp::hash MAC is a `single_use_key_authenticator`:
+a reusable key's MAC given to `authenticate` stops the build with a message
+that names webcpp::hash's HMAC. A function written against the concept serves
+every single-use key authenticator, as this check of the library's own tests
+does:
+
+[source,cpp]
+----
+include::{library-root}/test/authenticator_concepts_test.cpp[tag=generic,indent=0]
+----
+
+include::generated/backends-single_use_key_authenticator.adoc[]
+
+[#crypto-single-use-key-authentication-composition]
+=== RFC 8439's AEAD from the two raw pieces
+
+RFC 8439 section 2.8 builds ChaCha20-Poly1305 from the two raw pieces: the
+one-time Poly1305 key is the first 32 bytes of ChaCha20's keystream at counter
+0, under the message's key and nonce (section 2.6); the plaintext is encrypted
+from counter 1; and the tag is Poly1305's over the associated data, the
+ciphertext and their lengths, each padded to 16 bytes
+(link:https://www.rfc-editor.org/rfc/rfc8439#section-2.8[RFC 8439, section
+2.8]). The library's composition test builds it so, from `ciphers::chacha20` and
+`authenticators::poly1305`, and checks that every combination of their backends
+gives, byte for byte, what the `seal` of `ciphers::chacha20_poly1305` gives on
+each of its own, section 2.8.2's vector first:
+
+[source,cpp]
+----
+include::{library-root}/test/support/composition_checks.hpp[tag=compose]
+----
+
+`chacha20_poly1305` is the call to use: it does all of this in one call, checks
+the tag in constant time before it decrypts a byte, and leaves nothing to get
+wrong. The composition shows how the pieces fit, and proves that they are the
+same algorithms; a program that builds an AEAD of its own from them takes on
+every pitfall below.
+
+[#crypto-single-use-key-authentication-pitfalls]
+==== Pitfalls
+
+* A key used for two messages lets an attacker forge tags: derive the key for
+each message, never store one and reuse it.
+* A key that must serve many messages is a MAC's: webcpp::hash's HMAC, not
+Poly1305.
+* A tag compared with `==` or `memcmp` leaks, through the time the comparison
+takes, how many bytes matched: call `verify`, which compares in constant time.
+* What the tag does not cover, an attacker changes: a construction
+authenticates the ciphertext, its associated data and their lengths, as
+section 2.8 does, never the plaintext alone.

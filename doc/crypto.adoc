@@ -50,6 +50,10 @@ include::block.adoc[]
 
 include::secret_key_encryption.adoc[]
 
+include::unauthenticated_encryption.adoc[]
+
+include::single_use_key_authentication.adoc[]
+
 include::curves.adoc[]
 
 include::secp256k1.adoc[]
@@ -86,8 +90,9 @@ include::testing.adoc[]
 == Reference
 
 Every name crypto declares, in the namespaces `webcpp::crypto`, `backends`,
-`ciphers`, `secret_key_encryption`, `curves`, `public_key_encryption` and
-`key_exchange`, from the Doc Comments of its headers: each class, function,
+`ciphers`, `secret_key_encryption`, `unauthenticated_encryption`,
+`authenticators`, `single_use_key_authentication`, `curves`,
+`public_key_encryption` and `key_exchange`, from the Doc Comments of its headers: each class, function,
 type and enumerator with its declaration, what it does, what it asks of its
 caller and how it fails. The other sections teach the library; this one is
 where a name is looked up.

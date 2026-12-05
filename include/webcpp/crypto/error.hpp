@@ -116,6 +116,7 @@ enum class error : int {
     /**
      * A stream cipher's data that needs more blocks than its counter has left after the initial
      * counter: RFC 8439's ChaCha20 has a 32-bit block counter, 256 GiB of keystream from counter 0.
+     *
      * The data is left untouched.
      */
     counter_overflow = 22,

@@ -1308,12 +1308,22 @@ browser-suspension-run browser_suspension_closure : <linkflags>-O2 <linkflags>"-
 # Two webcpp::crypto modules of one page (review I1; ruling R5): the post-js
 # loads a second instance of the program, a module of its own, while the
 # first one instantiates.
-browser-run browser_two_modules : browser_two_modules_test.cpp
-  : <library>/webcpp/crypto//browser
-    <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_two_modules.mjs\""
-    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_two_modules.mjs
-    <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
-    <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=listed_export ;
+# The driver starts the first instance's runtime first; the reversed twin, the
+# second's (review 1 fix N4), so that both orders of the restores run.
+rule browser-two-modules-run ( name : requirements * )
+{
+    browser-run $(name) : browser_two_modules_test.cpp
+      : <library>/webcpp/crypto//browser
+        <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_two_modules.mjs\""
+        <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_two_modules.mjs
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
+        <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=listed_export
+        $(requirements) ;
+}
+browser-two-modules-run browser_two_modules ;
+browser-two-modules-run browser_two_modules_reversed
+  : <linkflags>"--pre-js \"$(CRYPTO_TEST_DIRECTORY)/browser_two_modules_reversed.mjs\""
+    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_two_modules_reversed.mjs ;
 # The static initializer's message (owner decision 2): the pinned line in all
 # four builds.
 browser-run browser_static_initializer : browser_static_initializer_test.cpp

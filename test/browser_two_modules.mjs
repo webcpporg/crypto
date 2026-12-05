@@ -12,14 +12,34 @@
 // the driver calls the second instance's listed export, checks that WebAssembly's own functions
 // are back, and ends both instances with one status (webcpp::test's Module.webcppTestFinished,
 // tools/node-test/node-pre.js, which each instance runs).
+//
+// The order in which the two runtimes start, which is the order in which their suspension
+// libraries restore WebAssembly's functions, is the test's, not node's (review 1 fix N4): each
+// instance holds a run dependency, and the first instance releases the one that starts first and,
+// once its runtime is up, the other. The first instance starts first, unless the pre-js
+// browser_two_modules_reversed.mjs set globalThis.__webcppCryptoTwoModulesReversed.
 Module['webcppCryptoTwoModules'] = (() => {
     const instances = (globalThis.__webcppCryptoTwoModules ??= []);
     const second = instances.length > 0;
     instances.push(Module);
+    const started = (globalThis.__webcppCryptoTwoModulesStarted ??= []);
+    const releases = (globalThis.__webcppCryptoTwoModulesReleases ??= []);
+    const dependency = 'webcpp-crypto-two-modules';
+    addRunDependency(dependency);
+    releases.push(() => removeRunDependency(dependency));
+    // After the suspension library's own post-constructor callback, which restored its wrappers.
+    addOnPostCtor(() => {
+        started.push(second ? 'second' : 'first');
+        if (started.length === 1) {
+            releases[reversed() ? 0 : 1]();
+        }
+    });
+    const reversed = () => globalThis.__webcppCryptoTwoModulesReversed === true;
     if (!second) {
         // The second instance: the same file run again, which node's cache would skip.
         delete require.cache[__filename];
         require(__filename);
+        releases[reversed() ? 1 : 0]();
     }
     // Under JSPI the module's exports are promising (WebAssembly.Suspending exists and Asyncify's
     // runtime does not).
@@ -47,6 +67,8 @@ Module['webcppCryptoTwoModules'] = (() => {
                     ? await module['_listed_export']()
                     : await module['ccall']('listed_export', 'number', [], [], { async: true });
                 expect('the other instance\'s listed export', value, 7);
+                expect('the order the runtimes started in', started.join(' '),
+                    reversed() ? 'second first' : 'first second');
                 for (const name of ['promising', 'Suspending']) {
                     if (typeof WebAssembly[name] === 'function') {
                         expect(`WebAssembly.${name} restored`,

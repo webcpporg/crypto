@@ -226,6 +226,7 @@
             "jamfile": "/webcpp/crypto//browser",
             "targets": ["emscripten"],
             "exports_secret_keys": false,
+            "imports_secret_keys": true,
             "own_api": "`crypto.subtle`, through `emscripten::val` and crypto's JavaScript library",
             "allocation": "each operation copies its inputs into JavaScript memory and its result back; its keys are `CryptoKey` objects of the runtime, outside the program's memory",
             "constant_time": "the runtime's: WebCrypto states no constant-time property, and webcpp's lane measures none of its operations",

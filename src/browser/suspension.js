@@ -14,11 +14,19 @@
 // Under JSPI it keeps the stack of this module's running promising activations: main and every
 // export of JSPI_EXPORTS. WebAssembly.promising and WebAssembly.Suspending are wrapped from the
 // library's start, before the module instantiates, and restored once the static initializers ran,
-// after Emscripten has instrumented the exports and imports, so that no other module of the page
-// is counted (ruling R5). A promising call pushes its activation and pops it when it returns
-// without suspending; a suspending import that returns a promise pops the activation that suspends
-// and pushes it back when the promise settles, before WebAssembly resumes; a promising call's
-// promise removes its activation when it settles.
+// after Emscripten has instrumented the exports and imports (ruling R5). Another module of the page
+// may instantiate in between, another webcpp::crypto program among them: the wrappers track only
+// this module's own exports and imports (those of wasmExports and wasmImports, the module's own
+// variables) and hand every other function to the function they wrapped. Restoring is nesting-safe:
+// a wrapper another module's wrapper has since replaced is retired, and the restore of the wrapper
+// above it skips every retired wrapper below, so that WebAssembly's own functions come back
+// whatever order the modules instantiate in. A promising call pushes its activation and pops it
+// when it returns without suspending; a suspending import that returns a promise pops the
+// activation that suspends and pushes it back when the promise settles, before WebAssembly
+// resumes; a promising call's promise removes its activation when it settles.
+//
+// A function Emscripten makes promising after the restore (embind's asynchronous functions, a
+// promising dynCall) is not tracked, and its stack is refused, the safe side.
 //
 // Under Asyncify it counts the calls of ccall with {async: true} in flight, the one way to call an
 // export that may suspend besides main.
@@ -48,6 +56,11 @@ addToLibrary({
 #if ASYNCIFY == 2
         trackActivations() {
             const state = this;
+            // The mark every webcpp::crypto module's wrapper carries, shared across the page: the
+            // function it wrapped and whether it is retired.
+            const mark = Symbol.for('webcpp.crypto.suspension');
+            const own = (value, table) =>
+                typeof table === 'object' && table !== null && Object.values(table).includes(value);
             const remove = (activation) => {
                 const index = state.running.indexOf(activation);
                 if (index >= 0) {
@@ -56,14 +69,17 @@ addToLibrary({
             };
             const originalPromising = WebAssembly.promising;
             const OriginalSuspending = WebAssembly.Suspending;
-            WebAssembly.promising = (exported) => {
-                const promising = originalPromising(exported);
+            const promising = (exported) => {
+                if (!own(exported, wasmExports)) {
+                    return originalPromising(exported);
+                }
+                const call = originalPromising(exported);
                 return (...parameters) => {
                     const activation = {};
                     state.running.push(activation);
                     let result;
                     try {
-                        result = promising(...parameters);
+                        result = call(...parameters);
                     } catch (error) {
                         remove(activation);
                         throw error;
@@ -74,7 +90,10 @@ addToLibrary({
                     return result.finally(() => remove(activation));
                 };
             };
-            WebAssembly.Suspending = function (imported) {
+            const Suspending = function (imported) {
+                if (!own(imported, wasmImports)) {
+                    return new OriginalSuspending(imported);
+                }
                 return new OriginalSuspending((...parameters) => {
                     const result = imported(...parameters);
                     if (result && typeof result.then === 'function') {
@@ -88,9 +107,24 @@ addToLibrary({
                     return result;
                 });
             };
+            promising[mark] = { wrapped: originalPromising, retired: false };
+            Suspending[mark] = { wrapped: OriginalSuspending, retired: false };
+            WebAssembly.promising = promising;
+            WebAssembly.Suspending = Suspending;
+            const restore = (name, ours) => {
+                ours[mark].retired = true;
+                if (WebAssembly[name] !== ours) {
+                    return;
+                }
+                let below = ours;
+                while (below[mark]?.retired) {
+                    below = below[mark].wrapped;
+                }
+                WebAssembly[name] = below;
+            };
             addOnPostCtor(() => {
-                WebAssembly.promising = originalPromising;
-                WebAssembly.Suspending = OriginalSuspending;
+                restore('promising', promising);
+                restore('Suspending', Suspending);
             });
         },
 #endif

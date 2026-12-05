@@ -33,7 +33,7 @@
 #include <cstdint>
 
 extern "C" {
-/** 1 where the current WebAssembly activation can suspend, else 0 (webcrypto.js). */
+/** 1 where the current WebAssembly activation can suspend, else 0 (suspension.js). */
 int webcpp_crypto_can_suspend() noexcept;
 /**
  Waits for the pending promise `promise_handle` of webcrypto.js's table by suspending the stack and

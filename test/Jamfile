@@ -1293,6 +1293,15 @@ browser-suspension-run browser_suspension_late_hooks
     <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_late_hooks.mjs ;
 browser-suspension-run browser_suspension_narrow_module_api
   : <linkflags>-sINCOMING_MODULE_JS_API=postRun,print,printErr,arguments,thisProgram ;
+# Two webcpp::crypto modules of one page (review I1; ruling R5): the post-js
+# loads a second instance of the program, a module of its own, while the
+# first one instantiates.
+browser-run browser_two_modules : browser_two_modules_test.cpp
+  : <library>/webcpp/crypto//browser
+    <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_two_modules.mjs\""
+    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_two_modules.mjs
+    <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
+    <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=listed_export ;
 # The static initializer's message (owner decision 2): the pinned line in all
 # four builds.
 browser-run browser_static_initializer : browser_static_initializer_test.cpp

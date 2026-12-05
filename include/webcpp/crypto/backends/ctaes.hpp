@@ -204,6 +204,10 @@ struct block_engine<backends::ctaes, KeySize> {
 static_assert(backend::block_cipher<block_engine<backends::ctaes, 16>>);
 static_assert(backend::block_cipher<block_engine<backends::ctaes, 24>>);
 static_assert(backend::block_cipher<block_engine<backends::ctaes, 32>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <std::size_t KeySize>
+inline constexpr bool specialized_engine_v<block_engine<backends::ctaes, KeySize>> = true;
 
 /** ctaes exports no GCM, and webcpp builds none on another library's AES. */
 template <std::size_t KeySize>

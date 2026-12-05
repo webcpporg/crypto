@@ -1,5 +1,5 @@
 {
-    "comment": "The data of crypto's generated tables and of llms.txt; doc/tables/generate.py reads it with the test Jamfiles, the message tests and the superproject's Jamfile fixtures, and writes doc/generated/, doc/llms.txt, include/webcpp/crypto/detail/capabilities.hpp, include/webcpp/crypto/detail/defaults.hpp and test/capabilities_test.cpp. The capability table is `families`: per family its algorithms, the targets on which each backend has it (each claimed only where a test of the family's operations on that backend runs), constant time per target where it differs from the backend's own `constant_time` (X25519 on wasip2, an open finding, and natively without arm64's DIT, the cause of both), with `constant_time_checker` naming the checker, or the list of checkers, that measured it where that is not every checker of the target, and the default per target, one whatever the program links (design D32), with its reason and the tests that fix it (a row of some of `compilers` restates its target's default for them, with a reason of their own, and each compiler of a target has one row), from which come include/webcpp/crypto/detail/defaults.hpp and the refusal that says what a program whose default is not linked needs; a backend with `targets`, where it is built, is a tag of `backends`. A name in a text is written between backticks, as Markdown writes code: the tables show it as code and llms.txt keeps the backticks. A comparison table's cell {speed:<family>} or {constant_time:<family>} is written from doc/performance.json or from the family's `constant_time`, and each cell of a column a namespace lists in `cited` cites a source or begins with \"none\". `checkers` names the constant-time lane's checkers; one of `unjudged_checkers` prints what it measures and judges nothing, so a table gives it no result: dudect of the program `dudect_bearssl` (BearSSL, ctaes, `secure::constant_time_equal` and hash's Base58Check) on a WASI target, which judges none of its cases there by the owner's decision of 2026-12-04, as their timing under wasmtime follows the runner's processor. Edit this file, then run python3 libs/crypto/doc/tables/generate.py; the doc build runs it with --check.",
+    "comment": "The data of crypto's generated tables and of llms.txt; doc/tables/generate.py reads it with the test Jamfiles, the message tests and the superproject's Jamfile fixtures, and writes doc/generated/, doc/llms.txt, include/webcpp/crypto/detail/capabilities.hpp, include/webcpp/crypto/detail/defaults.hpp and test/capabilities_test.cpp. The capability table is `families`: per family its algorithms, the targets on which each backend has it (each claimed only where a test of the family's operations on that backend runs), constant time per target where it differs from the backend's own `constant_time` (X25519 on wasip2, an open finding, and natively without arm64's DIT, the cause of both), with `constant_time_checker` naming the checker, or the list of checkers, that measured it where that is not every checker of the target, and the default per target, one whatever the program links (design D32), with its reason and the tests that fix it (a row of some of `compilers` restates its target's default for them, with a reason of their own, and each compiler of a target has one row), from which come include/webcpp/crypto/detail/defaults.hpp and the refusal that says what a program whose default is not linked needs; a backend with `targets`, where it is built, is a tag of `backends`. Each family lists its `capabilities` (design D5, D7), each a tag of `capabilities`, of a `kind` (`import`, `generate`, `public`, `export`, `use`, which `supports_v` counts, or `auxiliary`), the concept of `detail::backend` it names (its `concept`, else its name), its `engines` with `{backend}` for the backend, the `arguments` the concept takes after the engine, the `names` of the algorithms whose use it is where not all, and the forms it may stand for, `either`; each backend's cell lists the capabilities its engines have, one cell per capability, the use operations of each algorithm among them; capabilities_test checks the cells against the engines both ways. A backend row's `exports_secret_keys` and `imports_secret_keys`, true unless the row says false, are `exports_secret_keys_v` and `imports_secret_keys_v`, which a cell's export and import capabilities agree with. A name in a text is written between backticks, as Markdown writes code: the tables show it as code and llms.txt keeps the backticks. A comparison table's cell {speed:<family>} or {constant_time:<family>} is written from doc/performance.json or from the family's `constant_time`, and each cell of a column a namespace lists in `cited` cites a source or begins with \"none\". `checkers` names the constant-time lane's checkers; one of `unjudged_checkers` prints what it measures and judges nothing, so a table gives it no result: dudect of the program `dudect_bearssl` (BearSSL, ctaes, `secure::constant_time_equal` and hash's Base58Check) on a WASI target, which judges none of its cases there by the owner's decision of 2026-12-04, as their timing under wasmtime follows the runner's processor. Edit this file, then run python3 libs/crypto/doc/tables/generate.py; the doc build runs it with --check.",
     "page": "https://webcpporg.github.io/libs/crypto/",
     "llms": "Cryptographic primitives for C++20 on native, wasip2, wasip3 and Emscripten: AES-GCM, the AES block cipher, secp256k1 (BIP 340 Schnorr, ECDSA and recoverable signatures, ECDH, tweaks, ElligatorSwift, MuSig2, silent payments), Ed25519 and Ed25519ph (RFC 8032), X25519 (RFC 7748), their keys in SPKI, PKCS#8 (RFC 8410) and PEM, P-256 key pairs, ECDSA and ECDH on BearSSL, libsodium's crypto_kx, the ChaCha20-Poly1305 AEADs, libsodium's secret boxes, boxes and sealed boxes, a random_device on the system's generator, each over a widely used, reviewed C library (BearSSL, OpenSSL, ctaes, libsecp256k1, libsodium) that the program names in its Jamfile. Hashing and HMAC are Boost.Hash2's; HKDF and password hashing are webcpp::hash's; the constant-time comparison, the erasure of a buffer and secret<N> are webcpp::secure's. Every failure is a boost::system::result value. Protocols (Bitcoin, Ethereum, Nostr) belong to domain libraries built on these primitives.",
     "targets": ["native", "wasip2", "wasip3", "emscripten"],
@@ -973,9 +973,12 @@
                 {"targets": ["wasip2", "wasip3"], "backend": "bearssl", "tests": ["default_bearssl", "default_both_wasm", "default_backend_all_linked"], "why": "constant time by design ({bearssl-ct}), where OpenSSL is built no-asm and its AES and GHASH are table-based ({openssl-install}). BearSSL whatever the program links: a program that links OpenSSL alone names `gcm<aes256<backends::openssl>>`"},
                 {"targets": ["emscripten"], "backend": "bearssl", "tests": ["default_bearssl", "default_backend_all_linked_emscripten"], "why": "the only AES-GCM backend there: webcpp does not build OpenSSL for Emscripten"}
             ],
+            "capabilities": [
+                {"name": "gcm", "kind": "use", "engines": ["gcm_engine<{backend}, 16>", "gcm_engine<{backend}, 24>", "gcm_engine<{backend}, 32>"]}
+            ],
             "backends": {
-                "bearssl": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
-                "openssl": {"targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "seal alone: its open branches on the verdict inside OpenSSL"}
+                "bearssl": {"capabilities": ["gcm"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
+                "openssl": {"capabilities": ["gcm"], "targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "seal alone: its open branches on the verdict inside OpenSSL"}
             }
         },
         {
@@ -996,9 +999,12 @@
                 {"targets": ["native"], "compilers": ["msvc"], "backend": "openssl", "tests": ["default_aes_block"], "why": "the same rule as with Clang and GCC, but here OpenSSL is built no-asm: table-based AES, no AES-NI, not constant time ({openssl-install}); where timing attacks matter, link ctaes and name `aes256<backends::ctaes>`"},
                 {"targets": ["wasip2", "wasip3", "emscripten"], "backend": "ctaes", "tests": ["default_aes_block", "default_bearssl"], "why": "constant time by design ({ctaes}), where OpenSSL is built no-asm and its AES is table-based ({openssl-install}), and webcpp does not build OpenSSL for Emscripten"}
             ],
+            "capabilities": [
+                {"name": "aes_block", "kind": "use", "concept": "block_cipher", "engines": ["block_engine<{backend}, 16>", "block_engine<{backend}, 24>", "block_engine<{backend}, 32>"]}
+            ],
             "backends": {
-                "openssl": {"targets": "all"},
-                "ctaes": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}}
+                "openssl": {"capabilities": ["aes_block"], "targets": "all"},
+                "ctaes": {"capabilities": ["aes_block"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}}
             }
         },
         {
@@ -1015,8 +1021,23 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "secp256k1", "tests": ["secp256k1", "default_backend_none_linked"], "why": "the only backend ({libsecp256k1})"}
             ],
+            "capabilities": [
+                {"name": "secp256k1_import", "kind": "import", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::key, {backend}>"]},
+                {"name": "secp256k1_generate", "kind": "generate", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::key, {backend}>"]},
+                {"name": "secp256k1_public", "kind": "public", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::key, {backend}>"]},
+                {"name": "secp256k1_export", "kind": "export", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::key, {backend}>"]},
+                {"name": "secp256k1_point", "kind": "auxiliary", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::point, {backend}>"]},
+                {"name": "secp256k1_ecdsa_signing", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::ecdsa, {backend}>"]},
+                {"name": "secp256k1_ecdsa_verifying", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::ecdsa, {backend}>"]},
+                {"name": "secp256k1_ecdsa_forms", "kind": "auxiliary", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::ecdsa, {backend}>"]},
+                {"name": "secp256k1_schnorr_signing", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::schnorr, {backend}>"]},
+                {"name": "secp256k1_schnorr_verifying", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::schnorr, {backend}>"]},
+                {"name": "secp256k1_recoverable", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::recoverable, {backend}>"]},
+                {"name": "secp256k1_ecdh", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::ecdh, {backend}>"]},
+                {"name": "secp256k1_tweak", "kind": "auxiliary", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::tweak, {backend}>"]}
+            ],
             "backends": {
-                "secp256k1": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "lane_note": {"memcheck": "libsecp256k1's own `ctime_tests.c`, and webcpp's code around it: the key pair's making and `secret()`, its signatures and x-only tweak, ECDH in three forms (`agree`, `agree_hashed` and `agree_point`), the secret key's tweaks and negation, and PKCS#8", "msan": "the same paths as memcheck's", "dudect": "`agree`"}}
+                "secp256k1": {"capabilities": ["secp256k1_import", "secp256k1_public", "secp256k1_export", "secp256k1_point", "secp256k1_ecdsa_signing", "secp256k1_ecdsa_verifying", "secp256k1_ecdsa_forms", "secp256k1_schnorr_signing", "secp256k1_schnorr_verifying", "secp256k1_recoverable", "secp256k1_ecdh", "secp256k1_tweak"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "lane_note": {"memcheck": "libsecp256k1's own `ctime_tests.c`, and webcpp's code around it: the key pair's making and `secret()`, its signatures and x-only tweak, ECDH in three forms (`agree`, `agree_hashed` and `agree_point`), the secret key's tweaks and negation, and PKCS#8", "msan": "the same paths as memcheck's", "dudect": "`agree`"}}
             }
         },
         {
@@ -1033,8 +1054,18 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["ed25519_sodium", "default_backend_none_linked"], "why": "the only backend in this version, on every target, and its verification is the policy `canonical` ({libsodium-signatures}; {rfc8032})"}
             ],
+            "capabilities": [
+                {"name": "ed25519_import", "kind": "import", "engines": ["ed25519_engine<families::ed25519, {backend}>"]},
+                {"name": "ed25519_generate", "kind": "generate", "engines": ["ed25519_engine<families::ed25519, {backend}>"]},
+                {"name": "ed25519_public", "kind": "public", "engines": ["ed25519_engine<families::ed25519, {backend}>"]},
+                {"name": "ed25519_export", "kind": "export", "engines": ["ed25519_engine<families::ed25519, {backend}>"]},
+                {"name": "ed25519_signing", "kind": "use", "engines": ["ed25519_engine<families::ed25519, {backend}>"], "names": ["ed25519"]},
+                {"name": "ed25519_verifying", "kind": "use", "engines": ["ed25519_engine<families::ed25519, {backend}>"], "names": ["ed25519"]},
+                {"name": "ed25519_to_x25519", "kind": "export", "engines": ["ed25519_engine<families::ed25519, {backend}>"]},
+                {"name": "ed25519ph", "kind": "use", "engines": ["ed25519ph_engine<tags::ed25519ph, {backend}>"], "arguments": ["ed25519_engine<families::ed25519, {backend}>"], "names": ["ed25519ph"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}}
+                "sodium": {"capabilities": ["ed25519_import", "ed25519_public", "ed25519_export", "ed25519_signing", "ed25519_verifying", "ed25519_to_x25519", "ed25519ph"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}}
             }
         },
         {
@@ -1050,8 +1081,15 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["x25519_sodium", "default_backend_none_linked"], "why": "the only backend in this version, on every target; it refuses an all-zero shared secret itself ({rfc7748})"}
             ],
+            "capabilities": [
+                {"name": "x25519_import", "kind": "import", "engines": ["x25519_engine<families::x25519, {backend}>"]},
+                {"name": "x25519_generate", "kind": "generate", "engines": ["x25519_engine<families::x25519, {backend}>"]},
+                {"name": "x25519_public", "kind": "public", "engines": ["x25519_engine<families::x25519, {backend}>"]},
+                {"name": "x25519_export", "kind": "export", "engines": ["x25519_engine<families::x25519, {backend}>"]},
+                {"name": "x25519_agreement", "kind": "use", "engines": ["x25519_engine<families::x25519, {backend}>"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "constant_time_checker": {"native": "dudect"}, "constant_time": {"native": "nothing found with arm64's DIT (data-independent timing) bit set, which webcpp sets around every call on 64-bit ARM under macOS, iOS, Linux, Android and Windows where the CPU has it, as Apple requires of constant-time code ({apple-dit}); the lane's dudect sets nothing itself and measures what a program gets: |t| 1.8 to 2.8 against the threshold 10 (2026-11-21, five runs), while its `dudect_planted`, an early-exit scan of the secret key run inside the same guard, reads |t| 66.72 and 65.53 (2026-11-21): DIT does not hide a leak. Without DIT, dudect times `agree` with an all-zero secret key against random ones at |t| 6.7 to 14.5 (2026-11-19) and 4.3 to 7.8 (2026-11-21, three runs): about one nanosecond in 15 µs. Each on an Apple M5 Max, from a release build. libsodium does not set DIT, and webcpp sets nothing on x86 or WebAssembly", "wasip2": "an open finding, its cause measured: dudect times `agree` with an all-zero secret key against random ones at |t| 13 to 32 (2026-11-18; a fixed key against another fixed key: 22.9) and 107 to 260 (2026-11-19), and 25.25 in the lane on 2026-11-21, against the threshold 10, under wasmtime 47 on an Apple M5 Max, from a release build. The cause is Apple silicon's DIT (data-independent timing), which wasmtime does not set ({apple-dit}): with DIT set in wasmtime's main thread, an experiment and not the lane, the same case reads |t| 1.5 to 2.1; no branch on a secret was found in the WebAssembly or in wasmtime's compiled code. The lane cannot set DIT from inside the WebAssembly, so it prints this value on wasip2 without judging it; the CI's x86-64 run measures it next"}}
+                "sodium": {"capabilities": ["x25519_import", "x25519_public", "x25519_export", "x25519_agreement"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "constant_time_checker": {"native": "dudect"}, "constant_time": {"native": "nothing found with arm64's DIT (data-independent timing) bit set, which webcpp sets around every call on 64-bit ARM under macOS, iOS, Linux, Android and Windows where the CPU has it, as Apple requires of constant-time code ({apple-dit}); the lane's dudect sets nothing itself and measures what a program gets: |t| 1.8 to 2.8 against the threshold 10 (2026-11-21, five runs), while its `dudect_planted`, an early-exit scan of the secret key run inside the same guard, reads |t| 66.72 and 65.53 (2026-11-21): DIT does not hide a leak. Without DIT, dudect times `agree` with an all-zero secret key against random ones at |t| 6.7 to 14.5 (2026-11-19) and 4.3 to 7.8 (2026-11-21, three runs): about one nanosecond in 15 µs. Each on an Apple M5 Max, from a release build. libsodium does not set DIT, and webcpp sets nothing on x86 or WebAssembly", "wasip2": "an open finding, its cause measured: dudect times `agree` with an all-zero secret key against random ones at |t| 13 to 32 (2026-11-18; a fixed key against another fixed key: 22.9) and 107 to 260 (2026-11-19), and 25.25 in the lane on 2026-11-21, against the threshold 10, under wasmtime 47 on an Apple M5 Max, from a release build. The cause is Apple silicon's DIT (data-independent timing), which wasmtime does not set ({apple-dit}): with DIT set in wasmtime's main thread, an experiment and not the lane, the same case reads |t| 1.5 to 2.1; no branch on a secret was found in the WebAssembly or in wasmtime's compiled code. The lane cannot set DIT from inside the WebAssembly, so it prints this value on wasip2 without judging it; the CI's x86-64 run measures it next"}}
             }
         },
         {
@@ -1067,8 +1105,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["kx_sodium", "default_backend_none_linked"], "why": "the only backend that has it: libsodium's own construction, whose session keys only another `crypto_kx` derives ({libsodium-kx})"}
             ],
+            "capabilities": [
+                {"name": "kx", "kind": "use", "engines": ["kx_engine<families::kx, {backend}>"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"capabilities": ["kx"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}}
             }
         },
         {
@@ -1085,10 +1126,13 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["chacha_sodium", "default_backend_none_linked"], "why": "one library for the three ChaCha20-Poly1305 AEADs on every target, where BearSSL and OpenSSL have RFC 8439's alone ({libsodium-aead}); a program that links BearSSL or OpenSSL alone names it in the type, as in `chacha20_poly1305<backends::bearssl>`"}
             ],
+            "capabilities": [
+                {"name": "chacha20_poly1305", "kind": "use", "concept": "aead", "engines": ["aead_engine<families::chacha20_poly1305, {backend}>"], "arguments": ["families::chacha20_poly1305"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}},
-                "bearssl": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
-                "openssl": {"targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "seal alone: its open branches on the verdict inside OpenSSL"}
+                "sodium": {"capabilities": ["chacha20_poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}},
+                "bearssl": {"capabilities": ["chacha20_poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
+                "openssl": {"capabilities": ["chacha20_poly1305"], "targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "seal alone: its open branches on the verdict inside OpenSSL"}
             }
         },
         {
@@ -1105,8 +1149,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["chacha_original_sodium", "default_backend_none_linked"], "why": "the only backend that has it: libsodium's own C code, the same on every target ({libsodium-aead})"}
             ],
+            "capabilities": [
+                {"name": "chacha20_poly1305_original", "kind": "use", "concept": "aead", "engines": ["aead_engine<families::chacha20_poly1305_original, {backend}>"], "arguments": ["families::chacha20_poly1305_original"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"capabilities": ["chacha20_poly1305_original"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}}
             }
         },
         {
@@ -1123,8 +1170,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["xchacha_sodium", "default_backend_none_linked"], "why": "the only backend that has it: libsodium's own C code, the same on every target ({libsodium-aead})"}
             ],
+            "capabilities": [
+                {"name": "xchacha20_poly1305", "kind": "use", "concept": "aead", "engines": ["aead_engine<families::xchacha20_poly1305, {backend}>"], "arguments": ["families::xchacha20_poly1305"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"capabilities": ["xchacha20_poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}}
             }
         },
         {
@@ -1141,10 +1191,13 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["chacha20_sodium", "default_backend_none_linked"], "why": "ChaCha20-Poly1305's default, so that a program that uses both links one library; libsodium's own C code, constant time, the same on every target ({libsodium-stream})"}
             ],
+            "capabilities": [
+                {"name": "chacha20", "kind": "use", "concept": "stream_cipher", "engines": ["stream_engine<families::chacha20, {backend}>"], "arguments": ["families::chacha20"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}},
-                "bearssl": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
-                "openssl": {"targets": "all", "lane": {"native": ["memcheck"]}}
+                "sodium": {"capabilities": ["chacha20"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}},
+                "bearssl": {"capabilities": ["chacha20"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
+                "openssl": {"capabilities": ["chacha20"], "targets": "all", "lane": {"native": ["memcheck"]}}
             }
         },
         {
@@ -1161,9 +1214,12 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["poly1305_sodium", "default_backend_none_linked"], "why": "ChaCha20's and ChaCha20-Poly1305's default, so that a program composing them links one library ({libsodium-onetimeauth})"}
             ],
+            "capabilities": [
+                {"name": "poly1305", "kind": "use", "concept": "authenticator", "engines": ["authenticator_engine<families::poly1305, {backend}>"], "arguments": ["families::poly1305"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "lane_note": {"memcheck": "`authenticate`, then `verify` with the right tag and with a wrong one, the key, the message and the tags secret; the verdict of `verify` declassified by crypto where it first branches on it", "msan": "the same paths as memcheck's", "dudect": "`authenticate` against its key, the all-zero key against random ones; `verify` against its tag, the right tag with its last byte flipped against it with its first byte flipped, both classes failing: a success and a failure return by different paths, about 0.4 ns apart, which dudect finds and which is public, the verdict being reported"}},
-                "openssl": {"targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "`authenticate` and `verify`, as on libsodium"}
+                "sodium": {"capabilities": ["poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "lane_note": {"memcheck": "`authenticate`, then `verify` with the right tag and with a wrong one, the key, the message and the tags secret; the verdict of `verify` declassified by crypto where it first branches on it", "msan": "the same paths as memcheck's", "dudect": "`authenticate` against its key, the all-zero key against random ones; `verify` against its tag, the right tag with its last byte flipped against it with its first byte flipped, both classes failing: a success and a failure return by different paths, about 0.4 ns apart, which dudect finds and which is public, the verdict being reported"}},
+                "openssl": {"capabilities": ["poly1305"], "targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "`authenticate` and `verify`, as on libsodium"}
             }
         },
         {
@@ -1179,8 +1235,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["secretbox_sodium", "default_backend_none_linked"], "why": "the only backend that has it: libsodium's own C code, NaCl's `crypto_secretbox`, the same on every target ({libsodium-secretbox})"}
             ],
+            "capabilities": [
+                {"name": "secretbox_xsalsa20poly1305", "kind": "use", "concept": "authenticated_box", "engines": ["secretbox_engine<families::secretbox_xsalsa20poly1305, {backend}>"], "arguments": ["families::secretbox_xsalsa20poly1305"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"capabilities": ["secretbox_xsalsa20poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}}
             }
         },
         {
@@ -1196,8 +1255,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["secretbox_sodium", "default_backend_none_linked"], "why": "the only backend that has it: libsodium's own C code, the same on every target ({libsodium-secretbox})"}
             ],
+            "capabilities": [
+                {"name": "secretbox_xchacha20poly1305", "kind": "use", "concept": "authenticated_box", "engines": ["secretbox_engine<families::secretbox_xchacha20poly1305, {backend}>"], "arguments": ["families::secretbox_xchacha20poly1305"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"capabilities": ["secretbox_xchacha20poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}}
             }
         },
         {
@@ -1213,8 +1275,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["box_sodium", "default_backend_none_linked"], "why": "the only backend that has it: libsodium's own C code, NaCl's `crypto_box`, the same on every target ({libsodium-box})"}
             ],
+            "capabilities": [
+                {"name": "box_xsalsa20poly1305", "kind": "use", "concept": "box", "engines": ["box_engine<families::box_xsalsa20poly1305, {backend}>"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"capabilities": ["box_xsalsa20poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}}
             }
         },
         {
@@ -1230,8 +1295,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["box_sodium", "default_backend_none_linked"], "why": "the only backend that has it: libsodium's own C code, the same on every target ({libsodium-box})"}
             ],
+            "capabilities": [
+                {"name": "box_xchacha20poly1305", "kind": "use", "concept": "box", "engines": ["box_engine<families::box_xchacha20poly1305, {backend}>"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"capabilities": ["box_xchacha20poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}}
             }
         },
         {
@@ -1247,8 +1315,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["box_sodium", "default_backend_none_linked"], "why": "the only backend that has it: libsodium's own C code, which draws the key pair of each message from its own generator, the same on every target ({libsodium-sealed})"}
             ],
+            "capabilities": [
+                {"name": "sealed_box", "kind": "use", "concept": "sealed_box", "engines": ["sealed_box_engine<families::sealed_box, {backend}>"]}
+            ],
             "backends": {
-                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+                "sodium": {"capabilities": ["sealed_box"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}}
             }
         },
         {
@@ -1264,8 +1335,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "secp256k1", "tests": ["secp256k1_ellswift", "default_backend_none_linked"], "why": "the only backend ({libsecp256k1})"}
             ],
+            "capabilities": [
+                {"name": "secp256k1_ellswift", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::ellswift, {backend}>"]}
+            ],
             "backends": {
-                "secp256k1": {"targets": "all", "runtime": false, "lane": {"native": ["memcheck", "msan"]}, "lane_note": {"memcheck": "libsecp256k1's own `ctime_tests.c`, and webcpp's `ellswift_create` and `ellswift_xdh` around it", "msan": "the same paths as memcheck's"}}
+                "secp256k1": {"capabilities": ["secp256k1_ellswift"], "targets": "all", "runtime": false, "lane": {"native": ["memcheck", "msan"]}, "lane_note": {"memcheck": "libsecp256k1's own `ctime_tests.c`, and webcpp's `ellswift_create` and `ellswift_xdh` around it", "msan": "the same paths as memcheck's"}}
             }
         },
         {
@@ -1281,8 +1355,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "secp256k1", "tests": ["secp256k1_musig", "default_backend_none_linked"], "why": "the only backend ({libsecp256k1})"}
             ],
+            "capabilities": [
+                {"name": "secp256k1_musig", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::musig, {backend}>"]}
+            ],
             "backends": {
-                "secp256k1": {"targets": "all", "runtime": false, "lane": {"native": ["memcheck", "msan"]}, "lane_note": {"memcheck": "libsecp256k1's own `ctime_tests.c`, and webcpp's `generate_nonce` and `partial_sign` around it", "msan": "the same paths as memcheck's"}}
+                "secp256k1": {"capabilities": ["secp256k1_musig"], "targets": "all", "runtime": false, "lane": {"native": ["memcheck", "msan"]}, "lane_note": {"memcheck": "libsecp256k1's own `ctime_tests.c`, and webcpp's `generate_nonce` and `partial_sign` around it", "msan": "the same paths as memcheck's"}}
             }
         },
         {
@@ -1298,8 +1375,11 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "secp256k1", "tests": ["secp256k1_silent_payments", "default_backend_none_linked"], "why": "the only backend ({libsecp256k1})"}
             ],
+            "capabilities": [
+                {"name": "secp256k1_silent_payments", "kind": "use", "engines": ["secp256k1_engine<backend::secp256k1_capabilities::silent_payments, {backend}>"]}
+            ],
             "backends": {
-                "secp256k1": {"targets": "all", "runtime": false, "lane": {"native": ["memcheck", "msan"]}, "lane_note": {"memcheck": "libsecp256k1's own `ctime_tests.c`, and webcpp's `create_outputs`, `create_label` and `scan_outputs` around it, each workspace's wipe included", "msan": "the same paths as memcheck's"}}
+                "secp256k1": {"capabilities": ["secp256k1_silent_payments"], "targets": "all", "runtime": false, "lane": {"native": ["memcheck", "msan"]}, "lane_note": {"memcheck": "libsecp256k1's own `ctime_tests.c`, and webcpp's `create_outputs`, `create_label` and `scan_outputs` around it, each workspace's wipe included", "msan": "the same paths as memcheck's"}}
             }
         },
         {
@@ -1316,8 +1396,21 @@
             "default": [
                 {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "bearssl", "tests": ["p256_keys_bearssl", "p256_ecdsa_bearssl", "p256_ecdh_bearssl", "default_backend_none_linked"], "why": "the one backend of the P-curves on all four targets, constant time by design and allocating nothing ({bearssl}); OpenSSL and Botan join in increments 8 and 7"}
             ],
+            "capabilities": [
+                {"name": "p256_import", "kind": "import", "engines": ["p_curve_engine<families::p256, {backend}>"]},
+                {"name": "p256_generate", "kind": "generate", "engines": ["p_curve_engine<families::p256, {backend}>"]},
+                {"name": "p256_public", "kind": "public", "engines": ["p_curve_engine<families::p256, {backend}>"]},
+                {"name": "p256_export", "kind": "export", "engines": ["p_curve_engine<families::p256, {backend}>"]},
+                {"name": "p256_point", "kind": "auxiliary", "engines": ["p_curve_engine<families::p256, {backend}>"]},
+                {"name": "p256_ecdsa_signing", "kind": "use", "engines": ["p_curve_engine<families::p256, {backend}>"], "either": ["p256_ecdsa_message_signing"]},
+                {"name": "p256_ecdsa_verifying", "kind": "use", "engines": ["p_curve_engine<families::p256, {backend}>"], "either": ["p256_ecdsa_message_verifying"]},
+                {"name": "p256_ecdsa_message_signing", "kind": "use", "engines": ["p_curve_engine<families::p256, {backend}>"], "either": ["p256_ecdsa_signing"]},
+                {"name": "p256_ecdsa_message_verifying", "kind": "use", "engines": ["p_curve_engine<families::p256, {backend}>"], "either": ["p256_ecdsa_verifying"]},
+                {"name": "p256_ecdh", "kind": "use", "engines": ["p_curve_engine<families::p256, {backend}>"]},
+                {"name": "p256_ecdsa_der", "kind": "auxiliary", "concept": "ecdsa_der", "engines": ["p_curve_engine<families::p256, {backend}>"]}
+            ],
             "backends": {
-                "bearssl": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}, "lane_note": {"memcheck": "the key pair's making, `sign` of a digest (`crypto::signing_schemes::prehashed`), which makes its signature low S without a branch, then `low_s()` and `is_low_s()` of it, `agree` and the private formats, `pkcs8`, `raw` and `pem(pkcs8)` both ways; BearSSL's own branches on its signing's verdicts listed in `bearssl_verdicts.supp`; nothing found at webcpp's pin f8a2f3d, whose patches submitted upstream close upstream's leak of the nonce's bit length in `sign` that this checker found on 2026-11-21 and the jump on the scalar in P-256's scalar check that it found under `agree` on the x86-64 runner on 2026-12-03, `sign` with its low-S step included (Valgrind 3.22, arm64 Linux container, 2026-12-02; x86-64, `ctgrind` and `ctgrind_space`, 2026-12-04)", "msan": "the same paths as memcheck's; the same leak in `sign` on 2026-11-21 on upstream's BearSSL, nothing at webcpp's pin ae63032, `sign` with its low-S step included (clang 18, arm64 Linux container, 2026-12-02); MemorySanitizer checks the select of P-256's scalar check before the code generator makes it a jump, so the second patch changes nothing it sees", "dudect": "`sign` of a digest and `agree`, each against the key pair's scalar; `sign` with its low-S step judged constant time, |t| 1.70 on Linux and 1.63 natively on an Apple M5 Max (release, one run each, 2026-11-22; provisional, measured again in the final quiet pass)"}}
+                "bearssl": {"capabilities": ["p256_import", "p256_public", "p256_export", "p256_point", "p256_ecdsa_signing", "p256_ecdsa_verifying", "p256_ecdh", "p256_ecdsa_der"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}, "lane_note": {"memcheck": "the key pair's making, `sign` of a digest (`crypto::signing_schemes::prehashed`), which makes its signature low S without a branch, then `low_s()` and `is_low_s()` of it, `agree` and the private formats, `pkcs8`, `raw` and `pem(pkcs8)` both ways; BearSSL's own branches on its signing's verdicts listed in `bearssl_verdicts.supp`; nothing found at webcpp's pin f8a2f3d, whose patches submitted upstream close upstream's leak of the nonce's bit length in `sign` that this checker found on 2026-11-21 and the jump on the scalar in P-256's scalar check that it found under `agree` on the x86-64 runner on 2026-12-03, `sign` with its low-S step included (Valgrind 3.22, arm64 Linux container, 2026-12-02; x86-64, `ctgrind` and `ctgrind_space`, 2026-12-04)", "msan": "the same paths as memcheck's; the same leak in `sign` on 2026-11-21 on upstream's BearSSL, nothing at webcpp's pin ae63032, `sign` with its low-S step included (clang 18, arm64 Linux container, 2026-12-02); MemorySanitizer checks the select of P-256's scalar check before the code generator makes it a jump, so the second patch changes nothing it sees", "dudect": "`sign` of a digest and `agree`, each against the key pair's scalar; `sign` with its low-S step judged constant time, |t| 1.70 on Linux and 1.63 natively on an Apple M5 Max (release, one run each, 2026-11-22; provisional, measured again in the final quiet pass)"}}
             }
         }
     ],

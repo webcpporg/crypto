@@ -70,6 +70,17 @@ static_assert(backend::stream_cipher<detail::stream_engine<families::chacha20, b
 static_assert(all_block<backends::ctaes, 16, 24, 32>);
 #endif
 
+#ifdef WEBCPP_CRYPTO_HAS_BEARSSL
+// BearSSL's block_engine is a refusal of its own (it exports AES only inside its modes), whose
+// templated members, with their explicit return types, meet block_cipher's requirements without
+// instantiating the refusal (ruling 1.1-M10): it carries no specialisation marker, so the table's
+// two-way check never counts it as a capability (design D5, R7).
+static_assert(!detail::specialized_engine_v<detail::block_engine<backends::bearssl, 16>>);
+static_assert(!detail::specialized_engine_v<detail::block_engine<backends::bearssl, 24>>);
+static_assert(!detail::specialized_engine_v<detail::block_engine<backends::bearssl, 32>>);
+static_assert(detail::specialized_engine_v<detail::gcm_engine<backends::bearssl, 32>>);
+#endif
+
 #ifdef WEBCPP_CRYPTO_HAS_OPENSSL
 static_assert(all_gcm<backends::openssl, 16, 24, 32>);
 static_assert(all_block<backends::openssl, 16, 24, 32>);

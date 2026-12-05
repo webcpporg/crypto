@@ -1053,6 +1053,11 @@ crypto-run capabilities_emscripten : capabilities_test.cpp
     <library>/third_party//secp256k1 <library>/third_party//sodium
   : emscripten ;
 
+# supports_v, supports_capability_v and the secret-key traits with no backend's
+# header and no library linked (design D7, R1, R8).
+crypto-run supports_header_free : supports_header_free_test.cpp
+  : : native wasip2 wasip3 emscripten ;
+
 # ctaes against OpenSSL on 10,000 random keys of each size (spec section 8.2),
 # on native, wasip2 and wasip3 (on WASI OpenSSL runs its portable C code).
 crypto-run agreement_aes : agreement_aes_test.cpp

@@ -130,6 +130,328 @@ struct ed25519ph;
 
 }  // namespace webcpp::crypto::tags
 
+namespace webcpp::crypto::capabilities {
+
+/**
+ * The capability `gcm` of the family AES-GCM, an operation `supports_v` counts: the concept
+ * `detail::backend::gcm`.
+ */
+struct gcm;
+
+/**
+ * The capability `aes_block` of the family AES block cipher, an operation `supports_v` counts: the
+ * concept `detail::backend::block_cipher`.
+ */
+struct aes_block;
+
+/**
+ * The capability `secp256k1_import` of the family secp256k1, a key made from secret bytes the
+ * program gives: the concept `detail::backend::secp256k1_import`.
+ */
+struct secp256k1_import;
+
+/**
+ * The capability `secp256k1_generate` of the family secp256k1, a key whose secret the backend
+ * draws: the concept `detail::backend::secp256k1_generate`.
+ */
+struct secp256k1_generate;
+
+/**
+ * The capability `secp256k1_public` of the family secp256k1, the public key of a key: the concept
+ * `detail::backend::secp256k1_public`.
+ */
+struct secp256k1_public;
+
+/**
+ * The capability `secp256k1_export` of the family secp256k1, secret bytes of a key handed out of
+ * the backend: the concept `detail::backend::secp256k1_export`.
+ */
+struct secp256k1_export;
+
+/**
+ * The capability `secp256k1_point` of the family secp256k1, an operation on public values the
+ * family's types need: the concept `detail::backend::secp256k1_point`.
+ */
+struct secp256k1_point;
+
+/**
+ * The capability `secp256k1_ecdsa_signing` of the family secp256k1, an operation `supports_v`
+ * counts: the concept `detail::backend::secp256k1_ecdsa_signing`.
+ */
+struct secp256k1_ecdsa_signing;
+
+/**
+ * The capability `secp256k1_ecdsa_verifying` of the family secp256k1, an operation `supports_v`
+ * counts: the concept `detail::backend::secp256k1_ecdsa_verifying`.
+ */
+struct secp256k1_ecdsa_verifying;
+
+/**
+ * The capability `secp256k1_ecdsa_forms` of the family secp256k1, an operation on public values the
+ * family's types need: the concept `detail::backend::secp256k1_ecdsa_forms`.
+ */
+struct secp256k1_ecdsa_forms;
+
+/**
+ * The capability `secp256k1_schnorr_signing` of the family secp256k1, an operation `supports_v`
+ * counts: the concept `detail::backend::secp256k1_schnorr_signing`.
+ */
+struct secp256k1_schnorr_signing;
+
+/**
+ * The capability `secp256k1_schnorr_verifying` of the family secp256k1, an operation `supports_v`
+ * counts: the concept `detail::backend::secp256k1_schnorr_verifying`.
+ */
+struct secp256k1_schnorr_verifying;
+
+/**
+ * The capability `secp256k1_recoverable` of the family secp256k1, an operation `supports_v` counts:
+ * the concept `detail::backend::secp256k1_recoverable`.
+ */
+struct secp256k1_recoverable;
+
+/**
+ * The capability `secp256k1_ecdh` of the family secp256k1, an operation `supports_v` counts: the
+ * concept `detail::backend::secp256k1_ecdh`.
+ */
+struct secp256k1_ecdh;
+
+/**
+ * The capability `secp256k1_tweak` of the family secp256k1, an operation on public values the
+ * family's types need: the concept `detail::backend::secp256k1_tweak`.
+ */
+struct secp256k1_tweak;
+
+/**
+ * The capability `ed25519_import` of the family Ed25519, a key made from secret bytes the program
+ * gives: the concept `detail::backend::ed25519_import`.
+ */
+struct ed25519_import;
+
+/**
+ * The capability `ed25519_generate` of the family Ed25519, a key whose secret the backend draws:
+ * the concept `detail::backend::ed25519_generate`.
+ */
+struct ed25519_generate;
+
+/**
+ * The capability `ed25519_public` of the family Ed25519, the public key of a key: the concept
+ * `detail::backend::ed25519_public`.
+ */
+struct ed25519_public;
+
+/**
+ * The capability `ed25519_export` of the family Ed25519, secret bytes of a key handed out of the
+ * backend: the concept `detail::backend::ed25519_export`.
+ */
+struct ed25519_export;
+
+/**
+ * The capability `ed25519_signing` of the family Ed25519, an operation `supports_v` counts: the
+ * concept `detail::backend::ed25519_signing`.
+ */
+struct ed25519_signing;
+
+/**
+ * The capability `ed25519_verifying` of the family Ed25519, an operation `supports_v` counts: the
+ * concept `detail::backend::ed25519_verifying`.
+ */
+struct ed25519_verifying;
+
+/**
+ * The capability `ed25519_to_x25519` of the family Ed25519, secret bytes of a key handed out of the
+ * backend: the concept `detail::backend::ed25519_to_x25519`.
+ */
+struct ed25519_to_x25519;
+
+/**
+ * The capability `ed25519ph` of the family Ed25519, an operation `supports_v` counts: the concept
+ * `detail::backend::ed25519ph`.
+ */
+struct ed25519ph;
+
+/**
+ * The capability `x25519_import` of the family X25519, a key made from secret bytes the program
+ * gives: the concept `detail::backend::x25519_import`.
+ */
+struct x25519_import;
+
+/**
+ * The capability `x25519_generate` of the family X25519, a key whose secret the backend draws: the
+ * concept `detail::backend::x25519_generate`.
+ */
+struct x25519_generate;
+
+/**
+ * The capability `x25519_public` of the family X25519, the public key of a key: the concept
+ * `detail::backend::x25519_public`.
+ */
+struct x25519_public;
+
+/**
+ * The capability `x25519_export` of the family X25519, secret bytes of a key handed out of the
+ * backend: the concept `detail::backend::x25519_export`.
+ */
+struct x25519_export;
+
+/**
+ * The capability `x25519_agreement` of the family X25519, an operation `supports_v` counts: the
+ * concept `detail::backend::x25519_agreement`.
+ */
+struct x25519_agreement;
+
+/**
+ * The capability `kx` of the family crypto_kx, an operation `supports_v` counts: the concept
+ * `detail::backend::kx`.
+ */
+struct kx;
+
+/**
+ * The capability `chacha20_poly1305` of the family ChaCha20-Poly1305, an operation `supports_v`
+ * counts: the concept `detail::backend::aead`.
+ */
+struct chacha20_poly1305;
+
+/**
+ * The capability `chacha20_poly1305_original` of the family original ChaCha20-Poly1305, an
+ * operation `supports_v` counts: the concept `detail::backend::aead`.
+ */
+struct chacha20_poly1305_original;
+
+/**
+ * The capability `xchacha20_poly1305` of the family XChaCha20-Poly1305, an operation `supports_v`
+ * counts: the concept `detail::backend::aead`.
+ */
+struct xchacha20_poly1305;
+
+/**
+ * The capability `chacha20` of the family ChaCha20, an operation `supports_v` counts: the concept
+ * `detail::backend::stream_cipher`.
+ */
+struct chacha20;
+
+/**
+ * The capability `poly1305` of the family Poly1305, an operation `supports_v` counts: the concept
+ * `detail::backend::authenticator`.
+ */
+struct poly1305;
+
+/**
+ * The capability `secretbox_xsalsa20poly1305` of the family XSalsa20-Poly1305 secret box, an
+ * operation `supports_v` counts: the concept `detail::backend::authenticated_box`.
+ */
+struct secretbox_xsalsa20poly1305;
+
+/**
+ * The capability `secretbox_xchacha20poly1305` of the family XChaCha20-Poly1305 secret box, an
+ * operation `supports_v` counts: the concept `detail::backend::authenticated_box`.
+ */
+struct secretbox_xchacha20poly1305;
+
+/**
+ * The capability `box_xsalsa20poly1305` of the family X25519-XSalsa20-Poly1305 box, an operation
+ * `supports_v` counts: the concept `detail::backend::box`.
+ */
+struct box_xsalsa20poly1305;
+
+/**
+ * The capability `box_xchacha20poly1305` of the family X25519-XChaCha20-Poly1305 box, an operation
+ * `supports_v` counts: the concept `detail::backend::box`.
+ */
+struct box_xchacha20poly1305;
+
+/**
+ * The capability `sealed_box` of the family X25519-XSalsa20-Poly1305 sealed box, an operation
+ * `supports_v` counts: the concept `detail::backend::sealed_box`.
+ */
+struct sealed_box;
+
+/**
+ * The capability `secp256k1_ellswift` of the family ElligatorSwift, an operation `supports_v`
+ * counts: the concept `detail::backend::secp256k1_ellswift`.
+ */
+struct secp256k1_ellswift;
+
+/**
+ * The capability `secp256k1_musig` of the family MuSig2, an operation `supports_v` counts: the
+ * concept `detail::backend::secp256k1_musig`.
+ */
+struct secp256k1_musig;
+
+/**
+ * The capability `secp256k1_silent_payments` of the family BIP 352 silent payments, an operation
+ * `supports_v` counts: the concept `detail::backend::secp256k1_silent_payments`.
+ */
+struct secp256k1_silent_payments;
+
+/**
+ * The capability `p256_import` of the family P-256, a key made from secret bytes the program gives:
+ * the concept `detail::backend::p256_import`.
+ */
+struct p256_import;
+
+/**
+ * The capability `p256_generate` of the family P-256, a key whose secret the backend draws: the
+ * concept `detail::backend::p256_generate`.
+ */
+struct p256_generate;
+
+/**
+ * The capability `p256_public` of the family P-256, the public key of a key: the concept
+ * `detail::backend::p256_public`.
+ */
+struct p256_public;
+
+/**
+ * The capability `p256_export` of the family P-256, secret bytes of a key handed out of the
+ * backend: the concept `detail::backend::p256_export`.
+ */
+struct p256_export;
+
+/**
+ * The capability `p256_point` of the family P-256, an operation on public values the family's types
+ * need: the concept `detail::backend::p256_point`.
+ */
+struct p256_point;
+
+/**
+ * The capability `p256_ecdsa_signing` of the family P-256, an operation `supports_v` counts: the
+ * concept `detail::backend::p256_ecdsa_signing`.
+ */
+struct p256_ecdsa_signing;
+
+/**
+ * The capability `p256_ecdsa_verifying` of the family P-256, an operation `supports_v` counts: the
+ * concept `detail::backend::p256_ecdsa_verifying`.
+ */
+struct p256_ecdsa_verifying;
+
+/**
+ * The capability `p256_ecdsa_message_signing` of the family P-256, an operation `supports_v`
+ * counts: the concept `detail::backend::p256_ecdsa_message_signing`.
+ */
+struct p256_ecdsa_message_signing;
+
+/**
+ * The capability `p256_ecdsa_message_verifying` of the family P-256, an operation `supports_v`
+ * counts: the concept `detail::backend::p256_ecdsa_message_verifying`.
+ */
+struct p256_ecdsa_message_verifying;
+
+/**
+ * The capability `p256_ecdh` of the family P-256, an operation `supports_v` counts: the concept
+ * `detail::backend::p256_ecdh`.
+ */
+struct p256_ecdh;
+
+/**
+ * The capability `p256_ecdsa_der` of the family P-256, an operation on public values the family's
+ * types need: the concept `detail::backend::ecdsa_der`.
+ */
+struct p256_ecdsa_der;
+
+}  // namespace webcpp::crypto::capabilities
+
 namespace webcpp::crypto::detail {
 
 /**
@@ -347,6 +669,294 @@ inline constexpr bool linked<backends::secp256k1> = true;
 template <>
 inline constexpr bool linked<backends::sodium> = true;
 #endif
+
+/**
+ * One capability cell of the table on the target being compiled (design D7, R8):
+ * whether `Backend`'s engine has the capability `Capability`. False but where a
+ * specialisation below makes it true.
+ *
+ * @tparam Capability A capability tag of `capabilities`.
+ * @tparam Backend A backend tag of `backends`.
+ */
+template <class Capability, class Backend>
+inline constexpr bool capability_supported = false;
+
+// Each capability cell on its family's targets.
+// clang-format off
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::gcm, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+template <>
+inline constexpr bool capability_supported<capabilities::gcm, backends::openssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+template <>
+inline constexpr bool capability_supported<capabilities::aes_block, backends::openssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::aes_block, backends::ctaes> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_import, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_public, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_export, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_point, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_ecdsa_signing, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_ecdsa_verifying, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_ecdsa_forms, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_schnorr_signing, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_schnorr_verifying, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_recoverable, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_ecdh, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_tweak, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_import, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_public, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_export, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_signing, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_verifying, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_to_x25519, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519ph, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::x25519_import, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::x25519_public, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::x25519_export, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::x25519_agreement, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::kx, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::chacha20_poly1305, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::chacha20_poly1305, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+template <>
+inline constexpr bool capability_supported<capabilities::chacha20_poly1305, backends::openssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::chacha20_poly1305_original, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::xchacha20_poly1305, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::chacha20, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::chacha20, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+template <>
+inline constexpr bool capability_supported<capabilities::chacha20, backends::openssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::poly1305, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+template <>
+inline constexpr bool capability_supported<capabilities::poly1305, backends::openssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secretbox_xsalsa20poly1305, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secretbox_xchacha20poly1305, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::box_xsalsa20poly1305, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::box_xchacha20poly1305, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::sealed_box, backends::sodium> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_ellswift, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_musig, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::secp256k1_silent_payments, backends::secp256k1> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::p256_import, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::p256_public, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::p256_export, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::p256_point, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::p256_ecdsa_signing, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::p256_ecdsa_verifying, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::p256_ecdh, backends::bearssl> = true;
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+template <>
+inline constexpr bool capability_supported<capabilities::p256_ecdsa_der, backends::bearssl> = true;
+#endif
+// clang-format on
+
+/**
+ * Whether secret key bytes may leave `Backend` (design D3's and D6's amendments): the table's
+ * `exports_secret_keys` of its row, true unless the row says false. False for any type that is no
+ * backend of the table.
+ *
+ * @tparam Backend A backend tag of `backends`.
+ */
+template <class Backend>
+inline constexpr bool exports_secret_keys_v = false;
+template <>
+inline constexpr bool exports_secret_keys_v<backends::bearssl> = true;
+template <>
+inline constexpr bool exports_secret_keys_v<backends::openssl> = true;
+template <>
+inline constexpr bool exports_secret_keys_v<backends::ctaes> = true;
+template <>
+inline constexpr bool exports_secret_keys_v<backends::secp256k1> = true;
+template <>
+inline constexpr bool exports_secret_keys_v<backends::sodium> = true;
+
+/**
+ * Whether secret key bytes may enter `Backend` (design D3's and D6's amendments): the table's
+ * `imports_secret_keys` of its row, true unless the row says false. False for any type that is no
+ * backend of the table.
+ *
+ * @tparam Backend A backend tag of `backends`.
+ */
+template <class Backend>
+inline constexpr bool imports_secret_keys_v = false;
+template <>
+inline constexpr bool imports_secret_keys_v<backends::bearssl> = true;
+template <>
+inline constexpr bool imports_secret_keys_v<backends::openssl> = true;
+template <>
+inline constexpr bool imports_secret_keys_v<backends::ctaes> = true;
+template <>
+inline constexpr bool imports_secret_keys_v<backends::secp256k1> = true;
+template <>
+inline constexpr bool imports_secret_keys_v<backends::sodium> = true;
+
+/**
+ * A list of backend tags.
+ *
+ * @tparam Backends The tags.
+ */
+template <class... Backends>
+struct backend_list {};
+
+/**
+ * The backends crypto ships, every tag of `backends` built for a target of its own:
+ * the list over which `capabilities_test` checks that an engine meeting a
+ * capability's concept has its cell (design D5, R7).
+ */
+// clang-format off
+using shipped_backends = backend_list<backends::bearssl, backends::openssl, backends::ctaes, backends::secp256k1, backends::sodium>;
+// clang-format on
 
 }  // namespace webcpp::crypto::detail
 

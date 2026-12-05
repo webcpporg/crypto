@@ -442,6 +442,18 @@ static_assert(backend::aead<aead_engine<families::chacha20_poly1305_original, ba
                             families::chacha20_poly1305_original>);
 static_assert(backend::aead<aead_engine<families::xchacha20_poly1305, backends::sodium>,
                             families::xchacha20_poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::chacha20_poly1305, backends::sodium>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::chacha20_poly1305_original, backends::sodium>> =
+        true;
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::xchacha20_poly1305, backends::sodium>> = true;
 
 /** ChaCha20's state on libsodium: the key, in the object, since libsodium takes it per call. */
 template <>
@@ -520,6 +532,11 @@ struct stream_engine<families::chacha20, backends::sodium> {
 
 static_assert(backend::stream_cipher<stream_engine<families::chacha20, backends::sodium>,
                                      families::chacha20>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<stream_engine<families::chacha20, backends::sodium>> =
+    true;
 
 /**
  * RFC 8439's Poly1305 on libsodium, `crypto_onetimeauth_poly1305`, one call per tag: libsodium
@@ -558,6 +575,11 @@ struct authenticator_engine<families::poly1305, backends::sodium> {
 
 static_assert(backend::authenticator<authenticator_engine<families::poly1305, backends::sodium>,
                                      families::poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<authenticator_engine<families::poly1305, backends::sodium>> = true;
 
 /** libsodium's detached functions of a secret box family, which differ only by name. */
 template <class Family>
@@ -704,6 +726,15 @@ static_assert(backend::authenticated_box<
 static_assert(backend::authenticated_box<
               secretbox_engine<families::secretbox_xchacha20poly1305, backends::sodium>,
               families::secretbox_xchacha20poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<secretbox_engine<families::secretbox_xsalsa20poly1305, backends::sodium>> =
+        true;
+template <>
+inline constexpr bool specialized_engine_v<
+    secretbox_engine<families::secretbox_xchacha20poly1305, backends::sodium>> = true;
 
 }  // namespace webcpp::crypto::detail
 
@@ -902,6 +933,11 @@ static_assert(backend::ed25519_export<ed25519_engine<families::ed25519, backends
 static_assert(backend::ed25519_signing<ed25519_engine<families::ed25519, backends::sodium>>);
 static_assert(backend::ed25519_verifying<ed25519_engine<families::ed25519, backends::sodium>>);
 static_assert(backend::ed25519_to_x25519<ed25519_engine<families::ed25519, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<ed25519_engine<families::ed25519, backends::sodium>> =
+    true;
 
 /** What an Ed25519ph signer stores on libsodium: the message's SHA-512 state. */
 template <>
@@ -1029,6 +1065,11 @@ struct ed25519ph_engine<tags::ed25519ph, backends::sodium> {
 
 static_assert(backend::ed25519ph<ed25519ph_engine<tags::ed25519ph, backends::sodium>,
                                  ed25519_engine<families::ed25519, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<ed25519ph_engine<tags::ed25519ph, backends::sodium>> =
+    true;
 
 }  // namespace webcpp::crypto::detail
 
@@ -1145,6 +1186,11 @@ static_assert(backend::x25519_import<x25519_engine<families::x25519, backends::s
 static_assert(backend::x25519_public<x25519_engine<families::x25519, backends::sodium>>);
 static_assert(backend::x25519_export<x25519_engine<families::x25519, backends::sodium>>);
 static_assert(backend::x25519_agreement<x25519_engine<families::x25519, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<x25519_engine<families::x25519, backends::sodium>> =
+    true;
 
 }  // namespace webcpp::crypto::detail
 
@@ -1275,6 +1321,14 @@ struct box_engine<Family, backends::sodium> {
 
 static_assert(backend::box<box_engine<families::box_xsalsa20poly1305, backends::sodium>>);
 static_assert(backend::box<box_engine<families::box_xchacha20poly1305, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<box_engine<families::box_xsalsa20poly1305, backends::sodium>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<box_engine<families::box_xchacha20poly1305, backends::sodium>> = true;
 
 }  // namespace webcpp::crypto::detail
 
@@ -1353,6 +1407,11 @@ struct sealed_box_engine<families::sealed_box, backends::sodium> {
 };
 
 static_assert(backend::sealed_box<sealed_box_engine<families::sealed_box, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<sealed_box_engine<families::sealed_box, backends::sodium>> = true;
 
 }  // namespace webcpp::crypto::detail
 
@@ -1450,6 +1509,10 @@ struct kx_engine<families::kx, backends::sodium> {
 };
 
 static_assert(backend::kx<kx_engine<families::kx, backends::sodium>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<kx_engine<families::kx, backends::sodium>> = true;
 
 }  // namespace webcpp::crypto::detail
 

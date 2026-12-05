@@ -1791,6 +1791,40 @@ static_assert(
 static_assert(backend::secp256k1_silent_payments<
               secp256k1_engine_of<backend::secp256k1_capabilities::silent_payments>>);
 
+// The specialisation markers (design D5, R7): capabilities of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::key>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::point>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::ecdsa>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::schnorr>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::recoverable>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::ecdh>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::tweak>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::ellswift>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::musig>> = true;
+template <>
+inline constexpr bool
+    specialized_engine_v<secp256k1_engine_of<backend::secp256k1_capabilities::silent_payments>> =
+        true;
+
 // The engines read the key engine's state and hold the point engine's types (the curve's one
 // backend), so that one engine's object passes to another's.
 template <class... Capabilities>

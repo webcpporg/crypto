@@ -18,6 +18,22 @@ template <class T>
 inline constexpr bool dependent_false = false;
 
 /**
+ * The specialisation marker (design D5, R7): true for an engine a backend's header specialises
+ * to do the work, which the header states beside the specialisation; false for a family's
+ * refusing primary and for a backend's own refusal (BearSSL's `block_engine`), which are no
+ * capability even where their bodies happen to meet a concept. `capabilities_test` counts an
+ * engine against the table only where the marker is true.
+ *
+ * It is a variable template beside the engine, not a member: reading a member instantiates the
+ * class, and a refusing primary's body is its refusal, which would stop the build of the check
+ * itself.
+ *
+ * @tparam Engine An engine type, which this never instantiates.
+ */
+template <class Engine>
+inline constexpr bool specialized_engine_v = false;
+
+/**
  * What a backend's header specialises, per algorithm: a state, which an object stores and
  * which never refuses, and an engine, used only inside the algorithm's member functions. The
  * family's header defines both primaries: an empty state, and an engine whose body is the

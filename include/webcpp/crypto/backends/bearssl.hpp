@@ -272,6 +272,10 @@ struct gcm_engine<backends::bearssl, KeySize> {
 static_assert(backend::gcm<gcm_engine<backends::bearssl, 16>>);
 static_assert(backend::gcm<gcm_engine<backends::bearssl, 24>>);
 static_assert(backend::gcm<gcm_engine<backends::bearssl, 32>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <std::size_t KeySize>
+inline constexpr bool specialized_engine_v<gcm_engine<backends::bearssl, KeySize>> = true;
 
 /**
  * ChaCha20's code: SSE2's where the CPU and the build have it, else the constant-time portable
@@ -416,6 +420,11 @@ struct aead_engine<families::chacha20_poly1305, backends::bearssl> {
 
 static_assert(backend::aead<aead_engine<families::chacha20_poly1305, backends::bearssl>,
                             families::chacha20_poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::chacha20_poly1305, backends::bearssl>> = true;
 
 /** ChaCha20's state on BearSSL: the key, in the object, since BearSSL takes it per call. */
 template <>
@@ -491,6 +500,11 @@ struct stream_engine<families::chacha20, backends::bearssl> {
 
 static_assert(backend::stream_cipher<stream_engine<families::chacha20, backends::bearssl>,
                                      families::chacha20>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<stream_engine<families::chacha20, backends::bearssl>> =
+    true;
 
 /**
  * BearSSL's P-256 code for this target: natively the 64-bit multiplications of br_ec_p256_m62
@@ -912,6 +926,11 @@ static_assert(backend::p256_ecdsa_signing<p_curve_engine<families::p256, backend
 static_assert(backend::p256_ecdsa_verifying<p_curve_engine<families::p256, backends::bearssl>>);
 static_assert(backend::p256_ecdh<p_curve_engine<families::p256, backends::bearssl>>);
 static_assert(backend::ecdsa_der<p_curve_engine<families::p256, backends::bearssl>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<p_curve_engine<families::p256, backends::bearssl>> =
+    true;
 
 /**
  * BearSSL has no AES block cipher: its state is empty, so `ciphers::aes256<backends::bearssl>` is

@@ -6,14 +6,15 @@
 
 // On BearSSL nothing allocates (spec section 3.2): from_key, seal, open, the incremental seal,
 // equal and random_device's fill, ChaCha20-Poly1305's from_key, seal, open (good and failed)
-// and move, and P-256's key pair from_secret and generate, public key from_bytes and
-// from_coordinates, sign(ecdsa_sha256, ...) and crypto::verify of a message and of a digest,
-// low_s, is_low_s, agree, and the formats (the signature's der both ways, the key's spki and its
-// compressed point, the key pair's pkcs8, each encoded into a span and decoded) make no call of
-// operator new, nor of the C library's allocator where the target lets a program count it; a
-// control proves the counter moves.
+// and move, ChaCha20's from_key, apply_keystream and move, and P-256's key pair from_secret and
+// generate, public key from_bytes and from_coordinates, sign(ecdsa_sha256, ...) and crypto::verify
+// of a message and of a digest, low_s, is_low_s, agree, and the formats (the signature's der both
+// ways, the key's spki and its compressed point, the key pair's pkcs8, each encoded into a span and
+// decoded) make no call of operator new, nor of the C library's allocator where the target lets a
+// program count it; a control proves the counter moves.
 
 #include <webcpp/crypto/backends/bearssl.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/p256/formats.hpp>
@@ -149,6 +150,11 @@ int main() {
         BOOST_TEST(sealer->open(nonce, nonce, data, forged).error() ==
                    crypto::error::authentication_failed);
         chacha const moved = std::move(*sealer);
+        using stream = crypto::ciphers::chacha20<crypto::backends::bearssl>;
+        auto streamer = stream::from_key(key);
+        BOOST_TEST(streamer.has_value());
+        BOOST_TEST(streamer->apply_keystream(nonce, data, 1).has_value());
+        stream const moved_stream = std::move(*streamer);
         p256_calls();
     }
     BOOST_TEST_EQ(webcpp::test::allocations(), before);

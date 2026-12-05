@@ -13,7 +13,9 @@
 // the type a program names, which names its family and its algorithm as the table
 // does; and each family's refusal, parsed.
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
@@ -118,6 +120,18 @@ struct refuses_chacha20_poly1305_original {
 template <class Backend>
 struct refuses_xchacha20_poly1305 {
     WEBCPP_CRYPTO_DETAIL_REFUSE_XCHACHA20_POLY1305(Backend);
+};
+
+/** The refusals of ChaCha20, parsed: nothing instantiates it. */
+template <class Backend>
+struct refuses_chacha20 {
+    WEBCPP_CRYPTO_DETAIL_REFUSE_CHACHA20(Backend);
+};
+
+/** The refusals of Poly1305, parsed: nothing instantiates it. */
+template <class Backend>
+struct refuses_poly1305 {
+    WEBCPP_CRYPTO_DETAIL_REFUSE_POLY1305(Backend);
 };
 
 /** The refusals of XSalsa20-Poly1305 secret box, parsed: nothing instantiates it. */
@@ -380,6 +394,46 @@ static_assert(crypto::supports_v<algorithm<families::xchacha20_poly1305, familie
 #else
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::sodium>);
 #endif
+// ChaCha20 on bearssl: native, wasip2, wasip3, emscripten.
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::bearssl>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::bearssl>);
+#endif
+// ChaCha20 on openssl: native, wasip2, wasip3.
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::openssl>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::openssl>);
+#endif
+// ChaCha20 on ctaes: none.
+static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::ctaes>);
+// ChaCha20 on secp256k1: none.
+static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::secp256k1>);
+// ChaCha20 on sodium: native, wasip2, wasip3, emscripten.
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::sodium>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::sodium>);
+#endif
+// Poly1305 on bearssl: none.
+static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::bearssl>);
+// Poly1305 on openssl: native, wasip2, wasip3.
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+static_assert(crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::openssl>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::openssl>);
+#endif
+// Poly1305 on ctaes: none.
+static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::ctaes>);
+// Poly1305 on secp256k1: none.
+static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::secp256k1>);
+// Poly1305 on sodium: native, wasip2, wasip3, emscripten.
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::sodium>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::sodium>);
+#endif
 // XSalsa20-Poly1305 secret box on bearssl: none.
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::bearssl>);
 // XSalsa20-Poly1305 secret box on openssl: none.
@@ -576,6 +630,21 @@ int main() {
 #endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
     BOOST_TEST((webcpp::test::made<crypto::ciphers::xchacha20_poly1305<backends::sodium>, families::xchacha20_poly1305, families::xchacha20_poly1305, backends::sodium>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BEARSSL)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::chacha20<backends::bearssl>, families::chacha20, families::chacha20, backends::bearssl>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)) && defined(WEBCPP_CRYPTO_HAS_OPENSSL)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::chacha20<backends::openssl>, families::chacha20, families::chacha20, backends::openssl>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::chacha20<backends::sodium>, families::chacha20, families::chacha20, backends::sodium>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)) && defined(WEBCPP_CRYPTO_HAS_OPENSSL)
+    BOOST_TEST((webcpp::test::made<crypto::authenticators::poly1305<backends::openssl>, families::poly1305, families::poly1305, backends::openssl>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
+    BOOST_TEST((webcpp::test::made<crypto::authenticators::poly1305<backends::sodium>, families::poly1305, families::poly1305, backends::sodium>()));
 #endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
     BOOST_TEST((webcpp::test::made<crypto::secret_key_encryption::secretbox<backends::sodium>, families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305, backends::sodium>()));

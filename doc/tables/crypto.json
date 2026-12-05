@@ -104,6 +104,8 @@
         "solana-accounts": ["Solana's documentation, accounts and their Ed25519 keys", "https://solana.com/docs/core/accounts"],
         "rfc8439": ["RFC 8439, ChaCha20 and Poly1305 for IETF Protocols", "https://www.rfc-editor.org/rfc/rfc8439"],
         "libsodium-aead": ["libsodium's ChaCha20-Poly1305 constructions", "https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305"],
+        "libsodium-stream": ["libsodium's ChaCha20 stream cipher, crypto_stream_chacha20_ietf_xor_ic", "https://doc.libsodium.org/advanced/stream_ciphers/chacha20"],
+        "libsodium-onetimeauth": ["libsodium's one-time authentication, crypto_onetimeauth_poly1305", "https://doc.libsodium.org/advanced/poly1305"],
         "nacl-box": ["NaCl, public-key authenticated encryption (crypto_box)", "https://nacl.cr.yp.to/box.html"],
         "nacl-secretbox": ["NaCl, secret-key authenticated encryption (crypto_secretbox)", "https://nacl.cr.yp.to/secretbox.html"],
         "xsalsa20": ["D. J. Bernstein, Extending the Salsa20 nonce, 2008", "https://cr.yp.to/snuffle/xsalsa-20081128.pdf"],
@@ -121,6 +123,7 @@
         "ed25519-design": ["Ed25519's design: no secret branch conditions, no secret array indices", "https://ed25519.cr.yp.to/"],
         "rfc8439-chacha": ["RFC 8439, section 2.1: ChaCha's quarter round, additions, XORs and rotations of 32-bit words", "https://www.rfc-editor.org/rfc/rfc8439#section-2.1"],
         "rfc8439-nonce": ["RFC 8439, section 4: a nonce is never repeated under one key", "https://www.rfc-editor.org/rfc/rfc8439#section-4"],
+        "rfc8439-poly-key": ["RFC 8439, section 2.5: the one-time key is used for one message alone; an attacker who sees two tags under it can forge", "https://www.rfc-editor.org/rfc/rfc8439#section-2.5"],
         "xchacha-draft": ["draft-irtf-cfrg-xchacha, XChaCha20-Poly1305", "https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha"],
         "libsodium-secretstream": ["libsodium's documentation, encrypted streams (secretstream, on XChaCha20-Poly1305)", "https://doc.libsodium.org/secret-key_cryptography/secretstream"],
         "rfc7748-kdf": ["RFC 7748, section 6.1: a KDF over the shared secret and both public keys", "https://www.rfc-editor.org/rfc/rfc7748#section-6.1"],
@@ -257,7 +260,7 @@
         {
             "id": "async_gcm",
             "free": true,
-            "functions": ["async_from_key", "async_seal", "async_open"],
+            "functions": ["async_from_key", "secret_key_encryption::aead::async_seal", "secret_key_encryption::aead::async_open"],
             "namespace": "root",
             "api": "async_from_key, secret_key_encryption::aead::async_seal, secret_key_encryption::aead::async_open",
             "header": "<webcpp/crypto/async.hpp>",
@@ -270,9 +273,24 @@
             }
         },
         {
+            "id": "async_stream_cipher",
+            "free": true,
+            "functions": ["async_apply_keystream"],
+            "namespace": "unauthenticated_encryption",
+            "api": "async_from_key, unauthenticated_encryption::async_apply_keystream",
+            "header": "<webcpp/crypto/async.hpp>",
+            "what": "The asynchronous from_key and keystream of ChaCha20, RFC 8439's raw stream cipher, on a native backend, member and free, each completing through a post to the executor the call gives, with any Asio completion token; the free form names no backend, so that a stream cipher of another shape runs through it.",
+            "section": "crypto-async",
+            "backends": {
+                "bearssl": {"tests": ["async_stream_cipher"]},
+                "openssl": {"tests": ["async_stream_cipher_openssl"]},
+                "sodium": {"tests": ["async_stream_cipher", "stream_cipher_shape"]}
+            }
+        },
+        {
             "id": "async_ed25519",
             "free": true,
-            "functions": ["async_from_secret", "async_generate", "async_sign", "async_verify"],
+            "functions": ["async_from_secret", "async_generate", "async_sign", "crypto::async_verify"],
             "namespace": "root",
             "api": "async_from_secret, async_generate, async_sign, async_verify",
             "header": "<webcpp/crypto/async.hpp>",
@@ -588,6 +606,95 @@
             "section": "crypto-chacha",
             "default": "`xchacha20_poly1305<>` names the default backend.",
             "backends": {"sodium": {"tests": ["xchacha_sodium", "chacha_wycheproof_sodium", "allocation_sodium"]}}
+        },
+        {
+            "id": "chacha20",
+            "family": "chacha20",
+            "functions": ["from_key", "basic_chacha20::async_from_key", "apply_keystream",
+                          "basic_chacha20::async_apply_keystream"],
+            "namespace": "ciphers",
+            "api": "ciphers::chacha20",
+            "header": "<webcpp/crypto/ciphers/chacha20.hpp>, <webcpp/crypto/ciphers/stream_cipher.hpp>",
+            "what": "RFC 8439's ChaCha20, the raw stream cipher: the keystream XORed into the data in place from a 32-bit block counter the caller names, with a 12-byte nonce and no authentication, for a protocol that brings its own (NIP-44).",
+            "section": "crypto-chacha20",
+            "default": "`chacha20<>` names the default backend.",
+            "backends": {
+                "sodium": {"tests": ["chacha20_sodium", "stream_cipher_concepts", "allocation_sodium",
+                                     "timing_coverage_sodium", "agreement_chacha20",
+                                     "agreement_chacha20_emscripten", "chacha20_nip44_sodium"]},
+                "bearssl": {"tests": ["chacha20_bearssl", "chacha20_bearssl_portable", "allocation_bearssl",
+                                      "timing_coverage_bearssl", "agreement_chacha20",
+                                      "agreement_chacha20_emscripten", "agreement_chacha20_portable",
+                                      "agreement_chacha20_portable_emscripten",
+                                      "chacha20_nip44_bearssl"]},
+                "openssl": {"tests": ["chacha20_openssl", "allocation_openssl", "timing_coverage_openssl",
+                                      "agreement_chacha20", "agreement_chacha20_portable",
+                                      "chacha20_nip44_openssl"]},
+                "ctaes": {"refused": "chacha20_on_ctaes"}
+            }
+        },
+        {
+            "id": "stream_cipher",
+            "functions": ["apply_keystream"],
+            "namespace": "unauthenticated_encryption",
+            "api": "unauthenticated_encryption::stream_cipher, unauthenticated_encryption::apply_keystream",
+            "header": "<webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>",
+            "what": "The raw stream cipher's contract: the concept `stream_cipher`, which reads the algorithm's own key, nonce and block sizes and counter type, and the free form `apply_keystream(cipher, nonce, data, initial_counter)`, which calls the cipher's member; encryption that authenticates nothing, for a protocol that authenticates the nonce and the ciphertext itself.",
+            "section": "crypto-unauthenticated-encryption",
+            "backends": {
+                "sodium": {"tests": ["stream_cipher_concepts", "stream_cipher_shape", "timing_coverage_sodium"]},
+                "bearssl": {"tests": ["timing_coverage_bearssl"]},
+                "openssl": {"tests": ["timing_coverage_openssl"]}
+            }
+        },
+        {
+            "id": "poly1305",
+            "family": "poly1305",
+            "functions": ["authenticate", "verify", "async_authenticate", "async_verify"],
+            "namespace": "single_use_key_authentication",
+            "api": "authenticators::poly1305",
+            "header": "<webcpp/crypto/authenticators/poly1305.hpp>",
+            "what": "RFC 8439's Poly1305, the one-time authenticator: a 16-byte tag of a message under a 32-byte key used for one message alone, as a protocol derives it per message; the key enters every call, and no object keeps it.",
+            "section": "crypto-poly1305",
+            "default": "`poly1305<>` names the default backend.",
+            "backends": {
+                "sodium": {"tests": ["poly1305_sodium", "authenticator_concepts", "allocation_sodium",
+                                     "timing_coverage_sodium", "agreement_poly1305",
+                                     "agreement_poly1305_emscripten", "composition_rfc8439",
+                                     "composition_rfc8439_emscripten"]},
+                "openssl": {"tests": ["poly1305_openssl", "poly1305_openssl_memory_resource",
+                                      "allocation_openssl", "timing_coverage_openssl",
+                                      "agreement_poly1305", "composition_rfc8439"]},
+                "bearssl": {"refused": "poly1305_on_bearssl"},
+                "ctaes": {"refused": "poly1305_on_ctaes"}
+            }
+        },
+        {
+            "id": "single_use_key_authenticator",
+            "functions": ["authenticate", "verify"],
+            "namespace": "single_use_key_authentication",
+            "api": "single_use_key_authentication::single_use_key_authenticator, single_use_key_authentication::authenticate, single_use_key_authentication::verify",
+            "header": "<webcpp/crypto/single_use_key_authentication/authenticator.hpp>",
+            "what": "The single-use key authenticator's contract: the concept `single_use_key_authenticator`, which reads the algorithm's key and tag sizes, its tag type and its static `authenticate` and `verify`, and their free forms `authenticate<A>(key, message)` and `verify<A>(key, message, tag)`, which call them; a key that authenticates one message and never a second.",
+            "section": "crypto-single-use-key-authentication",
+            "backends": {
+                "sodium": {"tests": ["authenticator_concepts", "poly1305_sodium", "timing_coverage_sodium"]},
+                "openssl": {"tests": ["poly1305_openssl", "timing_coverage_openssl"]}
+            }
+        },
+        {
+            "id": "async_single_use_key_authenticator",
+            "free": true,
+            "functions": ["single_use_key_authentication::async_authenticate", "single_use_key_authentication::async_verify"],
+            "namespace": "single_use_key_authentication",
+            "api": "single_use_key_authentication::async_authenticate, single_use_key_authentication::async_verify",
+            "header": "<webcpp/crypto/async.hpp>",
+            "what": "The asynchronous tag and verification of a single-use key authenticator, Poly1305, on a native backend, the free forms of the static `async_authenticate` and `async_verify`, which they call, each completing through a post to the executor the call gives, with any Asio completion token; WebCrypto has no Poly1305, and no form runs on the browser's backend.",
+            "section": "crypto-async",
+            "backends": {
+                "sodium": {"tests": ["async_authenticator", "timing_coverage_sodium"]},
+                "openssl": {"tests": ["async_authenticator_openssl", "timing_coverage_openssl"]}
+            }
         },
         {
             "id": "secretbox",
@@ -997,6 +1104,45 @@
             }
         },
         {
+            "name": "chacha20",
+            "title": "ChaCha20",
+            "group": "ciphers",
+            "since": "0.2",
+            "measured": "keystream of 16 KiB",
+            "header": "<webcpp/crypto/ciphers/chacha20.hpp>",
+            "shown": "chacha20",
+            "names": [
+                {"name": "chacha20", "title": "ChaCha20", "type": "ciphers::chacha20<{backend}>"}
+            ],
+            "default": [
+                {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["chacha20_sodium", "default_backend_none_linked"], "why": "ChaCha20-Poly1305's default, so that a program that uses both links one library; libsodium's own C code, constant time, the same on every target ({libsodium-stream})"}
+            ],
+            "backends": {
+                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}},
+                "bearssl": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
+                "openssl": {"targets": "all", "lane": {"native": ["memcheck"]}}
+            }
+        },
+        {
+            "name": "poly1305",
+            "title": "Poly1305",
+            "group": "authenticators",
+            "since": "0.2",
+            "measured": "tag of 16 KiB",
+            "header": "<webcpp/crypto/authenticators/poly1305.hpp>",
+            "shown": "poly1305",
+            "names": [
+                {"name": "poly1305", "title": "Poly1305", "type": "authenticators::poly1305<{backend}>"}
+            ],
+            "default": [
+                {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["poly1305_sodium", "default_backend_none_linked"], "why": "ChaCha20's and ChaCha20-Poly1305's default, so that a program composing them links one library ({libsodium-onetimeauth})"}
+            ],
+            "backends": {
+                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "lane_note": {"memcheck": "`authenticate`, then `verify` with the right tag and with a wrong one, the key, the message and the tags secret; the verdict of `verify` declassified by crypto where it first branches on it", "msan": "the same paths as memcheck's", "dudect": "`authenticate` against its key, the all-zero key against random ones; `verify` against its tag, the right tag with its last byte flipped against it with its first byte flipped, both classes failing: a success and a failure return by different paths, about 0.4 ns apart, which dudect finds and which is public, the verdict being reported"}},
+                "openssl": {"targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "`authenticate` and `verify`, as on libsodium"}
+            }
+        },
+        {
             "name": "secretbox_xsalsa20poly1305",
             "title": "XSalsa20-Poly1305 secret box",
             "group": "secret_key_encryption",
@@ -1162,6 +1308,8 @@
         {"title": "Compare secrets in constant time", "section": "crypto-constant-time-equal", "text": "compare a tag, a MAC or a token with `secure::constant_time_equal`, never `==` or `memcmp` ({cwe208})."},
         {"title": "Secrets come from random_device", "section": "crypto-entropy", "text": "keys, nonces and tokens are drawn from `random_device`, never `std::mt19937` or `rand` ({cwe338})."},
         {"title": "Never reuse a nonce under one ChaCha20-Poly1305 key", "section": "crypto-chacha", "text": "two messages under one key and one nonce reveal the XOR of their plaintexts and let an attacker forge tags ({rfc8439-nonce}). `xchacha20_poly1305` and the secret boxes: draw 24 bytes at random per message. `chacha20_poly1305`: number the 12-byte nonces with a counter that never repeats, a restart included, or draw them at random for at most 2^32 messages per key, AES-GCM's bound for random 12-byte nonces ({sp800-38d}). `chacha20_poly1305_original`: a counter only, its 8 bytes are too short to draw."},
+        {"title": "ChaCha20 authenticates nothing", "section": "crypto-chacha20", "text": "`ciphers::chacha20` and the namespace `unauthenticated_encryption` encrypt without a tag: a bit flipped in the ciphertext flips the same bit of the plaintext, and a nonce repeated under one key reveals the XOR of two plaintexts ({rfc8439-nonce}). Use them only where a protocol fixes its own construction and authenticates the nonce and the ciphertext itself, as NIP-44 does with HMAC-SHA256 ({nip44}); a program's own messages take `chacha20_poly1305` or `xchacha20_poly1305`."},
+        {"title": "A Poly1305 key authenticates one message", "section": "crypto-single-use-key-authentication", "text": "the 32-byte key of `authenticators::poly1305` is used for one message alone: tags of two messages under one key let an attacker forge others ({rfc8439-poly-key}). A protocol derives the key for each message, as RFC 8439's AEAD takes it from ChaCha20's keystream; a key used for many messages takes the HMAC of `webcpp::hash`, and a program's own messages an AEAD."},
         {"title": "A shared secret is not a key", "section": "crypto-x25519", "text": "derive keys from X25519's shared secret and both public keys with a KDF such as webcpp::hash's HKDF, never use its bytes as a cipher's key ({rfc7748-kdf}); `kx_keypair` and the boxes do this themselves."},
         {"title": "The default on MSVC is not constant time", "section": "crypto-backends-defaults", "text": "natively the default is OpenSSL, which MSVC builds no-asm, table-based ({openssl-install}); where timing attacks matter, link BearSSL and name `gcm<aes256<backends::bearssl>>`, and for the block cipher link ctaes and name `aes256<backends::ctaes>`."}
     ],
@@ -1201,14 +1349,16 @@
             "cited": ["Nonce misuse", "Constant time, by design", "Standards", "Where it is used", "Browsers' WebCrypto"],
             "parts": [
                 {"title": "AES", "rows": [0, 1]},
-                {"title": "ChaCha20-Poly1305", "rows": [2, 3, 4]}
+                {"title": "ChaCha20-Poly1305", "rows": [2, 3, 4]},
+                {"title": "ChaCha20", "rows": [5]}
             ],
             "rows": [
                 ["`gcm`, `aes128_gcm`, `aes256_gcm`: AES-GCM", "yes", "16, 24 or 32 bytes", "1 to 128 bytes; 12 recommended", "not resistant: a repeated nonce under one key reveals the plaintexts' XOR and lets tags be forged ({joux}, {nonce-reuse})", "{speed:gcm}", "BearSSL and OpenSSL with assembly: yes ({bearssl-ct}; {openssl-armv8}); OpenSSL no-asm (MSVC, wasip2, wasip3): no ({openssl-install})", "{constant_time:gcm}", "{sp800-38d}", "TLS 1.3 ({rfc8446}), SSH ({rfc5647}), IPsec ({rfc4106}), SRTP ({rfc7714}), optional for WebRTC's media ({rfc8827})", "yes, with 16- or 32-byte keys ({webcrypto}; {chromium-aes192})", "a protocol, a browser's WebCrypto or a standard names AES-GCM, or the CPU has AES instructions; at most 2^32 messages per key with random nonces, otherwise a counter"],
                 ["`aes128`, `aes192`, `aes256`: AES block cipher", "no", "16, 24 or 32 bytes", "none", "none: a block cipher takes no nonce, and equal blocks give equal ciphertext", "{speed:aes_block}", "ctaes: yes ({ctaes}); OpenSSL with assembly: yes ({openssl-armv8}); OpenSSL no-asm: no ({openssl-aes-core})", "{constant_time:aes_block}", "{fips197}", "none on its own: every AES mode is built on it", "no raw block cipher ({webcrypto})", "you need one keyed permutation of a 16-byte block, such as an opaque identifier; for data, use an AEAD"],
                 ["`chacha20_poly1305`: ChaCha20-Poly1305", "yes", "32 bytes", "12 bytes", "not resistant: a repeated nonce under one key reveals the plaintexts' XOR and lets tags be forged ({rfc8439-nonce})", "{speed:chacha20_poly1305}", "libsodium, BearSSL and OpenSSL: yes, additions, XORs and rotations with no table indexed by a secret ({rfc8439-chacha}; {libsodium-aead-timing})", "{constant_time:chacha20_poly1305}", "{rfc8439}", "TLS 1.3 ({rfc8446}), WireGuard ({wireguard})", "no: WebCrypto offers AES-GCM, not ChaCha20-Poly1305 ({webcrypto})", "a protocol names RFC 8439's AEAD (TLS 1.3, WireGuard), or the program runs without AES hardware and numbers its nonces with a counter; to draw nonces at random, XChaCha20-Poly1305"],
                 ["`chacha20_poly1305_original`: ChaCha20-Poly1305, original", "yes", "32 bytes", "8 bytes, too short to draw at random: a counter", "not resistant ({libsodium-aead})", "{speed:chacha20_poly1305_original}", "libsodium: yes ({libsodium-aead-timing})", "{constant_time:chacha20_poly1305_original}", "none: libsodium's original construction ({libsodium-aead})", "none in new protocols: the format of libsodium's `crypto_aead_chacha20poly1305` ({libsodium-aead})", "no ({webcrypto})", "the peer writes libsodium's original construction; otherwise RFC 8439's form or XChaCha20-Poly1305"],
-                ["`xchacha20_poly1305`: XChaCha20-Poly1305", "yes", "32 bytes", "24 bytes, safe to draw at random for every message", "not resistant to a repeated nonce, but 24 random bytes never repeat in practice ({xchacha-draft})", "{speed:xchacha20_poly1305}", "libsodium: yes ({libsodium-aead-timing})", "{constant_time:xchacha20_poly1305}", "{xchacha-draft}", "libsodium's secretstream ({libsodium-secretstream})", "no ({webcrypto})", "you encrypt many messages under one key and want to draw each nonce at random: a chat app, records in a database, on the web and natively alike; when in doubt, this one"]
+                ["`xchacha20_poly1305`: XChaCha20-Poly1305", "yes", "32 bytes", "24 bytes, safe to draw at random for every message", "not resistant to a repeated nonce, but 24 random bytes never repeat in practice ({xchacha-draft})", "{speed:xchacha20_poly1305}", "libsodium: yes ({libsodium-aead-timing})", "{constant_time:xchacha20_poly1305}", "{xchacha-draft}", "libsodium's secretstream ({libsodium-secretstream})", "no ({webcrypto})", "you encrypt many messages under one key and want to draw each nonce at random: a chat app, records in a database, on the web and natively alike; when in doubt, this one"],
+                ["`chacha20`: ChaCha20, the raw stream cipher", "no: it authenticates nothing; a bit flipped in the ciphertext flips the same bit of the plaintext", "32 bytes", "12 bytes, and a 32-bit block counter the caller names", "not resistant: a repeated nonce under one key reveals the plaintexts' XOR ({rfc8439-nonce})", "{speed:chacha20}", "libsodium, BearSSL and OpenSSL: yes, additions, XORs and rotations with no table indexed by a secret ({rfc8439-chacha}; {libsodium-aead-timing})", "{constant_time:chacha20}", "{rfc8439}", "NIP-44's encryption, under its HMAC-SHA256 ({nip44})", "no ({webcrypto})", "a protocol fixes its own construction over raw ChaCha20 and authenticates the nonce and the ciphertext itself, as NIP-44 does; a program's own messages take `chacha20_poly1305` or `xchacha20_poly1305`"]
             ]
         },
         "secret_key_encryption": {
@@ -1246,6 +1396,23 @@
                 ["`box_xchacha20poly1305`: X25519-XChaCha20-Poly1305", "The same, with XChaCha20-Poly1305 sealing each message", "the same", "24 bytes, safe to draw at random", "a 16-byte tag", "{libsodium-box}", "the peer uses libsodium's `crypto_box_curve25519xchacha20poly1305`; otherwise `box`, NaCl's format"],
                 ["`sealed_box`: X25519-XSalsa20-Poly1305, anonymous", "Encryption to a public key alone: a key pair drawn per message, whose public key travels with it; the recipient cannot tell who sealed it, and the sender cannot open it afterwards", "to seal, the recipient's X25519 public key; to open, the recipient's X25519 key pair", "none: derived from the two public keys", "48 bytes: the ephemeral public key and the tag", "{libsodium-sealed}", "anyone may write to a recipient who must not learn who wrote: anonymous feedback, a drop box; it proves nothing about the sender"],
                 ["`hpke::suite`: RFC 9180's HPKE, DHKEM(X25519 or P-256), HKDF-SHA256 or HKDF-SHA512, AES-GCM, ChaCha20-Poly1305 or export-only", "Encryption to a public key by the standard interoperable protocols use (MLS, TLS's Encrypted Client Hello): an ephemeral agreement and a key schedule set up a context that seals messages in order and exports secrets, in four modes (with a pre-shared key, an authenticated sender, or both)", "to seal, the recipient's X25519 or P-256 public key, and in the auth modes the sender's key pair; to open, the recipient's key pair, and in the auth modes the sender's public key", "none: derived from the context's sequence number", "the encapsulated key once per context (32 bytes for X25519, 65 for P-256), then a 16-byte tag per message", "{rfc9180}, {rfc9180-vectors}, {rfc9420}", "the peer speaks RFC 9180 (MLS, Marmot, any HPKE library), or one context carries ordered messages and exported keys; a sealed box when the peer is libsodium"]
+            ]
+        },
+        "unauthenticated_encryption": {
+            "title": "webcpp::crypto::unauthenticated_encryption",
+            "columns": ["Contract", "What it is", "Key", "Nonce", "Authentication", "Standards and sources", "Where it is used", "Choose it when"],
+            "cited": ["Standards and sources", "Where it is used"],
+            "rows": [
+                ["`stream_cipher`, `apply_keystream`: The stream cipher contract", "the contract every raw stream cipher of `ciphers` satisfies: `stream_cipher` checks its key, nonce and block sizes, its counter type, `from_key` and `apply_keystream`, which reads the algorithm's own shape, never ChaCha20's; `apply_keystream` is its free form", "the cipher's", "the cipher's, with its block counter", "none: the keystream XORed into the data; the protocol authenticates the nonce and the ciphertext itself", "none: a contract, not an algorithm; ChaCha20's is {rfc8439}", "NIP-44, whose HMAC-SHA256 covers the nonce and the ciphertext ({nip44})", "a protocol fixes its own construction over a raw stream cipher, or code is written once for every stream cipher; a program's own messages take the AEADs of `secret_key_encryption`"]
+            ]
+        },
+        "single_use_key_authentication": {
+            "title": "webcpp::crypto::single_use_key_authentication",
+            "columns": ["Name", "What it is", "Key", "Tag", "Key reuse", "Speed", "Constant time, measured", "Standards and sources", "Where it is used", "Choose it when"],
+            "cited": ["Key reuse", "Standards and sources", "Where it is used"],
+            "rows": [
+                ["`poly1305`: Poly1305, the one-time authenticator", "RFC 8439's authenticator, an algorithm of `authenticators`: a 16-byte tag of a message under a key that authenticates that message alone; `authenticate` and `verify` are static, and the key enters every call", "32 bytes, r and s, used for one message", "16 bytes", "forbidden: two messages under one key let the key be recovered and tags be forged ({rfc8439-poly-key})", "{speed:poly1305}", "{constant_time:poly1305}", "{rfc8439}, {libsodium-onetimeauth}", "inside ChaCha20-Poly1305 and the secret boxes, under a key derived for each message ({rfc8439})", "a protocol fixes its own construction over raw Poly1305 and derives its key for each message; a key used for many messages takes the HMAC of `webcpp::hash`, and a program's own messages an AEAD"],
+                ["`single_use_key_authenticator`, `authenticate`, `verify`: The single-use key authenticator contract", "the contract every authenticator whose key is used once satisfies: `single_use_key_authenticator` checks its key and tag sizes, its tag type and its static `authenticate` and `verify`; `authenticate<A>` and `verify<A>` are their free forms", "the authenticator's", "the authenticator's", "none: a contract, not an algorithm; each key authenticates one message", "none: a contract, not an algorithm", "none: a contract, not an algorithm", "none: a contract, not an algorithm; Poly1305's is {rfc8439}", "none: a contract; Poly1305 is used inside ChaCha20-Poly1305 ({rfc8439})", "code is written once for every single-use key authenticator; a reusable key's MAC is the HMAC of `webcpp::hash`"]
             ]
         },
         "key_exchange": {
@@ -1290,6 +1457,8 @@
         {"need": "Give a client and a server a key for each direction from each other's public key, as libsodium's `crypto_kx` does", "namespace": "webcpp::crypto::key_exchange", "api": "`kx_keypair::from_keypair`, `kx_keypair::derive_from_seed`, `kx_keypair::generate`, `client_session_keys`, `server_session_keys`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//kx-default", "example": "kx_session", "section": "crypto-kx"},
         {"need": "Export or import an Ed25519 or X25519 key in the standard forms OpenSSL and WebCrypto use: SPKI and PKCS#8 (RFC 8410), as DER or PEM text", "namespace": "webcpp::crypto::curves", "api": "`codecs::encode` and `codecs::decode` with `crypto::formats::raw`, `spki`, `pkcs8` and `pem`, on Ed25519's and X25519's keys", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//ed25519-default /webcpp/crypto//x25519-default", "example": "key_formats", "section": "crypto-key-formats"},
         {"need": "Encrypt messages in a chat app, on the web and natively, each with a random nonce", "namespace": "webcpp::crypto::ciphers", "api": "`xchacha20_poly1305<>`: `from_key`, `seal`, `open`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//xchacha20_poly1305-default", "example": "xchacha_seal", "section": "crypto-chacha"},
+        {"need": "Apply ChaCha20's keystream for a protocol that fixes its own construction (NIP-44)", "namespace": "webcpp::crypto::ciphers", "api": "`chacha20<>`: `from_key`, `apply_keystream(nonce, data, initial_counter)`; `unauthenticated_encryption::apply_keystream` in code written once for every stream cipher", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//chacha20-default", "example": "chacha20_keystream", "section": "crypto-chacha20"},
+        {"need": "Authenticate one message under a one-time key", "namespace": "webcpp::crypto::authenticators", "api": "`poly1305<>`: static `authenticate(key, message)`, `verify(key, message, tag)`; `single_use_key_authentication::authenticate` and `verify` in code written once for every single-use key authenticator", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//poly1305-default", "example": "poly1305_one_time_tag", "section": "crypto-poly1305"},
         {"need": "Encrypt a record or a file under one secret key, each with a random nonce, in libsodium's secret-box format", "namespace": "webcpp::crypto::secret_key_encryption", "api": "`secretbox<>`, `secretbox_xchacha20poly1305<>`: `from_key`, `seal(nonce, data)`, `open(nonce, data, tag)`; the box forms `seal(box, nonce, data)`, `open(box, nonce, data, tag)`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//secretbox_xsalsa20poly1305-default", "example": "file_share", "section": "crypto-secretbox"},
         {"need": "Send messages between two people who know each other's public keys, as NaCl's and libsodium's crypto_box", "namespace": "webcpp::crypto::public_key_encryption", "api": "`box::from_keys`, `box::seal`, `box::open`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//box_xsalsa20poly1305-default", "example": "box_messages", "section": "crypto-box"},
         {"need": "Let anyone send a message that only the recipient can read, without saying who sent it (anonymous feedback, a drop box)", "namespace": "webcpp::crypto::public_key_encryption", "api": "`sealed_box::seal`, `sealed_box::open`", "backend": "libsodium", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//sealed_box-default", "example": "file_share", "section": "crypto-sealed-box"},
@@ -1320,6 +1489,8 @@
         "x25519_default": "RFC 7748's shared secret on X25519's default on every target, with the one line `/webcpp/crypto//x25519-default`, which links libsodium.",
         "kx_default": "libsodium's `crypto_kx` test, the client's and the server's session keys from each other's public key, on its default on every target, with the one line `/webcpp/crypto//kx-default`, which links libsodium.",
         "chacha20_poly1305_default": "RFC 8439's ChaCha20-Poly1305 example, sealed and opened on its default on every target, with the one line `/webcpp/crypto//chacha20_poly1305-default`, which links libsodium.",
+        "chacha20_default": "RFC 8439's ChaCha20 example of section 2.4.2, encrypted and decrypted on its default on every target, with the one line `/webcpp/crypto//chacha20-default`, which links libsodium.",
+        "poly1305_default": "RFC 8439's Poly1305 example of section 2.5.2, authenticated and verified on its default on every target, with the one line `/webcpp/crypto//poly1305-default`, which links libsodium.",
         "chacha20_poly1305_original_default": "libsodium's case of the original ChaCha20-Poly1305, sealed and opened on its default on every target, with the one line `/webcpp/crypto//chacha20_poly1305_original-default`, which links libsodium.",
         "xchacha20_poly1305_default": "The XChaCha20-Poly1305 draft's example, sealed and opened on its default on every target, with the one line `/webcpp/crypto//xchacha20_poly1305-default`, which links libsodium.",
         "secretbox_xsalsa20poly1305_default": "NaCl's secret box, sealed and opened on its default on every target, with the one line `/webcpp/crypto//secretbox_xsalsa20poly1305-default`, which links libsodium.",
@@ -1383,6 +1554,26 @@
         "box_default_not_linked": "The secret boxes', the boxes' and the sealed boxes' default is libsodium on every target: add the family's alias, as `/webcpp/crypto//box_xsalsa20poly1305-default`, which links `/third_party//sodium`.",
         "kx_default_not_linked": "Add `/webcpp/crypto//kx-default`, which links `/third_party//sodium` on every target.",
         "chacha_on_ctaes": "Name a backend that has ChaCha20-Poly1305, as in `chacha20_poly1305<backends::bearssl>`, or its default, `chacha20_poly1305<>`, and link its library.",
+        "chacha20_not_a_family": "Name the family `families::chacha20`, or use the alias `ciphers::chacha20<Backend>`; an AEAD's family seals through `ciphers::chacha20_poly1305`.",
+        "chacha20_unknown_backend": "Name a backend of `webcpp::crypto::backends` that has ChaCha20, as `backends::sodium`, or leave the backend out for the family's default: `chacha20<>`.",
+        "chacha20_on_ctaes": "Name a backend that has ChaCha20, as in `chacha20<backends::bearssl>`, or its default, `chacha20<>`, and link its library.",
+        "chacha20_default_not_linked": "ChaCha20's default is libsodium on every target: add the family's alias, `/webcpp/crypto//chacha20-default`, which links `/third_party//sodium`, or name another backend in the type, as `chacha20<backends::bearssl>`.",
+        "chacha20_header_not_included": "Include the backend's header the message names, as `<webcpp/crypto/backends/bearssl.hpp>`, and add its library, as `/third_party//bearssl`.",
+        "apply_keystream_not_a_stream_cipher": "Give `unauthenticated_encryption::apply_keystream` a stream cipher, `ciphers::chacha20`; an AEAD seals and opens through `secret_key_encryption::aead::seal` and `aead::open`.",
+        "poly1305_unknown_backend": "Name a backend of `webcpp::crypto::backends` that has Poly1305, as `backends::sodium` or `backends::openssl`, or leave the backend out for the family's default: `poly1305<>`.",
+        "poly1305_on_bearssl": "Name a backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library: BearSSL's Poly1305 is inside its ChaCha20-Poly1305 alone, which derives the key itself.",
+        "poly1305_on_ctaes": "Name a backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library.",
+        "poly1305_default_not_linked": "Poly1305's default is libsodium on every target: add the family's alias, `/webcpp/crypto//poly1305-default`, which links `/third_party//sodium`, or name another backend in the type, as `poly1305<backends::openssl>`.",
+        "authenticate_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::authenticate` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by the HMAC of `webcpp::hash`.",
+        "from_key_poly1305": "Poly1305 has no object and no `from_key`: call `authenticators::poly1305<>::authenticate(key, message)`, or `single_use_key_authentication::authenticate<authenticators::poly1305<>>(key, message)`, with a fresh key for each message.",
+        "poly1305_header_not_included": "Include the backend's header the message names, as `<webcpp/crypto/backends/openssl.hpp>`, and add its library, as `/webcpp/crypto//openssl`.",
+        "authenticate_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for Poly1305: WebCrypto has no Poly1305, so neither its `authenticate`, static or free, nor its asynchronous forms run on the browser's backend.",
+        "verify_poly1305_asynchronous_backend": "As `authenticate_asynchronous_backend`: name a native backend, such as `backends::sodium`, for Poly1305's `verify`, static or free.",
+        "async_authenticate_asynchronous_backend": "As `authenticate_asynchronous_backend`: name a native backend, such as `backends::sodium`, for Poly1305's `async_authenticate`, static or free.",
+        "async_verify_asynchronous_backend": "As `authenticate_asynchronous_backend`: name a native backend, such as `backends::sodium`, for Poly1305's `async_verify`, static or free.",
+        "async_authenticate_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::async_authenticate` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by the HMAC of `webcpp::hash`, asynchronously by `webcpp::hash::async_hmac`.",
+        "async_verify_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::async_verify` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by the HMAC of `webcpp::hash`, asynchronously by `webcpp::hash::async_hmac`.",
+        "verify_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::verify` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by the HMAC of `webcpp::hash`.",
         "x25519_constructions_other_backend": "Name a backend that has X25519 as well, as libsodium, the default of crypto_kx, the boxes and the sealed box on every target: each takes an X25519 key pair of its own backend.",
         "box_not_a_family": "Name `families::box_xsalsa20poly1305` or `families::box_xchacha20poly1305`, or use `public_key_encryption::box` or `public_key_encryption::box_xchacha20poly1305`.",
         "aead_not_a_family": "Name one of the three ChaCha20-Poly1305 families; AES-GCM is `ciphers::gcm`, as in `aes256_gcm`, and a secret box `secret_key_encryption::basic_secretbox`, as in `secret_key_encryption::secretbox<>`.",
@@ -1430,6 +1621,13 @@
         "ed25519_default_not_linked_on_emscripten": "As `ed25519_default_not_linked`.",
         "heavy_without_threads": "Call the synchronous operation the message names, or build with threads: natively without `WEBCPP_CRYPTO_NO_THREADS`, on Emscripten with `-pthread`; WASI has none.",
         "heavy_without_threads_first": "As `heavy_without_threads`.",
+        "async_from_key_chacha20_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for `async_from_key`: WebCrypto has no ChaCha20, so no form of the raw stream cipher runs on the browser's backend.",
+        "apply_keystream_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for ChaCha20: WebCrypto has no ChaCha20, so neither its `apply_keystream` nor its `async_apply_keystream` completes on the browser's backend.",
+        "from_key_chacha20_asynchronous_backend": "As `apply_keystream_asynchronous_backend`: name a native backend, such as `backends::sodium`, for the `from_key` of ChaCha20.",
+        "async_apply_keystream_asynchronous_backend": "As `apply_keystream_asynchronous_backend`: name a native backend, such as `backends::sodium`, for ChaCha20's `async_apply_keystream`, free or member.",
+        "async_from_key_not_a_cipher": "Give `async_from_key` an AEAD, a stream cipher or a secret box; make a crypto_box with `public_key_encryption::box::from_keys`, synchronously.",
+        "async_from_key_aead_without_member": "Give the AEAD or the secret box a static member `async_from_key`, as crypto's have, or call its synchronous `from_key`: only a stream cipher's `from_key` is run and posted by the free `async_from_key` itself.",
+        "async_from_key_stream_cipher_without_empty": "Give the stream cipher a `noexcept` default constructor that makes an empty object (public, or private with `webcpp::crypto::detail::async_access` a friend), or a static member `async_from_key`: the free form's error completion gives the empty cipher.",
         "async_from_key_xchacha": "Name a native backend, such as `backends::sodium`, for `async_from_key`: WebCrypto has no XChaCha20-Poly1305, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.",
         "async_from_secret_secp256k1": "Call the synchronous `from_secret`: secp256k1 is not in WebCrypto, so only Ed25519's, X25519's and P-256's key pairs have `async_from_secret`.",
         "make_removed": "Call the factory named by its input, member or free: `from_secret` for a key pair, `from_bytes` for a public key, `from_key` for a cipher (`crypto::from_secret<K>(bytes)`, `K::from_secret(bytes)`); `make` is gone, with no alias.",
@@ -1584,6 +1782,9 @@
         "async_from_key_secretbox_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for the secret box's `async_from_key`: WebCrypto has no secret box.",
         "seal_secretbox_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for the secret box: WebCrypto has no secret box, so neither its `seal` nor its `async_seal` completes on the browser's backend; there, use AES-GCM.",
         "seal_box_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for the crypto_box: WebCrypto has no crypto_box, so neither its `seal` nor its `async_seal` completes on the browser's backend.",
+        "from_key_chacha20_poly1305_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for ChaCha20-Poly1305: WebCrypto has no ChaCha20-Poly1305, so neither its `from_key` nor its `async_from_key` completes on the browser's backend; there, use AES-GCM.",
+        "from_key_secretbox_asynchronous_backend": "As `seal_secretbox_asynchronous_backend`: name a native backend, such as `backends::sodium`, for the `from_key` of the secret box.",
+        "from_keys_box_asynchronous_backend": "As `seal_box_asynchronous_backend`: name a native backend, such as `backends::sodium`, for the `from_keys` of the crypto_box.",
         "async_seal_box_associated_data": "Call the box form, `secret_key_encryption::async_seal(executor, box, nonce, data, token)`, or the box's own `async_seal(executor, nonce, data, token)`: a secret box or a crypto_box takes no associated data.",
         "seal_removed_call_wasi": "As `seal_removed_call`: call crypto::secret_key_encryption::aead::seal and open; clang's offer of the C library's fopen is not the AEAD's open.",
         "chacha_default_not_linked_on_emscripten": "As `chacha_default_not_linked`.",

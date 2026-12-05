@@ -48,6 +48,42 @@ constexpr void refuse_aead_on_asynchronous_backend() noexcept {
                   "only AES-GCM seals and opens.");
 }
 
+/**
+ * Stops the build: RFC 8439's raw stream cipher, which WebCrypto lacks, asked of a backend that
+ * completes by itself (design D6, R10).
+ *
+ * Every member of `ciphers::basic_chacha20`, synchronous or asynchronous, calls it first after its
+ * guard; the free forms, which name no backend, reach it through the member they call, so that its
+ * text is the build's one message for every form.
+ *
+ * @tparam Backend The backend, whose `asynchronous_backend_v` is true.
+ */
+template <class Backend>
+constexpr void refuse_stream_cipher_on_asynchronous_backend() noexcept {
+    static_assert(!asynchronous_backend_v<Backend>,
+                  "webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, "
+                  "synchronous or asynchronous, runs on the browser's backend; name a native "
+                  "backend for it.");
+}
+
+/**
+ * Stops the build: RFC 8439's Poly1305, which WebCrypto lacks, asked of a backend that completes
+ * by itself (design D15).
+ *
+ * Every static member of `authenticators::poly1305`, synchronous or asynchronous, calls it first
+ * after its guard; the free forms, which name the algorithm and call its member, reach it through
+ * the member, so that its text is the build's one message for every form.
+ *
+ * @tparam Backend The backend, whose `asynchronous_backend_v` is true.
+ */
+template <class Backend>
+constexpr void refuse_single_use_key_authenticator_on_asynchronous_backend() noexcept {
+    static_assert(!asynchronous_backend_v<Backend>,
+                  "webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key "
+                  "authenticator, synchronous or asynchronous, runs on the browser's backend; "
+                  "name a native backend for it.");
+}
+
 }  // namespace webcpp::crypto::detail
 
 #endif  // WEBCPP_CRYPTO_DETAIL_ASYNCHRONOUS_HPP

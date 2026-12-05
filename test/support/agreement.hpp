@@ -91,9 +91,9 @@ inline std::vector<std::size_t> gcm_message_sizes(std::mt19937_64& generator) {
     constexpr std::size_t largest = 4096;
     std::vector<std::size_t> sizes;
     for (std::size_t size = 0; size <= largest; size += 16) {
-        for (std::size_t const near : {size == 0 ? 0 : size - 1, size, size + 1}) {
-            if (near <= largest && (sizes.empty() || near != sizes.back())) {
-                sizes.push_back(near);
+        for (std::size_t const neighbour : {size == 0 ? 0 : size - 1, size, size + 1}) {
+            if (neighbour <= largest && (sizes.empty() || neighbour != sizes.back())) {
+                sizes.push_back(neighbour);
             }
         }
     }
@@ -205,8 +205,8 @@ void agree_chacha(std::uint64_t seed) {
     constexpr std::size_t largest = 4096;
     std::mt19937_64 generator(seed);
     for (std::size_t size = 0; size <= largest; ++size) {
-        bool const near = size % 64 <= 1 || size % 64 == 63;
-        if (!near && generator() % 16 != 0) {
+        bool const near_block_edge = size % 64 <= 1 || size % 64 == 63;
+        if (!near_block_edge && generator() % 16 != 0) {
             continue;
         }
         if (!agree_chacha_once<A, B>(generator, size, seed)) {

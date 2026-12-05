@@ -407,6 +407,78 @@ struct aead_engine<families::chacha20_poly1305, backends::bearssl> {
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
 };
 
+/** ChaCha20's state on BearSSL: the key, in the object, since BearSSL takes it per call. */
+template <>
+struct stream_state<families::chacha20, backends::bearssl> {
+    /** The key. */
+    std::array<std::uint8_t, 32> key{};
+};
+
+/**
+ * ChaCha20 on BearSSL: one function over the whole data, which XORs the keystream in place from
+ * the block counter given (inc/bearssl_block.h, `br_chacha20_run`), SSE2's code where the CPU has
+ * it, else the constant-time portable code (`bearssl_chacha20`). BearSSL allocates nothing and
+ * never fails.
+ */
+template <>
+struct stream_engine<families::chacha20, backends::bearssl> {
+    /** The state. */
+    using state = stream_state<families::chacha20, backends::bearssl>;
+
+    /**
+     * Keeps the key.
+     *
+     * @param engine_state An empty state.
+     * @param key_bytes 32 bytes (`basic_chacha20` has checked their size).
+     * @return Nothing.
+     */
+    [[nodiscard]] static boost::system::result<void> init(
+        state& engine_state, std::span<std::uint8_t const> key_bytes) noexcept {
+        read_canary(WEBCPP_CRYPTO_DETAIL_BEARSSL_CANARY);
+        std::ranges::copy(key_bytes, engine_state.key.begin());
+        return {};
+    }
+
+    /**
+     * XORs the keystream from the block `initial_counter` into `data_bytes`, in place. The counter
+     * BearSSL returns, the next block's, is not needed: `basic_chacha20` has checked that the data
+     * fits before the counter's end.
+     *
+     * @param engine_state A keyed state.
+     * @param nonce_bytes The nonce, a copy of the caller's.
+     * @param initial_counter The block counter of the first block.
+     * @param data_bytes The data, not empty, within the counter.
+     * @return Nothing.
+     */
+    [[nodiscard]] static boost::system::result<void> apply(
+        state& engine_state, std::span<std::uint8_t const, 12> nonce_bytes,
+        std::uint32_t initial_counter, std::span<std::uint8_t> data_bytes) noexcept {
+        read_canary(WEBCPP_CRYPTO_DETAIL_BEARSSL_CANARY);
+        static_cast<void>(bearssl_chacha20()(engine_state.key.data(), nonce_bytes.data(),
+                                             initial_counter, data_bytes.data(),
+                                             data_bytes.size()));
+        return {};
+    }
+
+    /**
+     * Moves the key into an empty state, and wipes the source.
+     *
+     * @param target_state An empty state.
+     * @param source_state A keyed state, wiped.
+     */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.key = source_state.key;
+        secure::erase_secret(source_state.key);
+    }
+
+    /**
+     * Wipes the key; the state is empty.
+     *
+     * @param engine_state Any state.
+     */
+    static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
+};
+
 /**
  * BearSSL's P-256 code for this target: natively the 64-bit multiplications of br_ec_p256_m62
  * where BearSSL has them (__int128, or MSVC's _umul128), else br_ec_p256_m31; on WebAssembly

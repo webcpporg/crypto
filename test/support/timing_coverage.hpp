@@ -5,14 +5,16 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The coverage of webcpp::secure::timing_guard by the families every backend shares: each public
-// function of the AES block cipher, gcm and ciphers::basic_chacha20_poly1305, and the free
-// crypto::from_key, secret_key_encryption::aead::seal and secret_key_encryption::aead::open that
-// call theirs, called once with valid input and once with input refused before the backend is
-// reached, must enter a guard and leave the thread's DIT as it found it. Each backend's
-// timing_coverage_<backend>_test.cpp calls these on the algorithms it builds; a test includes
-// support/timing_seam.hpp before any webcpp header, then this one. covered and uncovered count
-// crypto's own guards, timing_entries (support/timing_seam.hpp), so that a guard of hash's or of
-// secure's a call enters inside crypto's is not taken for crypto's.
+// function of the AES block cipher, gcm, ciphers::basic_chacha20_poly1305, ciphers::basic_chacha20
+// and authenticators::poly1305, and the free crypto::from_key, secret_key_encryption::aead::seal,
+// secret_key_encryption::aead::open, unauthenticated_encryption::apply_keystream,
+// single_use_key_authentication::authenticate and single_use_key_authentication::verify that call
+// theirs, and their asynchronous forms, called once with valid input and once with input refused
+// before the backend is reached, must enter a guard and leave the thread's DIT as it found it. Each
+// backend's timing_coverage_<backend>_test.cpp calls these on the algorithms it builds; a test
+// includes support/timing_seam.hpp before any webcpp header, then this one. covered and uncovered
+// count crypto's own guards, timing_entries (support/timing_seam.hpp), so that a guard of hash's or
+// of secure's a call enters inside crypto's is not taken for crypto's.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_TIMING_COVERAGE_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_TIMING_COVERAGE_HPP
@@ -23,11 +25,13 @@
 #include <webcpp/crypto/ciphers/aead.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
+#include <webcpp/crypto/ciphers/stream_cipher.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>
 #include <webcpp/crypto/keypair.hpp>
+#include <webcpp/crypto/single_use_key_authentication/authenticator.hpp>
 #include <webcpp/secure/timing_guard.hpp>
 
 #include <webcpp/asio/io_context.hpp>
@@ -38,6 +42,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -931,6 +936,347 @@ void cover_aead(std::string const& family, std::string const& backend) {
             });
     cover_aead_free_forms<Aead>(family, on);
     cover_async_aead<Aead>(family, on);
+}
+
+/**
+ * A stream cipher's free forms (design D3): `crypto::from_key`, a key of the wrong size included,
+ * and `unauthenticated_encryption::apply_keystream`, a nonce of the wrong size and an overflowing
+ * counter included. The first guard each enters is its own.
+ *
+ * @tparam Cipher `basic_chacha20<Family, Backend>`.
+ * @param family The family's name, as the public alias spells it.
+ * @param on ` on <backend>`, which ends each name.
+ */
+template <class Cipher>
+void cover_stream_cipher_free_forms(std::string const& family, std::string const& on) {
+    namespace unauthenticated_encryption = webcpp::crypto::unauthenticated_encryption;
+    auto const key = coverage_key<Cipher::key_size>();
+    covered(family + " crypto::from_key" + on, "crypto::from_key",
+            [&key] { BOOST_TEST(webcpp::crypto::from_key<Cipher>(key).has_value()); });
+    covered(family + " crypto::from_key with a short key" + on, "crypto::from_key", [&key] {
+        BOOST_TEST(
+            webcpp::crypto::from_key<Cipher>(std::span(key).first(Cipher::key_size - 1)).error() ==
+            webcpp::crypto::error::invalid_key_size);
+    });
+    auto made = Cipher::from_key(key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    std::array<std::uint8_t, Cipher::nonce_size> const nonce{};
+    std::array<std::uint8_t, 2 * Cipher::block_size> data{};
+    auto const last = std::numeric_limits<typename Cipher::counter_type>::max();
+    covered(family + " unauthenticated_encryption::apply_keystream" + on,
+            "unauthenticated_encryption::apply_keystream", [&] {
+                BOOST_TEST(
+                    unauthenticated_encryption::apply_keystream(*made, nonce, data, 1).has_value());
+            });
+    covered(family + " unauthenticated_encryption::apply_keystream with a short nonce" + on,
+            "unauthenticated_encryption::apply_keystream", [&] {
+                BOOST_TEST(unauthenticated_encryption::apply_keystream(
+                               *made, std::span(nonce).first(Cipher::nonce_size - 1), data, 1)
+                               .error() == webcpp::crypto::error::invalid_nonce_size);
+            });
+    covered(family + " unauthenticated_encryption::apply_keystream past the counter's end" + on,
+            "unauthenticated_encryption::apply_keystream", [&] {
+                BOOST_TEST(
+                    unauthenticated_encryption::apply_keystream(*made, nonce, data, last).error() ==
+                    webcpp::crypto::error::counter_overflow);
+            });
+}
+
+/**
+ * A stream cipher's asynchronous functions, `crypto::async_from_key` and the static
+ * `async_from_key`, a key of the wrong size included, and `async_apply_keystream`, free and
+ * member, a nonce of the wrong size and an overflowing counter included, an `io_context` run after
+ * each call so that its completion is delivered. The first guard each enters is its own.
+ *
+ * @tparam Cipher `basic_chacha20<Family, Backend>`.
+ * @param family The family's name, as the public alias spells it.
+ * @param on ` on <backend>`, which ends each name.
+ */
+template <class Cipher>
+void cover_async_stream_cipher(std::string const& family, std::string const& on) {
+    namespace unauthenticated_encryption = webcpp::crypto::unauthenticated_encryption;
+    webcpp::asio::io_context context;
+    auto const executor = context.get_executor();
+    auto const key = coverage_key<Cipher::key_size>();
+    auto const short_key = std::span(key).first(Cipher::key_size - 1);
+    int completions = 0;
+    async_completion_counter<> const counted{.completions = &completions};
+    auto const deliver = [&context] {
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+    };
+    covered(family + " crypto::async_from_key" + on, "crypto::async_from_key", [&] {
+        webcpp::crypto::async_from_key<Cipher>(executor, key, counted);
+        deliver();
+    });
+    covered(family + " crypto::async_from_key with a short key" + on, "crypto::async_from_key",
+            [&] {
+                webcpp::crypto::async_from_key<Cipher>(executor, short_key, counted);
+                deliver();
+            });
+    covered(family + "::async_from_key" + on, "ciphers::basic_chacha20::async_from_key", [&] {
+        Cipher::async_from_key(executor, key, counted);
+        deliver();
+    });
+    covered(family + "::async_from_key with a short key" + on,
+            "ciphers::basic_chacha20::async_from_key", [&] {
+                Cipher::async_from_key(executor, short_key, counted);
+                deliver();
+            });
+    auto made = Cipher::from_key(key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    std::array<std::uint8_t, Cipher::nonce_size> const nonce{};
+    auto const short_nonce = std::span(nonce).first(Cipher::nonce_size - 1);
+    std::array<std::uint8_t, 2 * Cipher::block_size> data{};
+    auto const last = std::numeric_limits<typename Cipher::counter_type>::max();
+    covered(family + " unauthenticated_encryption::async_apply_keystream" + on,
+            "unauthenticated_encryption::async_apply_keystream", [&] {
+                unauthenticated_encryption::async_apply_keystream(executor, *made, nonce, data, 1,
+                                                                  counted);
+                deliver();
+            });
+    covered(family + " unauthenticated_encryption::async_apply_keystream with a short nonce" + on,
+            "unauthenticated_encryption::async_apply_keystream", [&] {
+                unauthenticated_encryption::async_apply_keystream(executor, *made, short_nonce,
+                                                                  data, 1, counted);
+                deliver();
+            });
+    covered(
+        family + " unauthenticated_encryption::async_apply_keystream past the counter's end" + on,
+        "unauthenticated_encryption::async_apply_keystream", [&] {
+            unauthenticated_encryption::async_apply_keystream(executor, *made, nonce, data, last,
+                                                              counted);
+            deliver();
+        });
+    covered(family + "::async_apply_keystream" + on,
+            "ciphers::basic_chacha20::async_apply_keystream", [&] {
+                made->async_apply_keystream(executor, nonce, data, 1, counted);
+                deliver();
+            });
+    covered(family + "::async_apply_keystream with a short nonce" + on,
+            "ciphers::basic_chacha20::async_apply_keystream", [&] {
+                made->async_apply_keystream(executor, short_nonce, data, 1, counted);
+                deliver();
+            });
+    covered(family + "::async_apply_keystream past the counter's end" + on,
+            "ciphers::basic_chacha20::async_apply_keystream", [&] {
+                made->async_apply_keystream(executor, nonce, data, last, counted);
+                deliver();
+            });
+    BOOST_TEST_EQ(completions, 10);
+}
+
+/**
+ * Every function of a stream cipher (design D9): the static `from_key`, a key of the wrong size
+ * included, and the member `apply_keystream`, a nonce of the wrong size and an overflowing
+ * counter included; then the free forms that call them (`cover_stream_cipher_free_forms`), and
+ * their asynchronous forms (`cover_async_stream_cipher`).
+ *
+ * @tparam Cipher `basic_chacha20<Family, Backend>`: ChaCha20.
+ * @param family The family's name, as the public alias spells it.
+ * @param backend The backend's name.
+ */
+template <class Cipher>
+void cover_stream_cipher(std::string const& family, std::string const& backend) {
+    std::string const on = " on " + backend;
+    auto const key = coverage_key<Cipher::key_size>();
+    covered(family + "::from_key" + on, "ciphers::basic_chacha20::from_key",
+            [&key] { BOOST_TEST(Cipher::from_key(key).has_value()); });
+    covered(family + "::from_key with a short key" + on, "ciphers::basic_chacha20::from_key",
+            [&key] {
+                BOOST_TEST(Cipher::from_key(std::span(key).first(Cipher::key_size - 1)).error() ==
+                           webcpp::crypto::error::invalid_key_size);
+            });
+    auto made = Cipher::from_key(key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    std::array<std::uint8_t, Cipher::nonce_size> const nonce{};
+    std::array<std::uint8_t, 2 * Cipher::block_size> data{};
+    auto const last = std::numeric_limits<typename Cipher::counter_type>::max();
+    covered(family + "::apply_keystream" + on, "ciphers::basic_chacha20::apply_keystream",
+            [&] { BOOST_TEST(made->apply_keystream(nonce, data, 1).has_value()); });
+    covered(family + "::apply_keystream with a short nonce" + on,
+            "ciphers::basic_chacha20::apply_keystream", [&] {
+                BOOST_TEST(
+                    made->apply_keystream(std::span(nonce).first(Cipher::nonce_size - 1), data, 1)
+                        .error() == webcpp::crypto::error::invalid_nonce_size);
+            });
+    covered(family + "::apply_keystream past the counter's end" + on,
+            "ciphers::basic_chacha20::apply_keystream", [&] {
+                BOOST_TEST(made->apply_keystream(nonce, data, last).error() ==
+                           webcpp::crypto::error::counter_overflow);
+            });
+    cover_stream_cipher_free_forms<Cipher>(family, on);
+    cover_async_stream_cipher<Cipher>(family, on);
+}
+
+/**
+ * A single-use key authenticator's asynchronous functions, the static `async_authenticate`, a key
+ * of the wrong size included, and the static `async_verify`, with a matching and a mismatching tag
+ * and a tag of the wrong size; then the free forms
+ * `single_use_key_authentication::async_authenticate` and `async_verify` that call them, the same
+ * calls; an `io_context` run after each call so that its completion is delivered. The first guard
+ * each enters is its own.
+ *
+ * @tparam Authenticator `authenticators::poly1305<Backend>`.
+ * @param family The family's name, as the public alias spells it.
+ * @param on ` on <backend>`, which ends each name.
+ */
+template <class Authenticator>
+void cover_async_single_use_key_authenticator(std::string const& family, std::string const& on) {
+    namespace single_use_key_authentication = webcpp::crypto::single_use_key_authentication;
+    webcpp::asio::io_context context;
+    auto const executor = context.get_executor();
+    auto const key = coverage_key<Authenticator::key_size>();
+    auto const short_key = std::span(key).first(Authenticator::key_size - 1);
+    std::array<std::uint8_t, 100> message{};
+    message.fill(0x2d);
+    auto const made = Authenticator::authenticate(key, message);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    auto const tag = *made;
+    auto mismatching = tag;
+    mismatching.data()[0] ^= 1U;
+    auto const short_tag = std::span(tag.data(), Authenticator::tag_size - 1);
+    int completions = 0;
+    async_completion_counter<> const counted{.completions = &completions};
+    auto const deliver = [&context] {
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+    };
+    std::string const member = "authenticators::" + family;
+    covered(family + "::async_authenticate" + on, member + "::async_authenticate", [&] {
+        Authenticator::async_authenticate(executor, key, message, counted);
+        deliver();
+    });
+    covered(family + "::async_authenticate with a short key" + on, member + "::async_authenticate",
+            [&] {
+                Authenticator::async_authenticate(executor, short_key, message, counted);
+                deliver();
+            });
+    covered(family + "::async_verify with a matching tag" + on, member + "::async_verify", [&] {
+        Authenticator::async_verify(executor, key, message, tag, counted);
+        deliver();
+    });
+    covered(family + "::async_verify with a mismatching tag" + on, member + "::async_verify", [&] {
+        Authenticator::async_verify(executor, key, message, mismatching, counted);
+        deliver();
+    });
+    covered(family + "::async_verify with a short tag" + on, member + "::async_verify", [&] {
+        Authenticator::async_verify(executor, key, message, short_tag, counted);
+        deliver();
+    });
+    std::string const free = "single_use_key_authentication::";
+    covered(family + " " + free + "async_authenticate" + on, free + "async_authenticate", [&] {
+        single_use_key_authentication::async_authenticate<Authenticator>(executor, key, message,
+                                                                         counted);
+        deliver();
+    });
+    covered(family + " " + free + "async_authenticate with a short key" + on,
+            free + "async_authenticate", [&] {
+                single_use_key_authentication::async_authenticate<Authenticator>(
+                    executor, short_key, message, counted);
+                deliver();
+            });
+    covered(family + " " + free + "async_verify with a matching tag" + on, free + "async_verify",
+            [&] {
+                single_use_key_authentication::async_verify<Authenticator>(executor, key, message,
+                                                                           tag, counted);
+                deliver();
+            });
+    covered(family + " " + free + "async_verify with a mismatching tag" + on, free + "async_verify",
+            [&] {
+                single_use_key_authentication::async_verify<Authenticator>(executor, key, message,
+                                                                           mismatching, counted);
+                deliver();
+            });
+    covered(family + " " + free + "async_verify with a short tag" + on, free + "async_verify", [&] {
+        single_use_key_authentication::async_verify<Authenticator>(executor, key, message,
+                                                                   short_tag, counted);
+        deliver();
+    });
+    BOOST_TEST_EQ(completions, 10);
+}
+
+/**
+ * Every function of a single-use key authenticator (design D16): the static `authenticate`, a key
+ * of the wrong size included, and the static `verify`, with a matching and a mismatching tag and a
+ * tag of the wrong size; then the free forms `single_use_key_authentication::authenticate` and
+ * `verify` that call them, the same calls; then their asynchronous forms
+ * (`cover_async_single_use_key_authenticator`). The first guard each enters is its own.
+ *
+ * @tparam Authenticator `authenticators::poly1305<Backend>`.
+ * @param family The family's name, as the public alias spells it.
+ * @param backend The backend's name.
+ */
+template <class Authenticator>
+void cover_single_use_key_authenticator(std::string const& family, std::string const& backend) {
+    namespace single_use_key_authentication = webcpp::crypto::single_use_key_authentication;
+    std::string const on = " on " + backend;
+    auto const key = coverage_key<Authenticator::key_size>();
+    auto const short_key = std::span(key).first(Authenticator::key_size - 1);
+    std::array<std::uint8_t, 100> message{};
+    message.fill(0x2d);
+    auto const made = Authenticator::authenticate(key, message);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    auto const tag = *made;
+    auto mismatching = tag;
+    mismatching.data()[0] ^= 1U;
+    auto const short_tag = std::span(tag.data(), Authenticator::tag_size - 1);
+    std::string const member = "authenticators::" + family;
+    covered(family + "::authenticate" + on, member + "::authenticate",
+            [&] { BOOST_TEST(Authenticator::authenticate(key, message).has_value()); });
+    covered(family + "::authenticate with a short key" + on, member + "::authenticate", [&] {
+        BOOST_TEST(Authenticator::authenticate(short_key, message).error() ==
+                   webcpp::crypto::error::invalid_key_size);
+    });
+    covered(family + "::verify with a matching tag" + on, member + "::verify",
+            [&] { BOOST_TEST(Authenticator::verify(key, message, tag).has_value()); });
+    covered(family + "::verify with a mismatching tag" + on, member + "::verify", [&] {
+        BOOST_TEST(Authenticator::verify(key, message, mismatching).error() ==
+                   webcpp::crypto::error::authentication_failed);
+    });
+    covered(family + "::verify with a short tag" + on, member + "::verify", [&] {
+        BOOST_TEST(Authenticator::verify(key, message, short_tag).error() ==
+                   webcpp::crypto::error::invalid_tag_size);
+    });
+    covered(family + " single_use_key_authentication::authenticate" + on,
+            "single_use_key_authentication::authenticate", [&] {
+                BOOST_TEST(single_use_key_authentication::authenticate<Authenticator>(key, message)
+                               .has_value());
+            });
+    covered(family + " single_use_key_authentication::authenticate with a short key" + on,
+            "single_use_key_authentication::authenticate", [&] {
+                BOOST_TEST(
+                    single_use_key_authentication::authenticate<Authenticator>(short_key, message)
+                        .error() == webcpp::crypto::error::invalid_key_size);
+            });
+    covered(family + " single_use_key_authentication::verify with a matching tag" + on,
+            "single_use_key_authentication::verify", [&] {
+                BOOST_TEST(single_use_key_authentication::verify<Authenticator>(key, message, tag)
+                               .has_value());
+            });
+    covered(family + " single_use_key_authentication::verify with a mismatching tag" + on,
+            "single_use_key_authentication::verify", [&] {
+                BOOST_TEST(
+                    single_use_key_authentication::verify<Authenticator>(key, message, mismatching)
+                        .error() == webcpp::crypto::error::authentication_failed);
+            });
+    covered(
+        family + " single_use_key_authentication::verify with a short tag" + on,
+        "single_use_key_authentication::verify", [&] {
+            BOOST_TEST(single_use_key_authentication::verify<Authenticator>(key, message, short_tag)
+                           .error() == webcpp::crypto::error::invalid_tag_size);
+        });
+    cover_async_single_use_key_authenticator<Authenticator>(family, on);
 }
 
 }  // namespace webcpp::test

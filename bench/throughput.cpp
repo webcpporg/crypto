@@ -7,10 +7,11 @@
 // The throughput of each family's fixed operation (bench/operations.hpp) on each backend this build
 // links: AES-256-GCM on BearSSL and OpenSSL, the AES block cipher on ctaes and OpenSSL, BIP340
 // signing on libsecp256k1, P-256's ECDSA signing, its verification and its ECDH's x on BearSSL,
-// Ed25519 signing and X25519 agreement on libsodium, and the ChaCha20-Poly1305 family on libsodium,
-// BearSSL and OpenSSL (OpenSSL natively and on WASI only). A family's further operation, beside its
-// fixed one, is named after it, as crypto.json's `sized_operations` names it (P-256's
-// `verify_ecdsa` and `ecdh_x`).
+// Ed25519 signing and X25519 agreement on libsodium, the ChaCha20-Poly1305 family and the raw
+// ChaCha20's keystream on libsodium, BearSSL and OpenSSL, and Poly1305's tag on libsodium and
+// OpenSSL (OpenSSL natively and on WASI only). A family's further operation, beside its fixed one,
+// is named after it, as crypto.json's `sized_operations` names it (P-256's `verify_ecdsa` and
+// `ecdh_x`).
 //
 // Run with a family and a backend, `throughput <family> <backend> [<operation>] [--runs N]`, it
 // repeats the operation, the fixed one when none is named, enough times for a run to last at least
@@ -19,9 +20,9 @@
 // operation and their median. `--list` prints the cells this build has, one "<family> <backend>"
 // per line, with " <operation>" after it for a further operation. Run with no argument, it is the
 // correctness test: each cell's operation is checked once (an open of what it sealed, a
-// verification of what it signed, both sides of an agreement), and the program exits 0 only when
-// every check holds. A measurement never fails on its time; bench/collect.py runs it and writes
-// doc/performance.adoc.
+// verification of what it signed, both sides of an agreement, a keystream applied twice, a tag
+// verified and a forged one refused), and the program exits 0 only when every check holds. A
+// measurement never fails on its time; bench/collect.py runs it and writes doc/performance.adoc.
 
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/ctaes.hpp>
@@ -181,6 +182,15 @@ constexpr auto cells = std::to_array<cell>({
 #endif
     cell_of<bench::chacha20_poly1305_original, backends::sodium>("chacha20_poly1305_original"),
     cell_of<bench::xchacha20_poly1305, backends::sodium>("xchacha20_poly1305"),
+    cell_of<bench::chacha20, backends::sodium>("chacha20"),
+    cell_of<bench::chacha20, backends::bearssl>("chacha20"),
+#ifdef WEBCPP_CRYPTO_HAS_OPENSSL
+    cell_of<bench::chacha20, backends::openssl>("chacha20"),
+#endif
+    cell_of<bench::poly1305, backends::sodium>("poly1305"),
+#ifdef WEBCPP_CRYPTO_HAS_OPENSSL
+    cell_of<bench::poly1305, backends::openssl>("poly1305"),
+#endif
 });
 
 int usage() {

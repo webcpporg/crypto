@@ -126,3 +126,45 @@
 |the peer writes libsodium's original construction; otherwise RFC 8439's form or XChaCha20-Poly1305
 |you encrypt many messages under one key and want to draw each nonce at random: a chat app, records in a database, on the web and natively alike; when in doubt, this one
 |===
+
+.ChaCha20
+[cols="2h,5",options="header"]
+|===
+|Algorithm |ChaCha20, the raw stream cipher
+
+|Names
+|`chacha20`
+
+|AEAD
+|no: it authenticates nothing; a bit flipped in the ciphertext flips the same bit of the plaintext
+
+|Key
+|32 bytes
+
+|Nonce
+|12 bytes, and a 32-bit block counter the caller names
+
+|Nonce misuse
+|not resistant: a repeated nonce under one key reveals the plaintexts' XOR (link:https://www.rfc-editor.org/rfc/rfc8439#section-4[RFC 8439, section 4: a nonce is never repeated under one key])
+
+|Speed, with and without hardware support
+|not measured yet
+
+|Constant time, by design
+|libsodium, BearSSL and OpenSSL: yes, additions, XORs and rotations with no table indexed by a secret (link:https://www.rfc-editor.org/rfc/rfc8439#section-2.1[RFC 8439, section 2.1: ChaCha's quarter round, additions, XORs and rotations of 32-bit words]; link:https://doc.libsodium.org/secret-key_cryptography/aead[libsodium's documentation, AEAD constructions: ChaCha20 and timing attacks])
+
+|Constant time, measured
+|libsodium: native, Valgrind's memcheck (Linux) and MemorySanitizer (Linux, clang), nothing found; not measured yet on wasip2, wasip3, emscripten. BearSSL: native, Valgrind's memcheck (Linux), MemorySanitizer (Linux, clang) and dudect (judged; on a runner GitHub hosts, by two of three runs), nothing found; wasip2, dudect (printed, not judged: under wasmtime its timing follows the runner's processor); not measured yet on wasip3, emscripten. OpenSSL: native, Valgrind's memcheck (Linux), nothing found; not measured yet on wasip2, wasip3 (<<crypto-backends-constant-time>>)
+
+|Standards
+|link:https://www.rfc-editor.org/rfc/rfc8439[RFC 8439, ChaCha20 and Poly1305 for IETF Protocols]
+
+|Where it is used
+|NIP-44's encryption, under its HMAC-SHA256 (link:https://github.com/nostr-protocol/nips/blob/master/44.md[Nostr NIP-44, encrypted payloads])
+
+|Browsers' WebCrypto
+|no (link:https://www.w3.org/TR/WebCryptoAPI/[W3C Web Cryptography API])
+
+|Choose it when
+|a protocol fixes its own construction over raw ChaCha20 and authenticates the nonce and the ciphertext itself, as NIP-44 does; a program's own messages take `chacha20_poly1305` or `xchacha20_poly1305`
+|===

@@ -12,6 +12,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <type_traits>
 
 namespace webcpp::test {
@@ -33,7 +34,8 @@ constexpr std::size_t key_size_of() {
  * `from_key`, a key pair's `from_secret`, `crypto_kx`'s `derive_from_seed`), or, for one made of
  * an X25519 key pair and a peer's public key (a box, `from_keys`), from the key pair of that key
  * as its secret and that key as the peer's, or, for one keyed by no key of its own (Ed25519ph's
- * signer), begins it, or, for sealed boxes, seals an empty message to that key as a public key:
+ * signer), begins it, or, for an algorithm that is no object (Poly1305), authenticates the empty
+ * message under that key, or, for sealed boxes, seals an empty message to that key as a public key:
  * a cell the capability table marks present whose engine is missing fails to compile here. The type
  * names its family and its algorithm as the table does, and `supports_v` says that the backend has
  * it.
@@ -42,7 +44,7 @@ constexpr std::size_t key_size_of() {
  * @tparam Family Its family's tag.
  * @tparam Name Its algorithm's tag.
  * @tparam Backend Its backend.
- * @return Whether the factory, `begin` or `seal` succeeded.
+ * @return Whether the factory, `begin`, `authenticate` or `seal` succeeded.
  */
 template <class Algorithm, class Family, class Name, class Backend>
 [[nodiscard]] bool made() {
@@ -59,6 +61,10 @@ template <class Algorithm, class Family, class Name, class Backend>
         return Algorithm::from_secret(key_bytes).has_value();
     } else if constexpr (requires { Algorithm::derive_from_seed(key_bytes); }) {
         return Algorithm::derive_from_seed(key_bytes).has_value();
+    } else if constexpr (requires {
+                             Algorithm::authenticate(key_bytes, std::span<std::uint8_t const>());
+                         }) {
+        return Algorithm::authenticate(key_bytes, std::span<std::uint8_t const>()).has_value();
     } else {
         static_assert(
             requires {

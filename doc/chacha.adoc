@@ -157,3 +157,128 @@ Parts of this section, the limits, are
 adapted from libsodium's documentation
 (link:https://github.com/jedisct1/libsodium-doc/tree/6d1ea27b79b853b2a04f09ae9e1a8231c90e3b56[jedisct1/libsodium-doc]
 at `6d1ea27`, ISC, `LICENSE-LIBSODIUM-DOC.txt`).
+
+[#crypto-chacha20]
+=== ChaCha20, the raw stream cipher
+
+*ChaCha20* alone is the stream cipher inside ChaCha20-Poly1305: from a 32-byte
+key, a 12-byte nonce and a 32-bit block counter it makes a keystream, 64 bytes
+for each value of the counter, which is XORed into the data
+(link:https://www.rfc-editor.org/rfc/rfc8439#section-2.4[RFC 8439, section
+2.4]). It is not authenticated encryption: it adds no tag, a bit flipped in the
+ciphertext flips the same bit of the plaintext, and nothing tells the reader.
+A program's own messages take `chacha20_poly1305` or `xchacha20_poly1305`
+(<<crypto-chacha>>). The raw cipher is for a protocol that fixes its own
+construction and authenticates the nonce and the ciphertext itself, as Nostr's
+encrypted payloads do with HMAC-SHA256
+(link:https://github.com/nostr-protocol/nips/blob/master/44.md[NIP-44];
+<<crypto-p2p-nip44>>), and for a construction a standard writes from the raw
+pieces, as RFC 8439's own AEAD (<<crypto-single-use-key-authentication-composition>>).
+
+`ciphers::chacha20<Backend>`, in `<webcpp/crypto/ciphers/chacha20.hpp>`, is
+`ciphers::basic_chacha20<families::chacha20, Backend>`; `chacha20<>` names the
+family's default, libsodium on every target (<<crypto-backends-defaults>>).
+`from_key(key_bytes)` makes it from a 32-byte key, which it keeps and wipes when
+it is destroyed; `apply_keystream(nonce_bytes, data_bytes, initial_counter)`
+XORs into `data_bytes`, in place, the keystream of `nonce_bytes` from the block
+of counter `initial_counter`. Encryption and decryption are this one call. The
+program names the counter, as the protocol it implements says: RFC 8439's AEAD
+starts the message at counter 1, keeping block 0 for Poly1305's key, and NIP-44
+starts at 0. The nonce may lie inside `data_bytes`: the call copies it first.
+It is an `unauthenticated_encryption::stream_cipher`, whose free form,
+`unauthenticated_encryption::apply_keystream`, its header brings
+(<<crypto-unauthenticated-encryption>>); it is no AEAD, and a call of `seal` or
+`open` on it does not compile.
+
+*The counter.* The counter is the algorithm's `counter_type`, 32 bits for
+ChaCha20, and one call covers at most the blocks the counter has left after
+`initial_counter`, that block included: 2^32^ blocks, 256 GiB, from counter 0,
+and one block, 64 bytes, from counter 2^32^ - 1. Data that needs more is
+refused with `counter_overflow` before a byte is read, and left untouched: the
+counter never wraps onto a block already used, which would repeat the
+keystream. A stream processed in whole blocks continues at the next counter:
+a call from counter c over n blocks, then a call from c + n, give the keystream
+of one call over both.
+
+*The nonce.* A nonce is never repeated under one key: two messages under one
+key and one nonce share their keystream, and the XOR of the two ciphertexts is
+the XOR of the two plaintexts
+(link:https://www.rfc-editor.org/rfc/rfc8439#section-4[RFC 8439, section 4]).
+12 bytes are too short to draw at random for many messages under one key; a
+protocol derives a fresh key and nonce for each message, as NIP-44 derives
+both from 32 random bytes per message.
+
+*Example.* RFC 8439 section 2.4.2's vector: the key, the nonce and counter 1
+encrypt the section's plaintext, the same call gives it back, and data past the
+counter's last block is refused:
+
+[source,cpp]
+----
+include::{examples}/chacha20_keystream.cpp[tag=program]
+----
+
+[listing]
+----
+include::{examples}/chacha20_keystream.expected[]
+----
+
+*The backends.* libsodium, BearSSL and OpenSSL give the same keystream byte for
+byte, which the agreement tests check on random keys, nonces, counters and
+lengths: name the backend in the type, as in `chacha20<backends::bearssl>`, and
+link its library. On libsodium and BearSSL nothing allocates; on OpenSSL
+`from_key` allocates its cipher context and a call does not.
+
+include::generated/backends-chacha20.adoc[]
+
+*The four forms.* The member `cipher.apply_keystream(nonce, data,
+initial_counter)`; the free `unauthenticated_encryption::apply_keystream(cipher,
+nonce, data, initial_counter)`; and, in `<webcpp/crypto/async.hpp>`, the member
+`cipher.async_apply_keystream(executor, nonce, data, initial_counter, token)` and
+the free `unauthenticated_encryption::async_apply_keystream(executor, cipher,
+nonce, data, initial_counter, token)`, the object made by `C::async_from_key` or
+`crypto::async_from_key<C>` (<<crypto-async>>). The four give the same bytes and
+the same errors (<<crypto-curves-four-forms>>).
+
+*The browser.* WebCrypto has no ChaCha20: on a backend that completes by
+itself, as the browser's will (<<crypto-async-webcrypto>>), no form runs,
+synchronous or asynchronous, and the build stops with a message that names a
+native backend (<<crypto-jamfile-messages>>). On Emscripten the default,
+libsodium compiled to WebAssembly, runs every form.
+
+[#crypto-chacha20-guards]
+==== The guards
+
+Each function checks its guards first, in the order of the table, and returns
+before it reads a byte of the data; empty data succeeds with no work:
+
+[cols="3,1"]
+|===
+|Condition |Error
+
+|`from_key`: a key of another size than 32 bytes |`invalid_key_size`
+|`apply_keystream`: the object was moved from |`invalid_state`
+|a nonce of another size than 12 bytes |`invalid_nonce_size`
+|data that needs more blocks than the counter has left after `initial_counter`
+|`counter_overflow`
+|the backend fails where it should not, the data zeroed |`backend_failure`
+|===
+
+On OpenSSL, `from_key` also reports `errc::not_enough_memory` when OpenSSL
+cannot allocate its context, and, with its memory option,
+`memory_functions_not_installed` (<<crypto-memory-openssl>>).
+
+[#crypto-chacha20-pitfalls]
+==== Pitfalls
+
+* A nonce repeated under one key reveals the XOR of the two plaintexts: a
+protocol derives a fresh key or nonce for each message, a restart included.
+* A bit flipped in the ciphertext flips the same bit of the plaintext, and the
+call cannot tell: a program that acts on what it decrypted without checking a
+MAC first acts on bytes an attacker chose.
+* A protocol's MAC covers the nonce and the ciphertext, and is checked in
+constant time before the data is decrypted or used, as NIP-44's HMAC-SHA256
+is: a MAC over the plaintext alone, or one that leaves the nonce out, lets a
+message be changed or replayed under another nonce.
+* The counter is the protocol's: counter 1 where the protocol says 0, or the
+reverse, gives another keystream, and every message fails with nothing
+pointing at the cause.

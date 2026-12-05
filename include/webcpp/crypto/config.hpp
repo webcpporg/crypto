@@ -215,6 +215,31 @@ namespace signing_schemes {}
 */
 namespace verification_policies {}
 
+/**
+ Encryption that authenticates nothing, for a protocol that brings its own authentication, as
+ NIP-44 does with HMAC-SHA256 over the nonce and the ciphertext: the stream cipher's concept,
+ `unauthenticated_encryption::stream_cipher`, and its free forms, declared in
+ `<webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>`. A program's own messages are
+ sealed by `secret_key_encryption`, whose AEADs authenticate.
+*/
+namespace unauthenticated_encryption {}
+
+/**
+ The algorithms that authenticate a message, the siblings of `ciphers`: RFC 8439's Poly1305,
+ `authenticators::poly1305`, declared in `<webcpp/crypto/authenticators/poly1305.hpp>`. Each is
+ an algorithm, never an object: its key enters every call.
+*/
+namespace authenticators {}
+
+/**
+ The home of the authenticators whose key is used once, for one message, as a protocol derives it
+ for each message: the concept `single_use_key_authentication::single_use_key_authenticator` and
+ its free forms, `authenticate` and `verify`, declared in
+ `<webcpp/crypto/single_use_key_authentication/authenticator.hpp>`. A second message under one key
+ lets an attacker forge tags; a key used for many messages takes `webcpp::hash`'s HMAC.
+*/
+namespace single_use_key_authentication {}
+
 }  // namespace webcpp::crypto
 
 // The backends' tags. webcpp::hash has tags of the same names in webcpp::hash::backends, and a

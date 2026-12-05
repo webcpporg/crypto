@@ -141,19 +141,23 @@ struct secretbox_sizes<Family, false> {
  * The refusal of a secret box family on a backend whose header does not specialise its engine:
  * each family's below. A type that is no secret box family has none here: `basic_secretbox`
  * refuses it first.
+ *
+ * A backend that completes by itself has none here either: every member of the type refuses it
+ * first (`detail/asynchronous.hpp`), and that text is the build's one message, while the object's
+ * destructor, which a kept `from_key` result names, reaches this engine after it.
  */
-template <class Family, class Backend>
+template <class Family, class Backend, bool = asynchronous_backend_v<Backend>>
 struct secretbox_refusal {};
 
 /** XSalsa20-Poly1305's secret box's refusal, which names what the program needs. */
 template <class Backend>
-struct secretbox_refusal<families::secretbox_xsalsa20poly1305, Backend> {
+struct secretbox_refusal<families::secretbox_xsalsa20poly1305, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_SECRETBOX_XSALSA20POLY1305(Backend);
 };
 
 /** XChaCha20-Poly1305's secret box's refusal (see the first). */
 template <class Backend>
-struct secretbox_refusal<families::secretbox_xchacha20poly1305, Backend> {
+struct secretbox_refusal<families::secretbox_xchacha20poly1305, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_SECRETBOX_XCHACHA20POLY1305(Backend);
 };
 

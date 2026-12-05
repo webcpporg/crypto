@@ -28,11 +28,13 @@
 #define WEBCPP_TEST_CRYPTO_CONSTANT_TIME_PATHS_HPP
 
 #include <webcpp/codecs.hpp>
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/ctaes.hpp>
 #include <webcpp/crypto/backends/secp256k1.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
@@ -222,6 +224,59 @@ int seal_and_open(char const* what) {
     bool const none_verdict = none.has_value();
     Checker::verdict(none_verdict);
     return failures + check(opened_verdict && !none_verdict, what);
+}
+
+/**
+ * from_key and apply_keystream of a raw stream cipher from counter 1, with the key and 200 bytes
+ * of data secret: the keystream XORed in must carry the mark, and the object's wipe runs when it
+ * is destroyed. ChaCha20 has no verdict: nothing is marked public.
+ */
+template <class Checker, class Cipher>
+int keystream(char const* what) {
+    std::array<std::uint8_t, 32> key{};
+    std::array<std::uint8_t, Cipher::nonce_size> const nonce{};
+    std::array<std::uint8_t, 200> data{};
+    key.fill(0x42);
+    data.fill(0x17);
+    Checker::mark_secret(key);
+    Checker::mark_secret(data);
+    bool applied = false;
+    {
+        auto made = Cipher::from_key(key);
+        applied = made.has_value() && made->apply_keystream(nonce, data, 1).has_value();
+    }
+    return check(applied && carries_mark<Checker>(data), what);
+}
+
+/**
+ * authenticate and verify of a single-use key authenticator (Poly1305), with the key, 200 bytes of
+ * message and the tags secret: the tag must carry the mark; verify with the right tag, then with a
+ * tag differing in its last byte, which fails. Each verdict must be public: crypto declassifies
+ * it where it first branches on it (design D12), and only there.
+ */
+template <class Checker, class Authenticator>
+int one_time_tag(char const* what) {
+    std::array<std::uint8_t, Authenticator::key_size> key{};
+    std::array<std::uint8_t, 200> message{};
+    key.fill(0x42);
+    message.fill(0x17);
+    Checker::mark_secret(key);
+    Checker::mark_secret(message);
+    auto tag = Authenticator::authenticate(key, message);
+    int const failures = check(tag.has_value() && carries_mark<Checker>(*tag), what);
+    if (!tag.has_value()) {
+        return failures;
+    }
+    Checker::mark_secret(*tag);
+    auto const matched = Authenticator::verify(key, message, *tag);
+    bool const matched_verdict = matched.has_value();
+    Checker::verdict(matched_verdict);
+    auto other = *tag;
+    other[Authenticator::tag_size - 1] ^= 0x01U;
+    auto const differed = Authenticator::verify(key, message, other);
+    bool const differed_verdict = differed.has_value();
+    Checker::verdict(differed_verdict);
+    return failures + check(matched_verdict && !differed_verdict, what);
 }
 
 /** from_key, encrypt and decrypt of ctaes with the key and the block secret. */
@@ -1220,11 +1275,15 @@ int common_paths() {
            erase_secret_path<Checker>() + ctaes_block<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<crypto::backends::bearssl>>(
                "BearSSL ChaCha") +
+           keystream<Checker, ciphers::chacha20<crypto::backends::bearssl>>("BearSSL ChaCha20") +
            sodium_ed25519<Checker>() + sodium_ed25519_formats<Checker>() +
            sodium_x25519<Checker>() + sodium_x25519_formats<Checker>() +
            sodium_x25519_keypair_wipe<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<sodium>>(
                "ChaCha20-Poly1305 on libsodium") +
+           keystream<Checker, ciphers::chacha20<sodium>>("ChaCha20 on libsodium") +
+           one_time_tag<Checker, crypto::authenticators::poly1305<sodium>>(
+               "Poly1305 on libsodium") +
            seal_and_open<Checker, ciphers::chacha20_poly1305_original<sodium>>(
                "the original on libsodium") +
            seal_and_open<Checker, ciphers::xchacha20_poly1305<sodium>>(

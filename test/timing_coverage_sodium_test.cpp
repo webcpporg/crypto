@@ -16,6 +16,14 @@
 // - ChaCha20-Poly1305, its original form and XChaCha20-Poly1305, aead: from_key, seal, open; the
 //   free crypto::from_key, secret_key_encryption::aead::seal and secret_key_encryption::aead::open;
 //   the asynchronous async_from_key, async_seal and async_open, member and free.
+// - ChaCha20, basic_chacha20: from_key, apply_keystream, a short key, a short nonce and an
+//   overflowing counter included; the free crypto::from_key and
+//   unauthenticated_encryption::apply_keystream; the asynchronous async_from_key and
+//   async_apply_keystream, member and free.
+// - Poly1305, authenticators::poly1305: authenticate, a short key included, and verify, a matching,
+//   a mismatching and a short tag included; the free single_use_key_authentication::authenticate
+//   and single_use_key_authentication::verify; the asynchronous async_authenticate and
+//   async_verify, static and free, the same calls.
 // - Both secret boxes, basic_secretbox: from_key, seal, open; the free crypto::from_key and the
 //   box forms secret_key_encryption::seal and secret_key_encryption::open; the asynchronous
 //   async_from_key, async_seal and async_open, member and free.
@@ -57,7 +65,9 @@
 
 #include <webcpp/codecs.hpp>
 #include <webcpp/crypto/async.hpp>
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
@@ -307,7 +317,10 @@ void cover_secretbox(std::string const& family) {
     cover_async_secretbox_from_key<Secretbox>(family, on);
 }
 
-/** ChaCha20-Poly1305, its original form, XChaCha20-Poly1305 and both secret boxes. */
+/**
+ * ChaCha20-Poly1305, its original form, XChaCha20-Poly1305, both secret boxes, ChaCha20 and
+ * Poly1305.
+ */
 void cover_ciphers() {
     webcpp::test::cover_aead<crypto::ciphers::chacha20_poly1305<sodium>>("chacha20_poly1305",
                                                                          "sodium");
@@ -318,6 +331,9 @@ void cover_ciphers() {
     cover_secretbox<crypto::secret_key_encryption::secretbox<sodium>>("secretbox");
     cover_secretbox<crypto::secret_key_encryption::secretbox_xchacha20poly1305<sodium>>(
         "secretbox_xchacha20poly1305");
+    webcpp::test::cover_stream_cipher<crypto::ciphers::chacha20<sodium>>("chacha20", "sodium");
+    webcpp::test::cover_single_use_key_authenticator<crypto::authenticators::poly1305<sodium>>(
+        "poly1305", "sodium");
 }
 
 // ---------------------------------------------------------------------------------------------

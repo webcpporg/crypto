@@ -113,6 +113,13 @@ enum class error : int {
      * sequence number reached 2^64 - 1 (RFC 9180's `MessageLimitReachedError`).
      */
     message_limit_reached = 21,
+    /**
+     * A stream cipher's data that needs more blocks than its counter has left after the initial
+     * counter: RFC 8439's ChaCha20 has a 32-bit block counter, 256 GiB of keystream from counter 0.
+     *
+     * The data is left untouched.
+     */
+    counter_overflow = 22,
 };
 
 namespace detail {
@@ -152,6 +159,9 @@ inline const char* message_of(int error_value) noexcept {
         case error::invalid_ciphertext_size: return "the ciphertext is not of the key's size";
         case error::message_limit_reached:
             return "the context has sealed or opened as many messages as its nonce allows";
+        case error::counter_overflow:
+            return "the data needs more blocks than the stream cipher's counter has left after "
+                   "the initial counter";
     }
     return "unknown webcpp.crypto error";
 }

@@ -36,6 +36,10 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
   crypto/ciphers/chacha20_poly1305.hpp
+  crypto/ciphers/stream_cipher.hpp crypto/ciphers/chacha20.hpp
+  crypto/authenticators/poly1305.hpp
+  crypto/unauthenticated_encryption/stream_cipher.hpp
+  crypto/single_use_key_authentication/authenticator.hpp
   crypto/secret_key_encryption/aead.hpp
   crypto/secret_key_encryption/authenticated_box.hpp
   crypto/secret_key_encryption/secretbox.hpp
@@ -179,6 +183,18 @@ crypto-run async_gcm_openssl : async_gcm_test.cpp
 # never inline, a wrong tag, a refused key.
 crypto-run async_aead : async_aead_test.cpp
   : <library>/third_party//sodium <library>/webcpp/asio//asio ;
+# ChaCha20's asynchronous from_key and keystream, member and free, on
+# libsodium and BearSSL, every target, and on OpenSSL, on native, wasip2 and
+# wasip3: RFC 8439's sunscreen, use_awaitable, deferred, never inline, the
+# guards' completions with the data untouched.
+crypto-run async_stream_cipher : async_stream_cipher_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/asio//asio ;
+crypto-run async_stream_cipher_openssl : async_stream_cipher_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/crypto//openssl <library>/webcpp/asio//asio
+    <define>WEBCPP_TEST_ASYNC_STREAM_CIPHER_OPENSSL
+  : native wasip2 wasip3 ;
 # HPKE's asynchronous forms on libsodium (X25519, ChaCha20-Poly1305) and on
 # BearSSL (P-256, AES-128-GCM), every target: setups, contexts and single-shot
 # calls in a coroutine, member and free, never inline, errors.
@@ -852,6 +868,103 @@ crypto-run chacha_wycheproof_sodium : chacha_wycheproof_sodium_test.cpp
   : <library>/third_party//sodium <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
 crypto-run allocation_sodium : allocation_sodium_test.cpp : <library>/third_party//sodium ;
+
+# ChaCha20, RFC 8439's raw stream cipher, on libsodium, its default on every
+# target: RFC 8439's known answers and every check of
+# support/stream_cipher_checks.hpp; the concept stream_cipher on it and on the
+# AEADs, boxes and block ciphers it refuses, the member and the free form
+# alike; and the contract on a stand-in of another shape, with no backend
+# (owner decision 7).
+crypto-run chacha20_sodium : chacha20_sodium_test.cpp : <library>/third_party//sodium ;
+crypto-run stream_cipher_concepts : stream_cipher_concepts_test.cpp
+  : <library>/third_party//sodium ;
+crypto-run stream_cipher_shape : stream_cipher_shape_test.cpp : <library>/webcpp/asio//asio ;
+
+# Poly1305, RFC 8439's one-time authenticator, on libsodium, its default on
+# every target: RFC 8439's known answers against the test's portable reference
+# and every check of support/authenticator_checks.hpp; the concept
+# single_use_key_authenticator on it and on the AEADs, boxes, stream ciphers
+# and hash MACs it refuses, the static members and the free forms alike.
+crypto-run poly1305_sodium : poly1305_sodium_test.cpp : <library>/third_party//sodium ;
+crypto-run authenticator_concepts : authenticator_concepts_test.cpp
+  : <library>/third_party//sodium ;
+# Poly1305 on OpenSSL, on native, wasip2 and wasip3: every check of
+# support/authenticator_checks.hpp; natively again with
+# WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE and the adapter not installed, where
+# every form gives memory_functions_not_installed, never authentication_failed.
+crypto-run poly1305_openssl : poly1305_openssl_test.cpp : <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run poly1305_openssl_memory_resource : poly1305_openssl_test.cpp
+  : <library>/webcpp/crypto//openssl <define>WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE
+  : native ;
+# libsodium and OpenSSL against each other and the test's reference on 2000
+# random keys and messages; on Emscripten, which has no OpenSSL, libsodium
+# against the reference.
+crypto-run agreement_poly1305 : agreement_poly1305_test.cpp
+  : <library>/third_party//sodium <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run agreement_poly1305_emscripten : agreement_poly1305_test.cpp
+  : <library>/third_party//sodium : emscripten ;
+# RFC 8439's AEAD composed from the raw ChaCha20 and Poly1305 against each
+# backend's ChaCha20-Poly1305 (design D17): the 18 combinations of libsodium,
+# BearSSL and OpenSSL on native, wasip2 and wasip3; on Emscripten, which has no
+# OpenSSL, the 4 of libsodium and BearSSL. One program links every backend, a
+# cross-backend test, as the agreement tests are.
+crypto-run composition_rfc8439 : composition_rfc8439_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run composition_rfc8439_emscripten : composition_rfc8439_emscripten_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl : emscripten ;
+# Poly1305's asynchronous forms, static and free, on libsodium, every target,
+# and on OpenSSL, on native, wasip2 and wasip3: the synchronous tag and errors,
+# use_awaitable, deferred, never inline, an error's tag zeroed.
+crypto-run async_authenticator : async_authenticator_test.cpp
+  : <library>/third_party//sodium <library>/webcpp/asio//asio ;
+crypto-run async_authenticator_openssl : async_authenticator_test.cpp
+  : <library>/third_party//sodium <library>/webcpp/crypto//openssl <library>/webcpp/asio//asio
+    <define>WEBCPP_TEST_ASYNC_AUTHENTICATOR_OPENSSL
+  : native wasip2 wasip3 ;
+
+# ChaCha20 on BearSSL, on every target, its portable code through the seam
+# too, and on OpenSSL, on native, wasip2 and wasip3: every check of
+# support/stream_cipher_checks.hpp. The three backends against one another and
+# the test's reference on random keys, nonces, counters and lengths; on
+# Emscripten, which has no OpenSSL, libsodium against BearSSL.
+crypto-run chacha20_bearssl : chacha20_bearssl_test.cpp : <library>/third_party//bearssl ;
+crypto-run chacha20_bearssl_portable : chacha20_bearssl_portable_test.cpp
+  : <library>/third_party//bearssl <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE ;
+crypto-run chacha20_openssl : chacha20_openssl_test.cpp : <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run agreement_chacha20 : agreement_chacha20_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+crypto-run agreement_chacha20_emscripten : agreement_chacha20_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+  : emscripten ;
+crypto-run agreement_chacha20_portable : agreement_chacha20_portable_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/crypto//openssl <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE
+  : native wasip2 wasip3 ;
+crypto-run agreement_chacha20_portable_emscripten : agreement_chacha20_portable_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <define>WEBCPP_CRYPTO_DETAIL_BEARSSL_PORTABLE
+  : emscripten ;
+# NIP-44 version 2's valid vectors end to end through ChaCha20 on each backend,
+# NIP-44 composed in the tests alone from secp256k1's agree, webcpp::hash's
+# HKDF and HMAC and webcpp::codecs' base64: OpenSSL's on native, wasip2 and
+# wasip3, the others' on every target.
+crypto-run chacha20_nip44_sodium : chacha20_nip44_sodium_test.cpp
+  : <library>/third_party//nip44 <library>/third_party//secp256k1
+    <library>/third_party//sodium <library>/webcpp//boost_json ;
+crypto-run chacha20_nip44_bearssl : chacha20_nip44_bearssl_test.cpp
+  : <library>/third_party//nip44 <library>/third_party//secp256k1
+    <library>/third_party//bearssl <library>/webcpp//boost_json ;
+crypto-run chacha20_nip44_openssl : chacha20_nip44_openssl_test.cpp
+  : <library>/third_party//nip44 <library>/third_party//secp256k1
+    <library>/webcpp/crypto//openssl <library>/webcpp//boost_json
+  : native wasip2 wasip3 ;
 # HPKE allocates nothing on libsodium and BearSSL, every suite, and caps no
 # input: long inputs round-trip and match webcpp::hash's HKDF on the joined
 # labeled inputs.
@@ -1039,6 +1152,12 @@ webcpp.compile doc_chacha20_poly1305_original_default_app
 webcpp.compile doc_xchacha20_poly1305_default_app
   : ../../../tools/test/fixtures/crypto_jamfiles/xchacha20_poly1305_default/app.cpp
   : <library>/webcpp/crypto//xchacha20_poly1305-default ;
+webcpp.compile doc_chacha20_default_app
+  : ../../../tools/test/fixtures/crypto_jamfiles/chacha20_default/app.cpp
+  : <library>/webcpp/crypto//chacha20-default ;
+webcpp.compile doc_poly1305_default_app
+  : ../../../tools/test/fixtures/crypto_jamfiles/poly1305_default/app.cpp
+  : <library>/webcpp/crypto//poly1305-default ;
 webcpp.compile doc_secretbox_xsalsa20poly1305_default_app
   : ../../../tools/test/fixtures/crypto_jamfiles/secretbox_xsalsa20poly1305_default/app.cpp
   : <library>/webcpp/crypto//secretbox_xsalsa20poly1305-default ;

@@ -236,6 +236,20 @@
 `+/webcpp/crypto//xchacha20_poly1305-default+`
 |<<crypto-chacha,[.keep]`+xchacha_seal.cpp+`>>
 
+|Apply ChaCha20's keystream for a protocol that fixes its own construction (NIP-44)
+|In `+ciphers+`: `+chacha20<>+`: `+from_key+`, `+apply_keystream(nonce, data, initial_counter)+`; `+unauthenticated_encryption::apply_keystream+` in code written once for every stream cipher
+|libsodium
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//chacha20-default+`
+|<<crypto-chacha20,[.keep]`+chacha20_keystream.cpp+`>>
+
+|Authenticate one message under a one-time key
+|In `+authenticators+`: `+poly1305<>+`: static `+authenticate(key, message)+`, `+verify(key, message, tag)+`; `+single_use_key_authentication::authenticate+` and `+verify+` in code written once for every single-use key authenticator
+|libsodium
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//poly1305-default+`
+|<<crypto-poly1305,[.keep]`+poly1305_one_time_tag.cpp+`>>
+
 |Encrypt a record or a file under one secret key, each with a random nonce, in libsodium's secret-box format
 |In `+secret_key_encryption+`: `+secretbox<>+`, `+secretbox_xchacha20poly1305<>+`: `+from_key+`, `+seal(nonce, data)+`, `+open(nonce, data, tag)+`; the box forms `+seal(box, nonce, data)+`, `+open(box, nonce, data, tag)+`
 |libsodium

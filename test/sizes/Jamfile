@@ -73,14 +73,21 @@ webcpp.link chacha20_poly1305_original_sodium : chacha20_poly1305_original_sodiu
   : <library>/third_party//sodium ;
 webcpp.link xchacha20_poly1305_sodium : xchacha20_poly1305_sodium.cpp
   : <library>/third_party//sodium ;
+webcpp.link chacha20_sodium : chacha20_sodium.cpp : <library>/third_party//sodium ;
+webcpp.link chacha20_bearssl : chacha20_bearssl.cpp : <library>/third_party//bearssl ;
+webcpp.link chacha20_openssl : chacha20_openssl.cpp : <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
+webcpp.link poly1305_sodium : poly1305_sodium.cpp : <library>/third_party//sodium ;
+webcpp.link poly1305_openssl : poly1305_openssl.cpp : <library>/webcpp/crypto//openssl
+  : native wasip2 wasip3 ;
 
 webcpp.program-sizes crypto : baseline : gcm_bearssl aes_block_ctaes secp256k1_secp256k1
   secp256k1_secp256k1_ecdh_x secp256k1_secp256k1_recover ed25519_sodium x25519_sodium
   chacha20_poly1305_sodium chacha20_poly1305_bearssl chacha20_poly1305_original_sodium
   xchacha20_poly1305_sodium secp256k1_ellswift_secp256k1 secp256k1_musig_secp256k1
   secp256k1_silent_payments_secp256k1 p256_bearssl p256_bearssl_verify_ecdsa
-  p256_bearssl_ecdh_x ;
+  p256_bearssl_ecdh_x chacha20_sodium chacha20_bearssl poly1305_sodium ;
 webcpp.program-sizes crypto_openssl : baseline : gcm_openssl aes_block_openssl
-  chacha20_poly1305_openssl : native wasip2 wasip3 ;
+  chacha20_poly1305_openssl chacha20_openssl poly1305_openssl : native wasip2 wasip3 ;
 
 webcpp.lane sizes : crypto.sizes.md crypto_openssl.sizes.md : native wasip2 wasip3 emscripten ;

@@ -31,6 +31,21 @@
 |native, wasip2, wasip3, emscripten
 |`+async_aead+`
 
+|`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
+|BearSSL
+|native, wasip2, wasip3, emscripten
+|`+async_stream_cipher+`
+
+|`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+async_stream_cipher_openssl+`
+
+|`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+async_stream_cipher+`, `+stream_cipher_shape+`
+
 |`+async_from_secret+`, `+async_generate+`, `+async_sign+`, `+async_verify+`
 |libsodium
 |native, wasip2, wasip3, emscripten
@@ -196,6 +211,81 @@
 |native, wasip2, wasip3, emscripten
 |`+xchacha_sodium+`, `+chacha_wycheproof_sodium+`, `+allocation_sodium+`
 
+|`+ciphers::chacha20+`
+|BearSSL
+|native, wasip2, wasip3, emscripten
+|`+chacha20_bearssl+`, `+chacha20_bearssl_portable+`, `+allocation_bearssl+`, `+timing_coverage_bearssl+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+agreement_chacha20_portable+`, `+agreement_chacha20_portable_emscripten+`, `+chacha20_nip44_bearssl+`
+
+|`+ciphers::chacha20+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+chacha20_openssl+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_chacha20+`, `+agreement_chacha20_portable+`, `+chacha20_nip44_openssl+`
+
+|`+ciphers::chacha20+`
+|ctaes
+|refused at compile time
+|`+chacha20_on_ctaes+`
+
+|`+ciphers::chacha20+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+chacha20_nip44_sodium+`
+
+|`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
+|BearSSL
+|native, wasip2, wasip3, emscripten
+|`+timing_coverage_bearssl+`
+
+|`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+timing_coverage_openssl+`
+
+|`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+stream_cipher_concepts+`, `+stream_cipher_shape+`, `+timing_coverage_sodium+`
+
+|`+authenticators::poly1305+`
+|BearSSL
+|refused at compile time
+|`+poly1305_on_bearssl+`
+
+|`+authenticators::poly1305+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+poly1305_openssl+`, `+poly1305_openssl_memory_resource+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_poly1305+`, `+composition_rfc8439+`
+
+|`+authenticators::poly1305+`
+|ctaes
+|refused at compile time
+|`+poly1305_on_ctaes+`
+
+|`+authenticators::poly1305+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+poly1305_sodium+`, `+authenticator_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_poly1305+`, `+agreement_poly1305_emscripten+`, `+composition_rfc8439+`, `+composition_rfc8439_emscripten+`
+
+|`+single_use_key_authentication::single_use_key_authenticator+`, `+single_use_key_authentication::authenticate+`, `+single_use_key_authentication::verify+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+poly1305_openssl+`, `+timing_coverage_openssl+`
+
+|`+single_use_key_authentication::single_use_key_authenticator+`, `+single_use_key_authentication::authenticate+`, `+single_use_key_authentication::verify+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+authenticator_concepts+`, `+poly1305_sodium+`, `+timing_coverage_sodium+`
+
+|`+single_use_key_authentication::async_authenticate+`, `+single_use_key_authentication::async_verify+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+async_authenticator_openssl+`, `+timing_coverage_openssl+`
+
+|`+single_use_key_authentication::async_authenticate+`, `+single_use_key_authentication::async_verify+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+async_authenticator+`, `+timing_coverage_sodium+`
+
 |`+secret_key_encryption::secretbox+`
 |libsodium
 |native, wasip2, wasip3, emscripten
@@ -330,6 +420,12 @@ The same, by target: the backends each operation runs on.
 |the system's generator
 
 |`+async_from_key+`, `+secret_key_encryption::aead::async_seal+`, `+secret_key_encryption::aead::async_open+`
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, libsodium
+
+|`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
 |BearSSL, OpenSSL, libsodium
 |BearSSL, OpenSSL, libsodium
 |BearSSL, OpenSSL, libsodium
@@ -477,6 +573,36 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 |libsodium
+|libsodium
+
+|`+ciphers::chacha20+`
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, libsodium
+
+|`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, libsodium
+
+|`+authenticators::poly1305+`
+|OpenSSL, libsodium
+|OpenSSL, libsodium
+|OpenSSL, libsodium
+|libsodium
+
+|`+single_use_key_authentication::single_use_key_authenticator+`, `+single_use_key_authentication::authenticate+`, `+single_use_key_authentication::verify+`
+|OpenSSL, libsodium
+|OpenSSL, libsodium
+|OpenSSL, libsodium
+|libsodium
+
+|`+single_use_key_authentication::async_authenticate+`, `+single_use_key_authentication::async_verify+`
+|OpenSSL, libsodium
+|OpenSSL, libsodium
+|OpenSSL, libsodium
 |libsodium
 
 |`+secret_key_encryption::secretbox+`

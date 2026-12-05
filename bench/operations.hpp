@@ -18,7 +18,9 @@
 #ifndef WEBCPP_CRYPTO_BENCH_OPERATIONS_HPP
 #define WEBCPP_CRYPTO_BENCH_OPERATIONS_HPP
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
@@ -47,7 +49,7 @@
 
 namespace webcpp::crypto::bench {
 
-// The bytes an AEAD seals at once.
+// The bytes an AEAD seals, a stream cipher's keystream covers and an authenticator tags at once.
 inline constexpr std::size_t message_size = std::size_t{16} * 1024;
 
 // Ends the program, naming the operation the library refused.
@@ -154,6 +156,66 @@ private:
     Aead aead_;
 };
 
+// The keystream of 16 KiB XORed in place, from block counter 1, as RFC 8439's AEAD encrypts.
+template <class Cipher>
+class keystream {
+public:
+    static constexpr std::string_view operation = "keystream of 16 KiB";
+
+    explicit keystream(std::uint8_t seed)
+        : nonce_(filled<Cipher::nonce_size>(static_cast<std::uint8_t>(seed + 2U))),
+          data_(filled<message_size>(seed)),
+          cipher_(take(Cipher::from_key(filled<Cipher::key_size>(seed)), "from_key")) {}
+
+    std::uint8_t run() {
+        if (!cipher_.apply_keystream(nonce_, data_, 1)) {
+            refused("apply_keystream");
+        }
+        return data_[0];
+    }
+
+    bool check() {
+        auto const plain = data_;
+        static_cast<void>(run());
+        bool const changed = data_ != plain;
+        static_cast<void>(run());
+        return changed && data_ == plain;
+    }
+
+private:
+    std::array<std::uint8_t, Cipher::nonce_size> nonce_{};
+    std::array<std::uint8_t, message_size> data_{};
+    Cipher cipher_;
+};
+
+// The tag of 16 KiB under a one-time key; one key for every repetition, a measurement, never a
+// use.
+template <class Authenticator>
+class one_time_tag {
+public:
+    static constexpr std::string_view operation = "tag of 16 KiB";
+
+    explicit one_time_tag(std::uint8_t seed)
+        : key_(filled<Authenticator::key_size>(static_cast<std::uint8_t>(seed + 4U))),
+          message_(filled<message_size>(seed)) {}
+
+    std::uint8_t run() {
+        return take(Authenticator::authenticate(key_, message_), "authenticate").data()[0];
+    }
+
+    bool check() {
+        auto const tag = take(Authenticator::authenticate(key_, message_), "authenticate");
+        auto forged = tag;
+        forged.data()[0] ^= 1U;
+        return Authenticator::verify(key_, message_, tag).has_value() &&
+               !Authenticator::verify(key_, message_, forged).has_value();
+    }
+
+private:
+    std::array<std::uint8_t, Authenticator::key_size> key_{};
+    std::array<std::uint8_t, message_size> message_{};
+};
+
 // AES-256-GCM.
 template <class Backend>
 using gcm = aead_seal<ciphers::gcm<ciphers::aes256<Backend>>>;
@@ -173,6 +235,14 @@ using chacha20_poly1305_original = aead_seal<ciphers::chacha20_poly1305_original
 // XChaCha20-Poly1305.
 template <class Backend>
 using xchacha20_poly1305 = aead_seal<ciphers::xchacha20_poly1305<Backend>>;
+
+// ChaCha20, the raw stream cipher (RFC 8439).
+template <class Backend>
+using chacha20 = keystream<ciphers::chacha20<Backend>>;
+
+// Poly1305, the one-time authenticator (RFC 8439).
+template <class Backend>
+using poly1305 = one_time_tag<authenticators::poly1305<Backend>>;
 
 #ifdef WEBCPP_CRYPTO_HAS_SECP256K1
 // A BIP340 signature of a 32-byte message on secp256k1.

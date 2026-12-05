@@ -49,6 +49,7 @@
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
@@ -109,6 +110,7 @@ void cover_ciphers() {
         "aes256_gcm", "bearssl");
     webcpp::test::cover_aead<crypto::ciphers::chacha20_poly1305<bearssl>>("chacha20_poly1305",
                                                                           "bearssl");
+    webcpp::test::cover_stream_cipher<crypto::ciphers::chacha20<bearssl>>("chacha20", "bearssl");
 }
 
 // P-256: the key pair's from_secret and generate, the public key's from_bytes and

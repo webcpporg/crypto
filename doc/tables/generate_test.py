@@ -8,16 +8,15 @@
 """Checks generate.py's readers and writers on small fixtures of their own: the Jamfile reader (a
 program inside an `if`, a rule's body, the targets a program inherits, the memory option's tests, a
 name declared twice), a backend's reason for the targets an operation misses (OpenSSL's alone), the
-outcome reader (each directive and section), the Doc Comment reader (a line reference left out), the
-writers whose output a reader of the page sees (inline code that holds a `+` or a backtick, a
-failing fixture's output per target, a comparison table's names of code, the decision table's
-Jamfile column, the table of Ed25519's edge cases, a family's measured constant time per target, a
-lane note of one checker beside that checker alone, a comparison table's columns, its measured
-cells and its refusal of a fact without a source, the decision table's link to its example,
-llms.txt's entry of a function, every backend's facts and own suite, every API page's default per
-target, the formats table's list read from formats.hpp, a format missing from either list, its
-columns and its PEM sizes),
-and the capability table's: its checks of
+outcome reader (each directive and section), the Doc Comment reader (a line reference left out, a
+free function two namespaces declare), the writers whose output a reader of the page sees (inline
+code that holds a `+` or a backtick, a failing fixture's output per target, a comparison table's
+names of code, the decision table's Jamfile column, the table of Ed25519's edge cases, a family's
+measured constant time per target, a lane note of one checker beside that checker alone, a
+comparison table's columns, its measured cells and its refusal of a fact without a source, the
+decision table's link to its example, llms.txt's entry of a function, every backend's facts and own
+suite, every API page's default per target, the formats table's list read from formats.hpp, a format
+missing from either list, its columns and its PEM sizes), and the capability table's: its checks of
 crypto.json's families, the refusals and cells of include/webcpp/crypto/detail/capabilities.hpp, the
 cells test/capabilities_test.cpp asserts, and the comparison --check makes; and the size matrix's:
 what each cell adds to the baseline per target, read from the lane sizes' tables (generate.py
@@ -1514,6 +1513,41 @@ def test_an_overload_is_read_in_the_declaration_that_holds_its_text(scratch: Pat
         raise AssertionError('an overload no declaration holds was given a brief')
 
 
+def test_a_free_function_two_namespaces_declare_is_read_in_the_namespace_named(
+        scratch: Path) -> None:
+    # The free async_verify of a namespace declared first does not give its brief to
+    # webcpp::crypto's own: a plain name two namespaces declare is a fault naming them, and
+    # `namespace::name` (`crypto::name` for webcpp::crypto's own) reads that namespace alone.
+    written(scratch, 'include/webcpp/crypto/spaces.hpp', (
+        'namespace webcpp::crypto {\n\n'
+        'namespace single_use_key_authentication {\n'
+        '/** Verifies a tag. */\nint async_verify(int key, int tag);\n'
+        '}  // namespace single_use_key_authentication\n\n'
+        '/** Verifies an Ed25519 signature. */\nint async_verify(int scheme, int signature);\n'
+        '}  // namespace webcpp::crypto\n'))
+    operation = {'id': 'spaces', 'header': '<webcpp/crypto/spaces.hpp>', 'free': True}
+    try:
+        generate.declared_brief(scratch, operation, 'async_verify')
+    except generate.Fault as fault:
+        assert 'single_use_key_authentication, crypto' in str(fault), fault
+    else:
+        raise AssertionError('a plain name two namespaces declare was given a brief')
+    brief = generate.declared_brief(scratch, operation, 'crypto::async_verify')
+    assert brief == 'Verifies an Ed25519 signature.', brief
+    brief = generate.declared_brief(scratch, operation,
+                                    'single_use_key_authentication::async_verify')
+    assert brief == 'Verifies a tag.', brief
+    line = generate.llms_entry(scratch, dict(operation, functions=['crypto::async_verify']),
+                               'crypto::async_verify')
+    assert line == '  - async_verify: Verifies an Ed25519 signature.', line
+    try:
+        generate.declared_brief(scratch, operation, 'unauthenticated_encryption::async_verify')
+    except generate.Fault:
+        pass
+    else:
+        raise AssertionError('a function of a namespace that declares none was given a brief')
+
+
 def test_a_function_listed_with_a_text_is_its_overload_of_its_own_line(scratch: Path) -> None:
     # A member with two overloads gets a line each: `class::name(text)` is the declaration that
     # holds text, its line named as listed; the plain name is the first declaration.
@@ -1930,6 +1964,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_use_case_that_lists_its_operations_joins_those_alone,
     test_a_use_case_listing_an_unknown_operation_is_a_fault,
     test_an_overload_is_read_in_the_declaration_that_holds_its_text,
+    test_a_free_function_two_namespaces_declare_is_read_in_the_namespace_named,
     test_a_function_listed_with_a_text_is_its_overload_of_its_own_line,
     test_a_measurement_not_built_at_release_is_refused,
     test_a_speed_cell_names_each_operation_and_refuses_an_unknown_backend,

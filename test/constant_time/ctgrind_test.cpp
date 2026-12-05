@@ -7,15 +7,19 @@
 // Under Valgrind's memcheck, the keys, the seeds, the plaintext, the block and the tag are marked
 // undefined: a branch or a memory index that depends on them is an error, and the run fails
 // (--error-exitcode). The paths are paths.hpp's, shared with msan_test.cpp, and two of this
-// checker alone: from_key, seal and open of BearSSL's AES-GCM, where the planted leak is, and
-// from_key and seal of OpenSSL's AES-GCM and ChaCha20-Poly1305. Each path's output is checked to be
-// undefined too, the planted leak's path aside: the mark reaches it, so the path is traced.
+// checker alone: from_key, seal and open of BearSSL's AES-GCM, where the planted leak is,
+// from_key and seal of OpenSSL's AES-GCM and ChaCha20-Poly1305, OpenSSL's ChaCha20 (paths.hpp's
+// keystream) and OpenSSL's Poly1305 (paths.hpp's one_time_tag, verify's verdict declassified by
+// crypto). Each path's output is checked to be undefined too, the planted leak's path aside: the
+// mark reaches it, so the path is traced.
 
 #include "paths.hpp"
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/openssl.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 
@@ -134,7 +138,13 @@ int main() {
     int const failures =
         webcpp::test::constant_time::common_paths<memcheck>() + bearssl_seal_and_open() +
         openssl_seal<ciphers::gcm<ciphers::aes256<crypto::backends::openssl>>>("OpenSSL GCM") +
-        openssl_seal<ciphers::chacha20_poly1305<crypto::backends::openssl>>("OpenSSL ChaCha");
+        openssl_seal<ciphers::chacha20_poly1305<crypto::backends::openssl>>("OpenSSL ChaCha") +
+        webcpp::test::constant_time::keystream<memcheck,
+                                               ciphers::chacha20<crypto::backends::openssl>>(
+            "OpenSSL ChaCha20") +
+        webcpp::test::constant_time::one_time_tag<
+            memcheck, crypto::authenticators::poly1305<crypto::backends::openssl>>(
+            "OpenSSL Poly1305");
     std::printf("constant time under memcheck: %s\n", failures == 0 ? "ok" : "FAILED");
     return failures;
 }

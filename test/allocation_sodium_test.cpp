@@ -5,17 +5,20 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // On libsodium nothing allocates: from_key, seal and open of the three ChaCha20-Poly1305 AEADs and
-// of the two secret boxes, a failed open included; Ed25519's key pair, signature,
-// verification under canonical, Ed25519ph and the conversion to X25519; X25519's public key and
-// agreement, a refused one included; crypto_kx's key pairs, from a seed and from an X25519 key
-// pair, and session keys, a refused peer included; RFC 8410's SPKI and PKCS#8 of both curves and
-// their PEM, both ways, both key pairs' raw too, through codecs::encode and codecs::decode;
-// the two boxes' from_keys, seal and open, a refused peer key and a failed open included; and the
-// sealed boxes' seal and open, a failed open included, make no call of operator new, nor of the C
-// library's allocator where the target lets a program count it; a control proves the counter moves.
-// Each later family on libsodium adds its calls here.
+// of the two secret boxes, ChaCha20's from_key and apply_keystream of 1 KiB, Poly1305's
+// authenticate and verify of 1 KiB, a failed verification included, a failed open included;
+// Ed25519's key pair, signature, verification under canonical, Ed25519ph and the conversion to
+// X25519; X25519's public key and agreement, a refused one included; crypto_kx's key pairs, from a
+// seed and from an X25519 key pair, and session keys, a refused peer included; RFC 8410's SPKI and
+// PKCS#8 of both curves and their PEM, both ways, both key pairs' raw too, through codecs::encode
+// and codecs::decode; the two boxes' from_keys, seal and open, a refused peer key and a failed open
+// included; and the sealed boxes' seal and open, a failed open included, make no call of operator
+// new, nor of the C library's allocator where the target lets a program count it; a control proves
+// the counter moves. Each later family on libsodium adds its calls here.
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/ed25519/formats.hpp>
@@ -402,6 +405,46 @@ void expect_no_allocation_kx() {
     BOOST_TEST_EQ(webcpp::test::allocations(), before);
 }
 
+/** Makes a ChaCha20 and applies its keystream to 1 KiB, both ways: none of it allocates. */
+void expect_no_allocation_chacha20() {
+    std::array<std::uint8_t, 32> key{};
+    key.fill(3);
+    std::array<std::uint8_t, 12> const nonce{};
+    std::array<std::uint8_t, 1024> data{};
+    std::size_t const before = webcpp::test::allocations();
+    {
+        auto made = crypto::ciphers::chacha20<crypto::backends::sodium>::from_key(key);
+        BOOST_TEST(made.has_value());
+        BOOST_TEST(made->apply_keystream(nonce, data, 1).has_value());
+        BOOST_TEST(made->apply_keystream(nonce, data, 1).has_value());
+        std::array<std::uint8_t, 1024> const zeroes{};
+        BOOST_TEST(data == zeroes);
+    }
+    BOOST_TEST_EQ(webcpp::test::allocations(), before);
+}
+
+/** Authenticates 1 KiB under Poly1305 and verifies its tag and a wrong one: none of it allocates.
+ */
+void expect_no_allocation_poly1305() {
+    using poly1305 = crypto::authenticators::poly1305<crypto::backends::sodium>;
+    std::array<std::uint8_t, 32> key{};
+    key.fill(3);
+    std::array<std::uint8_t, 1024> message{};
+    message.fill(9);
+    std::array<std::uint8_t, 16> const wrong_tag{};
+    std::size_t const before = webcpp::test::allocations();
+    {
+        auto const tag = poly1305::authenticate(key, message);
+        BOOST_TEST(tag.has_value());
+        if (tag) {
+            BOOST_TEST(poly1305::verify(key, message, *tag).has_value());
+        }
+        BOOST_TEST(poly1305::verify(key, message, wrong_tag).error() ==
+                   crypto::error::authentication_failed);
+    }
+    BOOST_TEST_EQ(webcpp::test::allocations(), before);
+}
+
 }  // namespace
 
 int main() {
@@ -434,5 +477,7 @@ int main() {
     expect_no_allocation_formats();
     expect_no_allocation_x25519_formats();
     expect_no_allocation_kx();
+    expect_no_allocation_chacha20();
+    expect_no_allocation_poly1305();
     return webcpp::test::exit_status(boost::report_errors());
 }

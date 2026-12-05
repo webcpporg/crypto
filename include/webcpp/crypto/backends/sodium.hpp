@@ -31,8 +31,10 @@
 #include <sodium/core.h>  // through /third_party//sodium, as webcpp::hash's header does
 #include <sodium/crypto_aead_chacha20poly1305.h>
 #include <sodium/crypto_aead_xchacha20poly1305.h>
+#include <sodium/crypto_onetimeauth_poly1305.h>
 #include <sodium/crypto_secretbox.h>
 #include <sodium/crypto_secretbox_xchacha20poly1305.h>
+#include <sodium/crypto_stream_chacha20.h>
 #include <boost/hash2/digest.hpp>
 #include <boost/system/error_code.hpp>
 #include <boost/system/result.hpp>
@@ -430,6 +432,116 @@ struct aead_engine<Family, backends::sodium> {
 
     /** Wipes the key. */
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
+};
+
+/** ChaCha20's state on libsodium: the key, in the object, since libsodium takes it per call. */
+template <>
+struct stream_state<families::chacha20, backends::sodium> {
+    /** The key. */
+    std::array<unsigned char, 32> key{};
+};
+
+/**
+ * RFC 8439's raw ChaCha20 on libsodium, `crypto_stream_chacha20_ietf_xor_ic`, in place.
+ * libsodium's own bound on the counter, past which it aborts the program (`sodium_misuse`), is
+ * the bound `basic_chacha20` checks before it calls `apply`, so it is never reached (design R6).
+ */
+template <>
+struct stream_engine<families::chacha20, backends::sodium> {
+    /** The state. */
+    using state = stream_state<families::chacha20, backends::sodium>;
+
+    /**
+     * Initialises libsodium and keeps the key.
+     *
+     * @param engine_state The state.
+     * @param key_bytes The key, 32 bytes (`basic_chacha20` has checked its size).
+     * @return Nothing; `backend_failure` when libsodium cannot start.
+     */
+    [[nodiscard]] static boost::system::result<void> init(
+        state& engine_state, std::span<std::uint8_t const> key_bytes) noexcept {
+        auto const library_ready = sodium_ready();
+        if (!library_ready) {
+            return library_ready;
+        }
+        std::ranges::copy(key_bytes, engine_state.key.begin());
+        return {};
+    }
+
+    /**
+     * XORs the keystream from the block `initial_counter` into `data_bytes`, in place: libsodium's
+     * xor functions take the output equal to the input.
+     *
+     * @param engine_state The state.
+     * @param nonce_bytes The nonce, a copy of the caller's.
+     * @param initial_counter The block counter of the first block.
+     * @param data_bytes The data, not empty, within the counter.
+     * @return Nothing; `backend_failure` when libsodium fails.
+     */
+    [[nodiscard]] static boost::system::result<void> apply(
+        state& engine_state, std::span<std::uint8_t const, 12> nonce_bytes,
+        std::uint32_t initial_counter, std::span<std::uint8_t> data_bytes) noexcept {
+        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
+        if (crypto_stream_chacha20_ietf_xor_ic(data_bytes.data(), data_bytes.data(),
+                                               data_bytes.size(), nonce_bytes.data(),
+                                               initial_counter, engine_state.key.data()) != 0) {
+            return error::backend_failure;
+        }
+        return {};
+    }
+
+    /**
+     * Moves the key into an empty state, and wipes the source.
+     *
+     * @param target_state An empty state.
+     * @param source_state A keyed state, wiped.
+     */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.key = source_state.key;
+        secure::erase_secret(source_state.key);
+    }
+
+    /**
+     * Wipes the key; the state is empty.
+     *
+     * @param engine_state Any state.
+     */
+    static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
+};
+
+/**
+ * RFC 8439's Poly1305 on libsodium, `crypto_onetimeauth_poly1305`, one call per tag: libsodium
+ * reads the key from the caller's bytes and wipes its own state (design D14).
+ */
+template <>
+struct authenticator_engine<families::poly1305, backends::sodium> {
+    /**
+     * Writes the tag of `message_bytes` under `key_bytes`. An empty message, whose `data()` may be
+     * null, is passed as a pointer to a byte of the engine's own with length 0 (R24).
+     *
+     * @param key_bytes The one-time key, 32 bytes.
+     * @param message_bytes The message, of any length.
+     * @param tag_bytes The tag's 16 bytes, written.
+     * @return Nothing; `sodium_ready`'s error when libsodium cannot start (`backend_failure`; on
+     * Emscripten `entropy_unavailable` or `errc::not_supported`); `backend_failure` when it fails.
+     */
+    [[nodiscard]] static boost::system::result<void> authenticate(
+        std::span<std::uint8_t const, 32> key_bytes, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t, 16> tag_bytes) noexcept {
+        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
+        auto const library_ready = sodium_ready();
+        if (!library_ready) {
+            return library_ready;
+        }
+        static constexpr unsigned char empty_byte = 0;
+        unsigned char const* const message_start =
+            message_bytes.empty() ? &empty_byte : message_bytes.data();
+        if (crypto_onetimeauth_poly1305(tag_bytes.data(), message_start, message_bytes.size(),
+                                        key_bytes.data()) != 0) {
+            return error::backend_failure;
+        }
+        return {};
+    }
 };
 
 /** libsodium's detached functions of a secret box family, which differ only by name. */

@@ -161,6 +161,28 @@ rule xchacha20_poly1305-default-linked ( properties * )
     }
 }
 alias xchacha20_poly1305-default : : : : <conditional>@xchacha20_poly1305-default-linked ;
+rule chacha20-default-linked ( properties * )
+{
+    switch [ webcpp-target.target-of $(properties) ]
+    {
+        case native : return <library>/third_party//sodium ;
+        case wasip2 : return <library>/third_party//sodium ;
+        case wasip3 : return <library>/third_party//sodium ;
+        case emscripten : return <library>/third_party//sodium ;
+    }
+}
+alias chacha20-default : : : : <conditional>@chacha20-default-linked ;
+rule poly1305-default-linked ( properties * )
+{
+    switch [ webcpp-target.target-of $(properties) ]
+    {
+        case native : return <library>/third_party//sodium ;
+        case wasip2 : return <library>/third_party//sodium ;
+        case wasip3 : return <library>/third_party//sodium ;
+        case emscripten : return <library>/third_party//sodium ;
+    }
+}
+alias poly1305-default : : : : <conditional>@poly1305-default-linked ;
 rule secretbox_xsalsa20poly1305-default-linked ( properties * )
 {
     switch [ webcpp-target.target-of $(properties) ]

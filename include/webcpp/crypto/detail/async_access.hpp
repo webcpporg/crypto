@@ -54,6 +54,18 @@ struct async_access {
                       "webcpp::crypto: an error completion's empty value is made without failing");
         return T{};
     }
+
+    /**
+     * Whether @ref empty makes a `T`: its default constructor, public or private through
+     * friendship, reachable from this class and `noexcept`. The asynchronous family's fallbacks
+     * read it before they post a type crypto does not know.
+     *
+     * @tparam T The completion's value type.
+     */
+    template <class T>
+    static constexpr bool makes_empty_v = requires {
+        { T{} } noexcept;
+    };
 };
 
 }  // namespace webcpp::crypto::detail

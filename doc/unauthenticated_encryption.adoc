@@ -1,0 +1,72 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+[#crypto-unauthenticated-encryption]
+== Unauthenticated encryption: `webcpp::crypto::unauthenticated_encryption`
+
+*Unauthenticated encryption* hides data and does nothing else: no tag, no check,
+and a change made to the ciphertext on the way changes the plaintext the reader
+gets, bit for bit
+(link:https://en.wikipedia.org/wiki/Malleability_(cryptography)[Wikipedia,
+malleability]). The namespace `webcpp::crypto::unauthenticated_encryption` holds
+the contract of a raw stream cipher, `stream_cipher`, and its free forms; the
+algorithm, ChaCha20, is in `ciphers` under its name (<<crypto-chacha20>>), as
+the AEADs are.
+
+*When to use it.* For a protocol that brings its own authentication and fixes
+its own construction over a raw stream cipher, as Nostr's encrypted payloads
+do: NIP-44 encrypts with ChaCha20 from counter 0 and authenticates the nonce and
+the ciphertext with HMAC-SHA256, which the reader checks first
+(link:https://github.com/nostr-protocol/nips/blob/master/44.md[NIP-44];
+<<crypto-p2p-nip44>>). Never for a program's own messages, files or records:
+those take authenticated encryption, `secret_key_encryption` and the AEADs of
+`ciphers`, the normal path (<<crypto-secret-key-encryption>>), which seals and
+checks in one call and cannot be misused this way. The namespace is named by
+what it lacks, so that the name says it at every call.
+
+include::generated/namespace-unauthenticated_encryption.adoc[]
+
+[#crypto-stream-cipher-contract]
+=== The stream cipher contract: `unauthenticated_encryption::stream_cipher`
+
+`<webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>`, which
+`ciphers/chacha20.hpp` includes and which needs no backend, declares, in namespace
+`webcpp::crypto::unauthenticated_encryption`:
+
+* `stream_cipher<C>`, what every raw stream cipher is: `C::key_size`,
+`C::nonce_size` and `C::block_size`; `typename C::counter_type`, a standard
+unsigned integer of at most 64 bits; `C::from_key(key_bytes)` giving
+`result<C>`; `c.apply_keystream(nonce, data, initial_counter)` giving
+`result<void>`, the keystream XORed into the data in place. The concept reads
+the algorithm's own shape, never ChaCha20's 12-byte nonce, 64-byte block and
+32-bit counter, so that a stream cipher of another shape works through the same
+code;
+* `apply_keystream(cipher, nonce, data, initial_counter)`, constrained by
+`stream_cipher`, which calls the member and gives its results and its errors;
+it names no backend.
+
+`<webcpp/crypto/async.hpp>` adds its asynchronous form in the same namespace,
+`async_apply_keystream(executor, cipher, nonce, data, initial_counter, token)`,
+completing with `void(error_code)`, and `crypto::async_from_key<C>(executor,
+key, token)` makes a stream cipher, completing with `void(error_code, C)`. Each
+calls the cipher's own asynchronous member where it has one; for a stream cipher
+without them, each posts the synchronous call, the empty object of an error
+completion made by the type's `noexcept` default constructor (public, or
+private with `webcpp::crypto::detail::async_access` a friend). On the browser's
+backend no form of ChaCha20 runs (<<crypto-chacha20>>).
+
+No AEAD, box or block cipher is a `stream_cipher`, and `ciphers::chacha20` is
+neither an `aead::cipher` nor an `authenticated_box`: a raw stream cipher given
+where authenticated encryption is expected does not compile. A function written
+against the concept serves every stream cipher, as this check of the library's
+own tests does:
+
+[source,cpp]
+----
+include::{library-root}/test/stream_cipher_concepts_test.cpp[tag=generic,indent=0]
+----
+
+include::generated/backends-stream_cipher.adoc[]

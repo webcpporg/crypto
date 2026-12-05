@@ -14,7 +14,10 @@
 #include <cstdint>
 #include <span>
 
-/** X25519's capabilities (design D4), the key ones per @ref key_import and its siblings. */
+/**
+ * X25519's capabilities (design D4), the key ones per @ref key_import and its siblings, over the
+ * shared @ref secret_key_size.
+ */
 namespace webcpp::crypto::detail::backend {
 
 /** The size of an X25519 key, secret or public, and of its shared secret. */

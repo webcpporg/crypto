@@ -201,6 +201,10 @@ namespace detail {
  * The signatures of the completions are the public functions'. The function's guard
  * (`webcpp::secure::timing_guard`, secure's guard) is held by the public function (the member, and
  * the free function that calls it) before it calls the engine.
+ * These shapes are the asynchronous capability concepts of `detail/backend/asynchronous.hpp`
+ * (`async_import_secret`, `async_import_key`, `async_generate`, `async_seal`, `async_open`,
+ * `async_sign`, `async_verify`, `async_agree`); there is no asynchronous export, since a backend
+ * that completes by itself keeps its keys (the browser backend's owner decision 6).
  *
  * @tparam Backend `backends::browser`.
  */

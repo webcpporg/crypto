@@ -15,7 +15,10 @@
 #include <cstdint>
 #include <span>
 
-/** Ed25519's capabilities (design D4), the key ones per @ref key_import and its siblings. */
+/**
+ * Ed25519's capabilities (design D4), the key ones per @ref key_import and its siblings, over the
+ * shared @ref secret_key_size.
+ */
 namespace webcpp::crypto::detail::backend {
 
 /** Ed25519's public key size. */
@@ -64,6 +67,11 @@ concept ed25519_verifying =
 /**
  * The birational map to X25519: `x25519_secret(state, out)` from the key pair and
  * `to_x25519_public(public_key, out)` from the public key.
+ *
+ * `x25519_secret` is an export in all but name: the derived X25519 secret leaves the backend,
+ * written only on success. A backend whose Ed25519 keys never leave it has no
+ * @ref ed25519_export and has no `x25519_secret` either; `exports_secret_keys_v` governs both
+ * (task 3.1).
  */
 template <class Engine>
 concept ed25519_to_x25519 =

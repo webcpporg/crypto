@@ -14,9 +14,12 @@
 //   asserts them in the backend headers.
 // - For each curve a stand-in engine (support/backend_stand_in.hpp) satisfies every concept of the
 //   curve when complete and fails them with any one operation missing, not noexcept or of another
-//   result, or any one size or type parameter of another shape.
+//   result, or any one size or type parameter of another shape (a fixed-extent view where the
+//   concept passes a dynamic one, a view where it passes a byte).
 // - An opaque key (design D3), a stand-in without import and export, satisfies generate, public and
 //   every use, and neither import nor export.
+// - P-256 signs and verifies in a digest form, a message form or both: a WebCrypto-like engine with
+//   the message form alone satisfies it and not the digest one.
 
 #include "support/backend_stand_in.hpp"
 
@@ -140,6 +143,10 @@ struct key_stand_in : state_operations<Defect> {
 template <int Operation>
 inline constexpr defect without = defect{.target = Operation, .kind = flaw::missing};
 
+/** A view of any length, or a fixed-extent one under shape `Target`'s defect. */
+template <defect Defect, int Target>
+using dynamic_input = shape_of<Defect, Target, const_bytes, backend_stand_in::fixed_input<1>>;
+
 // Ed25519: signing, verifying and the map to X25519, over the key capabilities.
 
 inline constexpr int sign_op = curve_op;
@@ -152,11 +159,14 @@ inline constexpr int ed_verify_signature_shape = curve_op + 6;
 inline constexpr int ed_x25519_secret_shape = curve_op + 7;
 inline constexpr int ed_to_x25519_input_shape = curve_op + 8;
 inline constexpr int ed_to_x25519_output_shape = curve_op + 9;
+inline constexpr int ed_sign_message_shape = curve_op + 10;
+inline constexpr int ed_verify_message_shape = curve_op + 11;
 
 template <defect Defect>
 struct ed25519_stand_in : key_stand_in<Defect, backend::ed25519_public_key_size> {
     static result_of<Defect, sign_op, result_void> sign(
-        state_type const& /*engine_state*/, const_bytes /*message_bytes*/,
+        state_type const& /*engine_state*/,
+        dynamic_input<Defect, ed_sign_message_shape> /*message_bytes*/,
         sized_output<Defect, ed_sign_shape, backend::ed25519_signature_size>
         /*signature_output*/) noexcept(nothrow<Defect, sign_op>)
         requires present<Defect, sign_op>
@@ -167,7 +177,7 @@ struct ed25519_stand_in : key_stand_in<Defect, backend::ed25519_public_key_size>
     static result_of<Defect, verify_op, result_void> verify(
         sized_input<Defect, ed_verify_key_shape, backend::ed25519_public_key_size>
         /*public_key*/,
-        const_bytes /*message_bytes*/,
+        dynamic_input<Defect, ed_verify_message_shape> /*message_bytes*/,
         sized_input<Defect, ed_verify_signature_shape, backend::ed25519_signature_size>
         /*signature_bytes*/) noexcept(nothrow<Defect, verify_op>)
         requires present<Defect, verify_op>
@@ -211,28 +221,30 @@ static_assert(backend_stand_in::rejects_every_defect<
 static_assert(backend_stand_in::rejects_every_shape<
               ed25519_satisfied, import_shape, public_shape, export_shape, ed_sign_shape,
               ed_verify_key_shape, ed_verify_signature_shape, ed_x25519_secret_shape,
-              ed_to_x25519_input_shape, ed_to_x25519_output_shape>);
+              ed_to_x25519_input_shape, ed_to_x25519_output_shape, ed_sign_message_shape,
+              ed_verify_message_shape>);
 
 // Ed25519ph over the complete Ed25519 stand-in: its own hashing state, no move.
 
 using ed25519_key = ed25519_stand_in<defect{}>;
-inline constexpr int begin_op = 0;
-inline constexpr int update_op = 1;
-inline constexpr int ph_sign_op = 2;
-inline constexpr int ph_verify_op = 3;
-inline constexpr int sign_digest_op = 4;
-inline constexpr int verify_digest_op = 5;
-inline constexpr int ph_reset_op = 6;
-inline constexpr int ph_key_state_shape = 7;
-inline constexpr int ph_sign_shape = 8;
-inline constexpr int ph_verify_key_shape = 9;
-inline constexpr int ph_verify_signature_shape = 10;
-inline constexpr int sign_digest_digest_shape = 11;
-inline constexpr int sign_digest_key_state_shape = 12;
-inline constexpr int sign_digest_output_shape = 13;
-inline constexpr int verify_digest_key_shape = 14;
-inline constexpr int verify_digest_digest_shape = 15;
-inline constexpr int verify_digest_signature_shape = 16;
+inline constexpr int begin_op = first_op;
+inline constexpr int update_op = first_op + 1;
+inline constexpr int ph_sign_op = first_op + 2;
+inline constexpr int ph_verify_op = first_op + 3;
+inline constexpr int sign_digest_op = first_op + 4;
+inline constexpr int verify_digest_op = first_op + 5;
+inline constexpr int ph_reset_op = first_op + 6;
+inline constexpr int ph_key_state_shape = first_op + 7;
+inline constexpr int ph_sign_shape = first_op + 8;
+inline constexpr int ph_verify_key_shape = first_op + 9;
+inline constexpr int ph_verify_signature_shape = first_op + 10;
+inline constexpr int sign_digest_digest_shape = first_op + 11;
+inline constexpr int sign_digest_key_state_shape = first_op + 12;
+inline constexpr int sign_digest_output_shape = first_op + 13;
+inline constexpr int verify_digest_key_shape = first_op + 14;
+inline constexpr int verify_digest_digest_shape = first_op + 15;
+inline constexpr int verify_digest_signature_shape = first_op + 16;
+inline constexpr int update_piece_shape = first_op + 17;
 
 /** The hashing state of Ed25519ph's stand-in. */
 struct hashing_state {};
@@ -257,7 +269,8 @@ struct ed25519ph_stand_in {
 
     static result_of<Defect, update_op, void> update(
         hashing_state& /*begun_state*/,
-        const_bytes /*piece_bytes*/) noexcept(nothrow<Defect, update_op>)
+        dynamic_input<Defect, update_piece_shape> /*piece_bytes*/) noexcept(nothrow<Defect,
+                                                                                    update_op>)
         requires present<Defect, update_op>
     {
         return done<result_of<Defect, update_op, void>>();
@@ -326,7 +339,7 @@ static_assert(backend_stand_in::rejects_every_shape<
               ed25519ph_satisfied, ph_key_state_shape, ph_sign_shape, ph_verify_key_shape,
               ph_verify_signature_shape, sign_digest_digest_shape, sign_digest_key_state_shape,
               sign_digest_output_shape, verify_digest_key_shape, verify_digest_digest_shape,
-              verify_digest_signature_shape>);
+              verify_digest_signature_shape, update_piece_shape>);
 
 // X25519: agreement, over the key capabilities.
 
@@ -385,6 +398,15 @@ inline constexpr int ecdh_output_shape = curve_op + 16;
 inline constexpr int to_der_signature_shape = curve_op + 17;
 inline constexpr int to_der_output_shape = curve_op + 18;
 inline constexpr int from_der_output_shape = curve_op + 19;
+inline constexpr int p_sign_message_op = curve_op + 20;
+inline constexpr int p_verify_message_op = curve_op + 21;
+inline constexpr int p_sign_message_shape = curve_op + 22;
+inline constexpr int p_sign_message_output_shape = curve_op + 23;
+inline constexpr int p_verify_message_point_shape = curve_op + 24;
+inline constexpr int p_verify_message_shape = curve_op + 25;
+inline constexpr int p_verify_message_signature_shape = curve_op + 26;
+inline constexpr int decompress_prefix_shape = curve_op + 27;
+inline constexpr int from_der_input_shape = curve_op + 28;
 
 template <defect Defect>
 struct p256_stand_in : key_stand_in<Defect, backend::p256_point_size> {
@@ -398,7 +420,7 @@ struct p256_stand_in : key_stand_in<Defect, backend::p256_point_size> {
     }
 
     static result_of<Defect, decompress_op, bool> decompress(
-        std::uint8_t /*parity_prefix*/,
+        shape_of<Defect, decompress_prefix_shape, std::uint8_t, const_bytes> /*parity_prefix*/,
         sized_input<Defect, decompress_x_shape, backend::p256_element_size> /*x_bytes*/,
         sized_output<Defect, decompress_y_shape,
                      backend::p256_element_size> /*y_output*/) noexcept(nothrow<Defect,
@@ -451,36 +473,60 @@ struct p256_stand_in : key_stand_in<Defect, backend::p256_point_size> {
     }
 
     static result_of<Defect, from_der_op, bool> from_der(
-        const_bytes /*der_bytes*/,
+        dynamic_input<Defect, from_der_input_shape> /*der_bytes*/,
         sized_output<Defect, from_der_output_shape, backend::p256_signature_size>
         /*signature_output*/) noexcept(nothrow<Defect, from_der_op>)
         requires present<Defect, from_der_op>
     {
         return done<result_of<Defect, from_der_op, bool>>();
     }
+
+    static result_of<Defect, p_sign_message_op, result_void> sign_message(
+        state_type const& /*engine_state*/,
+        dynamic_input<Defect, p_sign_message_shape> /*message_bytes*/,
+        sized_output<Defect, p_sign_message_output_shape, backend::p256_signature_size>
+        /*signature_output*/) noexcept(nothrow<Defect, p_sign_message_op>)
+        requires present<Defect, p_sign_message_op>
+    {
+        return done<result_of<Defect, p_sign_message_op, result_void>>();
+    }
+
+    static result_of<Defect, p_verify_message_op, result_void> verify_message(
+        sized_input<Defect, p_verify_message_point_shape, backend::p256_point_size>
+        /*point_bytes*/,
+        dynamic_input<Defect, p_verify_message_shape> /*message_bytes*/,
+        sized_input<Defect, p_verify_message_signature_shape, backend::p256_signature_size>
+        /*signature_bytes*/) noexcept(nothrow<Defect, p_verify_message_op>)
+        requires present<Defect, p_verify_message_op>
+    {
+        return done<result_of<Defect, p_verify_message_op, result_void>>();
+    }
 };
 
 template <defect Defect>
 struct p256_satisfied {
     using engine = p256_stand_in<Defect>;
-    static constexpr bool value = backend::p256_import<engine> && backend::p256_generate<engine> &&
-                                  backend::p256_public<engine> && backend::p256_export<engine> &&
-                                  backend::p256_point<engine> &&
-                                  backend::p256_ecdsa_signing<engine> &&
-                                  backend::p256_ecdsa_verifying<engine> &&
-                                  backend::p256_ecdh<engine> && backend::ecdsa_der<engine>;
+    static constexpr bool value =
+        backend::p256_import<engine> && backend::p256_generate<engine> &&
+        backend::p256_public<engine> && backend::p256_export<engine> &&
+        backend::p256_point<engine> && backend::p256_ecdsa_signing<engine> &&
+        backend::p256_ecdsa_verifying<engine> && backend::p256_ecdsa_message_signing<engine> &&
+        backend::p256_ecdsa_message_verifying<engine> && backend::p256_ecdh<engine> &&
+        backend::ecdsa_der<engine>;
 };
 
-static_assert(
-    backend_stand_in::rejects_every_defect<
-        p256_satisfied, move_op, reset_op, import_op, generate_op, public_op, export_op,
-        valid_point_op, decompress_op, p_sign_op, p_verify_op, ecdh_op, to_der_op, from_der_op>);
-static_assert(
-    backend_stand_in::rejects_every_shape<
-        p256_satisfied, import_shape, public_shape, export_shape, valid_point_shape,
-        decompress_x_shape, decompress_y_shape, p_sign_digest_shape, p_sign_output_shape,
-        p_verify_point_shape, p_verify_digest_shape, p_verify_signature_shape, ecdh_peer_shape,
-        ecdh_output_shape, to_der_signature_shape, to_der_output_shape, from_der_output_shape>);
+static_assert(backend_stand_in::rejects_every_defect<
+              p256_satisfied, move_op, reset_op, import_op, generate_op, public_op, export_op,
+              valid_point_op, decompress_op, p_sign_op, p_verify_op, ecdh_op, to_der_op,
+              from_der_op, p_sign_message_op, p_verify_message_op>);
+static_assert(backend_stand_in::rejects_every_shape<
+              p256_satisfied, import_shape, public_shape, export_shape, valid_point_shape,
+              decompress_x_shape, decompress_y_shape, p_sign_digest_shape, p_sign_output_shape,
+              p_verify_point_shape, p_verify_digest_shape, p_verify_signature_shape,
+              ecdh_peer_shape, ecdh_output_shape, to_der_signature_shape, to_der_output_shape,
+              from_der_output_shape, p_sign_message_shape, p_sign_message_output_shape,
+              p_verify_message_point_shape, p_verify_message_shape,
+              p_verify_message_signature_shape, decompress_prefix_shape, from_der_input_shape>);
 
 // The opaque key (design D3): without import and export, a key engine still generates, gives its
 // public key and is used; it neither imports nor exports. Each of import and export is its own
@@ -563,10 +609,48 @@ static_assert(backend::x25519_import<x25519_stand_in<without<export_op>>> &&
               !backend::x25519_export<x25519_stand_in<without<export_op>>>);
 // A key engine with no state operations is no key engine, however complete its uses.
 static_assert(!backend::p256_ecdsa_signing<p256_stand_in<without<move_op>>>);
+static_assert(!backend::p256_ecdsa_message_signing<p256_stand_in<without<move_op>>>);
+
+// P-256's two signing forms (design D4): an engine that hashes inside, as WebCrypto does, has the
+// message form alone; BearSSL's has the digest form alone. Each is a capability of its own.
+
+/** A WebCrypto-like opaque P-256 key: it signs and verifies messages, never digests. */
+struct message_p256_engine {
+    using state = state_type;
+
+    static void move(state_type& /*target_state*/, state_type& /*source_state*/) noexcept {}
+
+    static void reset(state_type& /*engine_state*/) noexcept {}
+
+    static result_void generate(state_type& /*engine_state*/) noexcept { return {}; }
+
+    static result_void sign_message(
+        state_type const& /*engine_state*/, const_bytes /*message_bytes*/,
+        backend_stand_in::fixed_output<
+            backend::p256_signature_size> /*signature_output*/) noexcept {
+        return {};
+    }
+
+    static result_void verify_message(
+        backend_stand_in::fixed_input<backend::p256_point_size> /*point_bytes*/,
+        const_bytes /*message_bytes*/,
+        backend_stand_in::fixed_input<backend::p256_signature_size> /*signature_bytes*/) noexcept {
+        return {};
+    }
+};
+
+static_assert(backend::p256_ecdsa_message_signing<message_p256_engine> &&
+              backend::p256_ecdsa_message_verifying<message_p256_engine>);
+static_assert(!backend::p256_ecdsa_signing<message_p256_engine> &&
+              !backend::p256_ecdsa_verifying<message_p256_engine>);
+#ifdef WEBCPP_CRYPTO_HAS_BEARSSL
+static_assert(!backend::p256_ecdsa_message_signing<bearssl_p256> &&
+              !backend::p256_ecdsa_message_verifying<bearssl_p256>);
+#endif
 
 // The entropy source.
 
-inline constexpr int fill_op = 0;
+inline constexpr int fill_op = first_op;
 
 template <defect Defect>
 struct entropy_stand_in {

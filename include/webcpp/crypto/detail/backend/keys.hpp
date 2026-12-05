@@ -29,6 +29,12 @@
  * backend whose keys never leave it implements generate, public and the uses without import or
  * export. Each key engine is a `stateful_engine` (`move`, `reset` releasing a handle). Export may
  * fail at run time (`not_supported`, a key a token holds), so it returns `result<void>`.
+ *
+ * The four key concepts take no curve: every curve's import, generate and export are the same
+ * constraint (`ed25519_import`, `x25519_import` and `p256_import` all name @ref key_import, over
+ * the shared @ref secret_key_size), and only `*_public` differs by its size. A concept therefore
+ * does not tell an X25519 engine from a P-256 one; the engine's family does, as its table cell
+ * carries it (task 3.1).
  */
 namespace webcpp::crypto::detail::backend {
 

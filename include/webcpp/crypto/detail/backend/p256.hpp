@@ -15,7 +15,10 @@
 #include <cstdint>
 #include <span>
 
-/** P-256's capabilities (design D4), the key ones per @ref key_import and its siblings. */
+/**
+ * P-256's capabilities (design D4), the key ones per @ref key_import and its siblings, over the
+ * shared @ref secret_key_size.
+ */
 namespace webcpp::crypto::detail::backend {
 
 /** P-256's uncompressed point size: 0x04, x, y. */
@@ -72,6 +75,37 @@ concept p256_ecdsa_verifying =
         {
             Engine::verify(point_bytes, digest_bytes, signature_bytes)
         } noexcept -> std::same_as<bool>;
+    };
+
+/**
+ * `sign_message(state, message, signature)`: ECDSA with SHA-256 over the message itself, the
+ * signature r || s. The form of a backend that hashes inside and takes no digest, as WebCrypto's
+ * ECDSA does (the browser backend's synchronous `sign`); a backend has this form, the digest one
+ * (@ref p256_ecdsa_signing) or both, and P-256 signs on it when it has either.
+ */
+template <class Engine>
+concept p256_ecdsa_message_signing =
+    stateful_engine<Engine> &&
+    requires(Engine::state const& engine_state, std::span<std::uint8_t const> message_bytes,
+             std::span<std::uint8_t, p256_signature_size> signature_output) {
+        {
+            Engine::sign_message(engine_state, message_bytes, signature_output)
+        } noexcept -> fallible;
+    };
+
+/**
+ * `verify_message(point, message, signature)`: on public data, ECDSA with SHA-256 over the message
+ * itself; `invalid_signature` when the signature does not verify, another error when the backend
+ * fails. The message form beside @ref p256_ecdsa_verifying, as for signing.
+ */
+template <class Engine>
+concept p256_ecdsa_message_verifying =
+    requires(std::span<std::uint8_t const, p256_point_size> point_bytes,
+             std::span<std::uint8_t const> message_bytes,
+             std::span<std::uint8_t const, p256_signature_size> signature_bytes) {
+        {
+            Engine::verify_message(point_bytes, message_bytes, signature_bytes)
+        } noexcept -> fallible;
     };
 
 /** `ecdh_x(state, peer_point, shared)`: the shared point's x coordinate (WebCrypto's form). */

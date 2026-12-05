@@ -179,7 +179,7 @@ public:
     /** The algorithm of the capability table: the family's own tag, its one algorithm. */
     using name_type = Family;
     /** The block counter's type, RFC 8439's 32 bits. */
-    using counter_type = typename sizes::counter_type;
+    using counter_type = sizes::counter_type;
     /** The key's size. */
     static constexpr std::size_t key_size = sizes::key_size;
     /** The nonce's size, exactly. */

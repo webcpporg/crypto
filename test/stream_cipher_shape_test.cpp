@@ -29,6 +29,7 @@ namespace crypto = webcpp::crypto;
 namespace unauthenticated_encryption = webcpp::crypto::unauthenticated_encryption;
 
 namespace webcpp::test {
+namespace {
 
 /**
  * A stream cipher of another shape than ChaCha20's, for the contract's tests alone: its keystream
@@ -85,7 +86,8 @@ public:
             auto const block = static_cast<std::uint8_t>(initial_counter + (i / block_size));
             auto const place = i % block_size;
             data_bytes[i] ^= static_cast<std::uint8_t>(
-                key_[place] ^ nonce_bytes[place % nonce_size] ^ (block * 31U) ^ place);
+                static_cast<unsigned>(key_[place]) ^
+                static_cast<unsigned>(nonce_bytes[place % nonce_size]) ^ (block * 31U) ^ place);
         }
         return {};
     }
@@ -94,6 +96,7 @@ private:
     std::array<std::uint8_t, key_size> key_{};
 };
 
+}  // namespace
 }  // namespace webcpp::test
 
 namespace {

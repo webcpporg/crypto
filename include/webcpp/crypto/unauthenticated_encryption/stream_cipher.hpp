@@ -94,7 +94,7 @@ template <class Cipher>
 concept stream_cipher =
     requires(Cipher& keyed_cipher, std::span<std::uint8_t const>& key_bytes,
              std::span<std::uint8_t const> const& nonce_bytes, std::span<std::uint8_t>& data_bytes,
-             typename Cipher::counter_type initial_counter) {
+             Cipher::counter_type initial_counter) {
         { Cipher::key_size } -> std::convertible_to<std::size_t>;
         { Cipher::nonce_size } -> std::convertible_to<std::size_t>;
         { Cipher::block_size } -> std::convertible_to<std::size_t>;

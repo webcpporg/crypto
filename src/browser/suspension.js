@@ -28,6 +28,13 @@
 // A function Emscripten makes promising after the restore (embind's asynchronous functions, a
 // promising dynCall) is not tracked, and its stack is refused, the safe side.
 //
+// One window stays out of sight (ruling R6, review m1): when a promising export that suspended and
+// resumed returns, its activation leaves the stack only in its promise's settlement, a microtask
+// later, since a promising call has no synchronous return hook. A plain export that a microtask
+// queued by that run calls in between is taken as suspendable and fails with JSPI's SuspendError.
+// Asyncify's count of ccall's calls has the same window, two microtasks long (ccall's own
+// settlement, then this count's).
+//
 // Under Asyncify it counts the calls of ccall with {async: true} in flight, the one way to call an
 // export that may suspend besides main.
 

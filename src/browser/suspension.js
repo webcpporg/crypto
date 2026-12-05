@@ -54,7 +54,7 @@ addToLibrary({
         // The calls of ccall with {async: true} in flight (Asyncify).
         asyncCcall: 0,
         // The module's own main, as WebAssembly exports it (Asyncify): what Asyncify's stack of
-        // exports holds, whatever wrappers Emscripten puts around it afterwards.
+        // exports holds, whatever wrappers Emscripten puts around it and whatever its name.
         mains: [],
         install() {
 #if PTHREADS
@@ -148,14 +148,34 @@ addToLibrary({
 #endif
 #if ASYNCIFY == 1
         recordMain() {
-            // Asyncify's stack of exports holds the exports WebAssembly gave, which Asyncify's
-            // instrumentation receives; the functions it returns may be wrapped again
-            // (-sABORT_ON_WASM_EXCEPTIONS), so wasmExports' main is not one of them.
-            const instrument = Asyncify.instrumentWasmExports;
-            Asyncify.instrumentWasmExports = (exports) => {
-                this.mains = [exports['main'], exports['__main_argc_argv']]
-                    .filter((main) => typeof main === 'function');
-                return instrument.call(Asyncify, exports);
+            // Asyncify's stack of exports holds the exports WebAssembly gave; the functions the
+            // program calls may be wrapped again (-sABORT_ON_WASM_EXCEPTIONS), and a release
+            // build minifies the exports' names, so neither wasmExports' main nor the name
+            // 'main' finds it. main's export is the first one Asyncify pushes on its empty stack
+            // while the runtime's callMain runs: callMain is wrapped to record it.
+            if (typeof callMain !== 'function') {
+                return;
+            }
+            const call = callMain;
+            callMain = (...parameters) => {
+                const stack = Asyncify.exportCallStack;
+                const push = stack.push;
+                const restore = () => {
+                    // The array's own push, Array.prototype's, comes back.
+                    delete stack.push;
+                };
+                stack.push = (...exported) => {
+                    restore();
+                    if (stack.length === 0 && exported.length === 1) {
+                        this.mains.push(exported[0]);
+                    }
+                    return push.apply(stack, exported);
+                };
+                try {
+                    return call(...parameters);
+                } finally {
+                    restore();
+                }
             };
         },
         countAsyncCcall() {

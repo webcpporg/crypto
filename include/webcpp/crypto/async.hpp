@@ -30,6 +30,10 @@
      `secret_key_encryption::async_seal` and `async_open` for a secret box and a crypto_box. On a
      backend that completes by itself each stops the build, as its synchronous form does: only
      AES-GCM seals and opens there.
+   - ChaCha20, RFC 8439's raw stream cipher, which WebCrypto lacks, on a native backend:
+     `async_from_key` and `unauthenticated_encryption::async_apply_keystream`, over
+     `ciphers::basic_chacha20`; on a backend that completes by itself each stops the build, as
+     its synchronous form does.
    - Ed25519: `async_from_secret` (a key pair from its seed), `async_generate`,
      `async_sign(executor, key_pair, crypto::signing_schemes::eddsa, message, token)` and
      `async_verify(executor, crypto::signing_schemes::eddsa,
@@ -63,11 +67,12 @@
  `C::async_from_key(executor, key_bytes, token)`, `K::async_generate(executor, token)`,
  `key_pair.async_sign(executor, scheme, input, token)`,
  `key_pair.async_agree(executor, peer, token)` (X25519, P-256),
- `public_key.async_verify(executor, scheme, policy, signature, input, token)`, and every AEAD's
- and box's `aead.async_seal` and `aead.async_open`. The classes declare them and this header
- defines them, so that a curve's or a cipher's header never includes Asio; the free function calls
- the member, which runs the synchronous member, so that the four forms of an operation share their
- guards, refusals and errors.
+ `public_key.async_verify(executor, scheme, policy, signature, input, token)`, every AEAD's
+ and box's `aead.async_seal` and `aead.async_open`, and ChaCha20's
+ `cipher.async_apply_keystream(executor, nonce, data, initial_counter, token)`. The classes declare
+ them and this header defines them, so that a curve's or a cipher's header never includes Asio; the
+ free function calls the member, which runs the synchronous member, so that the four forms of an
+ operation share their guards, refusals and errors.
 
  The default backend of each is the synchronous function's, `default_async_backend_t<Family>`,
  `default_backend_t<Family>` on every target, Emscripten included: the browser's backend is used
@@ -110,6 +115,7 @@
 
 #include <webcpp/crypto/ciphers/aead.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
+#include <webcpp/crypto/ciphers/stream_cipher.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
@@ -123,6 +129,7 @@
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
 #include <webcpp/crypto/signing.hpp>
+#include <webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>
 #include <webcpp/secure/secret.hpp>
 #include <webcpp/secure/timing_guard.hpp>
 
@@ -332,11 +339,38 @@ inline constexpr bool is_secretbox_v<secret_key_encryption::basic_secretbox<Fami
  *
  * @tparam Type A `secret_key_encryption::aead::cipher` or a
  * `secret_key_encryption::authenticated_box`, its qualifiers and reference ignored (a const
- * `gcm` is AES-GCM).
+ * `gcm` is AES-GCM); a type that names no backend (a stream cipher of another shape) is not
+ * refused here, its own member decides.
  */
 template <class Type>
-inline constexpr bool refuses_async_aead_v =
+inline constexpr bool refuses_async_aead_v = false;
+
+template <class Type>
+    requires requires { typename std::remove_cvref_t<Type>::backend_type; }
+inline constexpr bool refuses_async_aead_v<Type> =
     !is_gcm_v<std::remove_cvref_t<Type>> &&
+    asynchronous_backend_v<typename std::remove_cvref_t<Type>::backend_type>;
+
+/** Whether `Type` is ChaCha20, `ciphers::basic_chacha20<Family, Backend>`. */
+template <class Type>
+inline constexpr bool is_chacha20_v = false;
+
+template <class Family, class Backend>
+inline constexpr bool is_chacha20_v<ciphers::basic_chacha20<Family, Backend>> = true;
+
+/**
+ * Whether `async_from_key` refuses a stream cipher (design D6, R10): ChaCha20 on a backend that
+ * completes by itself, which WebCrypto lacks. A stream cipher of another shape names no backend
+ * (owner decision 7): its own member decides.
+ *
+ * @tparam Type A type, its qualifiers and reference ignored.
+ */
+template <class Type>
+inline constexpr bool refuses_async_stream_cipher_v = false;
+
+template <class Type>
+    requires is_chacha20_v<std::remove_cvref_t<Type>>
+inline constexpr bool refuses_async_stream_cipher_v<Type> =
     asynchronous_backend_v<typename std::remove_cvref_t<Type>::backend_type>;
 
 /** Whether `Type` is an Ed25519 key pair, `curves::ed25519::basic_keypair<Backend>`. */
@@ -709,8 +743,9 @@ auto async_from_secret(Executor const& completion_executor,
 }
 
 /**
- * Makes an AEAD or a secret box from its key bytes, asynchronously: `Cipher::from_key(key_bytes)`
- * run when the operation is initiated, its result posted to `completion_executor`.
+ * Makes an AEAD, a stream cipher or a secret box from its key bytes, asynchronously:
+ * `Cipher::from_key(key_bytes)` run when the operation is initiated, its result posted to
+ * `completion_executor`.
  *
  * The free form of `Cipher::async_from_key(completion_executor, key_bytes, completion_token)`,
  * which it calls.
@@ -720,8 +755,10 @@ auto async_from_secret(Executor const& completion_executor,
  * offered: any other type stops the build (design D6).
  *
  * @tparam Cipher A `secret_key_encryption::aead::cipher` (`ciphers::gcm<BlockCipher>`,
- * ChaCha20-Poly1305 and its forms) or a `secret_key_encryption::basic_secretbox`, on any backend
- * that has it; a crypto_box is made by `from_keys`, synchronously.
+ * ChaCha20-Poly1305 and its forms), a `unauthenticated_encryption::stream_cipher` that has the
+ * member `async_from_key` (`ciphers::basic_chacha20`) or a
+ * `secret_key_encryption::basic_secretbox`, on any backend that has it; a crypto_box is made by
+ * `from_keys`, synchronously.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
  * @tparam CompletionToken Any completion token for the signature `completion_token` states.
  * @param completion_executor The executor the completion is posted to.
@@ -735,11 +772,16 @@ template <class Cipher, class Executor, class CompletionToken>
 auto async_from_key(Executor const& completion_executor, std::span<std::uint8_t const> key_bytes,
                     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
-    if constexpr (!secret_key_encryption::aead::cipher<Cipher> && !detail::is_secretbox_v<Cipher>) {
+    if constexpr (!secret_key_encryption::aead::cipher<Cipher> && !detail::is_secretbox_v<Cipher> &&
+                  !unauthenticated_encryption::stream_cipher<Cipher>) {
         static_assert(detail::refused_v<Cipher>,
                       "webcpp::crypto: async_from_key takes an AEAD (a "
-                      "secret_key_encryption::aead::cipher) or a secret box: a crypto_box is made "
-                      "by from_keys.");
+                      "secret_key_encryption::aead::cipher), a stream cipher (a "
+                      "unauthenticated_encryption::stream_cipher) or a secret box: a crypto_box is "
+                      "made by from_keys.");
+    } else if constexpr (detail::refuses_async_stream_cipher_v<Cipher>) {
+        detail::refuse_stream_cipher_on_asynchronous_backend<
+            typename std::remove_cvref_t<Cipher>::backend_type>();
     } else if constexpr (detail::refuses_async_aead_v<Cipher>) {
         detail::refuse_aead_on_asynchronous_backend<
             typename std::remove_cvref_t<Cipher>::backend_type>();
@@ -989,6 +1031,48 @@ auto async_open(Executor const& completion_executor, Box& keyed_box,
 }
 
 }  // namespace secret_key_encryption
+
+namespace unauthenticated_encryption {
+
+/**
+ * XORs a stream cipher's keystream into `data_bytes`, in place, asynchronously:
+ * `keyed_cipher.apply_keystream` run when the operation is initiated, its result posted to
+ * `completion_executor`.
+ *
+ * The free form of the member `keyed_cipher.async_apply_keystream`, which it calls with the
+ * arguments after `keyed_cipher`. It names no backend and reads only the algorithm's
+ * `counter_type` (owner decision 7), so that a stream cipher of another shape runs through it; on
+ * a backend that completes by itself, ChaCha20's member stops the build (design D6).
+ *
+ * `keyed_cipher` and the spans are the caller's until the completion: a synchronous backend reads
+ * and writes them before the call returns. A guard's refusal (`invalid_state`,
+ * `invalid_nonce_size`, `counter_overflow`) leaves `data_bytes` untouched; a backend's failure
+ * zeroes it, as `apply_keystream` does.
+ *
+ * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).
+ * @tparam Cipher A `stream_cipher` that has the member `async_apply_keystream`.
+ * @tparam CompletionToken Any completion token for the signature `completion_token` states.
+ * @param completion_executor The executor the completion is posted to.
+ * @param keyed_cipher The keyed object.
+ * @param nonce_bytes The nonce, `Cipher::nonce_size` bytes, never repeated under this key.
+ * @param data_bytes The data, the plaintext or the ciphertext.
+ * @param initial_counter The block counter of the first block.
+ * @param completion_token The completion token, of signature `void(boost::system::error_code)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Executor, stream_cipher Cipher, class CompletionToken>
+auto async_apply_keystream(Executor const& completion_executor, Cipher& keyed_cipher,
+                           std::span<std::uint8_t const> nonce_bytes,
+                           std::span<std::uint8_t> data_bytes,
+                           typename Cipher::counter_type initial_counter,
+                           CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    return keyed_cipher.async_apply_keystream(completion_executor, nonce_bytes, data_bytes,
+                                              initial_counter,
+                                              std::forward<CompletionToken>(completion_token));
+}
+
+}  // namespace unauthenticated_encryption
 
 /**
  * Signs with an Ed25519 or a P-256 key pair, asynchronously:
@@ -1484,6 +1568,39 @@ auto ciphers::basic_chacha20_poly1305<Family, Backend>::async_open(
             completion_executor, completion_token,
             [this, nonce_bytes, associated_data_bytes, data_bytes, tag_bytes]() noexcept {
                 return open(nonce_bytes, associated_data_bytes, data_bytes, tag_bytes);
+            });
+    }
+}
+
+template <class Family, class Backend>
+template <class Executor, class CompletionToken>
+auto ciphers::basic_chacha20<Family, Backend>::async_from_key(
+    Executor const& completion_executor, std::span<std::uint8_t const> key_bytes,
+    CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::asynchronous_backend_v<Backend>) {
+        detail::refuse_stream_cipher_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::complete_by_post(
+            completion_executor, completion_token,
+            [key_bytes]() noexcept { return basic_chacha20::from_key(key_bytes); });
+    }
+}
+
+template <class Family, class Backend>
+template <class Executor, class CompletionToken>
+auto ciphers::basic_chacha20<Family, Backend>::async_apply_keystream(
+    Executor const& completion_executor, std::span<std::uint8_t const> nonce_bytes,
+    std::span<std::uint8_t> data_bytes, counter_type initial_counter,
+    CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::asynchronous_backend_v<Backend>) {
+        detail::refuse_stream_cipher_on_asynchronous_backend<Backend>();
+    } else {
+        return detail::complete_by_post(
+            completion_executor, completion_token,
+            [this, nonce_bytes, data_bytes, initial_counter]() noexcept {
+                return apply_keystream(nonce_bytes, data_bytes, initial_counter);
             });
     }
 }

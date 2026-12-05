@@ -67,6 +67,12 @@ The fix: Convert the Ed25519 key pair with `+to_x25519()+` and agree with the X2
 
 The fix: Give `+agree+` the peer's typed public key of the key pair's own curve and backend: `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256, `+curves::secp256k1::public_key::from_bytes(bytes)+` for secp256k1.
 
+|`+apply_keystream_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+
+The fix: Name a native backend, such as `+backends::sodium+`, for ChaCha20: WebCrypto has no ChaCha20, so neither its `+apply_keystream+` nor its `+async_apply_keystream+` completes on the browser's backend.
+
 |`+apply_keystream_not_a_stream_cipher+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: unauthenticated_encryption::apply_keystream takes a stream cipher (ciphers::chacha20); an AEAD seals and opens through secret_key_encryption::aead.+`
@@ -90,6 +96,18 @@ The fix: Call the key pair's own `+agree+`: secp256k1 is not in WebCrypto, so on
 |`+webcpp::crypto: async_agree: this key pair does not agree with this peer: an X25519 key pair agrees with a curves::x25519::public_key, a P-256 key pair with a curves::p256::basic_public_key of its backend.+`
 
 The fix: As `+agree_free_wrong_peer+`: give `+async_agree+` the peer's typed public key of the key pair's own curve and backend, `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256.
+
+|`+async_apply_keystream_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+
+The fix: As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for ChaCha20's `+async_apply_keystream+`, free or member.
+
+|`+async_from_key_chacha20_asynchronous_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+
+The fix: Name a native backend, such as `+backends::sodium+`, for `+async_from_key+`: WebCrypto has no ChaCha20, so no form of the raw stream cipher runs on the browser's backend.
 
 |`+async_from_key_secretbox_asynchronous_backend+`
 |native, wasip2, wasip3
@@ -1966,6 +1984,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Give `+agree+` the peer's typed public key of the key pair's own curve and backend: `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256, `+curves::secp256k1::public_key::from_bytes(bytes)+` for secp256k1.
 
+|`+apply_keystream_async_backend+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for ChaCha20: WebCrypto has no ChaCha20, so neither its `+apply_keystream+` nor its `+async_apply_keystream+` completes on the browser's backend.
+
 |`+apply_keystream_not_a_stream_cipher+`
 |the compile
 |Give `+unauthenticated_encryption::apply_keystream+` a stream cipher, `+ciphers::chacha20+`; an AEAD seals and opens through `+secret_key_encryption::aead::seal+` and `+aead::open+`.
@@ -1981,6 +2003,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+async_agree_wrong_peer+`
 |the compile
 |As `+agree_free_wrong_peer+`: give `+async_agree+` the peer's typed public key of the key pair's own curve and backend, `+curves::x25519::public_key::from_bytes(bytes)+` for X25519, `+curves::p256::basic_public_key<Backend>::from_bytes(bytes)+` for P-256.
+
+|`+async_apply_keystream_async_bk+`
+|the compile
+|As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for ChaCha20's `+async_apply_keystream+`, free or member.
+
+|`+async_from_key_chacha20_async_bk+`
+|the compile
+|Name a native backend, such as `+backends::sodium+`, for `+async_from_key+`: WebCrypto has no ChaCha20, so no form of the raw stream cipher runs on the browser's backend.
 
 |`+async_from_key_secretbox_async_backend+`
 |the compile

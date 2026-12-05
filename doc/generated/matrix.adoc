@@ -31,6 +31,21 @@
 |native, wasip2, wasip3, emscripten
 |`+async_aead+`
 
+|`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
+|BearSSL
+|native, wasip2, wasip3, emscripten
+|`+async_stream_cipher+`
+
+|`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
+|OpenSSL
+|native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
+|`+async_stream_cipher_openssl+`
+
+|`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+async_stream_cipher+`, `+stream_cipher_shape+`
+
 |`+async_from_secret+`, `+async_generate+`, `+async_sign+`, `+async_verify+`
 |libsodium
 |native, wasip2, wasip3, emscripten
@@ -355,6 +370,12 @@ The same, by target: the backends each operation runs on.
 |the system's generator
 
 |`+async_from_key+`, `+secret_key_encryption::aead::async_seal+`, `+secret_key_encryption::aead::async_open+`
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, libsodium
+|BearSSL, libsodium
+
+|`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
 |BearSSL, OpenSSL, libsodium
 |BearSSL, OpenSSL, libsodium
 |BearSSL, OpenSSL, libsodium

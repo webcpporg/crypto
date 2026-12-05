@@ -8,14 +8,19 @@
 // 7, design D3, D9): a test-only stand-in of another shape, a 16-byte key, an 8-byte nonce,
 // 16-byte blocks and an 8-bit counter, is an unauthenticated_encryption::stream_cipher, its free
 // form runs it, and detail::counter_overflows gives its counter's end, as it gives ChaCha20's and
-// a 64-bit counter's. No backend is linked.
+// a 64-bit counter's; its asynchronous free form runs it too, through the stand-in's member made
+// with detail::complete_by_post. No backend is linked.
 
+#include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>
 #include <webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include <webcpp/asio/io_context.hpp>
+
 #include <boost/core/lightweight_test.hpp>
+#include <boost/system/error_code.hpp>
 #include <boost/system/result.hpp>
 
 #include <array>
@@ -24,6 +29,7 @@
 #include <cstdint>
 #include <limits>
 #include <span>
+#include <utility>
 
 namespace crypto = webcpp::crypto;
 namespace unauthenticated_encryption = webcpp::crypto::unauthenticated_encryption;
@@ -92,6 +98,31 @@ public:
         return {};
     }
 
+    /**
+     * XORs the keystream asynchronously: `apply_keystream` run when the operation is initiated,
+     * its result posted to `completion_executor`.
+     *
+     * @tparam Executor The executor's type.
+     * @tparam CompletionToken The completion token's type.
+     * @param completion_executor The executor the completion is posted to.
+     * @param nonce_bytes The nonce, `nonce_size` bytes.
+     * @param data_bytes The data.
+     * @param initial_counter The first block's counter.
+     * @param completion_token The completion token, of signature `void(boost::system::error_code)`.
+     * @return What the completion token's `async_result` gives.
+     */
+    template <class Executor, class CompletionToken>
+    auto async_apply_keystream(Executor const& completion_executor,
+                               std::span<std::uint8_t const> nonce_bytes,
+                               std::span<std::uint8_t> data_bytes, counter_type initial_counter,
+                               CompletionToken&& completion_token) {
+        return crypto::detail::complete_by_post(
+            completion_executor, completion_token,
+            [this, nonce_bytes, data_bytes, initial_counter]() noexcept {
+                return apply_keystream(nonce_bytes, data_bytes, initial_counter);
+            });
+    }
+
 private:
     std::array<std::uint8_t, key_size> key_{};
 };
@@ -109,6 +140,14 @@ static_assert(requires(stand_in& cipher, std::array<std::uint8_t, 8> const& nonc
     {
         unauthenticated_encryption::apply_keystream(cipher, nonce, data, std::uint8_t{})
     } -> std::same_as<boost::system::result<void>>;
+});
+
+static_assert(requires(stand_in& cipher, webcpp::asio::io_context& context,
+                       std::array<std::uint8_t, 8> const& nonce,
+                       std::array<std::uint8_t, 4>& data) {
+    unauthenticated_encryption::async_apply_keystream(context.get_executor(), cipher, nonce, data,
+                                                      std::uint8_t{},
+                                                      [](boost::system::error_code) {});
 });
 
 // The counter's end of the stand-in's shape, 16-byte blocks and an 8-bit counter.
@@ -157,9 +196,45 @@ void stand_in_runs() {
     BOOST_TEST(data == untouched);
 }
 
+/**
+ * The asynchronous free form with a callback: 16 bytes at counter 255 give the synchronous bytes,
+ * 17 complete with counter_overflow, the data untouched.
+ */
+void stand_in_runs_asynchronously() {
+    std::array<std::uint8_t, 16> key{};
+    key.fill(4);
+    std::array<std::uint8_t, 8> const nonce{1, 2, 3};
+    auto made = crypto::from_key<stand_in>(key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    webcpp::asio::io_context context;
+    std::array<std::uint8_t, 16> expected{};
+    BOOST_TEST(made->apply_keystream(nonce, expected, 255).has_value());
+    std::array<std::uint8_t, 16> data{};
+    boost::system::error_code code = crypto::error::backend_failure;
+    unauthenticated_encryption::async_apply_keystream(
+        context.get_executor(), *made, nonce, data, std::uint8_t{255},
+        [&code](boost::system::error_code done) { code = done; });
+    context.run();  // lint-run: the test's event loop
+    BOOST_TEST(!code);
+    BOOST_TEST(data == expected);
+    std::array<std::uint8_t, 17> long_data{};
+    long_data.fill(0x6c);
+    auto const untouched = long_data;
+    unauthenticated_encryption::async_apply_keystream(
+        context.get_executor(), *made, nonce, long_data, std::uint8_t{255},
+        [&code](boost::system::error_code done) { code = done; });
+    context.restart();
+    context.run();  // lint-run: the test's event loop
+    BOOST_TEST(code == crypto::error::counter_overflow);
+    BOOST_TEST(long_data == untouched);
+}
+
 }  // namespace
 
 int main() {
     stand_in_runs();
+    stand_in_runs_asynchronously();
     return webcpp::test::exit_status(boost::report_errors());
 }

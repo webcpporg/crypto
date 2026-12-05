@@ -181,6 +181,18 @@ crypto-run async_gcm_openssl : async_gcm_test.cpp
 # never inline, a wrong tag, a refused key.
 crypto-run async_aead : async_aead_test.cpp
   : <library>/third_party//sodium <library>/webcpp/asio//asio ;
+# ChaCha20's asynchronous from_key and keystream, member and free, on
+# libsodium and BearSSL, every target, and on OpenSSL, on native, wasip2 and
+# wasip3: RFC 8439's sunscreen, use_awaitable, deferred, never inline, the
+# guards' completions with the data untouched.
+crypto-run async_stream_cipher : async_stream_cipher_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/asio//asio ;
+crypto-run async_stream_cipher_openssl : async_stream_cipher_test.cpp
+  : <library>/third_party//sodium <library>/third_party//bearssl
+    <library>/webcpp/crypto//openssl <library>/webcpp/asio//asio
+    <define>WEBCPP_TEST_ASYNC_STREAM_CIPHER_OPENSSL
+  : native wasip2 wasip3 ;
 # HPKE's asynchronous forms on libsodium (X25519, ChaCha20-Poly1305) and on
 # BearSSL (P-256, AES-128-GCM), every target: setups, contexts and single-shot
 # calls in a coroutine, member and free, never inline, errors.
@@ -864,7 +876,7 @@ crypto-run allocation_sodium : allocation_sodium_test.cpp : <library>/third_part
 crypto-run chacha20_sodium : chacha20_sodium_test.cpp : <library>/third_party//sodium ;
 crypto-run stream_cipher_concepts : stream_cipher_concepts_test.cpp
   : <library>/third_party//sodium ;
-crypto-run stream_cipher_shape : stream_cipher_shape_test.cpp ;
+crypto-run stream_cipher_shape : stream_cipher_shape_test.cpp : <library>/webcpp/asio//asio ;
 
 # ChaCha20 on BearSSL, on every target, its portable code through the seam
 # too, and on OpenSSL, on native, wasip2 and wasip3: every check of

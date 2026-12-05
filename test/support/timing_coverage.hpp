@@ -983,9 +983,96 @@ void cover_stream_cipher_free_forms(std::string const& family, std::string const
 }
 
 /**
+ * A stream cipher's asynchronous functions, `crypto::async_from_key` and the static
+ * `async_from_key`, a key of the wrong size included, and `async_apply_keystream`, free and
+ * member, a nonce of the wrong size and an overflowing counter included, an `io_context` run after
+ * each call so that its completion is delivered. The first guard each enters is its own.
+ *
+ * @tparam Cipher `basic_chacha20<Family, Backend>`.
+ * @param family The family's name, as the public alias spells it.
+ * @param on ` on <backend>`, which ends each name.
+ */
+template <class Cipher>
+void cover_async_stream_cipher(std::string const& family, std::string const& on) {
+    namespace unauthenticated_encryption = webcpp::crypto::unauthenticated_encryption;
+    webcpp::asio::io_context context;
+    auto const executor = context.get_executor();
+    auto const key = coverage_key<Cipher::key_size>();
+    auto const short_key = std::span(key).first(Cipher::key_size - 1);
+    int completions = 0;
+    async_completion_counter<> const counted{.completions = &completions};
+    auto const deliver = [&context] {
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+    };
+    covered(family + " crypto::async_from_key" + on, "crypto::async_from_key", [&] {
+        webcpp::crypto::async_from_key<Cipher>(executor, key, counted);
+        deliver();
+    });
+    covered(family + " crypto::async_from_key with a short key" + on, "crypto::async_from_key",
+            [&] {
+                webcpp::crypto::async_from_key<Cipher>(executor, short_key, counted);
+                deliver();
+            });
+    covered(family + "::async_from_key" + on, "ciphers::basic_chacha20::async_from_key", [&] {
+        Cipher::async_from_key(executor, key, counted);
+        deliver();
+    });
+    covered(family + "::async_from_key with a short key" + on,
+            "ciphers::basic_chacha20::async_from_key", [&] {
+                Cipher::async_from_key(executor, short_key, counted);
+                deliver();
+            });
+    auto made = Cipher::from_key(key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    std::array<std::uint8_t, Cipher::nonce_size> const nonce{};
+    auto const short_nonce = std::span(nonce).first(Cipher::nonce_size - 1);
+    std::array<std::uint8_t, 2 * Cipher::block_size> data{};
+    auto const last = std::numeric_limits<typename Cipher::counter_type>::max();
+    covered(family + " unauthenticated_encryption::async_apply_keystream" + on,
+            "unauthenticated_encryption::async_apply_keystream", [&] {
+                unauthenticated_encryption::async_apply_keystream(executor, *made, nonce, data, 1,
+                                                                  counted);
+                deliver();
+            });
+    covered(family + " unauthenticated_encryption::async_apply_keystream with a short nonce" + on,
+            "unauthenticated_encryption::async_apply_keystream", [&] {
+                unauthenticated_encryption::async_apply_keystream(executor, *made, short_nonce,
+                                                                  data, 1, counted);
+                deliver();
+            });
+    covered(
+        family + " unauthenticated_encryption::async_apply_keystream past the counter's end" + on,
+        "unauthenticated_encryption::async_apply_keystream", [&] {
+            unauthenticated_encryption::async_apply_keystream(executor, *made, nonce, data, last,
+                                                              counted);
+            deliver();
+        });
+    covered(family + "::async_apply_keystream" + on,
+            "ciphers::basic_chacha20::async_apply_keystream", [&] {
+                made->async_apply_keystream(executor, nonce, data, 1, counted);
+                deliver();
+            });
+    covered(family + "::async_apply_keystream with a short nonce" + on,
+            "ciphers::basic_chacha20::async_apply_keystream", [&] {
+                made->async_apply_keystream(executor, short_nonce, data, 1, counted);
+                deliver();
+            });
+    covered(family + "::async_apply_keystream past the counter's end" + on,
+            "ciphers::basic_chacha20::async_apply_keystream", [&] {
+                made->async_apply_keystream(executor, nonce, data, last, counted);
+                deliver();
+            });
+    BOOST_TEST_EQ(completions, 10);
+}
+
+/**
  * Every function of a stream cipher (design D9): the static `from_key`, a key of the wrong size
  * included, and the member `apply_keystream`, a nonce of the wrong size and an overflowing
- * counter included; then the free forms that call them (`cover_stream_cipher_free_forms`).
+ * counter included; then the free forms that call them (`cover_stream_cipher_free_forms`), and
+ * their asynchronous forms (`cover_async_stream_cipher`).
  *
  * @tparam Cipher `basic_chacha20<Family, Backend>`: ChaCha20.
  * @param family The family's name, as the public alias spells it.
@@ -1023,6 +1110,7 @@ void cover_stream_cipher(std::string const& family, std::string const& backend) 
                            webcpp::crypto::error::counter_overflow);
             });
     cover_stream_cipher_free_forms<Cipher>(family, on);
+    cover_async_stream_cipher<Cipher>(family, on);
 }
 
 }  // namespace webcpp::test

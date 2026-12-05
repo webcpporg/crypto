@@ -271,6 +271,21 @@
             }
         },
         {
+            "id": "async_stream_cipher",
+            "free": true,
+            "functions": ["async_apply_keystream"],
+            "namespace": "unauthenticated_encryption",
+            "api": "async_from_key, unauthenticated_encryption::async_apply_keystream",
+            "header": "<webcpp/crypto/async.hpp>",
+            "what": "The asynchronous from_key and keystream of ChaCha20, RFC 8439's raw stream cipher, on a native backend, member and free, each completing through a post to the executor the call gives, with any Asio completion token; the free form names no backend, so that a stream cipher of another shape runs through it.",
+            "section": "crypto-async",
+            "backends": {
+                "bearssl": {"tests": ["async_stream_cipher"]},
+                "openssl": {"tests": ["async_stream_cipher_openssl"]},
+                "sodium": {"tests": ["async_stream_cipher", "stream_cipher_shape"]}
+            }
+        },
+        {
             "id": "async_ed25519",
             "free": true,
             "functions": ["async_from_secret", "async_generate", "async_sign", "async_verify"],
@@ -1504,6 +1519,9 @@
         "ed25519_default_not_linked_on_emscripten": "As `ed25519_default_not_linked`.",
         "heavy_without_threads": "Call the synchronous operation the message names, or build with threads: natively without `WEBCPP_CRYPTO_NO_THREADS`, on Emscripten with `-pthread`; WASI has none.",
         "heavy_without_threads_first": "As `heavy_without_threads`.",
+        "async_from_key_chacha20_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for `async_from_key`: WebCrypto has no ChaCha20, so no form of the raw stream cipher runs on the browser's backend.",
+        "apply_keystream_asynchronous_backend": "Name a native backend, such as `backends::sodium`, for ChaCha20: WebCrypto has no ChaCha20, so neither its `apply_keystream` nor its `async_apply_keystream` completes on the browser's backend.",
+        "async_apply_keystream_asynchronous_backend": "As `apply_keystream_asynchronous_backend`: name a native backend, such as `backends::sodium`, for ChaCha20's `async_apply_keystream`, free or member.",
         "async_from_key_xchacha": "Name a native backend, such as `backends::sodium`, for `async_from_key`: WebCrypto has no XChaCha20-Poly1305, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.",
         "async_from_secret_secp256k1": "Call the synchronous `from_secret`: secp256k1 is not in WebCrypto, so only Ed25519's, X25519's and P-256's key pairs have `async_from_secret`.",
         "make_removed": "Call the factory named by its input, member or free: `from_secret` for a key pair, `from_bytes` for a public key, `from_key` for a cipher (`crypto::from_secret<K>(bytes)`, `K::from_secret(bytes)`); `make` is gone, with no alias.",

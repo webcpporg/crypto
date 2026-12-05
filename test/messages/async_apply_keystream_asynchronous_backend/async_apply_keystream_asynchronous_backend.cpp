@@ -1,0 +1,58 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+// The free unauthenticated_encryption::async_apply_keystream of ChaCha20 on a backend that
+// completes by itself (a stand-in whose detail::asynchronous_backend_v is true) stops with the
+// refusal that sends it to a native backend (design D6), and with that error alone: the free form
+// names no backend and meets the refusal through the member it calls (owner decision 7). The
+// object is a parameter, since making one would run the stand-in's engine.
+
+// clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
+// whole text stays on one line.
+// clang-format off
+// expected-error@webcpp/crypto/detail/asynchronous.hpp:* {{webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.}}
+// clang-format on
+#include <webcpp/crypto/async.hpp>
+#include <webcpp/crypto/ciphers/chacha20.hpp>
+
+#include <webcpp/asio/io_context.hpp>
+
+#include <boost/system/error_code.hpp>
+
+#include <array>
+#include <cstdint>
+
+namespace {
+
+/** A backend that completes by itself, as part B's browser backend will. */
+struct stand_in_browser {};
+
+}  // namespace
+
+template <>
+inline constexpr bool webcpp::crypto::detail::asynchronous_backend_v<stand_in_browser> = true;
+
+/** ChaCha20 on the stand-in. */
+using stand_in_chacha20 = webcpp::crypto::ciphers::chacha20<stand_in_browser>;
+
+namespace {
+
+/** Applies the keystream asynchronously through the free form. */
+void applied(stand_in_chacha20& cipher) {
+    std::array<std::uint8_t, 12> const nonce{};
+    std::array<std::uint8_t, 5> data{'h', 'e', 'l', 'l', 'o'};
+    webcpp::asio::io_context context;
+    webcpp::crypto::unauthenticated_encryption::async_apply_keystream(
+        context.get_executor(), cipher, nonce, data, 0, [](boost::system::error_code) {});
+}
+
+}  // namespace
+
+// The function is compiled, which is the test; it is never run.
+int main() {
+    static_cast<void>(&applied);
+    return 0;
+}

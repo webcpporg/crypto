@@ -133,6 +133,14 @@ struct default_backend_of<families::chacha20> {
     /** `backends::sodium`. */
     using type = backends::sodium;
 };
+/** Defined where libsodium is the default of Poly1305. */
+#define WEBCPP_CRYPTO_DETAIL_DEFAULT_POLY1305_SODIUM 1
+/** The default of Poly1305 on native, wasip2, wasip3, emscripten: libsodium. */
+template <>
+struct default_backend_of<families::poly1305> {
+    /** `backends::sodium`. */
+    using type = backends::sodium;
+};
 /** Defined where libsodium is the default of XSalsa20-Poly1305 secret box. */
 #define WEBCPP_CRYPTO_DETAIL_DEFAULT_SECRETBOX_XSALSA20POLY1305_SODIUM 1
 /** The default of XSalsa20-Poly1305 secret box on native, wasip2, wasip3, emscripten: libsodium. */

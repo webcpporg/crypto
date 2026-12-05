@@ -247,6 +247,22 @@ It prints:
 include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/p256_default/p256_default.outcome[tag=output]
 ----
 
+`+poly1305_default+`:: RFC 8439's Poly1305 example of section 2.5.2, authenticated and verified on its default on every target, with the one line `+/webcpp/crypto//poly1305-default+`, which links libsodium.
++
+Its Jamfile, built and run on native, wasip2, wasip3, emscripten:
++
+[listing]
+----
+include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/poly1305_default/Jamfile[tag=jamfile]
+----
++
+It prints:
++
+[listing]
+----
+include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/poly1305_default/poly1305_default.outcome[tag=output]
+----
+
 `+sealed_box_default+`:: A message sealed to Bob's public key and opened with his key pair on the default on every target, with the one line `+/webcpp/crypto//sealed_box-default+`, which links libsodium.
 +
 Its Jamfile, built and run on native, wasip2, wasip3, emscripten:

@@ -10,8 +10,9 @@
  with what it alone holds (libsecp256k1's secp256k1; libsodium's Ed25519 and X25519 with their key
  formats, `crypto_kx`, boxes and sealed boxes), `ciphers/aes256_gcm.hpp`, whose `aes128_gcm` and
  `aes256_gcm` name AES-GCM's default backend, `ciphers/aes_block.hpp`, whose `aes256<>` names the
- block cipher's, `ciphers/chacha20_poly1305.hpp`, `ciphers/chacha20.hpp` and
- `secret_key_encryption/secretbox.hpp`, whose AEADs, raw ChaCha20 and secret boxes name libsodium,
+ block cipher's, `ciphers/chacha20_poly1305.hpp`, `ciphers/chacha20.hpp`,
+ `authenticators/poly1305.hpp` and `secret_key_encryption/secretbox.hpp`, whose AEADs, raw
+ ChaCha20, Poly1305 and secret boxes name libsodium,
  `curves/p256.hpp` with its key formats, whose key pairs name BearSSL, and
  `public_key_encryption/hpke.hpp`, RFC 9180's HPKE, whose suites take each family's default: a
  program that does not link the default names another in the type, as
@@ -27,6 +28,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/ciphers/aead.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/ciphers/aes256_gcm.hpp>
@@ -46,6 +48,7 @@
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
 #include <webcpp/crypto/signing.hpp>
+#include <webcpp/crypto/single_use_key_authentication/authenticator.hpp>
 #include <webcpp/crypto/supports.hpp>
 #include <webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>
 #include <webcpp/secure/constant_time_equal.hpp>

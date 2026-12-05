@@ -236,6 +236,26 @@
 |native, wasip2, wasip3, emscripten
 |`+stream_cipher_concepts+`, `+stream_cipher_shape+`, `+timing_coverage_sodium+`
 
+|`+authenticators::poly1305+`
+|BearSSL
+|refused at compile time
+|`+poly1305_on_bearssl+`
+
+|`+authenticators::poly1305+`
+|ctaes
+|refused at compile time
+|`+poly1305_on_ctaes+`
+
+|`+authenticators::poly1305+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+poly1305_sodium+`, `+authenticator_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`
+
+|`+single_use_key_authentication::single_use_key_authenticator+`, `+single_use_key_authentication::authenticate+`, `+single_use_key_authentication::verify+`
+|libsodium
+|native, wasip2, wasip3, emscripten
+|`+authenticator_concepts+`, `+poly1305_sodium+`, `+timing_coverage_sodium+`
+
 |`+secret_key_encryption::secretbox+`
 |libsodium
 |native, wasip2, wasip3, emscripten
@@ -532,6 +552,18 @@ The same, by target: the backends each operation runs on.
 |BearSSL, libsodium
 
 |`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
+|libsodium
+|libsodium
+|libsodium
+|libsodium
+
+|`+authenticators::poly1305+`
+|libsodium
+|libsodium
+|libsodium
+|libsodium
+
+|`+single_use_key_authentication::single_use_key_authenticator+`, `+single_use_key_authentication::authenticate+`, `+single_use_key_authentication::verify+`
 |libsodium
 |libsodium
 |libsodium

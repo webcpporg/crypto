@@ -5,9 +5,10 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // The coverage of webcpp::secure::timing_guard by the families every backend shares: each public
-// function of the AES block cipher, gcm, ciphers::basic_chacha20_poly1305 and
-// ciphers::basic_chacha20, and the free crypto::from_key, secret_key_encryption::aead::seal,
-// secret_key_encryption::aead::open and unauthenticated_encryption::apply_keystream that call
+// function of the AES block cipher, gcm, ciphers::basic_chacha20_poly1305, ciphers::basic_chacha20
+// and authenticators::poly1305, and the free crypto::from_key, secret_key_encryption::aead::seal,
+// secret_key_encryption::aead::open, unauthenticated_encryption::apply_keystream,
+// single_use_key_authentication::authenticate and single_use_key_authentication::verify that call
 // theirs, called once with valid input and once with input refused before the backend is
 // reached, must enter a guard and leave the thread's DIT as it found it. Each backend's
 // timing_coverage_<backend>_test.cpp calls these on the algorithms it builds; a test includes
@@ -30,6 +31,7 @@
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>
 #include <webcpp/crypto/keypair.hpp>
+#include <webcpp/crypto/single_use_key_authentication/authenticator.hpp>
 #include <webcpp/secure/timing_guard.hpp>
 
 #include <webcpp/asio/io_context.hpp>
@@ -1111,6 +1113,73 @@ void cover_stream_cipher(std::string const& family, std::string const& backend) 
             });
     cover_stream_cipher_free_forms<Cipher>(family, on);
     cover_async_stream_cipher<Cipher>(family, on);
+}
+
+/**
+ * Every function of a single-use key authenticator (design D16): the static `authenticate`, a key
+ * of the wrong size included, and the static `verify`, with a matching and a mismatching tag and a
+ * tag of the wrong size; then the free forms `single_use_key_authentication::authenticate` and
+ * `verify` that call them, the same calls. The first guard each enters is its own.
+ *
+ * @tparam Authenticator `authenticators::poly1305<Backend>`.
+ * @param family The family's name, as the public alias spells it.
+ * @param backend The backend's name.
+ */
+template <class Authenticator>
+void cover_single_use_key_authenticator(std::string const& family, std::string const& backend) {
+    namespace single_use_key_authentication = webcpp::crypto::single_use_key_authentication;
+    std::string const on = " on " + backend;
+    auto const key = coverage_key<Authenticator::key_size>();
+    auto const short_key = std::span(key).first(Authenticator::key_size - 1);
+    std::array<std::uint8_t, 100> message{};
+    message.fill(0x2d);
+    auto const made = Authenticator::authenticate(key, message);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    auto const tag = *made;
+    auto mismatching = tag;
+    mismatching.data()[0] ^= 1U;
+    auto const short_tag = std::span(tag.data(), Authenticator::tag_size - 1);
+    std::string const member = "authenticators::" + family;
+    covered(family + "::authenticate" + on, member + "::authenticate",
+            [&] { BOOST_TEST(Authenticator::authenticate(key, message).has_value()); });
+    covered(family + "::authenticate with a short key" + on, member + "::authenticate", [&] {
+        BOOST_TEST(Authenticator::authenticate(short_key, message).error() ==
+                   webcpp::crypto::error::invalid_key_size);
+    });
+    covered(family + "::verify with a matching tag" + on, member + "::verify",
+            [&] { BOOST_TEST(Authenticator::verify(key, message, tag).has_value()); });
+    covered(family + "::verify with a mismatching tag" + on, member + "::verify", [&] {
+        BOOST_TEST(Authenticator::verify(key, message, mismatching).error() ==
+                   webcpp::crypto::error::authentication_failed);
+    });
+    covered(family + "::verify with a short tag" + on, member + "::verify", [&] {
+        BOOST_TEST(Authenticator::verify(key, message, short_tag).error() ==
+                   webcpp::crypto::error::invalid_tag_size);
+    });
+    covered(family + " single_use_key_authentication::authenticate" + on,
+            "single_use_key_authentication::authenticate", [&] {
+                BOOST_TEST(single_use_key_authentication::authenticate<Authenticator>(key, message)
+                               .has_value());
+            });
+    covered(family + " single_use_key_authentication::authenticate with a short key" + on,
+            "single_use_key_authentication::authenticate", [&] {
+                BOOST_TEST(
+                    single_use_key_authentication::authenticate<Authenticator>(short_key, message)
+                        .error() == webcpp::crypto::error::invalid_key_size);
+            });
+    covered(family + " single_use_key_authentication::verify with a matching tag" + on,
+            "single_use_key_authentication::verify", [&] {
+                BOOST_TEST(single_use_key_authentication::verify<Authenticator>(key, message, tag)
+                               .has_value());
+            });
+    covered(family + " single_use_key_authentication::verify with a mismatching tag" + on,
+            "single_use_key_authentication::verify", [&] {
+                BOOST_TEST(
+                    single_use_key_authentication::verify<Authenticator>(key, message, mismatching)
+                        .error() == webcpp::crypto::error::authentication_failed);
+            });
 }
 
 }  // namespace webcpp::test

@@ -146,6 +146,7 @@ extern int const encrypt;
 // crypto's public headers by name: those <webcpp/crypto.hpp> includes, with every backend linked,
 // but the formats headers, and the headers it leaves out.
 #include <webcpp/crypto/async.hpp>
+#include <webcpp/crypto/authenticators/poly1305.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/ctaes.hpp>
 #include <webcpp/crypto/backends/openssl.hpp>
@@ -181,6 +182,7 @@ extern int const encrypt;
 #include <webcpp/crypto/secret_key_encryption/authenticated_box.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>
 #include <webcpp/crypto/signing.hpp>
+#include <webcpp/crypto/single_use_key_authentication/authenticator.hpp>
 #include <webcpp/crypto/supports.hpp>
 #include <webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>
 

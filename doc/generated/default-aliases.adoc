@@ -61,6 +61,11 @@
 |`+/third_party//sodium+` on every target
 |<<crypto-jamfile-cases,`+chacha20_default+`>>
 
+|`+/webcpp/crypto//poly1305-default+`
+|Poly1305
+|`+/third_party//sodium+` on every target
+|<<crypto-jamfile-cases,`+poly1305_default+`>>
+
 |`+/webcpp/crypto//secretbox_xsalsa20poly1305-default+`
 |XSalsa20-Poly1305 secret box
 |`+/third_party//sodium+` on every target

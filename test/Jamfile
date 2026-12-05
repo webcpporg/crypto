@@ -37,7 +37,9 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
   crypto/ciphers/chacha20_poly1305.hpp
   crypto/ciphers/stream_cipher.hpp crypto/ciphers/chacha20.hpp
+  crypto/authenticators/poly1305.hpp
   crypto/unauthenticated_encryption/stream_cipher.hpp
+  crypto/single_use_key_authentication/authenticator.hpp
   crypto/secret_key_encryption/aead.hpp
   crypto/secret_key_encryption/authenticated_box.hpp
   crypto/secret_key_encryption/secretbox.hpp
@@ -878,6 +880,15 @@ crypto-run stream_cipher_concepts : stream_cipher_concepts_test.cpp
   : <library>/third_party//sodium ;
 crypto-run stream_cipher_shape : stream_cipher_shape_test.cpp : <library>/webcpp/asio//asio ;
 
+# Poly1305, RFC 8439's one-time authenticator, on libsodium, its default on
+# every target: RFC 8439's known answers against the test's portable reference
+# and every check of support/authenticator_checks.hpp; the concept
+# single_use_key_authenticator on it and on the AEADs, boxes, stream ciphers
+# and hash MACs it refuses, the static members and the free forms alike.
+crypto-run poly1305_sodium : poly1305_sodium_test.cpp : <library>/third_party//sodium ;
+crypto-run authenticator_concepts : authenticator_concepts_test.cpp
+  : <library>/third_party//sodium ;
+
 # ChaCha20 on BearSSL, on every target, its portable code through the seam
 # too, and on OpenSSL, on native, wasip2 and wasip3: every check of
 # support/stream_cipher_checks.hpp. The three backends against one another and
@@ -1107,6 +1118,9 @@ webcpp.compile doc_xchacha20_poly1305_default_app
 webcpp.compile doc_chacha20_default_app
   : ../../../tools/test/fixtures/crypto_jamfiles/chacha20_default/app.cpp
   : <library>/webcpp/crypto//chacha20-default ;
+webcpp.compile doc_poly1305_default_app
+  : ../../../tools/test/fixtures/crypto_jamfiles/poly1305_default/app.cpp
+  : <library>/webcpp/crypto//poly1305-default ;
 webcpp.compile doc_secretbox_xsalsa20poly1305_default_app
   : ../../../tools/test/fixtures/crypto_jamfiles/secretbox_xsalsa20poly1305_default/app.cpp
   : <library>/webcpp/crypto//secretbox_xsalsa20poly1305-default ;

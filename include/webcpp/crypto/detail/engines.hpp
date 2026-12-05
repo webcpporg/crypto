@@ -85,6 +85,15 @@ template <class Family, class Backend>
 struct stream_engine;
 
 /**
+ * The work of an `authenticators::poly1305` on a backend, whose specialisation provides one static
+ * function and no state, since no object keeps a key (design D14, R21):
+ * `authenticate(key, message, tag)`, `noexcept`, the key a span of 32 bytes, the message of any
+ * length, the tag a span of 16 bytes it writes, called with checked sizes (see @ref block_state).
+ */
+template <class Family, class Backend>
+struct authenticator_engine;
+
+/**
  * Reads a backend's canary with a volatile load, which no linker can drop: a program built
  * without the backend's library, or with one of another commit or configuration, then
  * fails to link, naming the canary.

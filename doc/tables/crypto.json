@@ -105,6 +105,7 @@
         "rfc8439": ["RFC 8439, ChaCha20 and Poly1305 for IETF Protocols", "https://www.rfc-editor.org/rfc/rfc8439"],
         "libsodium-aead": ["libsodium's ChaCha20-Poly1305 constructions", "https://doc.libsodium.org/secret-key_cryptography/aead/chacha20-poly1305"],
         "libsodium-stream": ["libsodium's ChaCha20 stream cipher, crypto_stream_chacha20_ietf_xor_ic", "https://doc.libsodium.org/advanced/stream_ciphers/chacha20"],
+        "libsodium-onetimeauth": ["libsodium's one-time authentication, crypto_onetimeauth_poly1305", "https://doc.libsodium.org/advanced/poly1305"],
         "nacl-box": ["NaCl, public-key authenticated encryption (crypto_box)", "https://nacl.cr.yp.to/box.html"],
         "nacl-secretbox": ["NaCl, secret-key authenticated encryption (crypto_secretbox)", "https://nacl.cr.yp.to/secretbox.html"],
         "xsalsa20": ["D. J. Bernstein, Extending the Salsa20 nonce, 2008", "https://cr.yp.to/snuffle/xsalsa-20081128.pdf"],
@@ -122,6 +123,7 @@
         "ed25519-design": ["Ed25519's design: no secret branch conditions, no secret array indices", "https://ed25519.cr.yp.to/"],
         "rfc8439-chacha": ["RFC 8439, section 2.1: ChaCha's quarter round, additions, XORs and rotations of 32-bit words", "https://www.rfc-editor.org/rfc/rfc8439#section-2.1"],
         "rfc8439-nonce": ["RFC 8439, section 4: a nonce is never repeated under one key", "https://www.rfc-editor.org/rfc/rfc8439#section-4"],
+        "rfc8439-poly-key": ["RFC 8439, section 2.5: the one-time key is used for one message alone; an attacker who sees two tags under it can forge", "https://www.rfc-editor.org/rfc/rfc8439#section-2.5"],
         "xchacha-draft": ["draft-irtf-cfrg-xchacha, XChaCha20-Poly1305", "https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha"],
         "libsodium-secretstream": ["libsodium's documentation, encrypted streams (secretstream, on XChaCha20-Poly1305)", "https://doc.libsodium.org/secret-key_cryptography/secretstream"],
         "rfc7748-kdf": ["RFC 7748, section 6.1: a KDF over the shared secret and both public keys", "https://www.rfc-editor.org/rfc/rfc7748#section-6.1"],
@@ -644,6 +646,35 @@
             }
         },
         {
+            "id": "poly1305",
+            "family": "poly1305",
+            "functions": ["authenticate", "verify"],
+            "namespace": "single_use_key_authentication",
+            "api": "authenticators::poly1305",
+            "header": "<webcpp/crypto/authenticators/poly1305.hpp>",
+            "what": "RFC 8439's Poly1305, the one-time authenticator: a 16-byte tag of a message under a 32-byte key used for one message alone, as a protocol derives it per message; the key enters every call, and no object keeps it.",
+            "section": "crypto-poly1305",
+            "default": "`poly1305<>` names the default backend.",
+            "backends": {
+                "sodium": {"tests": ["poly1305_sodium", "authenticator_concepts", "allocation_sodium",
+                                     "timing_coverage_sodium"]},
+                "bearssl": {"refused": "poly1305_on_bearssl"},
+                "ctaes": {"refused": "poly1305_on_ctaes"}
+            }
+        },
+        {
+            "id": "single_use_key_authenticator",
+            "functions": ["authenticate", "verify"],
+            "namespace": "single_use_key_authentication",
+            "api": "single_use_key_authentication::single_use_key_authenticator, single_use_key_authentication::authenticate, single_use_key_authentication::verify",
+            "header": "<webcpp/crypto/single_use_key_authentication/authenticator.hpp>",
+            "what": "The single-use key authenticator's contract: the concept `single_use_key_authenticator`, which reads the algorithm's key and tag sizes, its tag type and its static `authenticate` and `verify`, and their free forms `authenticate<A>(key, message)` and `verify<A>(key, message, tag)`, which call them; a key that authenticates one message and never a second.",
+            "section": "crypto-single-use-key-authentication",
+            "backends": {
+                "sodium": {"tests": ["authenticator_concepts", "poly1305_sodium", "timing_coverage_sodium"]}
+            }
+        },
+        {
             "id": "secretbox",
             "family": "secretbox_xsalsa20poly1305",
             "functions": ["from_key", "basic_secretbox::async_from_key", "seal",
@@ -1071,6 +1102,24 @@
             }
         },
         {
+            "name": "poly1305",
+            "title": "Poly1305",
+            "group": "authenticators",
+            "since": "0.2",
+            "measured": "tag of 16 KiB",
+            "header": "<webcpp/crypto/authenticators/poly1305.hpp>",
+            "shown": "poly1305",
+            "names": [
+                {"name": "poly1305", "title": "Poly1305", "type": "authenticators::poly1305<{backend}>"}
+            ],
+            "default": [
+                {"targets": ["native", "wasip2", "wasip3", "emscripten"], "backend": "sodium", "tests": ["poly1305_sodium", "default_backend_none_linked"], "why": "ChaCha20's and ChaCha20-Poly1305's default, so that a program composing them links one library ({libsodium-onetimeauth})"}
+            ],
+            "backends": {
+                "sodium": {"targets": "all", "lane": {"native": ["memcheck", "msan"]}}
+            }
+        },
+        {
             "name": "secretbox_xsalsa20poly1305",
             "title": "XSalsa20-Poly1305 secret box",
             "group": "secret_key_encryption",
@@ -1332,6 +1381,15 @@
                 ["`stream_cipher`, `apply_keystream`: The stream cipher contract", "the contract every raw stream cipher of `ciphers` satisfies: `stream_cipher` checks its key, nonce and block sizes, its counter type, `from_key` and `apply_keystream`, which reads the algorithm's own shape, never ChaCha20's; `apply_keystream` is its free form", "the cipher's", "the cipher's, with its block counter", "none: the keystream XORed into the data; the protocol authenticates the nonce and the ciphertext itself", "none: a contract, not an algorithm; ChaCha20's is {rfc8439}", "NIP-44, whose HMAC-SHA256 covers the nonce and the ciphertext ({nip44})", "a protocol fixes its own construction over a raw stream cipher, or code is written once for every stream cipher; a program's own messages take `secret_key_encryption`'s AEADs"]
             ]
         },
+        "single_use_key_authentication": {
+            "title": "webcpp::crypto::single_use_key_authentication",
+            "columns": ["Name", "What it is", "Key", "Tag", "Key reuse", "Speed", "Constant time, measured", "Standards and sources", "Where it is used", "Choose it when"],
+            "cited": ["Key reuse", "Standards and sources", "Where it is used"],
+            "rows": [
+                ["`poly1305`: Poly1305, the one-time authenticator", "RFC 8439's authenticator, an algorithm of `authenticators`: a 16-byte tag of a message under a key that authenticates that message alone; `authenticate` and `verify` are static, and the key enters every call", "32 bytes, r and s, used for one message", "16 bytes", "forbidden: two messages under one key let the key be recovered and tags be forged ({rfc8439-poly-key})", "{speed:poly1305}", "{constant_time:poly1305}", "{rfc8439}, {libsodium-onetimeauth}", "inside ChaCha20-Poly1305 and the secret boxes, under a key derived for each message ({rfc8439})", "a protocol fixes its own construction over raw Poly1305 and derives its key for each message; a key used for many messages takes `webcpp::hash`'s HMAC, and a program's own messages an AEAD"],
+                ["`single_use_key_authenticator`, `authenticate`, `verify`: The single-use key authenticator contract", "the contract every authenticator whose key is used once satisfies: `single_use_key_authenticator` checks its key and tag sizes, its tag type and its static `authenticate` and `verify`; `authenticate<A>` and `verify<A>` are their free forms", "the authenticator's", "the authenticator's", "none: a contract, not an algorithm; each key authenticates one message", "none: a contract, not an algorithm", "none: a contract, not an algorithm", "none: a contract, not an algorithm; Poly1305's is {rfc8439}", "none: a contract; Poly1305 is used inside ChaCha20-Poly1305 ({rfc8439})", "code is written once for every single-use key authenticator; a reusable key's MAC is `webcpp::hash`'s HMAC"]
+            ]
+        },
         "key_exchange": {
             "title": "webcpp::crypto::key_exchange",
             "columns": ["Construction", "What it does", "Keys", "Output", "Standards and sources", "Choose it when"],
@@ -1405,6 +1463,7 @@
         "kx_default": "libsodium's `crypto_kx` test, the client's and the server's session keys from each other's public key, on its default on every target, with the one line `/webcpp/crypto//kx-default`, which links libsodium.",
         "chacha20_poly1305_default": "RFC 8439's ChaCha20-Poly1305 example, sealed and opened on its default on every target, with the one line `/webcpp/crypto//chacha20_poly1305-default`, which links libsodium.",
         "chacha20_default": "RFC 8439's ChaCha20 example of section 2.4.2, encrypted and decrypted on its default on every target, with the one line `/webcpp/crypto//chacha20-default`, which links libsodium.",
+        "poly1305_default": "RFC 8439's Poly1305 example of section 2.5.2, authenticated and verified on its default on every target, with the one line `/webcpp/crypto//poly1305-default`, which links libsodium.",
         "chacha20_poly1305_original_default": "libsodium's case of the original ChaCha20-Poly1305, sealed and opened on its default on every target, with the one line `/webcpp/crypto//chacha20_poly1305_original-default`, which links libsodium.",
         "xchacha20_poly1305_default": "The XChaCha20-Poly1305 draft's example, sealed and opened on its default on every target, with the one line `/webcpp/crypto//xchacha20_poly1305-default`, which links libsodium.",
         "secretbox_xsalsa20poly1305_default": "NaCl's secret box, sealed and opened on its default on every target, with the one line `/webcpp/crypto//secretbox_xsalsa20poly1305-default`, which links libsodium.",
@@ -1474,6 +1533,12 @@
         "chacha20_default_not_linked": "ChaCha20's default is libsodium on every target: add the family's alias, `/webcpp/crypto//chacha20-default`, which links `/third_party//sodium`, or name another backend in the type, as `chacha20<backends::bearssl>`.",
         "chacha20_header_not_included": "Include the backend's header the message names, as `<webcpp/crypto/backends/bearssl.hpp>`, and add its library, as `/third_party//bearssl`.",
         "apply_keystream_not_a_stream_cipher": "Give `unauthenticated_encryption::apply_keystream` a stream cipher, `ciphers::chacha20`; an AEAD seals and opens through `secret_key_encryption::aead::seal` and `aead::open`.",
+        "poly1305_unknown_backend": "Name a backend of `webcpp::crypto::backends` that has Poly1305, as `backends::sodium`, or leave the backend out for the family's default: `poly1305<>`.",
+        "poly1305_on_bearssl": "Name a backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library: BearSSL's Poly1305 is inside its ChaCha20-Poly1305 alone, which derives the key itself.",
+        "poly1305_on_ctaes": "Name a backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library.",
+        "poly1305_default_not_linked": "Poly1305's default is libsodium on every target: add the family's alias, `/webcpp/crypto//poly1305-default`, which links `/third_party//sodium`.",
+        "authenticate_not_a_single_use_key_authenticator": "Give `single_use_key_authentication::authenticate` a single-use key authenticator, `authenticators::poly1305`; a key used for many messages is authenticated by `webcpp::hash`'s HMAC.",
+        "from_key_poly1305": "Poly1305 has no object and no `from_key`: call `authenticators::poly1305<>::authenticate(key, message)`, or `single_use_key_authentication::authenticate<authenticators::poly1305<>>(key, message)`, with a fresh key for each message.",
         "x25519_constructions_other_backend": "Name a backend that has X25519 as well, as libsodium, the default of crypto_kx, the boxes and the sealed box on every target: each takes an X25519 key pair of its own backend.",
         "box_not_a_family": "Name `families::box_xsalsa20poly1305` or `families::box_xchacha20poly1305`, or use `public_key_encryption::box` or `public_key_encryption::box_xchacha20poly1305`.",
         "aead_not_a_family": "Name one of the three ChaCha20-Poly1305 families; AES-GCM is `ciphers::gcm`, as in `aes256_gcm`, and a secret box `secret_key_encryption::basic_secretbox`, as in `secret_key_encryption::secretbox<>`.",

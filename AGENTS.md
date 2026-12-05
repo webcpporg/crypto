@@ -43,10 +43,10 @@ specific to crypto.
 
 ## Cautions
 
-- An algorithm type does every guard; a backend's header supplies only the ten traits of
+- An algorithm type does every guard; a backend's header supplies only the eleven traits of
   `detail/engines.hpp` (`block_state`, `block_engine`, `gcm_state`, `gcm_engine`, `aead_state`,
-  `aead_engine`, `secretbox_state`, `secretbox_engine`, `stream_state`, `stream_engine`), the two of `detail/p_curves.hpp` per
-  P-curve (`p_curve_state`, `p_curve_engine`) and, for the other curves, `public_key_encryption`
+  `aead_engine`, `secretbox_state`, `secretbox_engine`, `stream_state`, `stream_engine`,
+  `authenticator_engine`), the two of `detail/p_curves.hpp` per P-curve (`p_curve_state`, `p_curve_engine`) and, for the other curves, `public_key_encryption`
   and `key_exchange`, the functions of its own header.
 - A new public function that calls a backend holds `secure::timing_guard` as its first statement
   (`secure::timing_guard const timing_scope;`, webcpp::secure's,

@@ -31,6 +31,7 @@
 #include <sodium/core.h>  // through /third_party//sodium, as webcpp::hash's header does
 #include <sodium/crypto_aead_chacha20poly1305.h>
 #include <sodium/crypto_aead_xchacha20poly1305.h>
+#include <sodium/crypto_onetimeauth_poly1305.h>
 #include <sodium/crypto_secretbox.h>
 #include <sodium/crypto_secretbox_xchacha20poly1305.h>
 #include <sodium/crypto_stream_chacha20.h>
@@ -506,6 +507,41 @@ struct stream_engine<families::chacha20, backends::sodium> {
      * @param engine_state Any state.
      */
     static void reset(state& engine_state) noexcept { secure::erase_secret(engine_state.key); }
+};
+
+/**
+ * RFC 8439's Poly1305 on libsodium, `crypto_onetimeauth_poly1305`, one call per tag: libsodium
+ * reads the key from the caller's bytes and wipes its own state (design D14).
+ */
+template <>
+struct authenticator_engine<families::poly1305, backends::sodium> {
+    /**
+     * Writes the tag of `message_bytes` under `key_bytes`. An empty message, whose `data()` may be
+     * null, is passed as a pointer to a byte of the engine's own with length 0 (R24).
+     *
+     * @param key_bytes The one-time key, 32 bytes.
+     * @param message_bytes The message, of any length.
+     * @param tag_bytes The tag's 16 bytes, written.
+     * @return Nothing; `sodium_ready`'s error when libsodium cannot start (`backend_failure`; on
+     * Emscripten `entropy_unavailable` or `errc::not_supported`); `backend_failure` when it fails.
+     */
+    [[nodiscard]] static boost::system::result<void> authenticate(
+        std::span<std::uint8_t const, 32> key_bytes, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t, 16> tag_bytes) noexcept {
+        read_canary(WEBCPP_CRYPTO_DETAIL_SODIUM_CANARY);
+        auto const library_ready = sodium_ready();
+        if (!library_ready) {
+            return library_ready;
+        }
+        static constexpr unsigned char empty_byte = 0;
+        unsigned char const* const message =
+            message_bytes.empty() ? &empty_byte : message_bytes.data();
+        if (crypto_onetimeauth_poly1305(tag_bytes.data(), message, message_bytes.size(),
+                                        key_bytes.data()) != 0) {
+            return error::backend_failure;
+        }
+        return {};
+    }
 };
 
 /** libsodium's detached functions of a secret box family, which differ only by name. */

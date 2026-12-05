@@ -380,8 +380,9 @@ void accepted_executors() {
         echo_on(context, asio::make_strand(context), 2),
         echo_on(context, erased, 3),
         echo_on(context, tracked, 4),
-        echo_on(context, erased_over_strand, 5),
-        echo_on(context, nested, 6),
+        echo_on(context, erased_strand, 5),
+        echo_on(context, erased_over_strand, 6),
+        echo_on(context, nested, 7),
     };
     std::uint32_t expected = 1;
     for (auto const& seen : outcomes) {

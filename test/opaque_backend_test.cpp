@@ -35,11 +35,13 @@
 //
 // The synchronous calls on the form that completes by itself (generate, sign, agree) are refused
 // by name: message test `opaque_async_synchronous`. The refusals of the public types that an
-// opaque key cannot have (`from_secret`, `secret()`, PKCS#8, a key pair's raw form, and
-// `async_from_secret`) are task 3.2's message tests, on this backend.
+// opaque key cannot have, by the secret-key traits before any capability, are message tests on
+// this backend: `opaque_keys_kept` (`from_secret`, `secret()`, PKCS#8, a key pair's raw form) and
+// `opaque_async_from_secret`; their reasons are checked here too, at compile time.
 
 #include "backends/opaque.hpp"
 
+#include <webcpp/codecs.hpp>
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -47,10 +49,13 @@
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/p256/formats.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/curves/x25519/formats.hpp>
 #include <webcpp/crypto/detail/backend/asynchronous.hpp>
 #include <webcpp/crypto/detail/backend/ed25519.hpp>
 #include <webcpp/crypto/detail/backend/p256.hpp>
 #include <webcpp/crypto/detail/backend/x25519.hpp>
+#include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/secret_keys.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -214,6 +219,36 @@ static_assert(!backend::async_import_secret<async_engine, p256_async_keypair, ex
 // Outside the table (R6): supports_v knows the shipped backends alone.
 static_assert(!crypto::supports_v<p256_keypair, opaque>);
 static_assert(!crypto::supports_v<x25519_keypair, opaque_async>);
+
+// Its engines are marked as its header's own (D9), and its keys are kept (D3's amendment): the
+// secret-key traits refuse them, so the private formats of its key pairs are refused for that
+// reason, said before WebCrypto's on the form that completes by itself; the message is message
+// test `opaque_keys_kept`'s.
+static_assert(crypto::detail::specialized_engine_v<p256_engine<opaque>> &&
+              crypto::detail::specialized_engine_v<x25519_engine<opaque_async>>);
+static_assert(!crypto::detail::secret_keys_leave_v<p256_engine<opaque>, opaque> &&
+              !crypto::detail::secret_keys_enter_v<x25519_engine<opaque_async>, opaque_async>);
+
+/** Whether crypto refuses `Format` on `Keypair`, both ways, because its backend keeps its keys. */
+template <class Format, class Keypair>
+constexpr bool refused_as_kept() noexcept {
+    using declaration = webcpp::codecs::value_formats<Keypair>;
+    return crypto::detail::refusal_reason_v<Format, Keypair> ==
+               crypto::detail::refusal_reason::private_kept &&
+           declaration::template has_reason<Format, webcpp::codecs::direction::encode> &&
+           declaration::template has_reason<Format, webcpp::codecs::direction::decode> &&
+           !webcpp::codecs::encodable<Keypair, Format> &&
+           !webcpp::codecs::decodable<Keypair, Format>;
+}
+
+/** The private formats of `Keypair`, each refused because its backend keeps its keys. */
+template <class Keypair>
+constexpr bool private_formats_kept =
+    refused_as_kept<crypto::formats::raw_t<>, Keypair>() &&
+    refused_as_kept<crypto::formats::pkcs8_t, Keypair>() &&
+    refused_as_kept<crypto::formats::pem_t<crypto::formats::pkcs8_t>, Keypair>();
+static_assert(private_formats_kept<p256_keypair> && private_formats_kept<p256_async_keypair>);
+static_assert(private_formats_kept<x25519_keypair> && private_formats_kept<x25519_async_keypair>);
 
 // The Ed25519 stand-in draws its own key, and imports too: generate() takes the engine's branch.
 using ed25519_drawing_engine =

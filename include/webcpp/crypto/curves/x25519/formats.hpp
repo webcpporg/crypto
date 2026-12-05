@@ -35,6 +35,7 @@
 #include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/rfc8410.hpp>
+#include <webcpp/crypto/detail/secret_keys.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/secure/secret.hpp>
@@ -76,13 +77,38 @@ inline constexpr std::size_t x25519_spki_size = x25519_spki_prefix.size() + 32;
 inline constexpr std::size_t x25519_pkcs8_size = x25519_pkcs8_prefix.size() + 32;
 
 /**
- * Whether a key pair of `Backend` has X25519's private formats: its secret is in the program, on
- * every backend but one whose key pairs live in WebCrypto (design D7).
+ * Whether a key pair of `Backend` lets its secret key leave and enter its backend, as its private
+ * formats do: the backend's secret-key traits, for an engine its header specialises (design D3's
+ * amendment).
  *
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool x25519_private_formats_v = !asynchronous_backend_v<Backend>;
+inline constexpr bool x25519_secret_passes_v =
+    secret_keys_leave_v<x25519_engine<families::x25519, Backend>, Backend> &&
+    secret_keys_enter_v<x25519_engine<families::x25519, Backend>, Backend>;
+
+/**
+ * Whether a key pair of `Backend` has X25519's private formats: its secret is in the program, on
+ * every backend but one that keeps its keys (design D3's amendment) or whose key pairs live in
+ * WebCrypto (design D7).
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool x25519_private_formats_v =
+    x25519_secret_passes_v<Backend> && !asynchronous_backend_v<Backend>;
+
+/**
+ * Why a key pair of `Backend` has no private formats: its backend keeps its keys, which is said
+ * first, or its secret lives in WebCrypto.
+ *
+ * @tparam Backend The key pair's backend, one without X25519's private formats.
+ */
+template <class Backend>
+inline constexpr refusal_reason x25519_private_refusal_v =
+    x25519_secret_passes_v<Backend> ? refusal_reason::private_on_asynchronous
+                                    : refusal_reason::private_kept;
 
 /** An X25519 public key has `raw`, `spki` and `pem(spki)`. */
 template <>
@@ -105,37 +131,40 @@ struct formats_of<curves::x25519::basic_keypair<Backend>> {
 };
 
 /**
- * A key pair whose secret lives in WebCrypto has no `raw` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `raw`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!x25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::raw_t<>, curves::x25519::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        x25519_private_refusal_v<Backend>;
 
 /**
- * A key pair whose secret lives in WebCrypto has no `pkcs8` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pkcs8`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!x25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pkcs8_t, curves::x25519::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        x25519_private_refusal_v<Backend>;
 
 /**
- * A key pair whose secret lives in WebCrypto has no `pem(pkcs8)` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pem(pkcs8)`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!x25519_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pem_t<formats::pkcs8_t>, curves::x25519::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        x25519_private_refusal_v<Backend>;
 
 }  // namespace webcpp::crypto::detail
 

@@ -34,6 +34,20 @@ template <class Engine>
 inline constexpr bool specialized_engine_v = false;
 
 /**
+ * Whether a public member may call `Engine` for a capability that the engine has when `Has` (its
+ * concept, design D9): always for an engine no backend's header specialises, the family's primary,
+ * whose generated refusal speaks first, or a test's unmarked stand-in, taken at its word; for a
+ * specialised one, when it has the capability. A member asserts the concept itself, so that the
+ * compiler names the operation an engine lacks, and reads this to call the engine only where the
+ * assertion holds, so that its message is the build's one.
+ *
+ * @tparam Engine An engine type.
+ * @tparam Has Whether it meets the capability's concept.
+ */
+template <class Engine, bool Has>
+inline constexpr bool capability_usable_v = !specialized_engine_v<Engine> || Has;
+
+/**
  * What a backend's header specialises, per algorithm: a state, which an object stores and
  * which never refuses, and an engine, used only inside the algorithm's member functions. The
  * family's header defines both primaries: an empty state, and an engine whose body is the

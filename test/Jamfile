@@ -32,6 +32,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/ciphers/aes.hpp crypto/ciphers/gcm.hpp crypto/random_device.hpp
   crypto/detail/bytes.hpp
   crypto/detail/engines.hpp crypto/detail/entropy.hpp crypto/detail/limits.hpp
+  crypto/detail/secret_keys.hpp
   crypto/detail/backend/common.hpp crypto/detail/backend/symmetric.hpp
   crypto/detail/backend/boxes.hpp crypto/detail/backend/keys.hpp
   crypto/detail/backend/ed25519.hpp crypto/detail/backend/x25519.hpp

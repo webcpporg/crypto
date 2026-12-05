@@ -35,6 +35,7 @@
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/format_members.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
+#include <webcpp/crypto/detail/secret_keys.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -161,8 +162,16 @@ template <class Backend, class Policy, class Input>
     Input const& signing_input,
     std::span<std::uint8_t const, curves::p256::public_key_size> point_bytes) noexcept {
     check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
-    if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
-        using engine = p_curve_engine<families::p256, Backend>;
+    using engine = p_curve_engine<families::p256, Backend>;
+    // The capability, for an engine the backend's header specialises (design D9).
+    if constexpr (specialized_engine_v<engine>) {
+        static_assert(backend::p256_ecdsa_verifying<engine>,
+                      "webcpp::crypto: this backend has P-256 but not p256_ecdsa_verifying: it "
+                      "verifies no digest, so neither verify of a message, which hashes first, nor "
+                      "of crypto::signing_schemes::prehashed is available on it.");
+    }
+    if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend> &&
+                  capability_usable_v<engine, backend::p256_ecdsa_verifying<engine>>) {
         if (!p256_policy_admits<Policy>(signature_bytes)) {
             return error::invalid_signature;
         }
@@ -177,7 +186,7 @@ template <class Backend, class Policy, class Input>
         }
         return {};
     } else {
-        // Never compiled into a program: check_input stopped the build.
+        // Never compiled into a program: check_input or the assertion above stopped the build.
         return error::invalid_signature;
     }
 }
@@ -240,23 +249,34 @@ public:
     [[nodiscard]] static boost::system::result<basic_public_key> from_bytes(
         std::span<std::uint8_t const> encoded_point) noexcept {
         secure::timing_guard const timing_scope;
-        if (encoded_point.size() == 1 + coordinate_size) {
-            if (encoded_point[0] != 0x02 && encoded_point[0] != 0x03) {
-                return error::invalid_public_key;
-            }
-            std::array<std::uint8_t, public_key_size> point_bytes{0x04};
-            auto const x_coordinate = encoded_point.subspan(1).template first<coordinate_size>();
-            std::ranges::copy(x_coordinate, point_bytes.begin() + 1);
-            if (!engine::decompress(encoded_point[0], x_coordinate,
-                                    std::span(point_bytes).template last<coordinate_size>())) {
-                return error::invalid_public_key;
-            }
-            return checked(point_bytes);
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(detail::backend::p256_point<engine>,
+                          "webcpp::crypto: this backend has P-256 but not p256_point: a public "
+                          "key's point cannot be checked, and from_bytes is not available on it.");
         }
-        if (encoded_point.size() != public_key_size || encoded_point[0] != 0x04) {
+        if constexpr (!detail::capability_usable_v<engine, detail::backend::p256_point<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
             return error::invalid_public_key;
+        } else {
+            if (encoded_point.size() == 1 + coordinate_size) {
+                if (encoded_point[0] != 0x02 && encoded_point[0] != 0x03) {
+                    return error::invalid_public_key;
+                }
+                std::array<std::uint8_t, public_key_size> point_bytes{0x04};
+                auto const x_coordinate =
+                    encoded_point.subspan(1).template first<coordinate_size>();
+                std::ranges::copy(x_coordinate, point_bytes.begin() + 1);
+                if (!engine::decompress(encoded_point[0], x_coordinate,
+                                        std::span(point_bytes).template last<coordinate_size>())) {
+                    return error::invalid_public_key;
+                }
+                return checked(point_bytes);
+            }
+            if (encoded_point.size() != public_key_size || encoded_point[0] != 0x04) {
+                return error::invalid_public_key;
+            }
+            return checked(encoded_point.template first<public_key_size>());
         }
-        return checked(encoded_point.template first<public_key_size>());
     }
 
     /**
@@ -495,12 +515,23 @@ private:
     // it: the work of `from_bytes` and `from_coordinates`, which hold their own guards.
     [[nodiscard]] static boost::system::result<basic_public_key> checked(
         std::span<std::uint8_t const, public_key_size> point_bytes) noexcept {
-        if (!engine::valid_point(point_bytes)) {
-            return error::invalid_public_key;
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(
+                detail::backend::p256_point<engine>,
+                "webcpp::crypto: this backend has P-256 but not p256_point: a public key's point "
+                "cannot be checked, and from_coordinates is not available on it.");
         }
-        basic_public_key made_key;
-        std::ranges::copy(point_bytes, made_key.point_.begin());
-        return made_key;
+        if constexpr (!detail::capability_usable_v<engine, detail::backend::p256_point<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::invalid_public_key;
+        } else {
+            if (!engine::valid_point(point_bytes)) {
+                return error::invalid_public_key;
+            }
+            basic_public_key made_key;
+            std::ranges::copy(point_bytes, made_key.point_.begin());
+            return made_key;
+        }
     }
 
     std::array<std::uint8_t, public_key_size> point_{};
@@ -555,20 +586,38 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            if (secret_scalar.size() != secret_key_size) {
-                return error::invalid_key_size;
+            // The trait first, then the capability (design D3's amendment, D9).
+            static_assert(detail::secret_keys_enter_v<engine, Backend>,
+                          "webcpp::crypto: this backend keeps its keys: no secret key enters it "
+                          "(imports_secret_keys_v is false), so P-256's from_secret, which needs "
+                          "p256_import, is not available on it; make a key with generate.");
+            if constexpr (detail::specialized_engine_v<engine> &&
+                          detail::secret_keys_enter_v<engine, Backend>) {
+                static_assert(detail::backend::p256_import<engine>,
+                              "webcpp::crypto: this backend has P-256 but not p256_import: "
+                              "from_secret is not available on it; make a key with generate.");
             }
-            auto const scalar_bytes = secret_scalar.template first<secret_key_size>();
-            if (!detail::p_curve_scalar_valid(scalar_bytes, traits::order)) {
-                return error::invalid_secret_key;
+            if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
+                          !detail::capability_usable_v<engine,
+                                                       detail::backend::p256_import<engine>>) {
+                // Never compiled into a program: an assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                if (secret_scalar.size() != secret_key_size) {
+                    return error::invalid_key_size;
+                }
+                auto const scalar_bytes = secret_scalar.template first<secret_key_size>();
+                if (!detail::p_curve_scalar_valid(scalar_bytes, traits::order)) {
+                    return error::invalid_secret_key;
+                }
+                basic_keypair made_pair;
+                auto const engine_keyed = engine::import_secret(made_pair.state_, scalar_bytes);
+                if (!engine_keyed) {
+                    return engine_keyed.error();
+                }
+                made_pair.keyed_ = true;
+                return made_pair;
             }
-            basic_keypair made_pair;
-            auto const engine_keyed = engine::import_secret(made_pair.state_, scalar_bytes);
-            if (!engine_keyed) {
-                return engine_keyed.error();
-            }
-            made_pair.keyed_ = true;
-            return made_pair;
         }
     }
 
@@ -678,16 +727,26 @@ public:
      * @return The public key; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<basic_public_key<Backend>> public_key() const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(detail::backend::p256_public<engine>,
+                          "webcpp::crypto: this backend has P-256 but not p256_public: a key "
+                          "pair's public_key() is not available on it.");
         }
-        auto made_key = detail::p_curve_access::blank<basic_public_key<Backend>>();
-        auto const engine_done =
-            engine::public_key(state_, detail::p_curve_access::point(made_key));
-        if (!engine_done) {
-            return engine_done.error();
+        if constexpr (!detail::capability_usable_v<engine, detail::backend::p256_public<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            auto made_key = detail::p_curve_access::blank<basic_public_key<Backend>>();
+            auto const engine_done =
+                engine::public_key(state_, detail::p_curve_access::point(made_key));
+            if (!engine_done) {
+                return engine_done.error();
+            }
+            return made_key;
         }
-        return made_key;
     }
 
     /**
@@ -697,15 +756,32 @@ public:
      * @return 32 secret bytes, big-endian; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<secure::secret<secret_key_size>> secret() const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
+        // The trait first, then the capability (design D3's amendment, D9).
+        static_assert(detail::secret_keys_leave_v<engine, Backend>,
+                      "webcpp::crypto: this backend keeps its keys: no secret key leaves it "
+                      "(exports_secret_keys_v is false), so P-256's secret(), which needs "
+                      "p256_export, is not available on it.");
+        if constexpr (detail::specialized_engine_v<engine> &&
+                      detail::secret_keys_leave_v<engine, Backend>) {
+            static_assert(detail::backend::p256_export<engine>,
+                          "webcpp::crypto: this backend has P-256 but not p256_export: secret() is "
+                          "not available on it.");
         }
-        secure::secret<secret_key_size> scalar_bytes;
-        auto const engine_done = engine::export_secret(state_, scalar_bytes.writable());
-        if (!engine_done) {
-            return engine_done.error();
+        if constexpr (!detail::secret_keys_leave_v<engine, Backend> ||
+                      !detail::capability_usable_v<engine, detail::backend::p256_export<engine>>) {
+            // Never compiled into a program: an assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            secure::secret<secret_key_size> scalar_bytes;
+            auto const engine_done = engine::export_secret(state_, scalar_bytes.writable());
+            if (!engine_done) {
+                return engine_done.error();
+            }
+            return scalar_bytes;
         }
-        return scalar_bytes;
     }
 
     /**
@@ -880,6 +956,12 @@ private:
             made_pair.keyed_ = true;
             return made_pair;
         } else {
+            // A backend that neither draws its keys nor imports them has no way to make one.
+            static_assert(
+                detail::secret_keys_enter_v<engine, Backend> &&
+                    (!detail::specialized_engine_v<engine> || detail::backend::p256_import<engine>),
+                "webcpp::crypto: this backend has P-256 but neither p256_generate nor p256_import: "
+                "generate has no way to make a key on it.");
             secure::secret<secret_key_size> scalar_bytes;
             random_device random_source;  // lint-world: the scalar
             do {
@@ -889,23 +971,40 @@ private:
                     return error::entropy_unavailable;
                 }
             } while (!detail::p_curve_scalar_valid(scalar_bytes.bytes(), traits::order));
-            return from_secret(scalar_bytes.bytes());
+            if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
+                          !detail::capability_usable_v<engine,
+                                                       detail::backend::p256_import<engine>>) {
+                // Never compiled into a program: the assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                return from_secret(scalar_bytes.bytes());
+            }
         }
     }
 
     // The work of agree, which holds the guard, and of a backend's asynchronous agreement.
     [[nodiscard]] boost::system::result<secure::secret<coordinate_size>> agreed(
         basic_public_key<Backend> const& peer_key) const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(detail::backend::p256_ecdh<engine>,
+                          "webcpp::crypto: this backend has P-256 but not p256_ecdh: agree is not "
+                          "available on it.");
         }
-        secure::secret<coordinate_size> shared_bytes;
-        auto const derive_result = engine::ecdh_x(state_, detail::p_curve_access::point(peer_key),
-                                                  shared_bytes.writable());
-        if (!derive_result) {
-            return derive_result.error();
+        if constexpr (!detail::capability_usable_v<engine, detail::backend::p256_ecdh<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            secure::secret<coordinate_size> shared_bytes;
+            auto const derive_result = engine::ecdh_x(
+                state_, detail::p_curve_access::point(peer_key), shared_bytes.writable());
+            if (!derive_result) {
+                return derive_result.error();
+            }
+            return shared_bytes;
         }
-        return shared_bytes;
     }
 
     // The work of sign, which holds the guard: RFC 6979's signature of a digest, made low S in
@@ -914,26 +1013,38 @@ private:
     // the engine made it.
     [[nodiscard]] boost::system::result<ecdsa_signature> signed_digest(
         std::span<std::uint8_t const, digest_size> digest_bytes) const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(detail::backend::p256_ecdsa_signing<engine>,
+                          "webcpp::crypto: this backend has P-256 but not p256_ecdsa_signing: it "
+                          "signs no digest, so neither sign of a message, which hashes first, nor "
+                          "of crypto::signing_schemes::prehashed is available on it.");
         }
-        std::array<std::uint8_t, signature_size> signature_bytes{};
-        auto const sign_result = engine::sign(state_, digest_bytes, signature_bytes);
-        if (!sign_result) {
-            return sign_result.error();
+        if constexpr (!detail::capability_usable_v<engine,
+                                                   detail::backend::p256_ecdsa_signing<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            std::array<std::uint8_t, signature_size> signature_bytes{};
+            auto const sign_result = engine::sign(state_, digest_bytes, signature_bytes);
+            if (!sign_result) {
+                return sign_result.error();
+            }
+            auto const s_value = std::span<std::uint8_t const, signature_size>(signature_bytes)
+                                     .template last<coordinate_size>();
+            std::array<std::uint8_t, coordinate_size> negated_s{};
+            detail::p_curve_negate_scalar<families::p256>(s_value, negated_s);
+            unsigned const high_mask = detail::p_curve_high_s_mask<families::p256>(s_value);
+            for (std::size_t byte_index = 0; byte_index < coordinate_size; ++byte_index) {
+                auto& s_byte = signature_bytes[coordinate_size + byte_index];
+                unsigned const kept_byte = s_byte;
+                s_byte = static_cast<std::uint8_t>(
+                    kept_byte ^ (high_mask & (kept_byte ^ unsigned{negated_s[byte_index]})));
+            }
+            return detail::signature_access::of<ecdsa_signature>(signature_bytes);
         }
-        auto const s_value = std::span<std::uint8_t const, signature_size>(signature_bytes)
-                                 .template last<coordinate_size>();
-        std::array<std::uint8_t, coordinate_size> negated_s{};
-        detail::p_curve_negate_scalar<families::p256>(s_value, negated_s);
-        unsigned const high_mask = detail::p_curve_high_s_mask<families::p256>(s_value);
-        for (std::size_t byte_index = 0; byte_index < coordinate_size; ++byte_index) {
-            auto& s_byte = signature_bytes[coordinate_size + byte_index];
-            unsigned const kept_byte = s_byte;
-            s_byte = static_cast<std::uint8_t>(
-                kept_byte ^ (high_mask & (kept_byte ^ unsigned{negated_s[byte_index]})));
-        }
-        return detail::signature_access::of<ecdsa_signature>(signature_bytes);
     }
 
     state_type state_{};

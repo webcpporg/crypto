@@ -37,9 +37,12 @@
 #include <webcpp/codecs.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/backend/p256.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
+#include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
+#include <webcpp/crypto/detail/secret_keys.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
@@ -117,13 +120,38 @@ static_assert(p256_spki_size == 91 && p256_spki_compressed_size == 59 && p256_pk
 inline constexpr std::size_t p256_der_size = p_curve_traits<families::p256>::max_der_size;
 
 /**
- * Whether a key pair of `Backend` has P-256's private formats: its secret is in the program, on
- * every backend but one whose key pairs live in WebCrypto (design D7).
+ * Whether a key pair of `Backend` lets its secret key leave and enter its backend, as its private
+ * formats do: the backend's secret-key traits, for an engine its header specialises (design D3's
+ * amendment).
  *
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool p256_private_formats_v = !asynchronous_backend_v<Backend>;
+inline constexpr bool p256_secret_passes_v =
+    secret_keys_leave_v<p_curve_engine<families::p256, Backend>, Backend> &&
+    secret_keys_enter_v<p_curve_engine<families::p256, Backend>, Backend>;
+
+/**
+ * Whether a key pair of `Backend` has P-256's private formats: its secret is in the program, on
+ * every backend but one that keeps its keys (design D3's amendment) or whose key pairs live in
+ * WebCrypto (design D7).
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool p256_private_formats_v =
+    p256_secret_passes_v<Backend> && !asynchronous_backend_v<Backend>;
+
+/**
+ * Why a key pair of `Backend` has no private formats: its backend keeps its keys, which is said
+ * first, or its secret lives in WebCrypto.
+ *
+ * @tparam Backend The key pair's backend, one without P-256's private formats.
+ */
+template <class Backend>
+inline constexpr refusal_reason p256_private_refusal_v =
+    p256_secret_passes_v<Backend> ? refusal_reason::private_on_asynchronous
+                                  : refusal_reason::private_kept;
 
 /**
  * The point form a P-256 value codec of `raw` or `spki` writes and reads: the default and
@@ -222,37 +250,40 @@ struct formats_of<curves::p256::ecdsa_signature> {
 };
 
 /**
- * A key pair whose secret lives in WebCrypto has no `raw` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `raw`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!p256_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::raw_t<>, curves::p256::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        p256_private_refusal_v<Backend>;
 
 /**
- * A key pair whose secret lives in WebCrypto has no `pkcs8` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pkcs8`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!p256_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pkcs8_t, curves::p256::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        p256_private_refusal_v<Backend>;
 
 /**
- * A key pair whose secret lives in WebCrypto has no `pem(pkcs8)` (design D7).
+ * A key pair whose backend keeps its keys, or whose secret lives in WebCrypto, has no `pem(pkcs8)`
+ * (design D3's amendment, D7).
  *
- * @tparam Backend The key pair's backend, one whose key pairs live in WebCrypto.
+ * @tparam Backend The key pair's backend, one without private formats.
  */
 template <class Backend>
     requires(!p256_private_formats_v<Backend>)
 inline constexpr refusal_reason
     refusal_reason_v<formats::pem_t<formats::pkcs8_t>, curves::p256::basic_keypair<Backend>> =
-        refusal_reason::private_on_asynchronous;
+        p256_private_refusal_v<Backend>;
 
 }  // namespace webcpp::crypto::detail
 
@@ -737,23 +768,35 @@ struct value_codec<crypto::formats::der_t, crypto::curves::p256::ecdsa_signature
         std::span<std::uint8_t> output_bytes) noexcept {
         secure::timing_guard const timing_scope;
         using engine = crypto::detail::p_curve_engine<crypto::families::p256, Backend>;
-        std::span<std::uint8_t const, crypto::curves::p256::signature_size> const signature_bytes(
-            signature.bytes());
-        // The value's fault before the size's, as codecs orders an encode's faults.
-        if (!crypto::detail::p_curve_signature_in_range<crypto::families::p256>(signature_bytes)) {
-            return crypto::error::invalid_signature;
+        if constexpr (crypto::detail::specialized_engine_v<engine>) {
+            static_assert(crypto::detail::backend::ecdsa_der<engine>,
+                          "webcpp::crypto: this backend has P-256 but not ecdsa_der: a signature's "
+                          "formats::der is not available on it.");
         }
-        std::size_t const der_size = crypto::detail::p256_der_size_of(signature_bytes);
-        if (output_bytes.size() < der_size) {
-            return error::output_too_small;
+        if constexpr (!crypto::detail::capability_usable_v<
+                          engine, crypto::detail::backend::ecdsa_der<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return crypto::error::backend_failure;
+        } else {
+            std::span<std::uint8_t const, crypto::curves::p256::signature_size> const
+                signature_bytes(signature.bytes());
+            // The value's fault before the size's, as codecs orders an encode's faults.
+            if (!crypto::detail::p_curve_signature_in_range<crypto::families::p256>(
+                    signature_bytes)) {
+                return crypto::error::invalid_signature;
+            }
+            std::size_t const der_size = crypto::detail::p256_der_size_of(signature_bytes);
+            if (output_bytes.size() < der_size) {
+                return error::output_too_small;
+            }
+            std::array<std::uint8_t, max_encoded_size> der_bytes{};
+            if (engine::to_der(signature_bytes, der_bytes) != der_size) {
+                return crypto::error::backend_failure;  // strict DER has one size: never reached
+            }
+            std::ranges::copy(std::span<std::uint8_t const>(der_bytes).first(der_size),
+                              output_bytes.begin());
+            return der_size;
         }
-        std::array<std::uint8_t, max_encoded_size> der_bytes{};
-        if (engine::to_der(signature_bytes, der_bytes) != der_size) {
-            return crypto::error::backend_failure;  // strict DER has one size: never reached
-        }
-        std::ranges::copy(std::span<std::uint8_t const>(der_bytes).first(der_size),
-                          output_bytes.begin());
-        return der_size;
     }
 
     /**
@@ -771,16 +814,28 @@ struct value_codec<crypto::formats::der_t, crypto::curves::p256::ecdsa_signature
         std::span<std::uint8_t const> input_bytes) noexcept {
         secure::timing_guard const timing_scope;
         using engine = crypto::detail::p_curve_engine<crypto::families::p256, Backend>;
-        if (input_bytes.empty() || input_bytes.size() > max_decode_input_size) {
-            return crypto::error::invalid_signature;
+        if constexpr (crypto::detail::specialized_engine_v<engine>) {
+            static_assert(crypto::detail::backend::ecdsa_der<engine>,
+                          "webcpp::crypto: this backend has P-256 but not ecdsa_der: a signature's "
+                          "formats::der is not available on it.");
         }
-        std::array<std::uint8_t, crypto::curves::p256::signature_size> signature_bytes{};
-        if (!engine::from_der(input_bytes, signature_bytes) ||
-            !crypto::detail::p_curve_signature_in_range<crypto::families::p256>(signature_bytes)) {
+        if constexpr (!crypto::detail::capability_usable_v<
+                          engine, crypto::detail::backend::ecdsa_der<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
             return crypto::error::invalid_signature;
+        } else {
+            if (input_bytes.empty() || input_bytes.size() > max_decode_input_size) {
+                return crypto::error::invalid_signature;
+            }
+            std::array<std::uint8_t, crypto::curves::p256::signature_size> signature_bytes{};
+            if (!engine::from_der(input_bytes, signature_bytes) ||
+                !crypto::detail::p_curve_signature_in_range<crypto::families::p256>(
+                    signature_bytes)) {
+                return crypto::error::invalid_signature;
+            }
+            return crypto::detail::signature_access::of<crypto::curves::p256::ecdsa_signature>(
+                signature_bytes);
         }
-        return crypto::detail::signature_access::of<crypto::curves::p256::ecdsa_signature>(
-            signature_bytes);
     }
 };
 

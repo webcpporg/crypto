@@ -32,6 +32,7 @@
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/backend/p256.hpp>
 #include <webcpp/crypto/detail/backend/x25519.hpp>
+#include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/random_device.hpp>
@@ -373,6 +374,31 @@ struct x25519_engine<families::x25519, test::opaque_backend::opaque>
 template <>
 struct x25519_engine<families::x25519, test::opaque_backend::opaque_async>
     : test::opaque_backend::x25519_engine<test::opaque_backend::opaque_async> {};
+
+/**
+ * The engines are this header's own, as a shipped backend's are (design D9): a public member
+ * refuses, by its message, what they do not implement, and the secret-key traits, false for a
+ * backend outside the table, refuse `from_secret` and `secret()` first.
+ */
+template <>
+inline constexpr bool
+    specialized_engine_v<p_curve_engine<families::p256, test::opaque_backend::opaque>> = true;
+
+/** As the synchronous form's. */
+template <>
+inline constexpr bool
+    specialized_engine_v<p_curve_engine<families::p256, test::opaque_backend::opaque_async>> = true;
+
+/** As P-256's. */
+template <>
+inline constexpr bool
+    specialized_engine_v<x25519_engine<families::x25519, test::opaque_backend::opaque>> = true;
+
+/** As P-256's. */
+template <>
+inline constexpr bool
+    specialized_engine_v<x25519_engine<families::x25519, test::opaque_backend::opaque_async>> =
+        true;
 
 /** The second form completes by itself. */
 template <>

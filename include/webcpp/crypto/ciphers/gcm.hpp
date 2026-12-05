@@ -22,6 +22,7 @@
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/limits.hpp>
@@ -105,6 +106,27 @@ struct gcm_engine {
     static void reset(Arguments&&... /*arguments*/) noexcept {}
 };
 
+/**
+ * Whether GCM's engine on a backend has its capability (design D9): true for the family's primary
+ * engine, whose generated refusal speaks, and for a test's unmarked stand-in, taken at its word;
+ * for an engine a backend's header specialises (`specialized_engine_v`), the capability, asserted
+ * by a message that names it. Each public member that calls the engine asks it first.
+ *
+ * @tparam Engine GCM's engine on the backend, for one key size.
+ * @return Whether the member may call the engine.
+ */
+template <class Engine>
+constexpr bool gcm_capability_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(backend::gcm<Engine>,
+                      "webcpp::crypto: this backend has AES-GCM but not its capability, gcm: the "
+                      "cipher is not available on it.");
+        return backend::gcm<Engine>;
+    }
+}
+
 }  // namespace webcpp::crypto::detail
 
 namespace webcpp::crypto::ciphers {
@@ -170,23 +192,28 @@ public:
     [[nodiscard]] static boost::system::result<gcm> from_key(
         std::span<std::uint8_t const> key_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(!detail::asynchronous_backend_v<backend>,
-                      "webcpp::crypto: from_key on this backend completes asynchronously: call "
-                      "async_from_key.");
-        if constexpr (detail::asynchronous_backend_v<backend>) {
-            // Never compiled into a program: the assertion above stopped the build.
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            if (key_bytes.size() != key_size) {
-                return error::invalid_key_size;
+            static_assert(!detail::asynchronous_backend_v<backend>,
+                          "webcpp::crypto: from_key on this backend completes asynchronously: call "
+                          "async_from_key.");
+            if constexpr (detail::asynchronous_backend_v<backend>) {
+                // Never compiled into a program: the assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                if (key_bytes.size() != key_size) {
+                    return error::invalid_key_size;
+                }
+                gcm made_object;
+                auto const key_result = engine::init(made_object.state_, key_bytes);
+                if (!key_result) {
+                    return key_result.error();
+                }
+                made_object.keyed_ = true;
+                return made_object;
             }
-            gcm made_object;
-            auto const key_result = engine::init(made_object.state_, key_bytes);
-            if (!key_result) {
-                return key_result.error();
-            }
-            made_object.keyed_ = true;
-            return made_object;
         }
     }
 
@@ -281,31 +308,37 @@ public:
         std::span<std::uint8_t const> associated_data_bytes,
         std::span<std::uint8_t> data_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(
-            !detail::asynchronous_backend_v<backend>,
-            "webcpp::crypto: seal on this backend completes asynchronously: call async_seal.");
-        if constexpr (detail::asynchronous_backend_v<backend>) {
-            // Never compiled into a program: the assertion above stopped the build.
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            auto const guard_result =
-                guard_message(nonce_bytes, associated_data_bytes, data_bytes.size(), tag_size);
-            if (!guard_result) {
-                return guard_result.error();
+            static_assert(
+                !detail::asynchronous_backend_v<backend>,
+                "webcpp::crypto: seal on this backend completes asynchronously: call async_seal.");
+            if constexpr (detail::asynchronous_backend_v<backend>) {
+                // Never compiled into a program: the assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                auto const guard_result =
+                    guard_message(nonce_bytes, associated_data_bytes, data_bytes.size(), tag_size);
+                if (!guard_result) {
+                    return guard_result.error();
+                }
+                auto const start_result =
+                    engine::start(state_, true, nonce_bytes, associated_data_bytes);
+                auto const run_result =
+                    start_result ? engine::run(state_, data_bytes) : start_result;
+                result_type tag_bytes{};
+                auto const tag_result = run_result ? engine::tag(state_, tag_bytes) : run_result;
+                if (!tag_result) {
+                    // A message without a tag is not to be sent: data is zeroed, and nothing of the
+                    // failed message stays in the context, as after an incremental one.
+                    secure::erase_secret(data_bytes);
+                    engine::abandon(state_);
+                    return tag_result.error();
+                }
+                return tag_bytes;
             }
-            auto const start_result =
-                engine::start(state_, true, nonce_bytes, associated_data_bytes);
-            auto const run_result = start_result ? engine::run(state_, data_bytes) : start_result;
-            result_type tag_bytes{};
-            auto const tag_result = run_result ? engine::tag(state_, tag_bytes) : run_result;
-            if (!tag_result) {
-                // A message without a tag is not to be sent: data is zeroed, and nothing of the
-                // failed message stays in the context, as after an incremental one.
-                secure::erase_secret(data_bytes);
-                engine::abandon(state_);
-                return tag_result.error();
-            }
-            return tag_bytes;
         }
     }
 
@@ -358,32 +391,38 @@ public:
         std::span<std::uint8_t const> associated_data_bytes, std::span<std::uint8_t> data_bytes,
         std::span<std::uint8_t const> tag_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(
-            !detail::asynchronous_backend_v<backend>,
-            "webcpp::crypto: open on this backend completes asynchronously: call async_open.");
-        if constexpr (detail::asynchronous_backend_v<backend>) {
-            // Never compiled into a program: the assertion above stopped the build.
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            auto const guard_result = guard_message(nonce_bytes, associated_data_bytes,
-                                                    data_bytes.size(), tag_bytes.size());
-            if (!guard_result) {
-                return guard_result.error();
+            static_assert(
+                !detail::asynchronous_backend_v<backend>,
+                "webcpp::crypto: open on this backend completes asynchronously: call async_open.");
+            if constexpr (detail::asynchronous_backend_v<backend>) {
+                // Never compiled into a program: the assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                auto const guard_result = guard_message(nonce_bytes, associated_data_bytes,
+                                                        data_bytes.size(), tag_bytes.size());
+                if (!guard_result) {
+                    return guard_result.error();
+                }
+                // The tag may lie in data, which decryption overwrites: a copy is checked.
+                std::array<std::uint8_t, tag_size> expected_tag{};
+                std::ranges::copy(tag_bytes, expected_tag.begin());
+                auto const start_result =
+                    engine::start(state_, false, nonce_bytes, associated_data_bytes);
+                auto const open_result =
+                    start_result ? engine::run(state_, data_bytes) : start_result;
+                auto const tag_check_result =
+                    open_result ? engine::check(state_, expected_tag) : open_result;
+                if (!tag_check_result) {
+                    secure::erase_secret(data_bytes);
+                    engine::abandon(state_);
+                    return tag_check_result.error();
+                }
+                return {};
             }
-            // The tag may lie in data, which decryption overwrites: a copy is checked.
-            std::array<std::uint8_t, tag_size> expected_tag{};
-            std::ranges::copy(tag_bytes, expected_tag.begin());
-            auto const start_result =
-                engine::start(state_, false, nonce_bytes, associated_data_bytes);
-            auto const open_result = start_result ? engine::run(state_, data_bytes) : start_result;
-            auto const tag_check_result =
-                open_result ? engine::check(state_, expected_tag) : open_result;
-            if (!tag_check_result) {
-                secure::erase_secret(data_bytes);
-                engine::abandon(state_);
-                return tag_check_result.error();
-            }
-            return {};
         }
     }
 
@@ -433,25 +472,32 @@ public:
         std::span<std::uint8_t const> nonce_bytes,
         std::span<std::uint8_t const> associated_data_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            if (phase_ != phase::none) {
+                abandon();
+                return error::invalid_state;
+            }
+            auto const guard_result =
+                guard_message(nonce_bytes, associated_data_bytes, 0, tag_size);
+            if (!guard_result) {
+                return guard_result.error();
+            }
+            auto const start_result =
+                engine::start(state_, true, nonce_bytes, associated_data_bytes);
+            if (!start_result) {
+                engine::abandon(state_);
+                return start_result.error();
+            }
+            phase_ = phase::sealing;
+            message_bytes_ = 0;
+            return {};
         }
-        if (phase_ != phase::none) {
-            abandon();
-            return error::invalid_state;
-        }
-        auto const guard_result = guard_message(nonce_bytes, associated_data_bytes, 0, tag_size);
-        if (!guard_result) {
-            return guard_result.error();
-        }
-        auto const start_result = engine::start(state_, true, nonce_bytes, associated_data_bytes);
-        if (!start_result) {
-            engine::abandon(state_);
-            return start_result.error();
-        }
-        phase_ = phase::sealing;
-        message_bytes_ = 0;
-        return {};
     }
 
     /**
@@ -467,22 +513,27 @@ public:
      */
     [[nodiscard]] boost::system::result<void> update(std::span<std::uint8_t> data_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        auto const phase_result = require_phase(phase::sealing);
-        if (!phase_result) {
-            return phase_result.error();
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            auto const phase_result = require_phase(phase::sealing);
+            if (!phase_result) {
+                return phase_result.error();
+            }
+            if (detail::exceeds(data_bytes.size(), max_message_size - message_bytes_)) {
+                abandon();
+                return error::message_too_long;
+            }
+            auto const run_result = engine::run(state_, data_bytes);
+            if (!run_result) {
+                secure::erase_secret(data_bytes);
+                abandon();
+                return run_result.error();
+            }
+            message_bytes_ += data_bytes.size();
+            return {};
         }
-        if (detail::exceeds(data_bytes.size(), max_message_size - message_bytes_)) {
-            abandon();
-            return error::message_too_long;
-        }
-        auto const run_result = engine::run(state_, data_bytes);
-        if (!run_result) {
-            secure::erase_secret(data_bytes);
-            abandon();
-            return run_result.error();
-        }
-        message_bytes_ += data_bytes.size();
-        return {};
     }
 
     /**
@@ -493,18 +544,23 @@ public:
      */
     [[nodiscard]] boost::system::result<result_type> result() noexcept {
         secure::timing_guard const timing_scope;
-        auto const phase_result = require_phase(phase::sealing);
-        if (!phase_result) {
-            return phase_result.error();
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            auto const phase_result = require_phase(phase::sealing);
+            if (!phase_result) {
+                return phase_result.error();
+            }
+            result_type tag_bytes{};
+            auto const tag_result = engine::tag(state_, tag_bytes);
+            end_message();
+            if (!tag_result) {
+                engine::abandon(state_);
+                return tag_result.error();
+            }
+            return tag_bytes;
         }
-        result_type tag_bytes{};
-        auto const tag_result = engine::tag(state_, tag_bytes);
-        end_message();
-        if (!tag_result) {
-            engine::abandon(state_);
-            return tag_result.error();
-        }
-        return tag_bytes;
     }
 
     /**
@@ -524,29 +580,36 @@ public:
         std::span<std::uint8_t const> nonce_bytes,
         std::span<std::uint8_t const> associated_data_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            if (phase_ != phase::none) {
+                abandon();
+                return error::invalid_state;
+            }
+            auto const guard_result =
+                guard_message(nonce_bytes, associated_data_bytes, 0, tag_size);
+            if (!guard_result) {
+                return guard_result.error();
+            }
+            std::ranges::copy(nonce_bytes, nonce_.begin());
+            nonce_size_ = nonce_bytes.size();
+            auto const start_result =
+                engine::start(state_, false, nonce_bytes, associated_data_bytes);
+            if (!start_result) {
+                engine::abandon(state_);
+                end_message();
+                return start_result.error();
+            }
+            phase_ = phase::authenticating;
+            message_bytes_ = 0;
+            decrypted_bytes_ = 0;
+            return {};
         }
-        if (phase_ != phase::none) {
-            abandon();
-            return error::invalid_state;
-        }
-        auto const guard_result = guard_message(nonce_bytes, associated_data_bytes, 0, tag_size);
-        if (!guard_result) {
-            return guard_result.error();
-        }
-        std::ranges::copy(nonce_bytes, nonce_.begin());
-        nonce_size_ = nonce_bytes.size();
-        auto const start_result = engine::start(state_, false, nonce_bytes, associated_data_bytes);
-        if (!start_result) {
-            engine::abandon(state_);
-            end_message();
-            return start_result.error();
-        }
-        phase_ = phase::authenticating;
-        message_bytes_ = 0;
-        decrypted_bytes_ = 0;
-        return {};
     }
 
     /**
@@ -564,29 +627,36 @@ public:
     [[nodiscard]] boost::system::result<void> authenticate(
         std::span<std::uint8_t const> ciphertext_piece) noexcept {
         secure::timing_guard const timing_scope;
-        auto const phase_result = require_phase(phase::authenticating);
-        if (!phase_result) {
-            return phase_result.error();
-        }
-        if (detail::exceeds(ciphertext_piece.size(), max_message_size - message_bytes_)) {
-            abandon();
-            return error::message_too_long;
-        }
-        std::array<std::uint8_t, scratch_size> scratch_bytes{};
-        for (std::size_t piece_start = 0; piece_start < ciphertext_piece.size();
-             piece_start += scratch_size) {
-            std::size_t const block_size =
-                (std::min)(scratch_size, ciphertext_piece.size() - piece_start);
-            std::copy_n(ciphertext_piece.data() + piece_start, block_size, scratch_bytes.data());
-            auto const run_result = engine::run(state_, std::span(scratch_bytes).first(block_size));
-            secure::erase_secret(std::span(scratch_bytes).first(block_size));
-            if (!run_result) {
-                abandon();
-                return run_result.error();
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            auto const phase_result = require_phase(phase::authenticating);
+            if (!phase_result) {
+                return phase_result.error();
             }
+            if (detail::exceeds(ciphertext_piece.size(), max_message_size - message_bytes_)) {
+                abandon();
+                return error::message_too_long;
+            }
+            std::array<std::uint8_t, scratch_size> scratch_bytes{};
+            for (std::size_t piece_start = 0; piece_start < ciphertext_piece.size();
+                 piece_start += scratch_size) {
+                std::size_t const block_size =
+                    (std::min)(scratch_size, ciphertext_piece.size() - piece_start);
+                std::copy_n(ciphertext_piece.data() + piece_start, block_size,
+                            scratch_bytes.data());
+                auto const run_result =
+                    engine::run(state_, std::span(scratch_bytes).first(block_size));
+                secure::erase_secret(std::span(scratch_bytes).first(block_size));
+                if (!run_result) {
+                    abandon();
+                    return run_result.error();
+                }
+            }
+            message_bytes_ += ciphertext_piece.size();
+            return {};
         }
-        message_bytes_ += ciphertext_piece.size();
-        return {};
     }
 
     /**
@@ -601,33 +671,38 @@ public:
     [[nodiscard]] boost::system::result<void> verify(
         std::span<std::uint8_t const> tag_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        auto const phase_result = require_phase(phase::authenticating);
-        if (!phase_result) {
-            return phase_result.error();
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            auto const phase_result = require_phase(phase::authenticating);
+            if (!phase_result) {
+                return phase_result.error();
+            }
+            if (tag_bytes.size() != tag_size) {
+                abandon();
+                return error::invalid_tag_size;
+            }
+            std::array<std::uint8_t, tag_size> expected_tag{};
+            std::ranges::copy(tag_bytes, expected_tag.begin());
+            auto const check_result = engine::check(state_, expected_tag);
+            if (!check_result) {
+                abandon();
+                return check_result.error();
+            }
+            // GCM's keystream depends on the key and the nonce alone: the second pass needs no
+            // associated data, and the tag the engine computes in it is never read.
+            engine::abandon(state_);
+            auto const start_result =
+                engine::start(state_, false, std::span(nonce_).first(nonce_size_), {});
+            if (!start_result) {
+                abandon();
+                return start_result.error();
+            }
+            phase_ = phase::decrypting;
+            decrypted_bytes_ = 0;
+            return {};
         }
-        if (tag_bytes.size() != tag_size) {
-            abandon();
-            return error::invalid_tag_size;
-        }
-        std::array<std::uint8_t, tag_size> expected_tag{};
-        std::ranges::copy(tag_bytes, expected_tag.begin());
-        auto const check_result = engine::check(state_, expected_tag);
-        if (!check_result) {
-            abandon();
-            return check_result.error();
-        }
-        // GCM's keystream depends on the key and the nonce alone: the second pass needs no
-        // associated data, and the tag the engine computes in it is never read.
-        engine::abandon(state_);
-        auto const start_result =
-            engine::start(state_, false, std::span(nonce_).first(nonce_size_), {});
-        if (!start_result) {
-            abandon();
-            return start_result.error();
-        }
-        phase_ = phase::decrypting;
-        decrypted_bytes_ = 0;
-        return {};
     }
 
     /**
@@ -644,22 +719,27 @@ public:
      */
     [[nodiscard]] boost::system::result<void> decrypt(std::span<std::uint8_t> data_piece) noexcept {
         secure::timing_guard const timing_scope;
-        auto const phase_result = require_phase(phase::decrypting);
-        if (!phase_result) {
-            return phase_result.error();
+        if constexpr (!detail::gcm_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            auto const phase_result = require_phase(phase::decrypting);
+            if (!phase_result) {
+                return phase_result.error();
+            }
+            if (data_piece.size() > message_bytes_ - decrypted_bytes_) {
+                abandon();
+                return error::invalid_input_size;
+            }
+            auto const run_result = engine::run(state_, data_piece);
+            if (!run_result) {
+                secure::erase_secret(data_piece);
+                abandon();
+                return run_result.error();
+            }
+            decrypted_bytes_ += data_piece.size();
+            return {};
         }
-        if (data_piece.size() > message_bytes_ - decrypted_bytes_) {
-            abandon();
-            return error::invalid_input_size;
-        }
-        auto const run_result = engine::run(state_, data_piece);
-        if (!run_result) {
-            secure::erase_secret(data_piece);
-            abandon();
-            return run_result.error();
-        }
-        decrypted_bytes_ += data_piece.size();
-        return {};
     }
 
     /**

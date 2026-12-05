@@ -32,6 +32,7 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/detail/backend/boxes.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
@@ -67,6 +68,27 @@ struct kx_engine;
 template <class Backend>
 inline constexpr bool kx_engine_defined =
     supported<families::kx, families::kx, Backend> && linked<Backend>;
+
+/**
+ * Whether crypto_kx's engine on a backend has its capability (design D9): true for the family's
+ * primary engine, whose generated refusal speaks, and for a test's unmarked stand-in, taken at its
+ * word; for an engine a backend's header specialises (`specialized_engine_v`), the capability,
+ * asserted by a message that names it. Each public member that calls the engine asks it first.
+ *
+ * @tparam Engine crypto_kx's engine on the backend.
+ * @return Whether the member may call the engine.
+ */
+template <class Engine>
+constexpr bool kx_capability_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(backend::kx<Engine>,
+                      "webcpp::crypto: this backend has crypto_kx but not its capability, kx: the "
+                      "session keys are not available on it.");
+        return backend::kx<Engine>;
+    }
+}
 
 }  // namespace webcpp::crypto::detail
 
@@ -156,25 +178,30 @@ public:
     [[nodiscard]] static boost::system::result<kx_keypair> derive_from_seed(
         std::span<std::uint8_t const> seed_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if (seed_bytes.size() != seed_size) {
-            return error::invalid_key_size;
-        }
-        if constexpr (!detail::kx_engine_defined<Backend>) {
-            // The engine's refusal stops the build here, and X25519's key pair is not made, so
-            // that its own refusal adds no second error (never compiled into a program).
-            return engine::seed_keypair(seed_bytes).error();
+        if constexpr (!detail::kx_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
         } else {
-            secure::secret<keypair_type::secret_key_size> derived_secret;
-            auto const engine_derived = engine::seed_keypair(seed_bytes.template first<seed_size>(),
-                                                             derived_secret.writable());
-            if (!engine_derived) {
-                return engine_derived.error();
+            if (seed_bytes.size() != seed_size) {
+                return error::invalid_key_size;
             }
-            auto derived_pair = keypair_type::from_secret(derived_secret.bytes());
-            if (!derived_pair) {
-                return derived_pair.error();
+            if constexpr (!detail::kx_engine_defined<Backend>) {
+                // The engine's refusal stops the build here, and X25519's key pair is not made, so
+                // that its own refusal adds no second error (never compiled into a program).
+                return engine::seed_keypair(seed_bytes).error();
+            } else {
+                secure::secret<keypair_type::secret_key_size> derived_secret;
+                auto const engine_derived = engine::seed_keypair(
+                    seed_bytes.template first<seed_size>(), derived_secret.writable());
+                if (!engine_derived) {
+                    return engine_derived.error();
+                }
+                auto derived_pair = keypair_type::from_secret(derived_secret.bytes());
+                if (!derived_pair) {
+                    return derived_pair.error();
+                }
+                return kx_keypair(std::move(derived_pair).unsafe_value());
             }
-            return kx_keypair(std::move(derived_pair).unsafe_value());
         }
     }
 
@@ -274,23 +301,29 @@ private:
     template <bool Client>
     [[nodiscard]] boost::system::result<session_keys> session(
         public_key_type const& peer_public_key) const noexcept {
-        if (!access::keyed(key_pair_)) {
-            return error::invalid_state;
+        if constexpr (!detail::kx_capability_checked<engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!access::keyed(key_pair_)) {
+                return error::invalid_state;
+            }
+            session_keys derived_keys;
+            auto const secret_bytes = access::secret_bytes(key_pair_);
+            auto const public_bytes = access::public_bytes(key_pair_);
+            std::span<std::uint8_t const, public_key_size> const peer_bytes =
+                peer_public_key.bytes();
+            auto const engine_done = Client ? engine::client(secret_bytes, public_bytes, peer_bytes,
+                                                             derived_keys.receive.writable(),
+                                                             derived_keys.transmit.writable())
+                                            : engine::server(secret_bytes, public_bytes, peer_bytes,
+                                                             derived_keys.receive.writable(),
+                                                             derived_keys.transmit.writable());
+            if (!engine_done) {
+                return engine_done.error();
+            }
+            return derived_keys;
         }
-        session_keys derived_keys;
-        auto const secret_bytes = access::secret_bytes(key_pair_);
-        auto const public_bytes = access::public_bytes(key_pair_);
-        std::span<std::uint8_t const, public_key_size> const peer_bytes = peer_public_key.bytes();
-        auto const engine_done =
-            Client
-                ? engine::client(secret_bytes, public_bytes, peer_bytes,
-                                 derived_keys.receive.writable(), derived_keys.transmit.writable())
-                : engine::server(secret_bytes, public_bytes, peer_bytes,
-                                 derived_keys.receive.writable(), derived_keys.transmit.writable());
-        if (!engine_done) {
-            return engine_done.error();
-        }
-        return derived_keys;
     }
 
     // On a backend without crypto_kx the engine's refusal stops the build, and the key pair holds

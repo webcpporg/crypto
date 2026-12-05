@@ -127,6 +127,8 @@
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/detail/async_access.hpp>
+#include <webcpp/crypto/detail/backend/asynchronous.hpp>
+#include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/heavy.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -570,8 +572,26 @@ auto initiate_from_secret(Executor const& completion_executor,
                           CompletionToken&& completion_token) {
     using backend = Keypair::backend_type;
     if constexpr (asynchronous_backend_v<backend>) {
-        return async_engine<backend>::template from_secret<Keypair>(
-            completion_executor, secret_bytes, std::forward<CompletionToken>(completion_token));
+        // The trait first, then the capability (design D6's amendment, D9).
+        constexpr bool imports =
+            detail::backend::async_import_secret<async_engine<backend>, Keypair, Executor,
+                                                 CompletionToken>;
+        static_assert(imports || imports_secret_keys_v<backend>,
+                      "webcpp::crypto: this backend keeps its keys: no secret key enters it "
+                      "(imports_secret_keys_v is false), so async_from_secret is not available on "
+                      "it; make a key with async_generate.");
+        static_assert(imports || !imports_secret_keys_v<backend>,
+                      "webcpp::crypto: this backend completes by itself, and its engine has no "
+                      "async_import_secret: async_from_secret is not available on it.");
+        if constexpr (imports) {
+            return async_engine<backend>::template from_secret<Keypair>(
+                completion_executor, secret_bytes, std::forward<CompletionToken>(completion_token));
+        } else {
+            // Never compiled into a program: an assertion above stopped the build.
+            return complete_by_post(completion_executor, completion_token, []() noexcept {
+                return boost::system::result<Keypair>(error::backend_failure);
+            });
+        }
     } else {
         return complete_by_post(completion_executor, completion_token, [secret_bytes]() noexcept {
             return Keypair::from_secret(secret_bytes);

@@ -650,6 +650,8 @@ enum class refusal_reason : unsigned char {
     xonly_into_public_key,
     /** A private format of a key pair whose secret lives in WebCrypto. */
     private_on_asynchronous,
+    /** A private format of a key pair whose backend keeps its keys (design D3's amendment). */
+    private_kept,
 };
 
 /**
@@ -818,6 +820,10 @@ constexpr void refuse_for_reason() noexcept {
     static_assert(Reason != refusal_reason::private_on_asynchronous,
                   "webcpp::crypto: this key pair's secret lives in WebCrypto: export it with "
                   "WebCrypto's exportKey, which this backend does not offer synchronously");
+    static_assert(Reason != refusal_reason::private_kept,
+                  "webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it "
+                  "(exports_secret_keys_v or imports_secret_keys_v is false), so a key pair's "
+                  "private formats are not available on it");
 }
 
 /**

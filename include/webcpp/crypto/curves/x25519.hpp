@@ -33,6 +33,7 @@
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/format_members.hpp>
+#include <webcpp/crypto/detail/secret_keys.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/random_device.hpp>  // lint-world: random_device draws generate()'s secret
@@ -253,21 +254,48 @@ public:
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
-            if (secret_bytes.size() != secret_key_size) {
-                return error::invalid_key_size;
+            // The trait first, then the capabilities (design D3's amendment, D9).
+            static_assert(detail::secret_keys_enter_v<engine, Backend>,
+                          "webcpp::crypto: this backend keeps its keys: no secret key enters it "
+                          "(imports_secret_keys_v is false), so X25519's from_secret, which needs "
+                          "x25519_import, is not available on it; make a key with generate.");
+            if constexpr (detail::specialized_engine_v<engine> &&
+                          detail::secret_keys_enter_v<engine, Backend>) {
+                static_assert(detail::backend::x25519_import<engine>,
+                              "webcpp::crypto: this backend has X25519 but not x25519_import: "
+                              "from_secret is not available on it; make a key with generate.");
             }
-            basic_keypair made_pair;
-            auto const engine_keyed = engine::import_secret(
-                made_pair.state_, secret_bytes.template first<secret_key_size>());
-            if (!engine_keyed) {
-                return engine_keyed.error();
+            if constexpr (detail::specialized_engine_v<engine>) {
+                static_assert(
+                    detail::backend::x25519_public<engine>,
+                    "webcpp::crypto: this backend has X25519 but not x25519_public: a key pair's "
+                    "public key cannot be computed, and from_secret is not available on it.");
             }
-            auto const engine_done = engine::public_key(made_pair.state_, made_pair.public_bytes_);
-            if (!engine_done) {
-                return engine_done.error();
+            if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
+                          !detail::capability_usable_v<engine,
+                                                       detail::backend::x25519_import<engine>> ||
+                          !detail::capability_usable_v<engine,
+                                                       detail::backend::x25519_public<engine>>) {
+                // Never compiled into a program: an assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                if (secret_bytes.size() != secret_key_size) {
+                    return error::invalid_key_size;
+                }
+                basic_keypair made_pair;
+                auto const engine_keyed = engine::import_secret(
+                    made_pair.state_, secret_bytes.template first<secret_key_size>());
+                if (!engine_keyed) {
+                    return engine_keyed.error();
+                }
+                auto const engine_done =
+                    engine::public_key(made_pair.state_, made_pair.public_bytes_);
+                if (!engine_done) {
+                    return engine_done.error();
+                }
+                made_pair.keyed_ = true;
+                return made_pair;
             }
-            made_pair.keyed_ = true;
-            return made_pair;
         }
     }
 
@@ -390,15 +418,33 @@ public:
      * @return 32 secret bytes; `invalid_state` moved from; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<secure::secret<secret_key_size>> secret() const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
+        // The trait first, then the capability (design D3's amendment, D9).
+        static_assert(detail::secret_keys_leave_v<engine, Backend>,
+                      "webcpp::crypto: this backend keeps its keys: no secret key leaves it "
+                      "(exports_secret_keys_v is false), so X25519's secret(), which needs "
+                      "x25519_export, is not available on it.");
+        if constexpr (detail::specialized_engine_v<engine> &&
+                      detail::secret_keys_leave_v<engine, Backend>) {
+            static_assert(detail::backend::x25519_export<engine>,
+                          "webcpp::crypto: this backend has X25519 but not x25519_export: secret() "
+                          "is not available on it.");
         }
-        secure::secret<secret_key_size> secret_copy;
-        auto const engine_done = engine::export_secret(state_, secret_copy.writable());
-        if (!engine_done) {
-            return engine_done.error();
+        if constexpr (!detail::secret_keys_leave_v<engine, Backend> ||
+                      !detail::capability_usable_v<engine,
+                                                   detail::backend::x25519_export<engine>>) {
+            // Never compiled into a program: an assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            secure::secret<secret_key_size> secret_copy;
+            auto const engine_done = engine::export_secret(state_, secret_copy.writable());
+            if (!engine_done) {
+                return engine_done.error();
+            }
+            return secret_copy;
         }
-        return secret_copy;
     }
 
     /**
@@ -490,18 +536,37 @@ private:
     // public key computed here once, else a secret key from the system's generator, imported.
     [[nodiscard]] static boost::system::result<basic_keypair> generated() noexcept {
         if constexpr (detail::backend::x25519_generate<engine>) {
-            basic_keypair made_pair;
-            auto const engine_drawn = engine::generate(made_pair.state_);
-            if (!engine_drawn) {
-                return engine_drawn.error();
+            if constexpr (detail::specialized_engine_v<engine>) {
+                static_assert(
+                    detail::backend::x25519_public<engine>,
+                    "webcpp::crypto: this backend has X25519 but not x25519_public: a key pair's "
+                    "public key cannot be computed, and generate is not available on it.");
             }
-            auto const engine_done = engine::public_key(made_pair.state_, made_pair.public_bytes_);
-            if (!engine_done) {
-                return engine_done.error();
+            if constexpr (!detail::capability_usable_v<engine,
+                                                       detail::backend::x25519_public<engine>>) {
+                // Never compiled into a program: the assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                basic_keypair made_pair;
+                auto const engine_drawn = engine::generate(made_pair.state_);
+                if (!engine_drawn) {
+                    return engine_drawn.error();
+                }
+                auto const engine_done =
+                    engine::public_key(made_pair.state_, made_pair.public_bytes_);
+                if (!engine_done) {
+                    return engine_done.error();
+                }
+                made_pair.keyed_ = true;
+                return made_pair;
             }
-            made_pair.keyed_ = true;
-            return made_pair;
         } else {
+            // A backend that neither draws its keys nor imports them has no way to make one.
+            static_assert(detail::secret_keys_enter_v<engine, Backend> &&
+                              (!detail::specialized_engine_v<engine> ||
+                               detail::backend::x25519_import<engine>),
+                          "webcpp::crypto: this backend has X25519 but neither x25519_generate nor "
+                          "x25519_import: generate has no way to make a key on it.");
             secure::secret<secret_key_size> drawn_secret;
             auto const entropy_drawn =
                 random_device().fill(drawn_secret.writable());  // lint-world: the secret key
@@ -510,17 +575,35 @@ private:
                 // for a key pair: one error to handle.
                 return error::entropy_unavailable;
             }
-            return from_secret(drawn_secret.bytes());
+            if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
+                          !detail::capability_usable_v<engine,
+                                                       detail::backend::x25519_import<engine>>) {
+                // Never compiled into a program: the assertion above stopped the build.
+                return error::backend_failure;
+            } else {
+                return from_secret(drawn_secret.bytes());
+            }
         }
     }
 
     // The work of agree, which holds the guard, and of a backend's asynchronous agreement.
     [[nodiscard]] boost::system::result<secure::secret<32>> agreed(
         public_key_type const& peer_key) const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
+        if constexpr (detail::specialized_engine_v<engine>) {
+            static_assert(detail::backend::x25519_agreement<engine>,
+                          "webcpp::crypto: this backend has X25519 but not x25519_agreement: agree "
+                          "is not available on it.");
         }
-        return operations::agree(state_, peer_key.bytes());
+        if constexpr (!detail::capability_usable_v<engine,
+                                                   detail::backend::x25519_agreement<engine>>) {
+            // Never compiled into a program: the assertion above stopped the build.
+            return error::backend_failure;
+        } else {
+            if (!keyed_) {
+                return error::invalid_state;
+            }
+            return operations::agree(state_, peer_key.bytes());
+        }
     }
 
     state_type state_{};

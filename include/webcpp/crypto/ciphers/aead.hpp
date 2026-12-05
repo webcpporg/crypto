@@ -23,6 +23,7 @@
 
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/families.hpp>
@@ -159,6 +160,42 @@ struct aead_engine : aead_refusal<Family, Backend> {
     static void reset(Arguments&&... /*arguments*/) noexcept {}
 };
 
+/**
+ * Whether the engine of an AEAD family on a backend has its capability (design D9): true for the
+ * family's primary engine, whose generated refusal speaks, and for a test's unmarked stand-in,
+ * taken at its word; for an engine a backend's header specialises (`specialized_engine_v`), the
+ * capability, asserted by a message that names it. Each public member that calls the engine asks it
+ * first.
+ *
+ * @tparam Family The AEAD's family.
+ * @tparam Engine Its engine on the backend.
+ * @return Whether the member may call the engine.
+ */
+template <class Family, class Engine>
+constexpr bool aead_capability_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        if constexpr (std::is_same_v<Family, families::chacha20_poly1305>) {
+            static_assert(backend::aead<Engine, Family>,
+                          "webcpp::crypto: this backend has ChaCha20-Poly1305 but not its "
+                          "capability, chacha20_poly1305: the cipher is not available on it.");
+        }
+        if constexpr (std::is_same_v<Family, families::chacha20_poly1305_original>) {
+            static_assert(
+                backend::aead<Engine, Family>,
+                "webcpp::crypto: this backend has the original ChaCha20-Poly1305 but not its "
+                "capability, chacha20_poly1305_original: the cipher is not available on it.");
+        }
+        if constexpr (std::is_same_v<Family, families::xchacha20_poly1305>) {
+            static_assert(backend::aead<Engine, Family>,
+                          "webcpp::crypto: this backend has XChaCha20-Poly1305 but not its "
+                          "capability, xchacha20_poly1305: the cipher is not available on it.");
+        }
+        return backend::aead<Engine, Family>;
+    }
+}
+
 }  // namespace webcpp::crypto::detail
 
 namespace webcpp::crypto::ciphers {
@@ -219,21 +256,27 @@ public:
     [[nodiscard]] static boost::system::result<basic_chacha20_poly1305> from_key(
         std::span<std::uint8_t const> key_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no such construction: the refusal names a native backend (design D6).
-            detail::refuse_aead_on_asynchronous_backend<Backend>();
+        if constexpr (!detail::aead_capability_checked<Family, engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            if (key_bytes.size() != key_size) {
-                return error::invalid_key_size;
+            if constexpr (detail::asynchronous_backend_v<Backend>) {
+                // WebCrypto has no such construction: the refusal names a native backend (design
+                // D6).
+                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                return error::backend_failure;
+            } else {
+                if (key_bytes.size() != key_size) {
+                    return error::invalid_key_size;
+                }
+                basic_chacha20_poly1305 made_object;
+                auto const key_result = engine::init(made_object.state_, key_bytes);
+                if (!key_result) {
+                    return key_result.error();
+                }
+                made_object.keyed_ = true;
+                return made_object;
             }
-            basic_chacha20_poly1305 made_object;
-            auto const key_result = engine::init(made_object.state_, key_bytes);
-            if (!key_result) {
-                return key_result.error();
-            }
-            made_object.keyed_ = true;
-            return made_object;
         }
     }
 
@@ -330,24 +373,30 @@ public:
         std::span<std::uint8_t const> associated_data_bytes,
         std::span<std::uint8_t> data_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no such construction: the refusal names a native backend (design D6).
-            detail::refuse_aead_on_asynchronous_backend<Backend>();
+        if constexpr (!detail::aead_capability_checked<Family, engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            auto const guard_result =
-                guard_message(nonce_bytes, associated_data_bytes, data_bytes.size(), tag_size);
-            if (!guard_result) {
-                return guard_result.error();
+            if constexpr (detail::asynchronous_backend_v<Backend>) {
+                // WebCrypto has no such construction: the refusal names a native backend (design
+                // D6).
+                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                return error::backend_failure;
+            } else {
+                auto const guard_result =
+                    guard_message(nonce_bytes, associated_data_bytes, data_bytes.size(), tag_size);
+                if (!guard_result) {
+                    return guard_result.error();
+                }
+                result_type tag_bytes{};
+                auto const seal_result =
+                    engine::seal(state_, nonce_bytes, associated_data_bytes, data_bytes, tag_bytes);
+                if (!seal_result) {
+                    secure::erase_secret(data_bytes);
+                    return seal_result.error();
+                }
+                return tag_bytes;
             }
-            result_type tag_bytes{};
-            auto const seal_result =
-                engine::seal(state_, nonce_bytes, associated_data_bytes, data_bytes, tag_bytes);
-            if (!seal_result) {
-                secure::erase_secret(data_bytes);
-                return seal_result.error();
-            }
-            return tag_bytes;
         }
     }
 
@@ -400,26 +449,32 @@ public:
         std::span<std::uint8_t const> associated_data_bytes, std::span<std::uint8_t> data_bytes,
         std::span<std::uint8_t const> tag_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no such construction: the refusal names a native backend (design D6).
-            detail::refuse_aead_on_asynchronous_backend<Backend>();
+        if constexpr (!detail::aead_capability_checked<Family, engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            auto const guard_result = guard_message(nonce_bytes, associated_data_bytes,
-                                                    data_bytes.size(), tag_bytes.size());
-            if (!guard_result) {
-                return guard_result.error();
+            if constexpr (detail::asynchronous_backend_v<Backend>) {
+                // WebCrypto has no such construction: the refusal names a native backend (design
+                // D6).
+                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                return error::backend_failure;
+            } else {
+                auto const guard_result = guard_message(nonce_bytes, associated_data_bytes,
+                                                        data_bytes.size(), tag_bytes.size());
+                if (!guard_result) {
+                    return guard_result.error();
+                }
+                // The tag may lie in data, which decryption overwrites: a copy is checked.
+                std::array<std::uint8_t, tag_size> expected_tag{};
+                std::ranges::copy(tag_bytes, expected_tag.begin());
+                auto const open_result = engine::open(state_, nonce_bytes, associated_data_bytes,
+                                                      data_bytes, expected_tag);
+                if (!open_result) {
+                    secure::erase_secret(data_bytes);
+                    return open_result.error();
+                }
+                return {};
             }
-            // The tag may lie in data, which decryption overwrites: a copy is checked.
-            std::array<std::uint8_t, tag_size> expected_tag{};
-            std::ranges::copy(tag_bytes, expected_tag.begin());
-            auto const open_result =
-                engine::open(state_, nonce_bytes, associated_data_bytes, data_bytes, expected_tag);
-            if (!open_result) {
-                secure::erase_secret(data_bytes);
-                return open_result.error();
-            }
-            return {};
         }
     }
 

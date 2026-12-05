@@ -92,9 +92,9 @@ boost::system::result<std::uint32_t> echo_now(int value, browser::echo_mode mode
 
 /** Counts its destructions: a frame unwound normally runs it. */
 struct counted {
-    explicit counted(int& count) noexcept : destroyed(&count) {}
+    explicit counted(int& count) noexcept : destroyed_(&count) {}
 
-    ~counted() { ++*destroyed; }
+    ~counted() { ++*destroyed_; }
 
     counted(counted const&) = delete;
     counted& operator=(counted const&) = delete;
@@ -102,7 +102,7 @@ struct counted {
     counted& operator=(counted&&) = delete;
 
 private:
-    int* destroyed;
+    int* destroyed_;
 };
 
 /** A frame with a local whose destructor counts, around the synchronous echo. */
@@ -203,8 +203,11 @@ void asynchronous_wait() {
     BOOST_TEST_EQ(seen[2].value, 0U);
     check_tables_empty();
 
-    for (auto const type : {asio::cancellation_type::terminal, asio::cancellation_type::partial,
-                            asio::cancellation_type::total}) {
+    for (auto const type : {
+             asio::cancellation_type::terminal,
+             asio::cancellation_type::partial,
+             asio::cancellation_type::total,
+         }) {
         asio::io_context cancelled;
         asio::cancellation_signal signal;
         completion aborted;

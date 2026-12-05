@@ -191,7 +191,7 @@ public:
 
      @param output Where the bytes go. @return How many bytes were copied.
     */
-    std::size_t copy_bytes(std::span<std::uint8_t> output) const noexcept {
+    [[nodiscard]] std::size_t copy_bytes(std::span<std::uint8_t> output) const noexcept {
         return static_cast<std::size_t>(webcpp_crypto_envelope_copy(
             static_cast<int>(handle_), output.data(), static_cast<int>(output.size())));
     }
@@ -324,8 +324,10 @@ template <class Value, class Executor, class Start, class Finish>
 class settle_operation {
 public:
     /** The operation, with the executor its promise is awaited on. */
-    settle_operation(Executor const& completion_executor, Start start, Finish finish)
-        : executor_(completion_executor), start_(std::move(start)), finish_(std::move(finish)) {}
+    settle_operation(Executor completion_executor, Start start, Finish finish)
+        : executor_(std::move(completion_executor)),
+          start_(std::move(start)),
+          finish_(std::move(finish)) {}
 
     /**
      The initiation (`refused` false), the executor's refusal (`refused` true, posted), or the

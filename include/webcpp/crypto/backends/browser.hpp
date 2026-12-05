@@ -93,7 +93,8 @@ namespace browser {
  @param key_handle The key's handle (an envelope's `key_handle`). @return The state.
 */
 [[nodiscard]] inline browser_key_state adopt_key(std::uint32_t key_handle) noexcept {
-    return browser_key_state{key_handle, key_handle == 0 ? 0U : current_thread()};
+    return browser_key_state{.handle = key_handle,
+                             .thread = key_handle == 0 ? 0U : current_thread()};
 }
 
 /**

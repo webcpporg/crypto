@@ -36,14 +36,14 @@ EM_JS_DEPS(webcpp_crypto_test_browser, "$webcppCrypto");
 // pending table does not hold.
 EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
     if (mode === 4) {
-        const handle = webcppCrypto.next++;
+        const handle = webcppCrypto.handle();
         webcppCrypto.pending.set(handle, new Promise((resolve, reject) => {
             setTimeout(() => reject(new TypeError("raw rejection")), milliseconds);
         }));
         return handle;
     }
     if (mode === 6) {
-        return webcppCrypto.next++;
+        return webcppCrypto.handle();
     }
     return webcppCrypto.settle(() => {
         if (mode === 5) {
@@ -70,8 +70,8 @@ EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
 // The value of the settled envelope handle, its four bytes little-endian, which it releases, or -1
 // where there is none or it failed.
 EM_JS(int, webcpp_crypto_test_envelope_value, (int handle), {
-    const settled = webcppCrypto.envelopes.get(handle);
-    webcppCrypto.envelopes.delete(handle);
+    const settled = webcppCrypto.envelopes.get(handle >>> 0);
+    webcppCrypto.envelopes.delete(handle >>> 0);
     if (settled === undefined || !settled.ok || !settled.bytes || settled.bytes.length !== 4) {
         return -1;
     }
@@ -83,6 +83,11 @@ EM_JS(int, webcpp_crypto_test_envelope_value, (int handle), {
 EM_JS(int, webcpp_crypto_test_held, (int table), {
     return [webcppCrypto.keys, webcppCrypto.pending, webcppCrypto.envelopes,
             webcppCrypto.abandoned][table].size;
+});
+
+// Sets the next handle webcrypto.js gives, unsigned.
+EM_JS(void, webcpp_crypto_test_set_next_handle, (int handle), {
+    webcppCrypto.next = handle >>> 0;
 });
 
 // Keeps a stand-in for a CryptoKey in the key table and returns its handle.
@@ -155,6 +160,11 @@ enum class table : unsigned char {
 /** How many entries `which` holds. */
 inline int held(table which) {
     return webcpp_crypto_test_held(static_cast<int>(which));
+}
+
+/** Sets the next handle webcrypto.js gives. */
+inline void set_next_handle(std::uint32_t handle) {
+    webcpp_crypto_test_set_next_handle(static_cast<int>(handle));
 }
 
 /** A stand-in key kept in the key table, by its handle. */

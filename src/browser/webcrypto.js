@@ -13,7 +13,9 @@
 addToLibrary({
     // The tables C++ names by handle: the keys (CryptoKey objects), the pending promises a wait
     // takes, the envelopes a wait gives and the envelopes a cancelled wait abandoned. A handle is
-    // counted from 1, never 0, and never reused while the module lives.
+    // an unsigned 32-bit number counted from 1, never 0, which wraps from 2^32 - 1 back to 1 (a
+    // handle is reused only after 2^32 - 1 others). C++ passes it as an int, which a handle of 2^31
+    // and above turns negative: every function that takes one reads it with >>> 0.
     $webcppCrypto: {
         next: 1,
         keys: new Map(),
@@ -35,9 +37,15 @@ addToLibrary({
         copy(pointer, size) {
             return HEAPU8.slice(pointer, pointer + size);
         },
+        // The next handle.
+        handle() {
+            const handle = this.next;
+            this.next = handle >= 0xffffffff ? 1 : handle + 1;
+            return handle;
+        },
         // Stores a key and returns its handle.
         keep(key) {
-            const handle = this.next++;
+            const handle = this.handle();
             this.keys.set(handle, key);
             return handle;
         },
@@ -79,7 +87,7 @@ addToLibrary({
         // and a result the envelope cannot convert, become a failed envelope too. Every
         // Uint8Array of `wipe` (a secret's copy) is zeroed when the operation settles.
         settle(operation, wipe) {
-            const handle = this.next++;
+            const handle = this.handle();
             let started;
             try {
                 started = Promise.resolve(operation());
@@ -143,6 +151,7 @@ addToLibrary({
     webcpp_crypto_wait__deps: ['$webcppCrypto'],
     webcpp_crypto_wait__async: 'auto',
     webcpp_crypto_wait: async (promise_handle) => {
+        promise_handle >>>= 0;
         const promise = webcppCrypto.pending.get(promise_handle);
         webcppCrypto.pending.delete(promise_handle);
         let settled = webcppCrypto.missing();
@@ -163,6 +172,7 @@ addToLibrary({
     // a rejection of the pending promise (a defect) giving a failed envelope, as for the wait.
     webcpp_crypto_promise_value__deps: ['$webcppCrypto', '$Emval'],
     webcpp_crypto_promise_value: (promise_handle) => {
+        promise_handle >>>= 0;
         const promise = webcppCrypto.pending.get(promise_handle);
         webcppCrypto.pending.delete(promise_handle);
         const settling = (promise === undefined ? Promise.resolve(webcppCrypto.missing()) : promise)
@@ -177,14 +187,16 @@ addToLibrary({
     // The envelope's fields, read by envelope.hpp.
     webcpp_crypto_envelope_ok__deps: ['$webcppCrypto'],
     webcpp_crypto_envelope_ok: (handle) => {
+        handle >>>= 0;
         const settled = webcppCrypto.envelopes.get(handle);
         return settled !== undefined && settled.ok ? 1 : 0;
     },
     webcpp_crypto_envelope_error__deps: ['$webcppCrypto'],
     webcpp_crypto_envelope_error: (handle) =>
-        webcppCrypto.error(webcppCrypto.envelopes.get(handle) || webcppCrypto.missing()),
+        webcppCrypto.error(webcppCrypto.envelopes.get(handle >>> 0) || webcppCrypto.missing()),
     webcpp_crypto_envelope_copy__deps: ['$webcppCrypto'],
     webcpp_crypto_envelope_copy: (handle, output, capacity) => {
+        handle >>>= 0;
         const settled = webcppCrypto.envelopes.get(handle);
         if (settled === undefined || !settled.bytes) {
             return 0;
@@ -197,6 +209,7 @@ addToLibrary({
     // envelope leaves it in the table.
     webcpp_crypto_envelope_key__deps: ['$webcppCrypto'],
     webcpp_crypto_envelope_key: (handle) => {
+        handle >>>= 0;
         const settled = webcppCrypto.envelopes.get(handle);
         if (settled === undefined) {
             return 0;
@@ -209,6 +222,7 @@ addToLibrary({
     // promise has not settled (a cancelled wait), marks it abandoned.
     webcpp_crypto_envelope_release__deps: ['$webcppCrypto'],
     webcpp_crypto_envelope_release: (handle) => {
+        handle >>>= 0;
         const settled = webcppCrypto.envelopes.get(handle);
         if (settled === undefined) {
             webcppCrypto.abandoned.add(handle);
@@ -222,6 +236,7 @@ addToLibrary({
     // its CryptoKey in its own closure.
     webcpp_crypto_key_delete__deps: ['$webcppCrypto'],
     webcpp_crypto_key_delete: (handle) => {
+        handle >>>= 0;
         webcppCrypto.keys.delete(handle);
     },
 });

@@ -12,7 +12,8 @@
 // rejects in spite of settle, a handle without one), errc::not_supported without crypto.subtle;
 // async_settle completes never inline, and a cancellation of each type completes at once with
 // operation_aborted and the empty value, its envelope dropped when the promise settles. A key of
-// the table is deleted by its reset; a moved-from key is invalid_state. With pthreads: a key used on another thread is
+// the table is deleted by its reset; a moved-from key is invalid_state. Handles of 2^31 and above
+// work, and the counter wraps from 2^32 - 1 to 1. With pthreads: a key used on another thread is
 // key_on_another_thread, and a type-erased executor over a thread_pool is refused with
 // errc::invalid_argument, posted.
 
@@ -262,6 +263,38 @@ void key_table() {
     BOOST_TEST(settled::require_key(key).error() == crypto::error::invalid_state);
 }
 
+/**
+ Handles of 2^31 and above, which C++ passes as negative ints, and the counter's wrap from
+ 2^32 - 1 back to 1: both waits, a key, and the tables empty after.
+*/
+void high_handles() {
+    for (std::uint32_t const first : {0x7fffffffU, 0xffffffffU}) {
+        browser::set_next_handle(first);
+        auto const fulfilled = echo_now(0x0a0b0c0d, browser::echo_mode::fulfil);
+        BOOST_TEST(fulfilled.has_value());
+        BOOST_TEST_EQ(fulfilled.has_value() ? *fulfilled : 0U, 0x0a0b0c0dU);
+
+        browser::set_next_handle(first);
+        asio::io_context context;
+        asio::cancellation_signal unused;
+        completion seen;
+        bool initiated = false;
+        start_echo(context, 99, browser::echo_mode::fulfil, seen, initiated, unused.slot());
+        initiated = true;
+        context.run();  // lint-run: the test's event loop, which returns when the echo completed
+        BOOST_TEST(!seen.code);
+        BOOST_TEST_EQ(seen.value, 99U);
+
+        browser::set_next_handle(first);
+        auto key = settled::adopt_key(browser::keep_key());
+        BOOST_TEST_EQ(key.handle, first);
+        BOOST_TEST(settled::require_key(key).has_value());
+        settled::reset_key(key);
+        check_tables_empty();
+    }
+    browser::set_next_handle(1);
+}
+
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
 /** A key used on another thread than the one that made it; it is still usable at home. */
 void key_on_another_thread() {
@@ -323,6 +356,7 @@ int main() {
     synchronous_wait();
     asynchronous_wait();
     key_table();
+    high_handles();
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
     key_on_another_thread();
     erased_pool_executor();

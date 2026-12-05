@@ -20,7 +20,7 @@
 #ifndef WEBCPP_CRYPTO_DETAIL_BROWSER_SUSPENSION_HPP
 #define WEBCPP_CRYPTO_DETAIL_BROWSER_SUSPENSION_HPP
 
-#if !defined(__EMSCRIPTEN__)
+#ifndef __EMSCRIPTEN__
 #error \
     "webcpp::crypto: backends::browser is WebCrypto in a browser or node, on Emscripten only; on this target use the family's default backend"
 #else

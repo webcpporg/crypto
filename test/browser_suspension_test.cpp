@@ -41,9 +41,17 @@ namespace {
 
 /** What the exports saw while main waited in run: the plain export's error and the listed one's
     value, -2 until called. */
-int refused_during_run = -2;
-bool refusal_called_nothing = false;
-int allowed_during_run = -2;
+struct observations {
+    int refused_during_run = -2;
+    bool refusal_called_nothing = false;
+    int allowed_during_run = -2;
+};
+
+/** The one record of what the exports saw, which main reads after run. */
+observations& observed() noexcept {
+    static observations record;
+    return record;
+}
 
 /**
  The body of both exports: cannot_suspend's value where the stack cannot suspend, with no
@@ -66,9 +74,9 @@ extern "C" {
 
 /** A plain export, called by the driver from a JavaScript event. */
 EMSCRIPTEN_KEEPALIVE int refused_from_event() {
-    int const result = entry(5, refusal_called_nothing);
-    if (refused_during_run == -2) {
-        refused_during_run = result;
+    int const result = entry(5, observed().refusal_called_nothing);
+    if (observed().refused_during_run == -2) {
+        observed().refused_during_run = result;
     }
     return result;
 }
@@ -77,8 +85,8 @@ EMSCRIPTEN_KEEPALIVE int refused_from_event() {
 EMSCRIPTEN_KEEPALIVE int allowed_from_event() {
     bool unused = false;
     int const result = entry(7, unused);
-    if (allowed_during_run == -2) {
-        allowed_during_run = result;
+    if (observed().allowed_during_run == -2) {
+        observed().allowed_during_run = result;
     }
     return result;
 }
@@ -106,10 +114,10 @@ int main() {
     BOOST_TEST(handled);
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
 
-    BOOST_TEST_EQ(refused_during_run, static_cast<int>(crypto::error::cannot_suspend));
-    BOOST_TEST(refusal_called_nothing);
+    BOOST_TEST_EQ(observed().refused_during_run, static_cast<int>(crypto::error::cannot_suspend));
+    BOOST_TEST(observed().refusal_called_nothing);
     if (EM_ASM_INT({ return Module['webcppCryptoEntries'].jspi ? 1 : 0; }) != 0) {
-        BOOST_TEST_EQ(allowed_during_run, 7);
+        BOOST_TEST_EQ(observed().allowed_during_run, 7);
     }
 
     // The driver checks the exports after main returned and ends the test with both halves.

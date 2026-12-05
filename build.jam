@@ -57,11 +57,13 @@ alias openssl : : : : <conditional>@openssl-linked
     <toolset>emscripten:<cxxflags>"-include \"$(WEBCPP_CRYPTO_ROOT)/src/openssl_on_emscripten.hpp\"" ;
 # end::openssl[]
 
-# The browser's suspension (design D4, D5), on Emscripten: crypto's pre-js, which keeps where the
-# WebAssembly stack can suspend, and its JavaScript library, whose two imports
-# webcpp_crypto_can_suspend and webcpp_crypto_wait detail/browser/suspension.hpp declares, over
-# webcpp::asio, whose usage requirements link the program's webcpp-suspend variant (-sJSPI or
-# -sASYNCIFY). Private: /webcpp/crypto//browser folds it in (Task 2); the tests name it until then.
+# The browser's suspension (design D4, D5), on Emscripten: crypto's pre-js,
+# which keeps where the WebAssembly stack can suspend, and its JavaScript
+# library, whose two imports webcpp_crypto_can_suspend and webcpp_crypto_wait
+# detail/browser/suspension.hpp declares, over webcpp::asio, whose usage
+# requirements link the program's webcpp-suspend variant (-sJSPI or
+# -sASYNCIFY). Private: /webcpp/crypto//browser folds it in (Task 2); the
+# tests name it until then.
 alias browser-suspension : : : : <library>/webcpp/asio//asio
     <toolset>emscripten:<linkflags>"--pre-js \"$(WEBCPP_CRYPTO_ROOT)/src/browser/suspension.js\""
     <toolset>emscripten:<linkflags>"--js-library \"$(WEBCPP_CRYPTO_ROOT)/src/browser/webcrypto.js\""

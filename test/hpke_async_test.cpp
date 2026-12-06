@@ -18,6 +18,10 @@
 // - Errors: a short seed completes with invalid_input_size and an empty key pair; a changed
 //   ciphertext with authentication_failed; a setup with a short pre-shared key with
 //   invalid_key_size and an empty context, which refuses with invalid_state.
+// - Composed (design D11) on the opaque backend that completes by itself, for the key pairs, with
+//   ChaCha20-Poly1305 on libsodium and AES-128-GCM on BearSSL: the recipient made by
+//   async_generate, then the setups, contexts and single-shot calls in every mode round trip, and
+//   a cancellation of a setup completes once with operation_aborted and an empty context.
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
@@ -26,9 +30,15 @@
 #include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include "backends/opaque.hpp"
+
 #include <webcpp/asio/as_tuple.hpp>
 #include <webcpp/asio/awaitable.hpp>
+#include <webcpp/asio/bind_cancellation_slot.hpp>
+#include <webcpp/asio/cancellation_signal.hpp>
+#include <webcpp/asio/cancellation_type.hpp>
 #include <webcpp/asio/co_spawn.hpp>
+#include <webcpp/asio/error.hpp>
 #include <webcpp/asio/io_context.hpp>
 #include <webcpp/asio/this_coro.hpp>
 #include <webcpp/asio/use_awaitable.hpp>
@@ -40,6 +50,7 @@
 #include <array>
 #include <cstdint>
 #include <exception>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -59,6 +70,17 @@ using sodium_suite =
 using bearssl_suite =
     hpke::suite<hpke::key_encapsulation::p256_hkdf_sha256, hpke::key_derivation::hkdf_sha512,
                 hpke::cipher::aes128_gcm, crypto::backends::bearssl>;
+
+/** X25519 on the opaque backend that completes by itself, ChaCha20-Poly1305 on libsodium. */
+using opaque_x25519_suite = hpke::suite<
+    hpke::key_encapsulation::x25519_hkdf_sha256, hpke::key_derivation::hkdf_sha256,
+    hpke::cipher::chacha20_poly1305,
+    hpke::backends<webcpp::test::opaque_backend::opaque_async, crypto::backends::sodium>>;
+/** P-256 on the opaque backend that completes by itself, AES-128-GCM on BearSSL. */
+using opaque_p256_suite = hpke::suite<
+    hpke::key_encapsulation::p256_hkdf_sha256, hpke::key_derivation::hkdf_sha512,
+    hpke::cipher::aes128_gcm,
+    hpke::backends<webcpp::test::opaque_backend::opaque_async, crypto::backends::bearssl>>;
 
 /**
  * The bytes of a text, at compile time.
@@ -179,6 +201,104 @@ asio::awaitable<void> single_shot_round_trip() {
     auto const [code] = co_await receiver.async_open(executor, test_associated_data, ciphertext,
                                                      opened, asio::as_tuple(asio::use_awaitable));
     BOOST_TEST(code == crypto::error::authentication_failed);
+}
+
+/**
+ * The composed operations on a suite whose key pairs complete by themselves: the recipient and the
+ * sender made by async_generate, then every mode's setups, contexts and single-shot calls.
+ */
+template <class Suite>
+asio::awaitable<void> composed_round_trip() {
+    using keypair = Suite::recipient_keypair_type;
+    auto const executor = co_await asio::this_coro::executor;
+    auto const recipient = co_await crypto::async_generate<keypair>(executor, asio::use_awaitable);
+    auto const sender_keys =
+        co_await crypto::async_generate<keypair>(executor, asio::use_awaitable);
+    auto const recipient_public_key = *recipient.public_key();
+    auto const sender_public_key = *sender_keys.public_key();
+    hpke::pre_shared_key const pre_shared_key{.key = test_psk_key, .id = test_psk_id};
+
+    auto sender = co_await hpke::async_begin_sending<Suite>(executor, recipient_public_key,
+                                                            test_info, asio::use_awaitable);
+    std::vector<std::uint8_t> ciphertext(test_plaintext.size() + Suite::tag_size);
+    co_await sender.async_seal(executor, test_associated_data, test_plaintext, ciphertext,
+                               asio::use_awaitable);
+    auto receiver = co_await Suite::async_begin_receiving(
+        executor, sender.encapsulated_key(), recipient, test_info, asio::use_awaitable);
+    std::vector<std::uint8_t> opened(test_plaintext.size());
+    co_await receiver.async_open(executor, test_associated_data, ciphertext, opened,
+                                 asio::use_awaitable);
+    BOOST_TEST(std::ranges::equal(opened, test_plaintext));
+    auto const sent_secret = sender.template export_secret<32>(test_info);
+    auto const received_secret = receiver.template export_secret<32>(test_info);
+    BOOST_TEST(sent_secret.has_value() && received_secret.has_value() &&
+               std::ranges::equal(sent_secret->bytes(), received_secret->bytes()));
+
+    auto key = co_await hpke::async_seal<Suite>(executor, recipient_public_key, test_info,
+                                                test_associated_data, test_plaintext, ciphertext,
+                                                pre_shared_key, sender_keys, asio::use_awaitable);
+    std::ranges::fill(opened, std::uint8_t{0});
+    co_await hpke::async_open<Suite>(executor, key, recipient, test_info, test_associated_data,
+                                     ciphertext, opened, pre_shared_key, sender_public_key,
+                                     asio::use_awaitable);
+    BOOST_TEST(std::ranges::equal(opened, test_plaintext));
+
+    key =
+        co_await Suite::async_seal(executor, recipient_public_key, test_info, test_associated_data,
+                                   test_plaintext, ciphertext, sender_keys, asio::use_awaitable);
+    ciphertext.back() ^= 0x01U;
+    auto const [code] = co_await Suite::async_open(
+        executor, key, recipient, test_info, test_associated_data, ciphertext, opened,
+        sender_public_key, asio::as_tuple(asio::use_awaitable));
+    BOOST_TEST(code == crypto::error::authentication_failed);
+    BOOST_TEST(std::ranges::all_of(opened, [](std::uint8_t byte) { return byte == 0; }));
+}
+
+/**
+ * A composed setup cancelled at once completes once with operation_aborted and an empty context,
+ * for each cancellation type.
+ */
+template <class Suite>
+void composed_cancelled(asio::io_context& context) {
+    using keypair = Suite::recipient_keypair_type;
+    std::optional<keypair> recipient;
+    crypto::async_generate<keypair>(context.get_executor(),
+                                    [&recipient](boost::system::error_code code, keypair made) {
+                                        BOOST_TEST(!code);
+                                        recipient.emplace(std::move(made));
+                                    });
+    context.restart();
+    context.run();  // lint-run: the test's event loop
+    if (!BOOST_TEST(recipient.has_value())) {
+        return;
+    }
+    for (auto const type : {
+             asio::cancellation_type::terminal,
+             asio::cancellation_type::partial,
+             asio::cancellation_type::total,
+         }) {
+        asio::cancellation_signal signal;
+        int calls = 0;
+        boost::system::error_code seen;
+        bool empty = false;
+        hpke::async_begin_sending<Suite>(
+            context.get_executor(), *recipient->public_key(), std::span(test_info),
+            asio::bind_cancellation_slot(signal.slot(), [&](boost::system::error_code code,
+                                                            Suite::sender_context_type made) {
+                ++calls;
+                seen = code;
+                std::vector<std::uint8_t> output(1 + Suite::tag_size);
+                empty =
+                    made.seal({}, std::span<std::uint8_t const>(test_plaintext).first(1), output)
+                        .error() == crypto::error::invalid_state;
+            }));
+        signal.emit(type);
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(calls, 1);
+        BOOST_TEST(seen == asio::error::operation_aborted);
+        BOOST_TEST(empty);
+    }
 }
 
 /** Runs a coroutine to its end on the context, which it must reach without an exception. */
@@ -308,5 +428,9 @@ int main() {
     asio::io_context context;
     suite_cases<sodium_suite>(context);
     suite_cases<bearssl_suite>(context);
+    run_coroutine(context, composed_round_trip<opaque_x25519_suite>());
+    run_coroutine(context, composed_round_trip<opaque_p256_suite>());
+    composed_cancelled<opaque_x25519_suite>(context);
+    composed_cancelled<opaque_p256_suite>(context);
     return webcpp::test::exit_status(boost::report_errors());
 }

@@ -813,7 +813,7 @@
             "what": "RFC 9180's HPKE composed from crypto's X25519 or P-256 agreement, webcpp::hash's HKDF over pieces and crypto's AES-GCM or ChaCha20-Poly1305: suites as types, the mode following from the arguments (base, psk, auth, auth_psk), contexts that seal and open in order and export secrets, single-shot `seal` and `open`, and `derive_from_seed`, RFC 9180's DeriveKeyPair; every RFC 9180 test vector of those suites passes and OpenSSL's HPKE agrees; no backend of its own, no size cap, no allocation.",
             "section": "crypto-hpke",
             "default": "A suite that names no backend takes each family's default: the curve's for the key pairs, the cipher's for the AEAD.",
-            "backends": {"sodium": {"tests": ["hpke_vectors_default", "hpke", "hpke_async", "hpke_allocation", "timing_coverage_sodium"]}, "bearssl": {"tests": ["hpke_vectors_bearssl", "hpke_async", "hpke_allocation", "timing_coverage_bearssl"]}}
+            "backends": {"sodium": {"tests": ["hpke_vectors_default", "hpke", "hpke_async", "hpke_allocation", "timing_coverage_sodium", "browser_hpke"]}, "bearssl": {"tests": ["hpke_vectors_bearssl", "hpke_async", "hpke_allocation", "timing_coverage_bearssl"]}, "browser": {"tests": ["browser_hpke"], "needs": {"alias": "x25519-default", "for": "`derive_from_seed` on an X25519 suite, as `p256-default` on a P-256 suite"}}}
         },
         {
             "id": "recovery",
@@ -1985,7 +1985,7 @@
         "hpke_context_copied": "A context is moved, never copied: a copy would reuse its nonces. Keep one context per stream and `std::move` it.",
         "hpke_span_as_pre_shared_key": "Write the pre-shared key with its id, `hpke::pre_shared_key{key, id}`.",
         "hpke_export_length": "An export is 1 to `Suite::max_export_size` bytes (255 times the hash size); for a length known at run time, `export_secret(purpose, output)`.",
-        "hpke_async_asynchronous_backend": "WebCrypto has no HPKE: name a native backend for the suite, as `hpke::suite<..., backends::sodium>`, or call the synchronous forms.",
+        "hpke_chacha_on_browser": "WebCrypto has no ChaCha20-Poly1305: name the browser for the keys and libsodium for the cipher, `hpke::backends<backends::browser, backends::sodium>`, or choose an AES-GCM cipher.",
         "hpke_ciphers_type_as_cipher": "Name the cipher by its HPKE tag, `hpke::cipher::aes128_gcm`, which wraps `ciphers::aes128_gcm`."
     },
     "formats": {

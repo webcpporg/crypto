@@ -1393,6 +1393,16 @@ browser-run browser_x25519 : browser_x25519_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;
 
+# HPKE on the browser (design D11; tasks.md 3): the CFRG file's entries of
+# crypto's suites, synchronously and through the test seam's composed
+# asynchronous setup (ChaCha20-Poly1305 on libsodium beside the browser's
+# keys), a cancelled setup, and a static initializer's cannot_suspend.
+# x25519-default and p256-default compute an imported key pair's public key.
+browser-run browser_hpke : browser_hpke_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
+    <library>/webcpp/crypto//p256-default <library>/third_party//sodium
+    <library>/third_party//hpke <library>/webcpp//boost_json ;
+
 # The browser's cells of the capability table as a program asks them (design
 # D14, R11; tasks.md 2.5): supports_v and supports_capability_v of each family,
 # the secret-key traits, and each cell marked runtime exercised with its

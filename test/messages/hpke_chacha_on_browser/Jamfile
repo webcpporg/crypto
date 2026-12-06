@@ -10,5 +10,6 @@ import webcpp ;
 
 # alone: the refusal is the compile's only error, so a regression that puts
 # another error before or after it fails the test.
-webcpp.compile-diagnostic hpke_async_asynchronous_backend : hpke_async_asynchronous_backend.cpp : <library>/webcpp/asio//asio
-  : native wasip2 wasip3 : alone ;
+# Not on MSVC: the browser's backend is Emscripten's alone.
+webcpp.compile-diagnostic hpke_chacha_on_browser : hpke_chacha_on_browser.cpp
+  : <library>/webcpp/crypto//browser : emscripten : alone ;

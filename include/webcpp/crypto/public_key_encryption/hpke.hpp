@@ -301,6 +301,46 @@ struct hpke_access {
     }
 
     /**
+     * The test seam's asynchronous form: `begin_sending_with_ephemeral_seed` as
+     * `Suite::async_begin_sending` runs it, the ephemeral key pair derived from `ephemeral_seed` in
+     * C++ and imported by `async_from_secret` on a suite with a step on a backend that completes by
+     * itself. Defined in `<webcpp/crypto/async.hpp>`.
+     *
+     * @tparam Suite The suite.
+     * @tparam Executor The executor's type, an Asio executor.
+     * @tparam CompletionToken Any completion token for the signature
+     * `void(boost::system::error_code, Suite::sender_context_type)`.
+     * @param completion_executor The executor the completion is posted to.
+     * @param ephemeral_seed `ikmE`, the caller's until the completion.
+     * @param recipient_public_key `pkR`.
+     * @param application_info `info`.
+     * @param pre_shared_key The pre-shared key, or null.
+     * @param sender_keypair `skS`, or null.
+     * @param completion_token The completion token.
+     * @return What the completion token's `async_result` gives.
+     */
+    template <class Suite, class Executor, class CompletionToken>
+    static auto async_begin_sending_with_ephemeral_seed(
+        Executor const& completion_executor, std::span<std::uint8_t const> ephemeral_seed,
+        Suite::public_key_type const& recipient_public_key,
+        std::span<std::uint8_t const> application_info,
+        public_key_encryption::hpke::pre_shared_key const* pre_shared_key,
+        Suite::sender_keypair_type const* sender_keypair, CompletionToken&& completion_token);
+
+    /**
+     * A context's core, which the asynchronous message of a context on an AEAD that completes by
+     * itself drives (`async.hpp`).
+     *
+     * @tparam Context A sender's or a recipient's context.
+     * @param context The context.
+     * @return Its core.
+     */
+    template <class Context>
+    [[nodiscard]] static auto& core(Context& context) noexcept {
+        return context.core_;
+    }
+
+    /**
      * A context's sequence number.
      *
      * @tparam Context A sender's or a recipient's context.
@@ -512,6 +552,11 @@ namespace webcpp::crypto::public_key_encryption::hpke {
 template <key_encapsulation_mechanism KeyEncapsulation, key_derivation_function KeyDerivation,
           suite_cipher Cipher, class Backend = default_backends>
 struct suite : detail::hpke_tag_size<Cipher> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser> ||
+                      !std::is_same_v<Cipher, cipher::chacha20_poly1305>,
+                  "webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use "
+                  "hpke::backends<backends::browser, N> with a native N for the cipher.");
+
 private:
     using backends_of = detail::hpke_backends_of<Backend, KeyEncapsulation, Cipher>;
     using setup = detail::hpke_setup<suite>;
@@ -649,10 +694,16 @@ public:
      * `completion_executor`; the member form of
      * `hpke::async_begin_sending<suite>`.
      *
+     * On a suite whose key pairs or AEAD are on a backend that completes by itself (the
+     * browser's), it is one composed operation over the steps' asynchronous forms (design D11):
+     * `async_generate`, `async_agree` (twice in auth modes), the key schedule inline,
+     * `async_from_key`; it completes once, passes a cancellation to the step in flight (one
+     * between steps completes with `operation_aborted`), and wipes every intermediate secret when
+     * it ends.
+     *
      * The keys and the bytes the arguments view are the caller's until the completion. Declared
      * here and defined in `<webcpp/crypto/async.hpp>`, which a program includes to call it, with
-     * `<library>/webcpp/asio//asio` in its Jamfile. On a backend that completes by itself (the
-     * browser's) it stops the build: WebCrypto has no HPKE.
+     * `<library>/webcpp/asio//asio` in its Jamfile.
      *
      * @tparam Executor The executor's type, an Asio executor.
      * @tparam Arguments One of `begin_sending`'s four argument lists, then the completion
@@ -778,7 +829,10 @@ public:
      * `completion_executor`; the member form of
      * `hpke::async_begin_receiving<suite>`.
      *
-     * Declared here and defined in `<webcpp/crypto/async.hpp>`, as `async_begin_sending` is.
+     * On a suite with a step on a backend that completes by itself, the composed operation of
+     * `async_begin_sending`: `async_agree` (twice in auth modes), the key schedule,
+     * `async_from_key`. Declared here and defined in `<webcpp/crypto/async.hpp>`, as
+     * `async_begin_sending` is.
      *
      * @tparam Executor The executor's type, an Asio executor.
      * @tparam Arguments One of `begin_receiving`'s four argument lists, then the completion
@@ -925,7 +979,10 @@ public:
      * `completion_executor`; the member form of
      * `hpke::async_seal<suite>`.
      *
-     * Declared here and defined in `<webcpp/crypto/async.hpp>`, as `async_begin_sending` is.
+     * On a suite with a step on a backend that completes by itself, the composed operation of
+     * `async_begin_sending`, then the AEAD's `async_seal`; an error after the seal started zeroes
+     * `ciphertext`. Declared here and defined in `<webcpp/crypto/async.hpp>`, as
+     * `async_begin_sending` is.
      *
      * @tparam Executor The executor's type, an Asio executor.
      * @tparam Arguments One of `seal`'s four argument lists, then the completion token's type.
@@ -1080,7 +1137,10 @@ public:
      * `completion_executor`; the member form of
      * `hpke::async_open<suite>`.
      *
-     * Declared here and defined in `<webcpp/crypto/async.hpp>`, as `async_begin_sending` is.
+     * On a suite with a step on a backend that completes by itself, the composed operation of
+     * `async_begin_receiving`, then the AEAD's `async_open`; an error after the open started
+     * zeroes `plaintext`. Declared here and defined in `<webcpp/crypto/async.hpp>`, as
+     * `async_begin_sending` is.
      *
      * @tparam Executor The executor's type, an Asio executor.
      * @tparam Arguments One of `open`'s four argument lists, then the completion token's type.
@@ -1112,6 +1172,8 @@ public:
      * initiated, its result posted to `completion_executor`; the member form of
      * `hpke::async_derive_from_seed<suite>(completion_executor, seed, completion_token)`.
      *
+     * On a key backend that completes by itself, the secret key is derived in C++ when the
+     * operation is initiated and imported by `async_from_secret` (design D11), the seed read then.
      * Declared here and defined in `<webcpp/crypto/async.hpp>`, as `async_begin_sending` is.
      *
      * @tparam Executor The executor's type, an Asio executor.

@@ -145,6 +145,8 @@
 
 #include <webcpp/asio/append.hpp>
 #include <webcpp/asio/async_result.hpp>
+#include <webcpp/asio/cancellation_state.hpp>
+#include <webcpp/asio/compose.hpp>
 #include <webcpp/asio/post.hpp>
 
 #include <boost/system/error_code.hpp>
@@ -155,6 +157,8 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
+#include <optional>
 #include <span>
 #include <tuple>
 #include <type_traits>
@@ -2233,27 +2237,1083 @@ auto curves::p256::basic_public_key<Backend>::async_verify(
 namespace detail {
 
 /**
- * The refusal of HPKE's asynchronous forms on a backend that completes by itself (ruling R8):
- * WebCrypto has no HPKE, and composing one from its X25519, P-256, HKDF and AES-GCM is part B's.
- *
- * @tparam Backend The backend that completes by itself.
- */
-template <class Backend>
-void refuse_hpke_on_asynchronous_backend() noexcept {
-    static_assert(dependent_false<Backend>,
-                  "webcpp::crypto: WebCrypto has no HPKE; the asynchronous HPKE calls run on a "
-                  "native backend.");
-}
-
-/**
- * Whether a suite's key pairs or AEAD are on a backend that completes by itself.
+ * Whether a suite's key pairs are on a backend that completes by itself (the browser's).
  *
  * @tparam Suite The suite.
  */
 template <class Suite>
-inline constexpr bool hpke_on_asynchronous_backend_v =
-    asynchronous_backend_v<typename hpke_backends_t<Suite>::key_backend> ||
+inline constexpr bool hpke_keys_complete_by_themselves_v =
+    asynchronous_backend_v<typename hpke_backends_t<Suite>::key_backend>;
+
+/**
+ * Whether a suite's AEAD is on a backend that completes by itself.
+ *
+ * @tparam Suite The suite.
+ */
+template <class Suite>
+inline constexpr bool hpke_cipher_completes_by_itself_v =
     asynchronous_backend_v<typename hpke_backends_t<Suite>::cipher_backend>;
+
+/**
+ * Whether a suite's asynchronous setups and single-shot calls are composed operations over their
+ * steps' asynchronous forms (design D11): a step of the suite completes by itself. A suite whose
+ * backends are all synchronous keeps the post of `hpke_complete`.
+ *
+ * @tparam Suite The suite.
+ */
+template <class Suite>
+inline constexpr bool hpke_composes_v =
+    hpke_keys_complete_by_themselves_v<Suite> || hpke_cipher_completes_by_itself_v<Suite>;
+
+/** The operations of `hpke_async_chain`, one per asynchronous HPKE entry. */
+namespace hpke_operations {
+
+/** `async_begin_sending`, and the test seam's asynchronous form. */
+struct begin_sending {};
+
+/** `async_begin_receiving`. */
+struct begin_receiving {};
+
+/** The single-shot `async_seal`. */
+struct seal_single_shot {};
+
+/** The single-shot `async_open`. */
+struct open_single_shot {};
+
+/** `async_derive_from_seed`. */
+struct derive_from_seed {};
+
+}  // namespace hpke_operations
+
+/**
+ * Whether `Arguments`, the arguments before the completion token, are one of an operation's four
+ * argument lists (design B2's concepts); a call that is none keeps `hpke_complete`, whose
+ * synchronous call stops the build with the message that lists them.
+ *
+ * @tparam Suite The suite.
+ * @tparam Operation An `hpke_operations` tag.
+ * @tparam Arguments The arguments' types.
+ * @return Whether the operation takes them.
+ */
+template <class Suite, class Operation, class... Arguments>
+[[nodiscard]] consteval bool hpke_operation_takes() noexcept {
+    if constexpr (std::is_same_v<Operation, hpke_operations::begin_sending>) {
+        return hpke_sending_arguments<Suite, Arguments...>;
+    } else if constexpr (std::is_same_v<Operation, hpke_operations::begin_receiving>) {
+        return hpke_receiving_arguments<Suite, Arguments...>;
+    } else if constexpr (std::is_same_v<Operation, hpke_operations::seal_single_shot>) {
+        return hpke_sealing_arguments<Suite, Arguments...>;
+    } else {
+        return hpke_opening_arguments<Suite, Arguments...>;
+    }
+}
+
+/**
+ * `hpke_operation_takes` of every argument but the last, the completion token.
+ *
+ * @tparam Suite The suite.
+ * @tparam Operation An `hpke_operations` tag.
+ * @tparam Arguments The arguments, then the completion token's type.
+ * @return Whether the operation takes the arguments before the token.
+ */
+template <class Suite, class Operation, class... Arguments>
+[[nodiscard]] consteval bool hpke_takes_before_token() noexcept {
+    if constexpr (sizeof...(Arguments) == 0) {
+        return false;
+    } else {
+        using all = std::tuple<Arguments...>;
+        return []<std::size_t... Index>(std::index_sequence<Index...>) {
+            return hpke_operation_takes<Suite, Operation, std::tuple_element_t<Index, all>...>();
+        }(std::make_index_sequence<sizeof...(Arguments) - 1>{});
+    }
+}
+
+/**
+ * What an HPKE composed operation reads of its call (design D11): the keys the caller's until the
+ * completion (by address), the public keys and the encapsulated key copied, the views of bytes by
+ * value, and the pre-shared key's two views; each of the four argument lists of a setup or a
+ * single-shot call made into it by the overload of its mode.
+ *
+ * @tparam Suite The suite.
+ */
+template <class Suite>
+struct hpke_chain_inputs {
+    /** The key pair. */
+    using keypair_type = Suite::recipient_keypair_type;
+    /** A public key. */
+    using public_key_type = Suite::public_key_type;
+    /** The encapsulated key. */
+    using encapsulated_key_type = Suite::encapsulated_key_type;
+    /** A view of bytes. */
+    using bytes = std::span<std::uint8_t const>;
+    /** A view of writable bytes. */
+    using output_bytes = std::span<std::uint8_t>;
+    /** The pre-shared key. */
+    using shared_key = public_key_encryption::hpke::pre_shared_key;
+
+    /** `pkR`, sending. */
+    std::optional<public_key_type> recipient_public_key;
+    /** `skS`, sending in auth modes. */
+    keypair_type const* sender_keypair = nullptr;
+    /** `enc`, receiving. */
+    std::optional<encapsulated_key_type> encapsulated_key;
+    /** `skR`, receiving. */
+    keypair_type const* recipient_keypair = nullptr;
+    /** `pkS`, receiving in auth modes. */
+    std::optional<public_key_type> sender_public_key;
+    /** `info`. */
+    bytes application_info;
+    /** The pre-shared key, psk modes. */
+    std::optional<shared_key> pre_shared_key;
+    /** `aad` of a single-shot call. */
+    bytes associated_data;
+    /** The plaintext of a seal, the ciphertext of an open. */
+    bytes message_input;
+    /** The ciphertext of a seal, the plaintext of an open. */
+    output_bytes message_output;
+    /** `derive_from_seed`'s seed, or the test seam's `ikmE`. */
+    std::optional<bytes> seed;
+
+    /** Whether the mode is an auth mode. */
+    [[nodiscard]] bool authenticated() const noexcept {
+        return sender_keypair != nullptr || sender_public_key.has_value();
+    }
+
+    /** `begin_sending`'s base mode. */
+    [[nodiscard]] static hpke_chain_inputs sending(public_key_type const& recipient_key,
+                                                   bytes info) noexcept {
+        hpke_chain_inputs made;
+        made.recipient_public_key.emplace(recipient_key);
+        made.application_info = info;
+        return made;
+    }
+
+    /** psk mode. */
+    [[nodiscard]] static hpke_chain_inputs sending(public_key_type const& recipient_key, bytes info,
+                                                   shared_key const& shared) noexcept {
+        auto made = sending(recipient_key, info);
+        made.pre_shared_key.emplace(shared);
+        return made;
+    }
+
+    /** auth mode. */
+    [[nodiscard]] static hpke_chain_inputs sending(public_key_type const& recipient_key, bytes info,
+                                                   keypair_type const& sender) noexcept {
+        auto made = sending(recipient_key, info);
+        made.sender_keypair = &sender;
+        return made;
+    }
+
+    /** auth_psk mode. */
+    [[nodiscard]] static hpke_chain_inputs sending(public_key_type const& recipient_key, bytes info,
+                                                   shared_key const& shared,
+                                                   keypair_type const& sender) noexcept {
+        auto made = sending(recipient_key, info, shared);
+        made.sender_keypair = &sender;
+        return made;
+    }
+
+    /** `begin_receiving`'s base mode. */
+    [[nodiscard]] static hpke_chain_inputs receiving(encapsulated_key_type const& encapsulated,
+                                                     keypair_type const& recipient,
+                                                     bytes info) noexcept {
+        hpke_chain_inputs made;
+        made.encapsulated_key.emplace(encapsulated);
+        made.recipient_keypair = &recipient;
+        made.application_info = info;
+        return made;
+    }
+
+    /** psk mode. */
+    [[nodiscard]] static hpke_chain_inputs receiving(encapsulated_key_type const& encapsulated,
+                                                     keypair_type const& recipient, bytes info,
+                                                     shared_key const& shared) noexcept {
+        auto made = receiving(encapsulated, recipient, info);
+        made.pre_shared_key.emplace(shared);
+        return made;
+    }
+
+    /** auth mode. */
+    [[nodiscard]] static hpke_chain_inputs receiving(encapsulated_key_type const& encapsulated,
+                                                     keypair_type const& recipient, bytes info,
+                                                     public_key_type const& sender) noexcept {
+        auto made = receiving(encapsulated, recipient, info);
+        made.sender_public_key.emplace(sender);
+        return made;
+    }
+
+    /** auth_psk mode. */
+    [[nodiscard]] static hpke_chain_inputs receiving(encapsulated_key_type const& encapsulated,
+                                                     keypair_type const& recipient, bytes info,
+                                                     shared_key const& shared,
+                                                     public_key_type const& sender) noexcept {
+        auto made = receiving(encapsulated, recipient, info, shared);
+        made.sender_public_key.emplace(sender);
+        return made;
+    }
+
+    /** The single-shot `seal`, every mode: `begin_sending`'s, then the message. */
+    template <class... Mode>
+    [[nodiscard]] static hpke_chain_inputs sealing(public_key_type const& recipient_key, bytes info,
+                                                   bytes associated, bytes plaintext,
+                                                   output_bytes ciphertext,
+                                                   Mode const&... mode) noexcept {
+        auto made = sending(recipient_key, info, mode...);
+        made.associated_data = associated;
+        made.message_input = plaintext;
+        made.message_output = ciphertext;
+        return made;
+    }
+
+    /** The single-shot `open`, every mode: `begin_receiving`'s, then the message. */
+    template <class... Mode>
+    [[nodiscard]] static hpke_chain_inputs opening(encapsulated_key_type const& encapsulated,
+                                                   keypair_type const& recipient, bytes info,
+                                                   bytes associated, bytes ciphertext,
+                                                   output_bytes plaintext,
+                                                   Mode const&... mode) noexcept {
+        auto made = receiving(encapsulated, recipient, info, mode...);
+        made.associated_data = associated;
+        made.message_input = ciphertext;
+        made.message_output = plaintext;
+        return made;
+    }
+};
+
+/**
+ * The inputs of an operation's call.
+ *
+ * @tparam Suite The suite.
+ * @tparam Operation An `hpke_operations` tag, not `derive_from_seed`.
+ * @param arguments One of the operation's four argument lists.
+ * @return The inputs.
+ */
+template <class Suite, class Operation, class... Arguments>
+[[nodiscard]] hpke_chain_inputs<Suite> hpke_inputs_of(Arguments&&... arguments) noexcept {
+    using inputs = hpke_chain_inputs<Suite>;
+    if constexpr (std::is_same_v<Operation, hpke_operations::begin_sending>) {
+        return inputs::sending(arguments...);
+    } else if constexpr (std::is_same_v<Operation, hpke_operations::begin_receiving>) {
+        return inputs::receiving(arguments...);
+    } else if constexpr (std::is_same_v<Operation, hpke_operations::seal_single_shot>) {
+        return inputs::sealing(arguments...);
+    } else {
+        return inputs::opening(arguments...);
+    }
+}
+
+/**
+ * The state of an HPKE composed operation: its inputs and every value of its steps, the
+ * secrets among them in `secure::secret`s and the key schedule's own, wiped when the state is
+ * destroyed, at the completion or when the operation is abandoned.
+ *
+ * @tparam Suite The suite.
+ */
+template <class Suite>
+struct hpke_chain_state {
+    /** The inputs. */
+    using inputs_type = hpke_chain_inputs<Suite>;
+    /** The key encapsulation. */
+    using key_encapsulation = Suite::key_encapsulation_type;
+    /** The DHKEM on the key backend. */
+    using dhkem = hpke_setup<Suite>::dhkem;
+
+    /**
+     * The state of a call.
+     *
+     * @param made_inputs The call's inputs.
+     */
+    explicit hpke_chain_state(inputs_type&& made_inputs) noexcept
+        : inputs(std::move(made_inputs)) {}
+
+    /** Not copyable: secrets, and the steps hold references into it. */
+    hpke_chain_state(hpke_chain_state const&) = delete;
+    /** Not copyable. */
+    hpke_chain_state& operator=(hpke_chain_state const&) = delete;
+    /** Not movable: the steps hold references into it. */
+    hpke_chain_state(hpke_chain_state&&) = delete;
+    /** Not movable. */
+    hpke_chain_state& operator=(hpke_chain_state&&) = delete;
+    /** Its secrets wipe themselves. */
+    ~hpke_chain_state() = default;
+
+    /** The inputs. */
+    inputs_type inputs;
+    /** The ephemeral key pair (sending) or the derived one (`derive_from_seed`). */
+    std::optional<typename Suite::recipient_keypair_type> keypair;
+    /** `pkE`, receiving. */
+    std::optional<typename Suite::public_key_type> ephemeral_public_key;
+    /** The secret key derived from a seed, imported by `async_from_secret`. */
+    secure::secret<key_encapsulation::secret_key_size> derived_secret;
+    /** The agreements, one or two (`dh`). */
+    secure::secret<2 * dhkem::agreement_size> agreements;
+    /** The agreements written. */
+    std::size_t agreement_count = 0;
+    /** `kem_context`: `enc`, `pkRm` and, authenticated, `pkSm`; public. */
+    std::array<std::uint8_t, 3 * key_encapsulation::public_key_size> kem_context{};
+    /** Its length. */
+    std::size_t kem_context_size = 0;
+    /** `enc`, sending. */
+    Suite::encapsulated_key_type encapsulated_key{};
+    /** The key schedule's values, once derived (wiped when the state is destroyed). */
+    std::optional<hpke_schedule<Suite>> schedule;
+    /** The context's core, once keyed. */
+    hpke_context_core<Suite> core;
+
+    /**
+     * Appends a serialized public key to `kem_context`.
+     *
+     * @param part Its bytes.
+     */
+    void add_context(std::span<std::uint8_t const> part) noexcept {
+        std::ranges::copy(part,
+                          kem_context.begin() + static_cast<std::ptrdiff_t>(kem_context_size));
+        kem_context_size += part.size();
+    }
+};
+
+/**
+ * Storage for a composed operation's state from the handler's associated allocator (`async.hpp`
+ * allocates nothing of the program's but through it), whose address stays while the operation
+ * moves from step to step: each step reads a key pair, a peer's key or an AEAD by reference until
+ * its completion. The allocator is kept beside the state, its type erased.
+ *
+ * @tparam State The state.
+ */
+template <class State>
+class hpke_chain_storage {
+public:
+    /** Empty. */
+    hpke_chain_storage() noexcept = default;
+
+    /**
+     * Takes the state; the source is empty.
+     *
+     * @param moved_from The source.
+     */
+    hpke_chain_storage(hpke_chain_storage&& moved_from) noexcept
+        : state_(std::exchange(moved_from.state_, nullptr)), release_(moved_from.release_) {}
+
+    /** Not copyable: one owner. */
+    hpke_chain_storage(hpke_chain_storage const&) = delete;
+    /** Not copy-assignable. */
+    hpke_chain_storage& operator=(hpke_chain_storage const&) = delete;
+    /** Not move-assignable. */
+    hpke_chain_storage& operator=(hpke_chain_storage&&) = delete;
+
+    /** Destroys the state, its secrets wiped, and frees it through its allocator. */
+    ~hpke_chain_storage() {
+        if (state_ != nullptr) {
+            release_(state_);
+        }
+    }
+
+    /**
+     * Makes the state.
+     *
+     * @param allocator The handler's associated allocator.
+     * @param arguments The state's constructor's arguments.
+     * @return The state.
+     */
+    template <class Allocator, class... Arguments>
+    State& make(Allocator const& allocator, Arguments&&... arguments) {
+        using node_type = node<Allocator>;
+        using node_allocator = std::allocator_traits<Allocator>::template rebind_alloc<node_type>;
+        using traits = std::allocator_traits<node_allocator>;
+        node_allocator made_allocator(allocator);
+        node_type* const made = traits::allocate(made_allocator, 1);
+        traits::construct(made_allocator, made, allocator, std::forward<Arguments>(arguments)...);
+        state_ = made;
+        release_ = &release<Allocator>;
+        return *state_;
+    }
+
+    /**
+     * The state.
+     *
+     * @return The state `make` made.
+     */
+    [[nodiscard]] State& operator*() const noexcept { return *state_; }
+
+private:
+    template <class Allocator>
+    struct node : State {
+        template <class... Arguments>
+        explicit node(Allocator const& kept_allocator, Arguments&&... arguments)
+            : State(std::forward<Arguments>(arguments)...), allocator(kept_allocator) {}
+
+        Allocator allocator;
+    };
+
+    template <class Allocator>
+    static void release(State* state) noexcept {
+        using node_type = node<Allocator>;
+        using node_allocator = std::allocator_traits<Allocator>::template rebind_alloc<node_type>;
+        using traits = std::allocator_traits<node_allocator>;
+        auto* const made = static_cast<node_type*>(state);
+        node_allocator made_allocator(made->allocator);
+        traits::destroy(made_allocator, made);
+        traits::deallocate(made_allocator, made, 1);
+    }
+
+    State* state_ = nullptr;
+    void (*release_)(State*) noexcept = nullptr;
+};
+
+/**
+ * The completion signature of an operation.
+ *
+ * @tparam Suite The suite.
+ * @tparam Operation An `hpke_operations` tag.
+ */
+template <class Suite, class Operation>
+struct hpke_chain_signature;
+
+/** The completion signature of `begin_sending`. @tparam Suite The suite. */
+template <class Suite>
+struct hpke_chain_signature<Suite, hpke_operations::begin_sending> {
+    /** The sender's context. */
+    using value_type = Suite::sender_context_type;
+    /** `void(error_code, sender_context_type)`. */
+    using type = void(boost::system::error_code, value_type);
+};
+
+/** The completion signature of `begin_receiving`. @tparam Suite The suite. */
+template <class Suite>
+struct hpke_chain_signature<Suite, hpke_operations::begin_receiving> {
+    /** The recipient's context. */
+    using value_type = Suite::recipient_context_type;
+    /** `void(error_code, recipient_context_type)`. */
+    using type = void(boost::system::error_code, value_type);
+};
+
+/** The completion signature of the single-shot `seal`. @tparam Suite The suite. */
+template <class Suite>
+struct hpke_chain_signature<Suite, hpke_operations::seal_single_shot> {
+    /** The encapsulated key. */
+    using value_type = Suite::encapsulated_key_type;
+    /** `void(error_code, encapsulated_key_type)`. */
+    using type = void(boost::system::error_code, value_type);
+};
+
+/** The completion signature of the single-shot `open`. @tparam Suite The suite. */
+template <class Suite>
+struct hpke_chain_signature<Suite, hpke_operations::open_single_shot> {
+    /** None. */
+    using value_type = void;
+    /** `void(error_code)`. */
+    using type = void(boost::system::error_code);
+};
+
+/** The completion signature of `derive_from_seed`. @tparam Suite The suite. */
+template <class Suite>
+struct hpke_chain_signature<Suite, hpke_operations::derive_from_seed> {
+    /** The key pair. */
+    using value_type = Suite::recipient_keypair_type;
+    /** `void(error_code, recipient_keypair_type)`. */
+    using type = void(boost::system::error_code, value_type);
+};
+
+/**
+ * Starts a composed operation's step with the operation itself as the step's handler, through a
+ * function pointer: the step completes into the operation, which starts the next step, a loop of
+ * asynchronous operations each started once the call that started the last has returned. The
+ * pointer keeps that loop out of the analysis of calls (misc-no-recursion), as Beast's layers do.
+ *
+ * @tparam Self The composed operation's `self`.
+ * @tparam Step The step's start, called with `self`.
+ * @param self The composed operation, moved into the step.
+ * @param step The step's start.
+ */
+template <class Self, class Step>
+void start_composed_step(Self&& self, Step& step) {
+    void (*const call)(Self&&, Step&) = [](Self&& owned, Step& started) {
+        started(std::forward<Self>(owned));
+    };
+    call(std::forward<Self>(self), step);
+}
+
+/**
+ * One composed operation per asynchronous HPKE entry on a suite with a step on a backend that
+ * completes by itself (design D11), an `asio::async_compose` state machine: its steps run in
+ * order, each its asynchronous form, awaited:
+ * - sending: `async_generate` of the ephemeral key pair (or, through the test seam,
+ *   `async_from_secret` of the one derived from `ikmE`), `async_agree` with the recipient's key
+ *   and, in auth modes, the sender's `async_agree`;
+ * - receiving: `async_agree` with the encapsulated key and, in auth modes, with the sender's key;
+ * - then RFC 9180's `ExtractAndExpand` and key schedule inline (webcpp::hash's HKDF), and the
+ *   AEAD's `async_from_key` (none for an export-only suite);
+ * - the single-shot calls then seal or open one message on the context's core (`async_seal`,
+ *   `async_open`);
+ * - `derive_from_seed`: the secret key derived inline, then `async_from_secret`.
+ *
+ * What it checks before any step (a pre-shared key, a seed, an encapsulated key that is no
+ * public key) completes, posted, with its error. A step's error completes the operation with it.
+ * Every cancellation type of the handler's slot reaches the step in flight; one that arrives
+ * between steps completes the operation with `operation_aborted` before the next step. It
+ * completes once, with the empty value on an error (a single-shot call's output zeroed when the
+ * message step started), and its state, every intermediate secret in it, is destroyed then.
+ *
+ * @tparam Suite The suite.
+ * @tparam Operation An `hpke_operations` tag.
+ * @tparam Executor The executor the completion is posted to.
+ */
+template <class Suite, class Operation, class Executor>
+class hpke_async_chain {
+public:
+    /** The inputs. */
+    using inputs_type = hpke_chain_inputs<Suite>;
+    /** The state. */
+    using state_type = hpke_chain_state<Suite>;
+
+    /**
+     * The operation of a call.
+     *
+     * @param completion_executor The executor the completion is posted to.
+     * @param call_inputs The call's inputs.
+     */
+    hpke_async_chain(Executor completion_executor, inputs_type&& call_inputs) noexcept
+        : executor_(std::move(completion_executor)), inputs_(std::move(call_inputs)) {}
+
+    /** The initiation: the checks, the state, the first step. */
+    template <class Self>
+    void operator()(Self& self) {
+        secure::timing_guard const timing_scope;
+        self.reset_cancellation_state(webcpp::asio::enable_total_cancellation());
+        auto const checked = checked_inputs();
+        if (!checked) {
+            refuse(self, checked.error());
+            return;
+        }
+        state_type& state =
+            storage_.make(webcpp::asio::get_associated_allocator(self), std::move(inputs_));
+        if constexpr (std::is_same_v<Operation, hpke_operations::derive_from_seed>) {
+            start_import(self, state);
+        } else if constexpr (sending) {
+            if (state.inputs.seed.has_value()) {
+                start_import(self, state);
+            } else {
+                step_ = step::keypair;
+                Executor const completion_executor = executor_;
+                auto step_call = [&](Self&& owned) {
+                    keypair_type::async_generate(completion_executor, std::move(owned));
+                };
+                start_composed_step(std::move(self), step_call);
+            }
+        } else {
+            auto const prepared = prepare_receiving(state);
+            if (!prepared) {
+                refuse(self, prepared.error());
+                return;
+            }
+            step_ = step::first_agreement;
+            Executor const completion_executor = executor_;
+            auto step_call = [&](Self&& owned) {
+                state.inputs.recipient_keypair->async_agree(
+                    completion_executor, *state.ephemeral_public_key, std::move(owned));
+            };
+            start_composed_step(std::move(self), step_call);
+        }
+    }
+
+    /** A refusal posted at the initiation, or the single-shot open's message. */
+    template <class Self>
+    void operator()(Self& self, boost::system::error_code code) {
+        if constexpr (std::is_same_v<Operation, hpke_operations::open_single_shot>) {
+            if (step_ == step::message) {
+                secure::timing_guard const timing_scope;
+                auto& state = *storage_;
+                state.core.end_async_open(code, state.inputs.message_output);
+                self.complete(code);
+                return;
+            }
+        }
+        fail(self, code);
+    }
+
+    /** A step's completion with its value. */
+    template <class Self, class Value>
+    void operator()(Self& self, boost::system::error_code code, Value&& value) {
+        secure::timing_guard const timing_scope;
+        using value_type = std::remove_cvref_t<Value>;
+        if (code) {
+            fail(self, code);
+            return;
+        }
+        auto& state = *storage_;
+        if constexpr (std::is_same_v<value_type, keypair_type>) {
+            if constexpr (std::is_same_v<Operation, hpke_operations::derive_from_seed>) {
+                self.complete(code, std::forward<Value>(value));
+            } else {
+                state.keypair.emplace(std::forward<Value>(value));
+                on_ephemeral(self, state);
+            }
+        } else if constexpr (std::is_same_v<value_type, agreement_type>) {
+            on_agreement(self, state, value);
+        } else if constexpr (std::is_same_v<value_type, aead_type>) {
+            state.core = hpke_context_core<Suite>::from_schedule(*state.schedule,
+                                                                 std::forward<Value>(value));
+            on_keyed(self, state);
+        } else {
+            // The single-shot seal's tag.
+            state.core.end_async_seal(
+                code, std::span<std::uint8_t const>(value.data(), aead_type::tag_size),
+                state.inputs.message_output);
+            self.complete(code, state.encapsulated_key);
+        }
+    }
+
+private:
+    enum class step : std::uint8_t {
+        start,
+        keypair,
+        first_agreement,
+        second_agreement,
+        aead,
+        message,
+    };
+
+    using keypair_type = Suite::recipient_keypair_type;
+    using public_key_type = Suite::public_key_type;
+    using key_encapsulation = Suite::key_encapsulation_type;
+    using setup = hpke_setup<Suite>;
+    using dhkem = setup::dhkem;
+    using aead_type = hpke_aead_of<Suite>::type;
+    using agreement_type = secure::secret<dhkem::agreement_size>;
+    using value_type = hpke_chain_signature<Suite, Operation>::value_type;
+    static constexpr bool sending = std::is_same_v<Operation, hpke_operations::begin_sending> ||
+                                    std::is_same_v<Operation, hpke_operations::seal_single_shot>;
+    static constexpr bool sealing =
+        public_key_encryption::hpke::sealing_cipher<typename Suite::cipher_type>;
+
+    /** The checks before any step: the pre-shared key's bounds, the seed's length. */
+    [[nodiscard]] boost::system::result<void> checked_inputs() const noexcept {
+        if (inputs_.seed.has_value() && inputs_.seed->size() < key_encapsulation::secret_key_size) {
+            return error::invalid_input_size;
+        }
+        return setup::checked(inputs_.pre_shared_key.has_value() ? &*inputs_.pre_shared_key
+                                                                 : nullptr);
+    }
+
+    /** Completes, posted, with a refusal at the initiation: never inside the initiating call. */
+    template <class Self>
+    void refuse(Self& self, boost::system::error_code code) {
+        Executor const completion_executor = executor_;
+        step_ = step::start;
+        webcpp::asio::post(completion_executor, webcpp::asio::append(std::move(self), code));
+    }
+
+    /** Completes with an error and the empty value; an output the message step started zeroed. */
+    template <class Self>
+    void fail(Self& self, boost::system::error_code code) {
+        if constexpr (sealing) {
+            if (step_ == step::message) {
+                if constexpr (std::is_same_v<Operation, hpke_operations::seal_single_shot>) {
+                    (*storage_).core.end_async_seal(code, {}, (*storage_).inputs.message_output);
+                } else if constexpr (std::is_same_v<Operation, hpke_operations::open_single_shot>) {
+                    (*storage_).core.end_async_open(code, (*storage_).inputs.message_output);
+                }
+            }
+        }
+        if constexpr (std::is_void_v<value_type>) {
+            self.complete(code);
+        } else {
+            self.complete(code, async_access::empty<value_type>());
+        }
+    }
+
+    /** Whether a cancellation arrived since the last step: it ends the operation. */
+    template <class Self>
+    [[nodiscard]] bool cancelled_between_steps(Self& self) {
+        if (self.cancelled() == webcpp::asio::cancellation_type::none) {
+            return false;
+        }
+        fail(self, webcpp::asio::error::operation_aborted);
+        return true;
+    }
+
+    /** The seed's secret key derived inline, then imported (`derive_from_seed`, the test seam). */
+    template <class Self>
+    void start_import(Self& self, state_type& state) {
+        if constexpr (!imports_secret_keys_v<typename hpke_backends_t<Suite>::key_backend>) {
+            // Unreachable: derive_from_seed and the test seam refuse such a backend at compile
+            // time, and only they give a seed.
+            refuse(self, crypto::error::invalid_state);
+        } else {
+            start_derived_import(self, state);
+        }
+    }
+
+    /** `start_import` on a key backend that takes a secret key. */
+    template <class Self>
+    void start_derived_import(Self& self, state_type& state) {
+        auto derived = hpke_derived_secret<key_encapsulation>(*state.inputs.seed);
+        if (!derived) {
+            refuse(self, derived.error());
+            return;
+        }
+        state.derived_secret = std::move(derived).unsafe_value();
+        step_ = step::keypair;
+        Executor const completion_executor = executor_;
+        auto step_call = [&](Self&& owned) {
+            keypair_type::async_from_secret(completion_executor, state.derived_secret.bytes(),
+                                            std::move(owned));
+        };
+        start_composed_step(std::move(self), step_call);
+    }
+
+    /** RFC 9180's `Encap` with the ephemeral key pair: `enc`, `kem_context`, the agreement. */
+    template <class Self>
+    void on_ephemeral(Self& self, state_type& state) {
+        auto const ephemeral_public_key = state.keypair->public_key();
+        if (!ephemeral_public_key) {
+            fail(self, ephemeral_public_key.error());
+            return;
+        }
+        auto const encapsulated_bytes = hpke_serialized(ephemeral_public_key.unsafe_value());
+        auto const made_key = Suite::encapsulated_key_type::from_bytes(encapsulated_bytes);
+        if (!made_key) {
+            fail(self, made_key.error());
+            return;
+        }
+        state.encapsulated_key = made_key.unsafe_value();
+        state.add_context(encapsulated_bytes);
+        state.add_context(hpke_serialized(*state.inputs.recipient_public_key));
+        if (state.inputs.sender_keypair != nullptr) {
+            auto const sender_public_key = state.inputs.sender_keypair->public_key();
+            if (!sender_public_key) {
+                fail(self, sender_public_key.error());
+                return;
+            }
+            state.add_context(hpke_serialized(sender_public_key.unsafe_value()));
+        }
+        if (cancelled_between_steps(self)) {
+            return;
+        }
+        step_ = step::first_agreement;
+        Executor const completion_executor = executor_;
+        auto step_call = [&](Self&& owned) {
+            state.keypair->async_agree(completion_executor, *state.inputs.recipient_public_key,
+                                       std::move(owned));
+        };
+        start_composed_step(std::move(self), step_call);
+    }
+
+    /** RFC 9180's `Decap`'s inputs: `pkE` from `enc`, `kem_context`. */
+    [[nodiscard]] static boost::system::result<void> prepare_receiving(state_type& state) noexcept {
+        auto const& encapsulated = *state.inputs.encapsulated_key;
+        auto ephemeral_public_key = public_key_type::from_bytes(encapsulated.bytes());
+        if (!ephemeral_public_key) {
+            return ephemeral_public_key.error();
+        }
+        state.ephemeral_public_key.emplace(ephemeral_public_key.unsafe_value());
+        auto const recipient_public_key = state.inputs.recipient_keypair->public_key();
+        if (!recipient_public_key) {
+            return recipient_public_key.error();
+        }
+        state.add_context(encapsulated.bytes());
+        state.add_context(hpke_serialized(recipient_public_key.unsafe_value()));
+        if (state.inputs.sender_public_key.has_value()) {
+            state.add_context(hpke_serialized(*state.inputs.sender_public_key));
+        }
+        return {};
+    }
+
+    /** An agreement: the second of an auth mode, or the key schedule. */
+    template <class Self>
+    void on_agreement(Self& self, state_type& state, agreement_type const& agreement) {
+        std::ranges::copy(
+            agreement.bytes(),
+            state.agreements.writable().begin() +
+                static_cast<std::ptrdiff_t>(state.agreement_count * dhkem::agreement_size));
+        ++state.agreement_count;
+        if (state.agreement_count == 1 && state.inputs.authenticated()) {
+            if (cancelled_between_steps(self)) {
+                return;
+            }
+            step_ = step::second_agreement;
+            Executor const completion_executor = executor_;
+            if constexpr (sending) {
+                auto step_call = [&](Self&& owned) {
+                    state.inputs.sender_keypair->async_agree(
+                        completion_executor, *state.inputs.recipient_public_key, std::move(owned));
+                };
+                start_composed_step(std::move(self), step_call);
+            } else {
+                auto step_call = [&](Self&& owned) {
+                    state.inputs.recipient_keypair->async_agree(
+                        completion_executor, *state.inputs.sender_public_key, std::move(owned));
+                };
+                start_composed_step(std::move(self), step_call);
+            }
+            return;
+        }
+        on_agreed(self, state);
+    }
+
+    /** `ExtractAndExpand` and the key schedule inline, then the AEAD's `async_from_key`. */
+    template <class Self>
+    void on_agreed(Self& self, state_type& state) {
+        auto const shared_secret = dhkem::extract_and_expand(
+            state.agreements.bytes().first(state.agreement_count * dhkem::agreement_size),
+            std::span<std::uint8_t const>(state.kem_context).first(state.kem_context_size));
+        if (!shared_secret) {
+            fail(self, shared_secret.error());
+            return;
+        }
+        auto const& shared = state.inputs.pre_shared_key;
+        auto schedule = hpke_key_schedule<Suite>(
+            setup::mode_of(shared.has_value(), state.inputs.authenticated()),
+            shared_secret.unsafe_value().bytes(), state.inputs.application_info,
+            shared.has_value() ? shared->key : std::span<std::uint8_t const>{},
+            shared.has_value() ? shared->id : std::span<std::uint8_t const>{});
+        if (!schedule) {
+            fail(self, schedule.error());
+            return;
+        }
+        state.schedule.emplace(std::move(schedule).unsafe_value());
+        if constexpr (sealing) {
+            if (cancelled_between_steps(self)) {
+                return;
+            }
+            step_ = step::aead;
+            Executor const completion_executor = executor_;
+            auto step_call = [&](Self&& owned) {
+                aead_type::async_from_key(completion_executor,
+                                          state.schedule->aead_material.key.bytes(),
+                                          std::move(owned));
+            };
+            start_composed_step(std::move(self), step_call);
+        } else {
+            auto core = hpke_context_core<Suite>::from_schedule(*state.schedule);
+            if (!core) {
+                fail(self, core.error());
+                return;
+            }
+            state.core = std::move(core).unsafe_value();
+            on_keyed(self, state);
+        }
+    }
+
+    /** The context's core keyed: the context, or the single-shot call's message. */
+    template <class Self>
+    void on_keyed(Self& self, state_type& state) {
+        if constexpr (std::is_same_v<Operation, hpke_operations::begin_sending>) {
+            auto made =
+                hpke_access::made_sender<Suite>(std::move(state.core), state.encapsulated_key);
+            self.complete(boost::system::error_code{}, std::move(made).unsafe_value());
+        } else if constexpr (std::is_same_v<Operation, hpke_operations::begin_receiving>) {
+            auto made = hpke_access::made_recipient<Suite>(std::move(state.core));
+            self.complete(boost::system::error_code{}, std::move(made).unsafe_value());
+        } else if constexpr (std::is_same_v<Operation, hpke_operations::seal_single_shot>) {
+            auto const prepared = state.core.begin_async_seal(state.inputs.message_input,
+                                                              state.inputs.message_output);
+            if (!prepared) {
+                fail(self, prepared.error());
+                return;
+            }
+            if (cancelled_between_steps_after_prepare(self, state)) {
+                return;
+            }
+            step_ = step::message;
+            Executor const completion_executor = executor_;
+            auto step_call = [&](Self&& owned) {
+                state.core.aead().async_seal(completion_executor, state.core.pending_nonce(),
+                                             state.inputs.associated_data, prepared.unsafe_value(),
+                                             std::move(owned));
+            };
+            start_composed_step(std::move(self), step_call);
+        } else if constexpr (std::is_same_v<Operation, hpke_operations::open_single_shot>) {
+            auto const prepared = state.core.begin_async_open(state.inputs.message_input,
+                                                              state.inputs.message_output);
+            if (!prepared) {
+                fail(self, prepared.error());
+                return;
+            }
+            if (cancelled_between_steps_after_prepare(self, state)) {
+                return;
+            }
+            step_ = step::message;
+            Executor const completion_executor = executor_;
+            auto step_call = [&](Self&& owned) {
+                state.core.aead().async_open(completion_executor, state.core.pending_nonce(),
+                                             state.inputs.associated_data, prepared.unsafe_value(),
+                                             state.inputs.message_input.last(aead_type::tag_size),
+                                             std::move(owned));
+            };
+            start_composed_step(std::move(self), step_call);
+        }
+    }
+
+    /**
+     * A cancellation before the message step, once its first half wrote the output: the output
+     * zeroed as the message step's own cancellation zeroes it.
+     */
+    template <class Self>
+    [[nodiscard]] bool cancelled_between_steps_after_prepare(Self& self, state_type& /*state*/) {
+        if (self.cancelled() == webcpp::asio::cancellation_type::none) {
+            return false;
+        }
+        step_ = step::message;
+        fail(self, webcpp::asio::error::operation_aborted);
+        return true;
+    }
+
+    Executor executor_;
+    inputs_type inputs_;
+    hpke_chain_storage<state_type> storage_;
+    step step_ = step::start;
+};
+
+/**
+ * Initiates an HPKE composed operation on a call whose arguments end with the completion token.
+ *
+ * @tparam Suite The suite.
+ * @tparam Operation An `hpke_operations` tag, not `derive_from_seed`.
+ * @param completion_executor The executor the completion is posted to.
+ * @param arguments_then_token The call's arguments, then the completion token.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Suite, class Operation, class Executor, class... Arguments>
+auto hpke_compose(Executor const& completion_executor, Arguments&&... arguments_then_token) {
+    constexpr std::size_t argument_count = sizeof...(Arguments);
+    auto forwarded = std::forward_as_tuple(std::forward<Arguments>(arguments_then_token)...);
+    auto& completion_token = std::get<argument_count - 1>(forwarded);
+    return [&]<std::size_t... Index>(std::index_sequence<Index...>) {
+        return hpke_launch<Suite, Operation>(
+            completion_executor, completion_token,
+            hpke_inputs_of<Suite, Operation>(std::get<Index>(forwarded)...));
+    }(std::make_index_sequence<argument_count - 1>{});
+}
+
+/**
+ * Launches an HPKE composed operation on its inputs.
+ *
+ * @tparam Suite The suite.
+ * @tparam Operation An `hpke_operations` tag.
+ * @param completion_executor The executor the completion is posted to.
+ * @param completion_token The completion token.
+ * @param call_inputs The inputs.
+ * @return What the completion token's `async_result` gives.
+ */
+template <class Suite, class Operation, class Executor, class CompletionToken>
+auto hpke_launch(Executor const& completion_executor, CompletionToken& completion_token,
+                 hpke_chain_inputs<Suite>&& call_inputs) {
+    return webcpp::asio::async_compose<CompletionToken,
+                                       typename hpke_chain_signature<Suite, Operation>::type>(
+        hpke_async_chain<Suite, Operation, Executor>(completion_executor, std::move(call_inputs)),
+        completion_token, completion_executor);
+}
+
+/**
+ * The asynchronous message of a context on an AEAD that completes by itself: the core's first
+ * half (`begin_async_seal` or `begin_async_open`, whose refusal completes, posted), the AEAD's
+ * `async_seal` or `async_open` with the core's nonce, then the core's second half, which
+ * increments the sequence number or zeroes the output.
+ *
+ * @tparam Core The context's core.
+ * @tparam Seals Whether it seals.
+ * @tparam Executor The executor the completion is posted to.
+ */
+template <class Core, bool Seals, class Executor>
+class hpke_context_message {
+public:
+    /**
+     * The message of a call.
+     *
+     * @param completion_executor The executor. @param context_core The context's core, the
+     * caller's until the completion. @param associated_data `aad`. @param message_input The
+     * plaintext or the ciphertext. @param message_output The ciphertext or the plaintext.
+     */
+    hpke_context_message(Executor completion_executor, Core& context_core,
+                         std::span<std::uint8_t const> associated_data,
+                         std::span<std::uint8_t const> message_input,
+                         std::span<std::uint8_t> message_output) noexcept
+        : executor_(std::move(completion_executor)),
+          core_(&context_core),
+          associated_data_(associated_data),
+          input_(message_input),
+          output_(message_output) {}
+
+    /** The initiation: the first half, then the AEAD's step. */
+    template <class Self>
+    void operator()(Self& self) {
+        secure::timing_guard const timing_scope;
+        self.reset_cancellation_state(webcpp::asio::enable_total_cancellation());
+        Executor const completion_executor = executor_;
+        auto const prepared = Seals ? core_->begin_async_seal(input_, output_)
+                                    : core_->begin_async_open(input_, output_);
+        if (!prepared) {
+            webcpp::asio::post(completion_executor,
+                               webcpp::asio::append(std::move(self), prepared.error()));
+            return;
+        }
+        started_ = true;
+        if constexpr (Seals) {
+            auto step_call = [&](Self&& owned) {
+                core_->aead().async_seal(completion_executor, core_->pending_nonce(),
+                                         associated_data_, prepared.unsafe_value(),
+                                         std::move(owned));
+            };
+            start_composed_step(std::move(self), step_call);
+        } else {
+            auto step_call = [&](Self&& owned) {
+                core_->aead().async_open(completion_executor, core_->pending_nonce(),
+                                         associated_data_, prepared.unsafe_value(),
+                                         input_.last(Core::cipher_type::tag_size),
+                                         std::move(owned));
+            };
+            start_composed_step(std::move(self), step_call);
+        }
+    }
+
+    /** A posted refusal, or the open's completion. */
+    template <class Self>
+    void operator()(Self& self, boost::system::error_code code) {
+        if constexpr (!Seals) {
+            if (started_) {
+                core_->end_async_open(code, output_);
+            }
+        }
+        self.complete(code);
+    }
+
+    /** The seal's completion with its tag. */
+    template <class Self, class Tag>
+    void operator()(Self& self, boost::system::error_code code, Tag const& tag) {
+        core_->end_async_seal(code, std::span<std::uint8_t const>(tag.data(), tag.size()), output_);
+        self.complete(code);
+    }
+
+private:
+    Executor executor_;
+    Core* core_;
+    std::span<std::uint8_t const> associated_data_;
+    std::span<std::uint8_t const> input_;
+    std::span<std::uint8_t> output_;
+    bool started_ = false;
+};
+
+/**
+ * Launches a context's asynchronous message on an AEAD that completes by itself.
+ *
+ * @tparam Seals Whether it seals.
+ * @param completion_executor The executor. @param context_core The context's core.
+ * @param associated_data `aad`. @param message_input The input. @param message_output The output.
+ * @param completion_token The completion token, `void(error_code)`.
+ * @return What the completion token's `async_result` gives.
+ */
+template <bool Seals, class Executor, class Core, class CompletionToken>
+auto hpke_context_launch(Executor const& completion_executor, Core& context_core,
+                         std::span<std::uint8_t const> associated_data,
+                         std::span<std::uint8_t const> message_input,
+                         std::span<std::uint8_t> message_output,
+                         CompletionToken& completion_token) {
+    return webcpp::asio::async_compose<CompletionToken, void(boost::system::error_code)>(
+        hpke_context_message<Core, Seals, Executor>(completion_executor, context_core,
+                                                    associated_data, message_input, message_output),
+        completion_token, completion_executor);
+}
 
 /**
  * What an HPKE asynchronous call keeps of one argument until it runs the synchronous call: a
@@ -2502,8 +3562,11 @@ template <class Executor, class... Arguments>
 auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher, Backend>::
     async_begin_sending(Executor const& completion_executor, Arguments&&... arguments_then_token) {
     secure::timing_guard const timing_scope;
-    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
-        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    if constexpr (detail::hpke_composes_v<suite> &&
+                  detail::hpke_takes_before_token<suite, detail::hpke_operations::begin_sending,
+                                                  Arguments...>()) {
+        return detail::hpke_compose<suite, detail::hpke_operations::begin_sending>(
+            completion_executor, std::forward<Arguments>(arguments_then_token)...);
     } else {
         return detail::hpke_complete(
             completion_executor,
@@ -2522,8 +3585,11 @@ auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher,
     async_begin_receiving(Executor const& completion_executor,
                           Arguments&&... arguments_then_token) {
     secure::timing_guard const timing_scope;
-    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
-        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    if constexpr (detail::hpke_composes_v<suite> &&
+                  detail::hpke_takes_before_token<suite, detail::hpke_operations::begin_receiving,
+                                                  Arguments...>()) {
+        return detail::hpke_compose<suite, detail::hpke_operations::begin_receiving>(
+            completion_executor, std::forward<Arguments>(arguments_then_token)...);
     } else {
         return detail::hpke_complete(
             completion_executor,
@@ -2542,8 +3608,11 @@ auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher,
                                         Backend>::async_seal(Executor const& completion_executor,
                                                              Arguments&&... arguments_then_token) {
     secure::timing_guard const timing_scope;
-    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
-        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    if constexpr (detail::hpke_composes_v<suite> &&
+                  detail::hpke_takes_before_token<suite, detail::hpke_operations::seal_single_shot,
+                                                  Arguments...>()) {
+        return detail::hpke_compose<suite, detail::hpke_operations::seal_single_shot>(
+            completion_executor, std::forward<Arguments>(arguments_then_token)...);
     } else {
         return detail::hpke_complete(
             completion_executor,
@@ -2560,8 +3629,11 @@ auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher,
                                         Backend>::async_open(Executor const& completion_executor,
                                                              Arguments&&... arguments_then_token) {
     secure::timing_guard const timing_scope;
-    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
-        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    if constexpr (detail::hpke_composes_v<suite> &&
+                  detail::hpke_takes_before_token<suite, detail::hpke_operations::open_single_shot,
+                                                  Arguments...>()) {
+        return detail::hpke_compose<suite, detail::hpke_operations::open_single_shot>(
+            completion_executor, std::forward<Arguments>(arguments_then_token)...);
     } else {
         return detail::hpke_complete(
             completion_executor,
@@ -2578,8 +3650,14 @@ auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher,
     async_derive_from_seed(Executor const& completion_executor, std::span<std::uint8_t const> seed,
                            CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
-    if constexpr (detail::hpke_on_asynchronous_backend_v<suite>) {
-        detail::refuse_hpke_on_asynchronous_backend<Backend>();
+    if constexpr (detail::hpke_composes_v<suite>) {
+        static_assert(
+            detail::imports_secret_keys_v<typename detail::hpke_backends_t<suite>::key_backend>,
+            "webcpp::crypto: this backend keeps its keys: no secret key enters it "
+            "(crypto::imports_secret_keys_v is false), so async_derive_from_seed is not "
+            "available on it; make a key with async_generate.");
+        return detail::hpke_compose<suite, detail::hpke_operations::derive_from_seed>(
+            completion_executor, seed, std::forward<CompletionToken>(completion_token));
     } else {
         return detail::complete_by_post(completion_executor, completion_token, [seed]() noexcept {
             return suite::derive_from_seed(seed);
@@ -2594,8 +3672,9 @@ auto public_key_encryption::hpke::sender_context<Suite>::async_seal(
     std::span<std::uint8_t const> plaintext, std::span<std::uint8_t> ciphertext,
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
-    if constexpr (detail::hpke_on_asynchronous_backend_v<Suite>) {
-        detail::refuse_hpke_on_asynchronous_backend<typename Suite::backend_type>();
+    if constexpr (detail::hpke_cipher_completes_by_itself_v<Suite>) {
+        return detail::hpke_context_launch<true>(completion_executor, core_, associated_data,
+                                                 plaintext, ciphertext, completion_token);
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
                                         [this, associated_data, plaintext, ciphertext]() noexcept {
@@ -2611,12 +3690,44 @@ auto public_key_encryption::hpke::recipient_context<Suite>::async_open(
     std::span<std::uint8_t const> ciphertext, std::span<std::uint8_t> plaintext,
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
-    if constexpr (detail::hpke_on_asynchronous_backend_v<Suite>) {
-        detail::refuse_hpke_on_asynchronous_backend<typename Suite::backend_type>();
+    if constexpr (detail::hpke_cipher_completes_by_itself_v<Suite>) {
+        return detail::hpke_context_launch<false>(completion_executor, core_, associated_data,
+                                                  ciphertext, plaintext, completion_token);
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
                                         [this, associated_data, ciphertext, plaintext]() noexcept {
                                             return open(associated_data, ciphertext, plaintext);
+                                        });
+    }
+}
+
+template <class Suite, class Executor, class CompletionToken>
+auto detail::hpke_access::async_begin_sending_with_ephemeral_seed(
+    Executor const& completion_executor, std::span<std::uint8_t const> ephemeral_seed,
+    Suite::public_key_type const& recipient_public_key,
+    std::span<std::uint8_t const> application_info,
+    public_key_encryption::hpke::pre_shared_key const* pre_shared_key,
+    Suite::sender_keypair_type const* sender_keypair, CompletionToken&& completion_token) {
+    secure::timing_guard const timing_scope;
+    if constexpr (detail::hpke_composes_v<Suite>) {
+        static_assert(imports_secret_keys_v<typename hpke_backends_t<Suite>::key_backend>,
+                      "webcpp::crypto: this backend keeps its keys: the test seam's ephemeral seed "
+                      "cannot enter it.");
+        auto call_inputs =
+            detail::hpke_chain_inputs<Suite>::sending(recipient_public_key, application_info);
+        if (pre_shared_key != nullptr) {
+            call_inputs.pre_shared_key.emplace(*pre_shared_key);
+        }
+        call_inputs.sender_keypair = sender_keypair;
+        call_inputs.seed.emplace(ephemeral_seed);
+        return detail::hpke_launch<Suite, detail::hpke_operations::begin_sending>(
+            completion_executor, completion_token, std::move(call_inputs));
+    } else {
+        return detail::complete_by_post(completion_executor, completion_token,
+                                        [=, &recipient_public_key]() noexcept {
+                                            return begin_sending_with_ephemeral_seed<Suite>(
+                                                ephemeral_seed, recipient_public_key,
+                                                application_info, pre_shared_key, sender_keypair);
                                         });
     }
 }

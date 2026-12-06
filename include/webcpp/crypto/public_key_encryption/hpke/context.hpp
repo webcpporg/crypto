@@ -34,6 +34,7 @@
 #include <webcpp/secure/secret.hpp>
 #include <webcpp/secure/timing_guard.hpp>
 
+#include <boost/system/error_code.hpp>
 #include <boost/system/result.hpp>
 
 #include <algorithm>
@@ -512,6 +513,27 @@ public:
     }
 
     /**
+     * Keyed from a key schedule's values and the AEAD already made from its key, as the
+     * asynchronous setups make it (`async_from_key`): the base nonce and the exporter secret are
+     * taken.
+     *
+     * @param schedule The key schedule's values.
+     * @param keyed_aead The AEAD of the schedule's key.
+     * @return The core.
+     */
+    [[nodiscard]] static hpke_context_core from_schedule(hpke_schedule<Suite>& schedule,
+                                                         aead_type&& keyed_aead) noexcept
+        requires sealing
+    {
+        hpke_context_core made_core;
+        made_core.aead_.emplace(std::move(keyed_aead));
+        made_core.base_nonce_ = schedule.aead_material.base_nonce;
+        made_core.exporter_secret_ = std::move(schedule.exporter_secret);
+        made_core.keyed_ = true;
+        return made_core;
+    }
+
+    /**
      * Moves; the source is wiped and empty.
      *
      * @param moved_from The source.
@@ -521,7 +543,8 @@ public:
           base_nonce_(moved_from.base_nonce_),
           exporter_secret_(std::move(moved_from.exporter_secret_)),
           sequence_(std::exchange(moved_from.sequence_, 0)),
-          keyed_(std::exchange(moved_from.keyed_, false)) {
+          keyed_(std::exchange(moved_from.keyed_, false)),
+          in_flight_(std::exchange(moved_from.in_flight_, false)) {
         moved_from.forget();
     }
 
@@ -538,6 +561,7 @@ public:
             exporter_secret_ = std::move(moved_from.exporter_secret_);
             sequence_ = std::exchange(moved_from.sequence_, 0);
             keyed_ = std::exchange(moved_from.keyed_, false);
+            in_flight_ = std::exchange(moved_from.in_flight_, false);
             moved_from.forget();
         }
         return *this;
@@ -548,8 +572,11 @@ public:
     /** Not copyable: a copy would reuse nonces. */
     hpke_context_core& operator=(hpke_context_core const&) = delete;
 
-    /** Wipes the base nonce; the AEAD and the exporter secret wipe themselves. */
-    ~hpke_context_core() { secure::erase_secret(base_nonce_); }
+    /** Wipes the nonces; the AEAD and the exporter secret wipe themselves. */
+    ~hpke_context_core() {
+        secure::erase_secret(base_nonce_);
+        secure::erase_secret(pending_nonce_);
+    }
 
     /**
      * RFC 9180's `ContextS.Seal`: seals with the nonce of the sequence number, writes the
@@ -567,7 +594,7 @@ public:
         requires sealing
     {
         constexpr std::size_t tag_size = cipher_type::tag_size;
-        if (!keyed_ || !aead_.has_value()) {
+        if (!keyed_ || !aead_.has_value() || in_flight_) {
             return error::invalid_state;
         }
         if (plaintext.size() > ~std::size_t{0} - tag_size ||
@@ -611,7 +638,7 @@ public:
         requires sealing
     {
         constexpr std::size_t tag_size = cipher_type::tag_size;
-        if (!keyed_ || !aead_.has_value()) {
+        if (!keyed_ || !aead_.has_value() || in_flight_) {
             return error::invalid_state;
         }
         if (ciphertext.size() < tag_size || plaintext.size() != ciphertext.size() - tag_size) {
@@ -633,6 +660,141 @@ public:
         }
         ++sequence_;
         return {};
+    }
+
+    /**
+     * The first half of `seal` on an AEAD that completes by itself (`async.hpp`'s HPKE on the
+     * browser): `seal`'s checks, a context with a message in flight refused too; then the nonce of
+     * the sequence number kept in the core until the second half, the plaintext copied into the
+     * ciphertext's first bytes, and the message marked in flight.
+     *
+     * @param plaintext `pt`, which may be the first bytes of `ciphertext`.
+     * @param ciphertext `plaintext.size() + tag_size` bytes.
+     * @return The bytes to seal in place, `ciphertext`'s first `plaintext.size()`; `seal`'s
+     * refusals, with `ciphertext` untouched.
+     */
+    [[nodiscard]] boost::system::result<std::span<std::uint8_t>> begin_async_seal(
+        std::span<std::uint8_t const> plaintext, std::span<std::uint8_t> ciphertext) noexcept
+        requires sealing
+    {
+        constexpr std::size_t tag_size = cipher_type::tag_size;
+        if (!keyed_ || !aead_.has_value() || in_flight_) {
+            return error::invalid_state;
+        }
+        if (plaintext.size() > ~std::size_t{0} - tag_size ||
+            ciphertext.size() != plaintext.size() + tag_size) {
+            return error::invalid_input_size;
+        }
+        if (sequence_ == last_sequence) {
+            return error::message_limit_reached;
+        }
+        pending_nonce_ = nonce();
+        auto const sealed_bytes = ciphertext.first(plaintext.size());
+        if (plaintext.data() != sealed_bytes.data()) {
+            std::ranges::copy(plaintext, sealed_bytes.begin());
+        }
+        in_flight_ = true;
+        return sealed_bytes;
+    }
+
+    /**
+     * The second half of the asynchronous seal: the tag after the ciphertext and the sequence
+     * number incremented, or, on an error (a cancellation included), the whole ciphertext zeroed
+     * and the sequence number unchanged: the abandoned ciphertext never left the program.
+     *
+     * @param code The AEAD's completion.
+     * @param tag The tag, read when `code` is clear.
+     * @param ciphertext The ciphertext of `begin_async_seal`.
+     */
+    void end_async_seal(boost::system::error_code code, std::span<std::uint8_t const> tag,
+                        std::span<std::uint8_t> ciphertext) noexcept
+        requires sealing
+    {
+        constexpr std::size_t tag_size = cipher_type::tag_size;
+        in_flight_ = false;
+        secure::erase_secret(pending_nonce_);
+        if (code || tag.size() < tag_size) {
+            secure::erase_secret(ciphertext);
+            return;
+        }
+        std::copy_n(tag.data(), tag_size, ciphertext.subspan(ciphertext.size() - tag_size).begin());
+        ++sequence_;
+    }
+
+    /**
+     * The first half of `open` on an AEAD that completes by itself: `open`'s checks, a context
+     * with a message in flight refused too; then the nonce kept, the ciphertext's encrypted bytes
+     * copied into the plaintext, and the message marked in flight.
+     *
+     * @param ciphertext `ct`, the ciphertext then the tag.
+     * @param plaintext `ciphertext.size() - tag_size` bytes, which may be the first bytes of
+     * `ciphertext`.
+     * @return The bytes to open in place, `plaintext`; `open`'s refusals, with `plaintext`
+     * untouched.
+     */
+    [[nodiscard]] boost::system::result<std::span<std::uint8_t>> begin_async_open(
+        std::span<std::uint8_t const> ciphertext, std::span<std::uint8_t> plaintext) noexcept
+        requires sealing
+    {
+        constexpr std::size_t tag_size = cipher_type::tag_size;
+        if (!keyed_ || !aead_.has_value() || in_flight_) {
+            return error::invalid_state;
+        }
+        if (ciphertext.size() < tag_size || plaintext.size() != ciphertext.size() - tag_size) {
+            return error::invalid_input_size;
+        }
+        if (sequence_ == last_sequence) {
+            return error::message_limit_reached;
+        }
+        pending_nonce_ = nonce();
+        auto const encrypted_bytes = ciphertext.first(plaintext.size());
+        if (encrypted_bytes.data() != plaintext.data()) {
+            std::ranges::copy(encrypted_bytes, plaintext.begin());
+        }
+        in_flight_ = true;
+        return plaintext;
+    }
+
+    /**
+     * The second half of the asynchronous open: the sequence number incremented, or, on an error
+     * (`authentication_failed`, a cancellation), the plaintext zeroed and the sequence number
+     * unchanged.
+     *
+     * @param code The AEAD's completion.
+     * @param plaintext The plaintext of `begin_async_open`.
+     */
+    void end_async_open(boost::system::error_code code, std::span<std::uint8_t> plaintext) noexcept
+        requires sealing
+    {
+        in_flight_ = false;
+        secure::erase_secret(pending_nonce_);
+        if (code) {
+            secure::erase_secret(plaintext);
+            return;
+        }
+        ++sequence_;
+    }
+
+    /**
+     * The AEAD, keyed: what the asynchronous halves seal and open with, between them.
+     *
+     * @return The AEAD.
+     */
+    [[nodiscard]] aead_type& aead() noexcept
+        requires sealing
+    {
+        return *aead_;
+    }
+
+    /**
+     * The nonce `begin_async_seal` or `begin_async_open` kept, valid until the second half.
+     *
+     * @return `Nn` bytes.
+     */
+    [[nodiscard]] std::span<std::uint8_t const> pending_nonce() const noexcept
+        requires sealing
+    {
+        return pending_nonce_;
     }
 
     /**
@@ -718,8 +880,10 @@ private:
     std::optional<aead_type> aead_;
     std::array<std::uint8_t, nonce_storage_size> base_nonce_{};
     secure::secret<hash_size> exporter_secret_;
+    std::array<std::uint8_t, nonce_storage_size> pending_nonce_{};
     std::uint64_t sequence_ = 0;
     bool keyed_ = false;
+    bool in_flight_ = false;
 };
 
 }  // namespace webcpp::crypto::detail
@@ -827,6 +991,11 @@ public:
      * result posted to `completion_executor`; the member form of
      * `hpke::async_seal(completion_executor, sender, associated_data, plaintext, ciphertext,
      * completion_token)`, which calls it.
+     *
+     * On an AEAD that completes by itself (the browser's), the AEAD's `async_seal` with the nonce
+     * of the sequence number; the sequence number is incremented at its completion, and an error
+     * (a cancellation included) zeroes `ciphertext` and leaves the sequence number as it was. While
+     * it is in flight every message call of the context refuses with `invalid_state`.
      *
      * The context and the spans' bytes are the caller's until the completion. Declared here and
      * defined in `<webcpp/crypto/async.hpp>`, which a program includes to call it, with
@@ -974,6 +1143,12 @@ public:
      * result posted to `completion_executor`; the member form of
      * `hpke::async_open(completion_executor, recipient, associated_data, ciphertext, plaintext,
      * completion_token)`, which calls it.
+     *
+     * On an AEAD that completes by itself (the browser's), the AEAD's `async_open` with the nonce
+     * of the sequence number; the sequence number is incremented at its completion, and an error
+     * (`authentication_failed`, a cancellation) zeroes `plaintext` and leaves the sequence number
+     * as it was. While it is in flight every message call of the context refuses with
+     * `invalid_state`.
      *
      * The context and the spans' bytes are the caller's until the completion. Declared here and
      * defined in `<webcpp/crypto/async.hpp>`, which a program includes to call it, with

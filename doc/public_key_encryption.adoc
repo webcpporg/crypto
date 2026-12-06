@@ -283,9 +283,19 @@ function in `hpke` (`+hpke::begin_sending<Suite>(...)+`, `+hpke::seal<Suite>(...
 their asynchronous forms in `<webcpp/crypto/async.hpp>`
 (`+hpke::async_begin_sending<Suite>(executor, ..., token)+`,
 `+sender.async_seal(executor, ..., token)+`, ...), completing through a post on a
-native backend (<<crypto-async>>). WebCrypto has no HPKE: on the browser's
-backend the asynchronous forms stop the build. `export_secret` calls no
-backend and has the synchronous forms alone.
+native backend (<<crypto-async>>). WebCrypto has no HPKE, and on the browser's
+backend a suite is composed from its steps: the synchronous forms wait for each
+step by suspension (refused with `cannot_suspend` where the stack cannot
+suspend), and each asynchronous form is one composed operation over the steps'
+asynchronous forms (`async_generate`, `async_agree`, twice in the auth modes,
+the key schedule in {cpp}, `async_from_key`, then the AEAD's `async_seal` or
+`async_open` for a single-shot call), which completes once, passes a
+cancellation to the step in flight and wipes every intermediate secret when it
+ends. `derive_from_seed` derives the secret key in {cpp} and imports it. WebCrypto
+has no ChaCha20-Poly1305: a ChaCha20-Poly1305 suite on the browser names
+`hpke::backends<backends::browser, backends::sodium>`, the key pairs on
+WebCrypto and the AEAD on libsodium; naming the browser for both stops the
+build. `export_secret` calls no backend and has the synchronous forms alone.
 
 include::generated/backends-hpke.adoc[]
 

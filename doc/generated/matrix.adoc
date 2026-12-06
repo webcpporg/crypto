@@ -394,7 +394,12 @@
 |`+public_key_encryption::hpke::suite+`
 |libsodium
 |native, wasip2, wasip3, emscripten
-|`+hpke_vectors_default+`, `+hpke+`, `+hpke_async+`, `+hpke_allocation+`, `+timing_coverage_sodium+`
+|`+hpke_vectors_default+`, `+hpke+`, `+hpke_async+`, `+hpke_allocation+`, `+timing_coverage_sodium+`, `+browser_hpke+`
+
+|`+public_key_encryption::hpke::suite+`
+|the browser's WebCrypto
+|emscripten; needs `+/webcpp/crypto//x25519-default+` linked for `+derive_from_seed+` on an X25519 suite, as `+p256-default+` on a P-256 suite
+|`+browser_hpke+`
 
 |`+curves::secp256k1::recover+`
 |libsecp256k1
@@ -751,7 +756,7 @@ The same, by target: the backends each operation runs on.
 |BearSSL, libsodium
 |BearSSL, libsodium
 |BearSSL, libsodium
-|BearSSL, libsodium
+|BearSSL, libsodium, the browser's WebCrypto
 
 |`+curves::secp256k1::recover+`
 |libsecp256k1

@@ -735,11 +735,11 @@ The fix: Call the synchronous operation the message names, or build with threads
 
 The fix: As `+heavy_without_threads+`.
 
-|`+hpke_async_asynchronous_backend+`
-|native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no HPKE; the asynchronous HPKE calls run on a native backend.+`
+|`+hpke_chacha_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use hpke::backends<backends::browser, N> with a native N for the cipher.+`
 
-The fix: WebCrypto has no HPKE: name a native backend for the suite, as `+hpke::suite<..., backends::sodium>+`, or call the synchronous forms.
+The fix: WebCrypto has no ChaCha20-Poly1305: name the browser for the keys and libsodium for the cipher, `+hpke::backends<backends::browser, backends::sodium>+`, or choose an AES-GCM cipher.
 
 |`+hpke_ciphers_type_as_cipher+`
 |native, wasip2, wasip3
@@ -2701,10 +2701,6 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+heavy_without_threads_first+`
 |the compile
 |As `+heavy_without_threads+`.
-
-|`+hpke_async_asynchronous_backend+`
-|the compile
-|WebCrypto has no HPKE: name a native backend for the suite, as `+hpke::suite<..., backends::sodium>+`, or call the synchronous forms.
 
 |`+hpke_ciphers_type_as_cipher+`
 |the compile

@@ -1305,6 +1305,21 @@ browser-suspension-run browser_suspension_main_arguments
 browser-suspension-run browser_suspension_minified
   : <debug-symbols>off <linkflags>-O3 <linkflags>-sASSERTIONS=0 ;
 browser-suspension-run browser_suspension_closure : <linkflags>-O2 <linkflags>"--closure 1" ;
+# A program without main (--no-entry), whose exports the page calls; and its
+# closure twin, where suspension.js names no main's export that the program
+# does not have (review 2 re-review NF1).
+rule browser-no-entry-run ( name : requirements * )
+{
+    browser-run $(name) : browser_no_entry_test.cpp
+      : <library>/webcpp/crypto//browser <linkflags>--no-entry
+        <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_no_entry.mjs\""
+        <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_no_entry.mjs
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
+        <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=allowed_from_event
+        $(requirements) ;
+}
+browser-no-entry-run browser_no_entry ;
+browser-no-entry-run browser_no_entry_closure : <linkflags>-O2 <linkflags>"--closure 1" ;
 # Two webcpp::crypto modules of one page (review I1; ruling R5): the post-js
 # loads a second instance of the program, a module of its own, while the
 # first one instantiates.

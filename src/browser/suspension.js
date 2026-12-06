@@ -159,6 +159,14 @@ addToLibrary({
             // and _main within it, to record it. callMain calls other exports around the entry
             // function (stackAlloc for argv before it when main takes parameters, the exit
             // functions after it), which are not main (review 1 fix N1).
+#if !HAS_MAIN || MAIN_MODULE
+            // There is no _main to wrap: a program without main (--no-entry), whose glue
+            // declares none, which Closure Compiler would refuse to name; or a program that
+            // links dynamically (-sMAIN_MODULE), whose callMain finds main through
+            // resolveGlobalSymbol. No export is main's then, and a synchronous form refuses on
+            // main's stack under Asyncify (review 2 re-review NF1, NF2).
+            return;
+#else
             if (typeof callMain !== 'function') {
                 return;
             }
@@ -194,6 +202,7 @@ addToLibrary({
                     restore();
                 }
             };
+#endif
         },
         countAsyncCcall() {
             const state = webcppCryptoSuspension;

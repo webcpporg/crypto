@@ -13,7 +13,8 @@
 //   which main's own wait is seen to raise); under JSPI the export listed in JSPI_EXPORTS,
 //   allowed_from_event, is refused the same way: main, suspended below it on the one C stack,
 //   resumes every millisecond and would unwind over the export's frames while its 50 ms wait
-//   lasts;
+//   lasts; and so is that export called synchronously from JavaScript that main calls, since its
+//   suspension would let main go on over its frames;
 // - inside a handler of that run, on main's stack: require_suspension succeeds and a wait returns;
 // - after main returned (the driver, browser_entries.mjs): the plain export is refused again,
 //   and the listed export waits and returns the value, called as a promising export under JSPI
@@ -48,6 +49,7 @@ struct observations {
     bool refusal_called_nothing = false;
     int allowed_during_run = -2;
     bool allowed_refusal_called_nothing = false;
+    int last_allowed = -2;
 };
 
 /** The one record of what the exports saw, which main reads after run. */
@@ -92,6 +94,7 @@ EMSCRIPTEN_KEEPALIVE int allowed_from_event() {
         observed().allowed_during_run = result;
         observed().allowed_refusal_called_nothing = called_nothing;
     }
+    observed().last_allowed = result;
     return result;
 }
 }
@@ -138,6 +141,14 @@ int main() {
         BOOST_TEST_EQ(observed().allowed_during_run,
                       static_cast<int>(crypto::error::cannot_suspend));
         BOOST_TEST(observed().allowed_refusal_called_nothing);
+        // The listed export, promising, called synchronously from JavaScript that main calls: its
+        // suspension would return its promise to that JavaScript and let main go on over its
+        // frames, so it is refused, and returns before its promise does.
+        observed().last_allowed = -2;
+        // clang-format off
+        EM_ASM({ Module['_allowed_from_event'](); });
+        // clang-format on
+        BOOST_TEST_EQ(observed().last_allowed, static_cast<int>(crypto::error::cannot_suspend));
     }
 
     // The driver checks the exports after main returned and ends the test with both halves.

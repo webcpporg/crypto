@@ -619,6 +619,12 @@ The fix: As `+seal_box_asynchronous_backend+`: name a native backend, such as `+
 
 The fix: Natively the default is OpenSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/webcpp/crypto//openssl+` there, or name BearSSL in the type, as in `+gcm<aes256<backends::bearssl>>+`.
 
+|`+gcm_incremental_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto's AES-GCM is one-shot: seal and open the whole message, or use a native backend for the incremental open.+`
+
+The fix: Seal and open the whole message with `+seal+` and `+open+`, or their `+async_+` forms: WebCrypto's AES-GCM is one-shot. For the incremental members, name a native backend in the type, as in `+gcm<aes256<backends::bearssl>>+`.
+
 |`+gcm_on_ctaes+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: ciphers::gcm<ciphers::aes256<backends::ctaes>>: ctaes exports the AES block cipher alone, and webcpp builds no GCM on another library's AES. Use a backend that exports GCM: ciphers::gcm<ciphers::aes256<backends::bearssl>> or ciphers::gcm<ciphers::aes256<backends::openssl>>.+`

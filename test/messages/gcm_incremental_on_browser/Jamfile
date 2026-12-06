@@ -8,7 +8,8 @@ project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp ;
 
-# alone: the refusals are the compile's only errors. The backend exists on
-# Emscripten only.
+# alone: the refusals are the compile's only errors.
+# Not on MSVC: the backend exists on Emscripten only; off it, the message is
+# browser_off_emscripten's, whose MSVC twin is test/msvc/browser_off_emscripten.
 webcpp.compile-diagnostic gcm_incremental_on_browser : gcm_incremental_on_browser.cpp
   : <library>/webcpp/crypto//browser : emscripten : alone ;

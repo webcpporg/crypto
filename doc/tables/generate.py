@@ -1795,7 +1795,7 @@ def capabilities_page(data: Data) -> str:
     """The catalogue (design D4) as a program asks it: each family's capabilities, the family's
     title spanning its rows, each with its tag of `capabilities`, its kind, what it gives and the
     backends whose cell has it, with their targets where fewer than the backend's own."""
-    lines = ['[cols="2,3,1,4,3",options="header"]', '|===',
+    lines = ['[cols="2h,3,1,4,3",options="header"]', '|===',
              '|Family |Capability |Kind |What it gives |Backends']
     for family in data['families']:
         capabilities = family['capabilities']

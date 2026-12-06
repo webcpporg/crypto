@@ -83,7 +83,7 @@ constexpr std::array<std::uint8_t, 5> message{'h', 'e', 'l', 'l', 'o'};
 /** The signature the engine makes of `message`, made low S: r the message's size, S 1. */
 std::array<std::uint8_t, 64> low_signature_bytes() {
     std::array<std::uint8_t, 64> expected{};
-    expected[31] = message.size();
+    expected[31] = static_cast<std::uint8_t>(message.size());
     expected[63] = 1;
     return expected;
 }

@@ -498,18 +498,49 @@ struct ed25519_engine<families::ed25519, backends::browser> {
     }
 
     /**
+     A seed's PKCS#8, RFC 8410's version 1, written into `der_secret`.
+
+     @param seed_bytes The seed. @param der_secret Secure memory for the PKCS#8.
+    */
+    static void write_pkcs8(std::span<std::uint8_t const, 32> seed_bytes,
+                            secure::secret<pkcs8_size>& der_secret) noexcept {
+        rfc8410::encode(ed25519_pkcs8_prefix, seed_bytes, der_secret.writable());
+    }
+
+    /**
+     The seed a PKCS#8 `write_pkcs8` wrote holds, its last 32 bytes.
+
+     @param der_secret The PKCS#8. @return A view of its seed.
+    */
+    [[nodiscard]] static std::span<std::uint8_t const, 32> seed_of(
+        secure::secret<pkcs8_size> const& der_secret) noexcept {
+        return der_secret.bytes().template last<32>();
+    }
+
+    /**
+     Starts the import of a PKCS#8 `write_pkcs8` wrote (webcrypto.js copies it, and zeroes its copy
+     when the import settles).
+
+     @param der_secret The PKCS#8. @return The promise's handle.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_import_pkcs8(
+        secure::secret<pkcs8_size> const& der_secret) noexcept {
+        auto const der_bytes = der_secret.bytes();
+        return static_cast<std::uint32_t>(webcpp_crypto_import_pkcs8(
+            pkcs8_kind, der_bytes.data(), static_cast<int>(der_bytes.size())));
+    }
+
+    /**
      Starts the import of a seed: its PKCS#8, written into secure memory, wiped when the call
-     returns (webcrypto.js has copied it, and zeroes its copy when the import settles).
+     returns.
 
      @param seed_bytes The seed. @return The promise's handle.
     */
     [[nodiscard]] static boost::system::result<std::uint32_t> start_import(
         std::span<std::uint8_t const, 32> seed_bytes) noexcept {
         secure::secret<pkcs8_size> der_secret;
-        rfc8410::encode(ed25519_pkcs8_prefix, seed_bytes, der_secret.writable());
-        auto const der_bytes = der_secret.bytes();
-        return static_cast<std::uint32_t>(webcpp_crypto_import_pkcs8(
-            pkcs8_kind, der_bytes.data(), static_cast<int>(der_bytes.size())));
+        write_pkcs8(seed_bytes, der_secret);
+        return start_import_pkcs8(der_secret);
     }
 
     /**
@@ -898,14 +929,15 @@ struct async_engine<backends::browser> {
     }
 
     /**
-     Ed25519's key pair of a seed, imported: the seed's size and its public key, computed by the
-     family's native default backend (design D6, owner decision 8), at the call, under the public
-     function's guard; the PKCS#8's import at the initiation.
+     Ed25519's key pair of a seed, imported: at the call, under the public function's guard, the
+     seed's size, its PKCS#8 written into secure memory the operation owns, and the public key of
+     that PKCS#8's seed, computed by the family's native default backend (design D6, owner decision
+     8); the PKCS#8's import at the initiation. The seed is read once, at the call: a deferred
+     operation launched after its buffer changed imports the seed it was given.
 
      @tparam Keypair `curves::ed25519::basic_keypair<backends::browser>`.
      @param completion_executor An io_context's executor. @param secret_bytes The seed, read at
-     the call and the initiation. @param completion_token The completion token,
-     `void(error_code, Keypair)`.
+     the call. @param completion_token The completion token, `void(error_code, Keypair)`.
      @return What the completion token's `async_result` gives.
     */
     template <class Keypair, class Executor, class CompletionToken>
@@ -914,17 +946,20 @@ struct async_engine<backends::browser> {
                             std::span<std::uint8_t const> secret_bytes,
                             CompletionToken&& completion_token) {
         using engine = browser_ed25519_engine;
+        secure::secret<engine::pkcs8_size> der_secret;
         boost::system::result<std::array<std::uint8_t, 32>> public_bytes = error::invalid_key_size;
         if (secret_bytes.size() == Keypair::seed_size) {
-            public_bytes = engine::public_of_seed(secret_bytes.template first<32>());
+            engine::write_pkcs8(secret_bytes.template first<32>(), der_secret);
+            public_bytes = engine::public_of_seed(engine::seed_of(der_secret));
         }
         return browser::async_settle<Keypair>(
             completion_executor,
-            [secret_bytes, public_bytes]() noexcept -> boost::system::result<std::uint32_t> {
+            [der = std::move(der_secret),
+             public_bytes]() noexcept -> boost::system::result<std::uint32_t> {
                 if (!public_bytes) {
                     return public_bytes.error();
                 }
-                return engine::start_import(secret_bytes.template first<32>());
+                return engine::start_import_pkcs8(der);
             },
             [public_bytes](browser::envelope const& settled, Keypair& made) noexcept {
                 if (!public_bytes) {

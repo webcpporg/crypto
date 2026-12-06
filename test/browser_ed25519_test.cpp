@@ -28,6 +28,8 @@
 // - off_curve_public_key: A = 02 00 .. 00, canonical and off the curve: invalid_signature in the
 //   four forms, as libsodium gives, whether the runtime imports the point (node) or refuses it at
 //   importKey with a DataError.
+// - deferred_from_secret: async_from_secret with a deferred token, the seed refilled before the
+//   launch, gives the seed's key pair at the call, its public and private keys alike.
 // Every test leaves webcrypto.js's tables empty once its key pairs are gone.
 
 #include <webcpp/crypto/backends/browser.hpp>
@@ -43,6 +45,7 @@
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/signing.hpp>
 
+#include <webcpp/asio/deferred.hpp>
 #include <webcpp/asio/io_context.hpp>
 
 #include <boost/core/lightweight_test.hpp>
@@ -494,6 +497,46 @@ void off_curve_public_key(asio::io_context& context) {
     }
 }
 
+/**
+ async_from_secret with a deferred token, the seed's buffer refilled before the operation is
+ launched: the key pair is the seed's at the call, its public key and its private key alike, so
+ that its signature verifies under its public key and equals libsodium's of that seed.
+*/
+void deferred_from_secret() {
+    asio::io_context context;
+    std::array<std::uint8_t, 32> seed{};
+    seed.fill(0x61);
+    auto const native = sodium_keypair::from_secret(seed);
+    std::array<std::uint8_t, 2> const message{6, 1};
+    if (!BOOST_TEST(native.has_value())) {
+        return;
+    }
+    auto const expected = native->sign(eddsa, message);
+    auto deferred =
+        browser_keypair::async_from_secret(context.get_executor(), seed, asio::deferred);
+    seed.fill(0x99);
+    browser::completion<browser_keypair> made;
+    std::move(deferred)([&made](boost::system::error_code code, browser_keypair value) {
+        ++made.calls;
+        made.code = code;
+        made.value.emplace(std::move(value));
+    });
+    context.run();  // lint-run: the test's event loop
+    BOOST_TEST_EQ(made.calls, 1);
+    if (!BOOST_TEST(!made.code && made.value.has_value() && expected.has_value())) {
+        return;
+    }
+    auto const public_key = made.value->public_key();
+    auto const signature = made.value->sign(eddsa, message);
+    BOOST_TEST(public_key && signature);
+    if (public_key && signature) {
+        BOOST_TEST(same_bytes(signature->bytes(), expected->bytes()));
+        BOOST_TEST(public_key->verify<sodium>(eddsa, canonical, *signature, message));
+    }
+    made.value.reset();
+    check_tables_empty();
+}
+
 void errors(asio::io_context& context) {
     std::array<std::uint8_t, 32> seed{};
     seed.fill(0x66);
@@ -543,5 +586,6 @@ int main() {
     check_tables_empty();
     off_curve_public_key(context);
     check_tables_empty();
+    deferred_from_secret();
     return webcpp::test::exit_status(boost::report_errors());
 }

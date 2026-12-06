@@ -26,6 +26,7 @@ build-project canary_secp256k1_missing ;
 build-project canary_secp256k1_small ;
 build-project canary_ctaes_missing ;
 build-project gcm_on_ctaes ;
+build-project gcm_engine_without_capability ;
 build-project gcm_default_openssl_not_linked ;
 build-project bearssl_not_linked ;
 build-project aes_on_bearssl ;

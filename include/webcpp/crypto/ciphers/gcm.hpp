@@ -120,9 +120,11 @@ constexpr bool gcm_capability_checked() noexcept {
     if constexpr (!specialized_engine_v<Engine>) {
         return true;
     } else {
-        static_assert(backend::gcm<Engine> || backend::gcm_one_shot<Engine>,
-                      "webcpp::crypto: this backend has AES-GCM but not crypto::capabilities::gcm: "
-                      "the cipher is not available on it.");
+        static_assert(
+            backend::gcm<Engine> || backend::gcm_one_shot<Engine>,
+            "webcpp::crypto: this backend has AES-GCM but neither "
+            "crypto::capabilities::gcm nor crypto::capabilities::gcm_one_shot: the cipher "
+            "is not available on it.");
         return backend::gcm<Engine> || backend::gcm_one_shot<Engine>;
     }
 }
@@ -324,7 +326,13 @@ public:
     gcm& operator=(gcm const&) = delete;
 
     /** Wipes the key and the state. */
-    ~gcm() { engine::reset(state_); }
+    ~gcm() {
+        // An engine with neither form has no reset: the capability's assertion is the build's one
+        // error (review 7 m2).
+        if constexpr (detail::gcm_capability_checked<engine>()) {
+            engine::reset(state_);
+        }
+    }
 
     /**
      * Seals a message in place: `data_bytes` holds the plaintext before and the ciphertext after.

@@ -691,6 +691,12 @@ The fix: As `+seal_box_asynchronous_backend+`: name a native backend, such as `+
 
 The fix: Natively the default is OpenSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/webcpp/crypto//openssl+` there, or name BearSSL in the type, as in `+gcm<aes256<backends::bearssl>>+`.
 
+|`+gcm_engine_without_capability+`
+|native
+|`+webcpp::crypto: this backend has AES-GCM but neither crypto::capabilities::gcm nor crypto::capabilities::gcm_one_shot: the cipher is not available on it.+`
+
+The fix: Specialise AES-GCM's engine with one of its forms, the incremental members of `+crypto::capabilities::gcm+` or the one-shot seal and open of `+crypto::capabilities::gcm_one_shot+`, or name a backend that has AES-GCM.
+
 |`+gcm_incremental_on_browser+`
 |emscripten
 |`+webcpp::crypto: WebCrypto's AES-GCM is one-shot: seal and open the whole message, or use a native backend for the incremental open.+`
@@ -2665,6 +2671,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+gcm_default_openssl_not_linked+`
 |the compile
 |Natively the default is OpenSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/webcpp/crypto//openssl+` there, or name BearSSL in the type, as in `+gcm<aes256<backends::bearssl>>+`.
+
+|`+gcm_engine_without_capability+`
+|the compile
+|Specialise AES-GCM's engine with one of its forms, the incremental members of `+crypto::capabilities::gcm+` or the one-shot seal and open of `+crypto::capabilities::gcm_one_shot+`, or name a backend that has AES-GCM.
 
 |`+gcm_on_ctaes+`
 |the compile

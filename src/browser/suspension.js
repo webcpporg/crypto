@@ -23,7 +23,13 @@
 // whatever order the modules instantiate in. A promising call pushes its activation and pops it
 // when it returns without suspending; a suspending import that returns a promise pops the
 // activation that suspends and pushes it back when the promise settles, before WebAssembly
-// resumes; a promising call's promise removes its activation when it settles.
+// resumes; a promising call's promise removes its activation when it settles. It also counts this
+// module's suspended activations. The stack can suspend only in the one running activation while
+// none is suspended (ruling R16): the module's activations share one C stack in linear memory,
+// which JSPI does not switch, so an export that suspended above a suspended main would have its
+// frames overwritten once main resumed first and unwound (Asyncify, which runs one suspension at
+// a time, refuses there too), and an export called synchronously from JavaScript that main called
+// would return its promise there at its suspension and let main go on over its frames.
 //
 // A function Emscripten makes promising after the restore (embind's asynchronous functions, a
 // promising dynCall) is not tracked, and its stack is refused, the safe side.
@@ -54,6 +60,8 @@ addToLibrary({
     $webcppCryptoSuspension: {
         // The running promising activations, innermost last (JSPI).
         running: [],
+        // The promising activations suspended in one of the module's imports (JSPI).
+        suspended: 0,
         // The calls of ccall with {async: true} in flight (Asyncify).
         asyncCcall: 0,
         // The module's own main, as WebAssembly exports it (Asyncify): what Asyncify's stack of
@@ -119,7 +127,9 @@ addToLibrary({
                     const result = imported(...parameters);
                     if (result && typeof result.then === 'function') {
                         const activation = state.running.pop();
+                        state.suspended += 1;
                         return result.finally(() => {
+                            state.suspended -= 1;
                             if (activation) {
                                 state.running.push(activation);
                             }
@@ -246,7 +256,7 @@ addToLibrary({
     },
 
     // 1 where the current WebAssembly activation can suspend, else 0 (design D5): under JSPI while
-    // one of the module's promising activations runs; under Asyncify while nothing sleeps and the
+    // one promising activation of the module runs alone and none is suspended; under Asyncify while nothing sleeps and the
     // outermost export is main or a call of ccall with {async: true} (the static initializers run
     // in __wasm_call_ctors, after main returned the outermost export is the one an event called);
     // never on a worker thread.
@@ -270,7 +280,8 @@ addToLibrary({
         const main = outermost !== undefined && webcppCryptoSuspension.mains.includes(outermost);
         return main || webcppCryptoSuspension.asyncCcall > 0 ? 1 : 0;
 #elif ASYNCIFY == 2
-        return webcppCryptoSuspension.running.length > 0 ? 1 : 0;
+        return webcppCryptoSuspension.running.length === 1 &&
+            webcppCryptoSuspension.suspended === 0 ? 1 : 0;
 #else
         return 0;
 #endif

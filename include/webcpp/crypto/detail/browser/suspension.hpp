@@ -50,7 +50,14 @@ namespace webcpp::crypto::detail::browser {
 /**
  Whether the stack can suspend here: success on `main`'s stack after the static initializers and in
  an export listed for suspension, `error::cannot_suspend` in a static initializer, a plain export
- called from a JavaScript event, a `main_thread_context` handler or a worker thread.
+ called from a JavaScript event, an export called while `main` or another export is suspended or
+ from JavaScript that a running `main` called, a `main_thread_context` handler or a worker
+ thread.
+
+ Tip: the module's calls share one C stack in linear memory, which neither JSPI nor Asyncify
+ switches, so an export that suspended above a suspended `main` would have its frames overwritten
+ once `main` resumed first and unwound, and one called from JavaScript that `main` called would
+ let `main` go on over them (ruling R16).
 
  @return Nothing, or `error::cannot_suspend`.
 */

@@ -30,8 +30,9 @@ namespace {
 constexpr char const* pinned =
     "static initializer: this call waits for the browser's WebCrypto, but the WebAssembly stack "
     "cannot suspend here (a static initializer before main, a plain export called from a "
-    "JavaScript event, a main_thread_context handler, a worker thread); call it on main's stack or "
-    "an export listed for suspension, or call its async_ form";
+    "JavaScript event, an export called while main or another export is suspended, a "
+    "main_thread_context handler, a worker thread); call it on main's stack or an export listed "
+    "for suspension, or call its async_ form";
 
 /** Generates before main, as a program's global key would. */
 struct early_call {

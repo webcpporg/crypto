@@ -1071,6 +1071,7 @@ crypto-run capabilities : capabilities_test.cpp
 crypto-run capabilities_emscripten : capabilities_test.cpp
   : <library>/third_party//bearssl <library>/third_party//ctaes
     <library>/third_party//secp256k1 <library>/third_party//sodium
+    <library>/webcpp/crypto//browser
   : emscripten ;
 
 # supports_v, supports_capability_v and the secret-key traits with no backend's
@@ -1391,6 +1392,14 @@ browser-run browser_ed25519 : browser_ed25519_test.cpp
 browser-run browser_x25519 : browser_x25519_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+
+# The browser's cells of the capability table as a program asks them (design
+# D14, R11; tasks.md 2.5): supports_v and supports_capability_v of each family,
+# the secret-key traits, and each cell marked runtime exercised with its
+# algorithm removed from crypto.subtle.
+browser-run browser_capabilities : browser_capabilities_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/webcpp/crypto//x25519-default ;
 
 # P-256 on the browser (design D2, D6, D7, D8, D10, R8; tasks.md 2.4): RFC 6979
 # in the four forms, low S beside BearSSL's verdicts and signatures, the RFC's

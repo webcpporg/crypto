@@ -98,6 +98,9 @@ VERDICTS = ('accept', 'reject')
 RUN_RULES = ('crypto-run', 'memory-run', 'webcpp.run', 'webcpp.compile',
              'webcpp.compile-diagnostic', 'webcpp.compile-fail', 'webcpp.link-fail',
              'webcpp.example')
+# The test Jamfile's own rule for the browser tests: a program on Emscripten under JSPI and its
+# twin under Asyncify (`<name>_asyncify`), each with exceptions on and off.
+BROWSER_RUN_RULES = ('browser-run',)
 # A message test's text: clang's -verify directive, with the count it takes when two calls raise
 # the same text (`expected-error@<file>:* 2 {{text}}`), or a range of counts (`1+`, or `0-1` for a
 # knock-on error that one clang version reports and another does not). A directive that ends with
@@ -199,7 +202,8 @@ def statements(jamfile: Path) -> List[List[List[str]]]:
             current = [[]]
         elif word == ';':
             head = current[0]
-            if head and head[0] in RUN_RULES and 'other' in blocks and 'rule' not in blocks:
+            if (head and head[0] in RUN_RULES + BROWSER_RUN_RULES and 'other' in blocks
+                    and 'rule' not in blocks):
                 raise Fault(f'{jamfile}: {head[0]} {head[1:2]} is declared inside a block, '
                             'which generate.py does not evaluate')
             if current != [[]] and not blocks:
@@ -223,6 +227,9 @@ def programs(jamfile: Path, inherited: Optional[List[str]] = None) -> Dict[str, 
         elif head and head[0] in RUN_RULES and len(head) > 1:
             targets = fields[3] if len(fields) > 3 and fields[3] else default
             found[head[1]] = list(targets)
+        elif head and head[0] in BROWSER_RUN_RULES and len(head) > 1:
+            found[head[1]] = ['emscripten']
+            found[f'{head[1]}_asyncify'] = ['emscripten']
     return found
 
 
@@ -794,6 +801,17 @@ def cell_capabilities(family: Data, backend: str) -> List[Data]:
     return [capability for capability in family['capabilities'] if capability['name'] in listed]
 
 
+def cell_algorithms(family: Data, backend: str) -> List[str]:
+    """The algorithms of a family a backend's cell has, in the family's order: those whose every
+    use operation the cell lists, in one of its forms (a cell may lack an algorithm WebCrypto
+    lacks, the browser's Ed25519ph; check_capabilities faults one that lists half of an
+    algorithm's uses, or none of its algorithms)."""
+    listed = family['backends'][backend]['capabilities']
+    return [entry['name'] for entry in family['names']
+            if all(any(tag in listed for tag in group)
+                   for group in uses_of(family, entry['name']))]
+
+
 def uses_of(family: Data, name: str) -> List[List[str]]:
     """The use operations `supports_v` counts for an algorithm of a family (design D7, R8), as
     groups of which a backend needs one capability each: a use capability alone, or with the
@@ -872,11 +890,25 @@ def check_capabilities(data: Data) -> None:
                 raise Fault(f'crypto.json: the family {name} lists a capability of {backend} '
                             'twice')
             for algorithm in algorithms:
-                for group in uses_of(family, algorithm):
-                    if not any(tag in listed for tag in group):
-                        raise Fault(f'crypto.json: the family {name} claims {backend}, whose '
-                                    f'cell has none of {", ".join(group)}: supports_v counts '
-                                    f'the use operations of {algorithm}')
+                groups = uses_of(family, algorithm)
+                had = [group for group in groups if any(tag in listed for tag in group)]
+                if had and len(had) != len(groups):
+                    group = next(group for group in groups if group not in had)
+                    raise Fault(f'crypto.json: the family {name} claims {backend}, whose '
+                                f'cell has none of {", ".join(group)}: supports_v counts '
+                                f'the use operations of {algorithm}')
+            if not cell_algorithms(family, backend):
+                raise Fault(f'crypto.json: the family {name} claims {backend}, whose cell has '
+                            'the use operations of none of its algorithms')
+            runtime = entry.get('runtime', False)
+            if not isinstance(runtime, bool) and (
+                    not isinstance(runtime, list) or not runtime
+                    or any(late not in cell_algorithms(family, backend) for late in runtime)):
+                raise Fault(f'crypto.json: the family {name} gives {backend} a runtime that is '
+                            'neither true, false nor a list of the algorithms its cell has')
+            if not isinstance(entry.get('needs_default', False), bool):
+                raise Fault(f'crypto.json: the family {name} gives {backend} a needs_default '
+                            'that is neither true nor false')
             check_one_form(family, backend, listed)
             kinds = {capability['kind'] for capability in cell_capabilities(family, backend)}
             if not trait_of(data, backend, 'exports_secret_keys') and 'export' in kinds:
@@ -924,9 +956,21 @@ def have_list(data: Data, family: Data) -> str:
     """The backends that have a family, each with its targets, as a refusal names them."""
     parts: List[str] = []
     for backend, entry in family['backends'].items():
-        late = ', at run time' if entry.get('runtime') else ''
+        late = runtime_words(entry)
         parts.append(f'{backend} ({", ".join(cell_targets(data, family, backend))}{late})')
     return ', '.join(parts)
+
+
+def runtime_words(entry: Data) -> str:
+    """What a cell's `runtime` adds to its targets in a refusal: true, the whole cell decided when
+    the program runs (the runtime may lack the algorithm); a list, those of its algorithms alone
+    (the browser's AES-192, which Chrome lacks)."""
+    runtime = entry.get('runtime')
+    if runtime is True:
+        return ', at run time'
+    if isinstance(runtime, list) and runtime:
+        return f', {" and ".join(runtime)} at run time'
+    return ''
 
 
 def refusal(data: Data, family: Data, backend: str) -> str:
@@ -1046,6 +1090,8 @@ def capabilities_header(data: Data) -> str:
             targets = cell_targets(data, family, backend)
             out.append(f'// {family["title"]} on {backend}: {", ".join(targets)}.')
             for entry in family['names']:
+                if entry['name'] not in cell_algorithms(family, backend):
+                    continue
                 out += [opening(targets), 'template <>',
                         f'inline constexpr bool supported<families::{family["name"]}, '
                         f'{tag_of(family, entry["name"])}, backends::{backend}> = true;',
@@ -1166,10 +1212,12 @@ def capabilities_header(data: Data) -> str:
 def others_of(data: Data, family: Data, target: str, backend: str) -> List[str]:
     """The backends other than backend that have a family on a target when the program is built,
     in crypto.json's order of backends: a cell decided at run time is not one a program can be
-    sure to get."""
+    sure to get, and a cell that needs the family's default (`needs_default`, the browser's P-256,
+    whose points BearSSL checks) is no way around linking it."""
     return [other for other in tags_of(data)
             if other != backend and other in family['backends']
-            and not family['backends'][other].get('runtime')
+            and family['backends'][other].get('runtime') is not True
+            and not family['backends'][other].get('needs_default')
             and target in cell_targets(data, family, other)]
 
 
@@ -1394,8 +1442,10 @@ def capabilities_test(data: Data) -> str:
                 tag = tag_of(family, entry['name'])
                 trait = (f'crypto::supports_v<algorithm<families::{family["name"]}, {tag}>, '
                          f'backends::{backend}>')
-                if not present:
+                if not present or entry['name'] not in cell_algorithms(family, backend):
                     out.append(f'static_assert(!{trait});')
+                    if present and entry is family['names'][-1]:
+                        out += capability_cells(family, backend, targets)
                     continue
                 out += [opening(targets), f'static_assert({trait});', '#else',
                         f'static_assert(!{trait});', '#endif']

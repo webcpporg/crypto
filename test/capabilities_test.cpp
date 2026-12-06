@@ -87,6 +87,27 @@ constexpr std::size_t gcm() {
 }
 
 /**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::gcm_one_shot`, for the capability
+ * `gcm_one_shot`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_gcm_one_shot = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_gcm_one_shot<Backend, Engine, true> = backend::gcm_one_shot<Engine>;
+
+/**
+ * How many engines of the capability `gcm_one_shot` on `Backend` are marked and meet
+ * `backend::gcm_one_shot`.
+ */
+template <class Backend>
+constexpr std::size_t gcm_one_shot() {
+    return (meets_gcm_one_shot<Backend, gcm_engine<Backend, 16>> ? 1U : 0U) +
+           (meets_gcm_one_shot<Backend, gcm_engine<Backend, 24>> ? 1U : 0U) +
+           (meets_gcm_one_shot<Backend, gcm_engine<Backend, 32>> ? 1U : 0U);
+}
+
+/**
  * Whether `Engine`, of `Backend`, is marked and meets `backend::block_cipher`, for the capability
  * `aes_block`.
  */
@@ -1084,6 +1105,9 @@ struct table_meets_engines {
     static_assert(!linked<Backend> || gcm<Backend>() ==
                       (capability_supported<capabilities::gcm, Backend> ? 3U : 0U),
                   "crypto.json's cell gcm disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::gcm (design D5)");
+    static_assert(!linked<Backend> || gcm_one_shot<Backend>() ==
+                      (capability_supported<capabilities::gcm_one_shot, Backend> ? 3U : 0U),
+                  "crypto.json's cell gcm_one_shot disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::gcm_one_shot (design D5)");
     static_assert(!linked<Backend> || aes_block<Backend>() ==
                       (capability_supported<capabilities::aes_block, Backend> ? 3U : 0U),
                   "crypto.json's cell aes_block disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::block_cipher (design D5)");
@@ -1453,6 +1477,7 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::gcm, backends:
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::bearssl>);
 #endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::bearssl>);
 // AES-GCM on openssl: native, wasip2, wasip3.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
 static_assert(crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::openssl>);
@@ -1474,26 +1499,47 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::gcm, backends:
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::openssl>);
 #endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::openssl>);
 // AES-GCM on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::ctaes>);
 // AES-GCM on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::secp256k1>);
 // AES-GCM on sodium: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::sodium>);
-// AES-GCM on browser: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::browser>);
+// AES-GCM on browser: emscripten.
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::browser>);
+#else
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::browser>);
+#else
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::browser>);
+#else
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::browser>);
+#endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::browser>);
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::browser>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::browser>);
+#endif
 // AES block cipher on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::bearssl>);
@@ -1789,17 +1835,41 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519ph, bac
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::sodium>);
 #endif
-// Ed25519 on browser: none.
+// Ed25519 on browser: emscripten.
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::browser>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::browser>);
+#endif
+static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::browser>);
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::browser>);
+#endif
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::browser>);
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::browser>);
+#endif
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::browser>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::browser>);
-static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::browser>);
-static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::browser>);
 // X25519 on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::bearssl>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::bearssl>);
@@ -1855,13 +1925,33 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_agreeme
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::sodium>);
 #endif
-// X25519 on browser: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::browser>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::browser>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::browser>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::browser>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::browser>);
+// X25519 on browser: emscripten.
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::browser>);
+#else
 static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::browser>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::browser>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::browser>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::browser>);
+#endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::browser>);
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::browser>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::browser>);
+#endif
 // crypto_kx on bearssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::bearssl>);
@@ -2367,19 +2457,47 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_me
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::sodium>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::sodium>);
-// P-256 on browser: none.
+// P-256 on browser: emscripten.
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_v<algorithm<families::p256, families::p256>, backends::browser>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_import, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::browser>);
+#endif
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::browser>);
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_public, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::browser>);
+#endif
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::browser>);
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_point, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::browser>);
+#endif
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::browser>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::browser>);
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::browser>);
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::browser>);
+#else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::browser>);
+#endif
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::browser>);
-static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::browser>);
 static_assert(crypto::exports_secret_keys_v<backends::bearssl>);
 static_assert(crypto::imports_secret_keys_v<backends::bearssl>);
 static_assert(crypto::exports_secret_keys_v<backends::openssl>);
@@ -2415,6 +2533,15 @@ int main() {
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)) && defined(WEBCPP_CRYPTO_HAS_OPENSSL)
     BOOST_TEST((webcpp::test::made<crypto::ciphers::gcm<crypto::ciphers::aes256<backends::openssl>>, families::gcm, tags::aes256_gcm, backends::openssl>()));
 #endif
+#if (defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BROWSER)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::gcm<crypto::ciphers::aes128<backends::browser>>, families::gcm, tags::aes128_gcm, backends::browser>()));
+#endif
+#if (defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BROWSER)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::gcm<crypto::ciphers::aes192<backends::browser>>, families::gcm, tags::aes192_gcm, backends::browser>()));
+#endif
+#if (defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BROWSER)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::gcm<crypto::ciphers::aes256<backends::browser>>, families::gcm, tags::aes256_gcm, backends::browser>()));
+#endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)) && defined(WEBCPP_CRYPTO_HAS_OPENSSL)
     BOOST_TEST((webcpp::test::made<crypto::ciphers::aes128<backends::openssl>, families::aes_block, tags::aes128, backends::openssl>()));
 #endif
@@ -2442,8 +2569,14 @@ int main() {
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
     BOOST_TEST((webcpp::test::made<crypto::curves::ed25519::prehashed_signer<webcpp::hash::sha2_512, backends::sodium>, families::ed25519, tags::ed25519ph, backends::sodium>()));
 #endif
+#if (defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BROWSER)
+    BOOST_TEST((webcpp::test::made<crypto::curves::ed25519::basic_keypair<backends::browser>, families::ed25519, families::ed25519, backends::browser>()));
+#endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
     BOOST_TEST((webcpp::test::made<crypto::curves::x25519::basic_keypair<backends::sodium>, families::x25519, families::x25519, backends::sodium>()));
+#endif
+#if (defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BROWSER)
+    BOOST_TEST((webcpp::test::made<crypto::curves::x25519::basic_keypair<backends::browser>, families::x25519, families::x25519, backends::browser>()));
 #endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SODIUM)
     BOOST_TEST((webcpp::test::made<crypto::key_exchange::kx_keypair<backends::sodium>, families::kx, families::kx, backends::sodium>()));
@@ -2495,6 +2628,9 @@ int main() {
 #endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BEARSSL)
     BOOST_TEST((webcpp::test::made<crypto::curves::p256::basic_keypair<backends::bearssl>, families::p256, families::p256, backends::bearssl>()));
+#endif
+#if (defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_BROWSER)
+    BOOST_TEST((webcpp::test::made<crypto::curves::p256::basic_keypair<backends::browser>, families::p256, families::p256, backends::browser>()));
 #endif
     // clang-format on
     return webcpp::test::exit_status(boost::report_errors());

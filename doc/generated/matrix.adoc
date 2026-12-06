@@ -31,6 +31,11 @@
 |native, wasip2, wasip3, emscripten
 |`+async_aead+`
 
+|`+async_from_key+`, `+secret_key_encryption::aead::async_seal+`, `+secret_key_encryption::aead::async_open+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_gcm+`
+
 |`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
 |BearSSL
 |native, wasip2, wasip3, emscripten
@@ -51,15 +56,30 @@
 |native, wasip2, wasip3, emscripten
 |`+async_25519+`, `+async_post+`
 
+|`+async_from_secret+`, `+async_generate+`, `+async_sign+`, `+async_verify+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_ed25519+`
+
 |`+async_from_secret+`, `+async_generate+`, `+async_agree+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+async_25519+`
 
+|`+async_from_secret+`, `+async_generate+`, `+async_agree+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_x25519+`
+
 |`+async_from_secret+`, `+async_generate+`, `+async_sign+`, `+async_verify+`, `+async_agree+`
 |BearSSL
 |native, wasip2, wasip3, emscripten
 |`+async_p256+`
+
+|`+async_from_secret+`, `+async_generate+`, `+async_sign+`, `+async_verify+`, `+async_agree+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_p256+`
 
 |`+error+`
 |no backend
@@ -96,6 +116,11 @@
 |refused at compile time
 |`+gcm_on_ctaes+`
 
+|`+ciphers::gcm+`, `+aes128_gcm+`, `+aes256_gcm+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_gcm+`, `+browser_capabilities+`
+
 |`+curves::secp256k1::keypair+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
@@ -131,6 +156,11 @@
 |native, wasip2, wasip3, emscripten
 |`+ed25519_sodium+`, `+oracle_25519+`
 
+|`+curves::ed25519::keypair+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_ed25519+`, `+browser_capabilities+`
+
 |`+curves::ed25519::public_key+`
 |BearSSL
 |refused at compile time
@@ -141,15 +171,30 @@
 |native, wasip2, wasip3, emscripten
 |`+ed25519_sodium+`, `+oracle_25519+`
 
+|`+curves::ed25519::public_key+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_ed25519+`
+
 |`+crypto::verify+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+ed25519_sodium+`, `+ed25519_wycheproof_sodium+`, `+ed25519_speccheck+`, `+oracle_25519+`
 
+|`+crypto::verify+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_ed25519+`
+
 |`+curves::ed25519::prehashed_signer+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+ed25519ph_sodium+`
+
+|`+curves::ed25519::prehashed_signer+`
+|the browser's WebCrypto
+|refused at compile time
+|`+browser_sign_ed25519_prehashed+`
 
 |`+crypto::to_x25519+`
 |libsodium
@@ -161,10 +206,20 @@
 |native, wasip2, wasip3, emscripten
 |`+x25519_sodium+`, `+x25519_wycheproof_sodium+`, `+oracle_25519+`
 
+|`+curves::x25519::keypair+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_x25519+`, `+browser_capabilities+`
+
 |`+curves::x25519::public_key+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+x25519_sodium+`, `+oracle_25519+`
+
+|`+curves::x25519::public_key+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_x25519+`
 
 |`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::public_key::decode+`
 |no backend
@@ -176,6 +231,11 @@
 |native, wasip2, wasip3, emscripten
 |`+formats_ed25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
 
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::keypair::encode+`, `+curves::ed25519::keypair::decode+`, `+curves::ed25519::signature::encode+`, `+curves::ed25519::signature::decode+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_ed25519+`
+
 |`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::public_key::encode+`, `+curves::x25519::public_key::decode+`
 |no backend
 |native, wasip2, wasip3, emscripten
@@ -185,6 +245,11 @@
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+formats_x25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`
+
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::keypair::encode+`, `+curves::x25519::keypair::decode+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_x25519+`
 
 |`+key_exchange::kx_keypair+`
 |libsodium
@@ -376,6 +441,11 @@
 |refused at compile time
 |`+p256_on_sodium+`
 
+|`+curves::p256::keypair+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_p256+`
+
 |`+curves::p256::public_key+`
 |BearSSL
 |native, wasip2, wasip3, emscripten
@@ -385,6 +455,11 @@
 |libsodium
 |refused at compile time
 |`+p256_on_sodium+`
+
+|`+curves::p256::public_key+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_p256+`
 
 |`+curves::p256::keypair::sign; crypto::verify; ecdsa_signature::is_low_s+`, `+low_s+`
 |BearSSL
@@ -396,6 +471,11 @@
 |refused at compile time
 |`+p256_on_sodium+`
 
+|`+curves::p256::keypair::sign; crypto::verify; ecdsa_signature::is_low_s+`, `+low_s+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_p256+`
+
 |`+curves::p256::keypair::agree+`
 |BearSSL
 |native, wasip2, wasip3, emscripten
@@ -406,6 +486,11 @@
 |refused at compile time
 |`+p256_on_sodium+`
 
+|`+curves::p256::keypair::agree+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_p256+`
+
 |`+codecs::encode+`, `+codecs::decode+`, `+curves::p256::public_key::encode+`, `+curves::p256::public_key::decode+`, `+curves::p256::keypair::encode+`, `+curves::p256::keypair::decode+`, `+curves::p256::ecdsa_signature::encode+`, `+curves::p256::ecdsa_signature::decode+`
 |BearSSL
 |native, wasip2, wasip3, emscripten
@@ -415,6 +500,11 @@
 |libsodium
 |refused at compile time
 |`+p256_on_sodium+`
+
+|`+codecs::encode+`, `+codecs::decode+`, `+curves::p256::public_key::encode+`, `+curves::p256::public_key::decode+`, `+curves::p256::keypair::encode+`, `+curves::p256::keypair::decode+`, `+curves::p256::ecdsa_signature::encode+`, `+curves::p256::ecdsa_signature::decode+`
+|the browser's WebCrypto
+|emscripten
+|`+browser_p256+`
 |===
 
 The same, by target: the backends each operation runs on.
@@ -433,7 +523,7 @@ The same, by target: the backends each operation runs on.
 |BearSSL, OpenSSL, libsodium
 |BearSSL, OpenSSL, libsodium
 |BearSSL, OpenSSL, libsodium
-|BearSSL, libsodium
+|BearSSL, libsodium, the browser's WebCrypto
 
 |`+async_from_key+`, `+unauthenticated_encryption::async_apply_keystream+`
 |BearSSL, OpenSSL, libsodium
@@ -445,19 +535,19 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+async_from_secret+`, `+async_generate+`, `+async_agree+`
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+async_from_secret+`, `+async_generate+`, `+async_sign+`, `+async_verify+`, `+async_agree+`
 |BearSSL
 |BearSSL
 |BearSSL
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+error+`
 |no backend
@@ -475,7 +565,7 @@ The same, by target: the backends each operation runs on.
 |BearSSL, OpenSSL
 |BearSSL, OpenSSL
 |BearSSL, OpenSSL
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+curves::secp256k1::keypair+`
 |libsecp256k1
@@ -511,19 +601,19 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+curves::ed25519::public_key+`
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+crypto::verify+`
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+curves::ed25519::prehashed_signer+`
 |libsodium
@@ -541,13 +631,13 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+curves::x25519::public_key+`
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+codecs::encode+`, `+codecs::decode+`, `+curves::ed25519::public_key::encode+`, `+curves::ed25519::public_key::decode+`
 |no backend
@@ -559,7 +649,7 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::public_key::encode+`, `+curves::x25519::public_key::decode+`
 |no backend
@@ -571,7 +661,7 @@ The same, by target: the backends each operation runs on.
 |libsodium
 |libsodium
 |libsodium
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+key_exchange::kx_keypair+`
 |libsodium
@@ -709,29 +799,29 @@ The same, by target: the backends each operation runs on.
 |BearSSL
 |BearSSL
 |BearSSL
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+curves::p256::public_key+`
 |BearSSL
 |BearSSL
 |BearSSL
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+curves::p256::keypair::sign; crypto::verify; ecdsa_signature::is_low_s+`, `+low_s+`
 |BearSSL
 |BearSSL
 |BearSSL
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+curves::p256::keypair::agree+`
 |BearSSL
 |BearSSL
 |BearSSL
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+codecs::encode+`, `+codecs::decode+`, `+curves::p256::public_key::encode+`, `+curves::p256::public_key::decode+`, `+curves::p256::keypair::encode+`, `+curves::p256::keypair::decode+`, `+curves::p256::ecdsa_signature::encode+`, `+curves::p256::ecdsa_signature::decode+`
 |BearSSL
 |BearSSL
 |BearSSL
-|BearSSL
+|BearSSL, the browser's WebCrypto
 |===

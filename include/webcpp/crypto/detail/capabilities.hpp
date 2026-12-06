@@ -134,9 +134,15 @@ namespace webcpp::crypto::capabilities {
 
 /**
  * The capability `gcm` of the family AES-GCM, an operation `supports_v` counts: AES-GCM's `seal`
- * and `open`, with a 128-, 192- or 256-bit key.
+ * and `open`, and the incremental members, with a 128-, 192- or 256-bit key.
  */
 struct gcm;
+
+/**
+ * The capability `gcm_one_shot` of the family AES-GCM, an operation `supports_v` counts: AES-GCM's
+ * `seal` and `open` of a whole message alone, with a 128-, 192- or 256-bit key.
+ */
+struct gcm_one_shot;
 
 /**
  * The capability `aes_block` of the family AES block cipher, an operation `supports_v` counts: the
@@ -501,6 +507,19 @@ inline constexpr bool supported<families::gcm, tags::aes192_gcm, backends::opens
 template <>
 inline constexpr bool supported<families::gcm, tags::aes256_gcm, backends::openssl> = true;
 #endif
+// AES-GCM on browser: emscripten.
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool supported<families::gcm, tags::aes128_gcm, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool supported<families::gcm, tags::aes192_gcm, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool supported<families::gcm, tags::aes256_gcm, backends::browser> = true;
+#endif
 // AES block cipher on openssl: native, wasip2, wasip3.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
 template <>
@@ -541,10 +560,20 @@ inline constexpr bool supported<families::ed25519, families::ed25519, backends::
 template <>
 inline constexpr bool supported<families::ed25519, tags::ed25519ph, backends::sodium> = true;
 #endif
+// Ed25519 on browser: emscripten.
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool supported<families::ed25519, families::ed25519, backends::browser> = true;
+#endif
 // X25519 on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 template <>
 inline constexpr bool supported<families::x25519, families::x25519, backends::sodium> = true;
+#endif
+// X25519 on browser: emscripten.
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool supported<families::x25519, families::x25519, backends::browser> = true;
 #endif
 // crypto_kx on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -646,6 +675,11 @@ inline constexpr bool supported<families::secp256k1_silent_payments, families::s
 template <>
 inline constexpr bool supported<families::p256, families::p256, backends::bearssl> = true;
 #endif
+// P-256 on browser: emscripten.
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool supported<families::p256, families::p256, backends::browser> = true;
+#endif
 // clang-format on
 
 /**
@@ -700,6 +734,10 @@ inline constexpr bool capability_supported<capabilities::gcm, backends::bearssl>
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
 template <>
 inline constexpr bool capability_supported<capabilities::gcm, backends::openssl> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::gcm_one_shot, backends::browser> = true;
 #endif
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
 template <>
@@ -785,6 +823,26 @@ inline constexpr bool capability_supported<capabilities::ed25519_to_x25519, back
 template <>
 inline constexpr bool capability_supported<capabilities::ed25519ph, backends::sodium> = true;
 #endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_import, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_generate, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_public, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_signing, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::ed25519_verifying, backends::browser> = true;
+#endif
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 template <>
 inline constexpr bool capability_supported<capabilities::x25519_import, backends::sodium> = true;
@@ -800,6 +858,22 @@ inline constexpr bool capability_supported<capabilities::x25519_export, backends
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 template <>
 inline constexpr bool capability_supported<capabilities::x25519_agreement, backends::sodium> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::x25519_import, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::x25519_generate, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::x25519_public, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::x25519_agreement, backends::browser> = true;
 #endif
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 template <>
@@ -909,6 +983,30 @@ inline constexpr bool capability_supported<capabilities::p256_ecdh, backends::be
 template <>
 inline constexpr bool capability_supported<capabilities::p256_ecdsa_der, backends::bearssl> = true;
 #endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::p256_import, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::p256_public, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::p256_point, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::p256_ecdsa_message_signing, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::p256_ecdsa_message_verifying, backends::browser> = true;
+#endif
+#ifdef WEBCPP_TARGET_EMSCRIPTEN
+template <>
+inline constexpr bool capability_supported<capabilities::p256_ecdh, backends::browser> = true;
+#endif
 // clang-format on
 
 /**
@@ -983,46 +1081,46 @@ using shipped_backends = backend_list<backends::bearssl, backends::openssl, back
 /** The refusals of the family AES-GCM's primary engine for `Backend`, on native. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_GCM(Backend) \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl's AES-GCM is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::openssl>, "webcpp::crypto: AES-GCM's default backend on this target is OpenSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::bearssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_OPENSSL=1 and link libcrypto)"); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::openssl>, "webcpp::crypto: AES-GCM's default backend on this target is OpenSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::bearssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time). (without b2: define WEBCPP_CRYPTO_HAS_OPENSSL=1 and link libcrypto)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl's AES-GCM is in <webcpp/crypto/backends/openssl.hpp>, which the program does not include. Include it, and add /webcpp/crypto//openssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: AES-GCM has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no AES-GCM on native. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: AES-GCM has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time).")
 #elif defined(WEBCPP_TARGET_WASIP2)
 /** The refusals of the family AES-GCM's primary engine for `Backend`, on wasip2. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_GCM(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl's AES-GCM is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl's AES-GCM is in <webcpp/crypto/backends/openssl.hpp>, which the program does not include. Include it, and add /webcpp/crypto//openssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: AES-GCM has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no AES-GCM on wasip2. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: AES-GCM has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time).")
 #elif defined(WEBCPP_TARGET_WASIP3)
 /** The refusals of the family AES-GCM's primary engine for `Backend`, on wasip3. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_GCM(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl's AES-GCM is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl's AES-GCM is in <webcpp/crypto/backends/openssl.hpp>, which the program does not include. Include it, and add /webcpp/crypto//openssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: AES-GCM has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no AES-GCM on wasip3. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: AES-GCM has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time).")
 #elif defined(WEBCPP_TARGET_EMSCRIPTEN)
 /** The refusals of the family AES-GCM's primary engine for `Backend`, on emscripten. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_GCM(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::browser>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl's AES-GCM is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no AES-GCM on emscripten. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: AES-GCM has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no AES-GCM on emscripten. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no AES-GCM. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser's AES-GCM is in <webcpp/crypto/backends/browser.hpp>, which the program does not include. Include it, and add /webcpp/crypto//browser to the program's Jamfile."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: AES-GCM has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time).")
 #endif
 #ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
 /** The refusals of the family AES block cipher's primary engine for `Backend`, on native. */
@@ -1117,92 +1215,92 @@ using shipped_backends = backend_list<backends::bearssl, backends::openssl, back
 #ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
 /** The refusals of the family Ed25519's primary engine for `Backend`, on native. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium's Ed25519 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: Ed25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no Ed25519 on native. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: Ed25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).")
 #elif defined(WEBCPP_TARGET_WASIP2)
 /** The refusals of the family Ed25519's primary engine for `Backend`, on wasip2. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium's Ed25519 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: Ed25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no Ed25519 on wasip2. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: Ed25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).")
 #elif defined(WEBCPP_TARGET_WASIP3)
 /** The refusals of the family Ed25519's primary engine for `Backend`, on wasip3. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium's Ed25519 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: Ed25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no Ed25519 on wasip3. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: Ed25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).")
 #elif defined(WEBCPP_TARGET_EMSCRIPTEN)
 /** The refusals of the family Ed25519's primary engine for `Backend`, on emscripten. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium's Ed25519 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: Ed25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser's Ed25519 is in <webcpp/crypto/backends/browser.hpp>, which the program does not include. Include it, and add /webcpp/crypto//browser to the program's Jamfile."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: Ed25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).")
 #endif
 #ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
 /** The refusals of the family X25519's primary engine for `Backend`, on native. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_X25519(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium's X25519 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: X25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no X25519 on native. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: X25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).")
 #elif defined(WEBCPP_TARGET_WASIP2)
 /** The refusals of the family X25519's primary engine for `Backend`, on wasip2. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_X25519(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium's X25519 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: X25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no X25519 on wasip2. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: X25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).")
 #elif defined(WEBCPP_TARGET_WASIP3)
 /** The refusals of the family X25519's primary engine for `Backend`, on wasip3. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_X25519(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium's X25519 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: X25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no X25519 on wasip3. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: X25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).")
 #elif defined(WEBCPP_TARGET_EMSCRIPTEN)
 /** The refusals of the family X25519's primary engine for `Backend`, on emscripten. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_X25519(Backend) \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time)."); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium's X25519 is in <webcpp/crypto/backends/sodium.hpp>, which the program does not include. Include it, and add /third_party//sodium to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no X25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: X25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser's X25519 is in <webcpp/crypto/backends/browser.hpp>, which the program does not include. Include it, and add /webcpp/crypto//browser to the program's Jamfile."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: X25519 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).")
 #endif
 #ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
 /** The refusals of the family crypto_kx's primary engine for `Backend`, on native. */
@@ -1910,45 +2008,45 @@ using shipped_backends = backend_list<backends::bearssl, backends::openssl, back
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_P256(Backend) \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl's P-256 is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no P-256 on native. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten).")
 #elif defined(WEBCPP_TARGET_WASIP2)
 /** The refusals of the family P-256's primary engine for `Backend`, on wasip2. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_P256(Backend) \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl's P-256 is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no P-256 on wasip2. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten).")
 #elif defined(WEBCPP_TARGET_WASIP3)
 /** The refusals of the family P-256's primary engine for `Backend`, on wasip3. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_P256(Backend) \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl's P-256 is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no P-256 on wasip3. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten).")
 #elif defined(WEBCPP_TARGET_EMSCRIPTEN)
 /** The refusals of the family P-256's primary engine for `Backend`, on emscripten. */
 #define WEBCPP_CRYPTO_DETAIL_REFUSE_P256(Backend) \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || ::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)"); \
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || !::webcpp::crypto::detail::linked<::webcpp::crypto::backends::bearssl>, "webcpp::crypto: bearssl's P-256 is in <webcpp/crypto/backends/bearssl.hpp>, which the program does not include. Include it, and add /third_party//bearssl to the program's Jamfile."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten)."); \
-    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).")
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::openssl>, "webcpp::crypto: openssl has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes>, "webcpp::crypto: ctaes has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1>, "webcpp::crypto: secp256k1 has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::sodium>, "webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten)."); \
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser's P-256 is in <webcpp/crypto/backends/browser.hpp>, which the program does not include. Include it, and add /webcpp/crypto//browser to the program's Jamfile."); \
+    static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten).")
 #endif
 // clang-format on
 

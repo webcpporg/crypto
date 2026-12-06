@@ -664,11 +664,124 @@ def test_a_cell_lists_known_capabilities_its_use_operations_among_them(_: Path) 
     data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_import')
     a_fault(data, {'ed25519': EVERY_TARGET},
             'the family ed25519 lists a capability of sodium twice')
+    # A cell that lists some of an algorithm's uses and not the others is a fault: supports_v
+    # would count the algorithm absent though the cell claims part of it.
     data = small_table()
+    data['families'][0]['capabilities'].append(
+        {'name': 'ed25519_verifying', 'kind': 'use', 'text': 'verifying', 'engines': [ENGINE]})
+    data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_verifying')
     data['families'][0]['backends']['sodium']['capabilities'].remove('ed25519_signing')
     a_fault(data, {'ed25519': EVERY_TARGET},
             'the family ed25519 claims sodium, whose cell has none of ed25519_signing: '
             'supports_v counts the use operations of ed25519')
+    # A cell with no use of any of the family's algorithms claims nothing a program can use.
+    data = small_table()
+    data['families'][0]['backends']['sodium']['capabilities'].remove('ed25519_signing')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 claims sodium, whose cell has the use operations of none of its '
+            'algorithms')
+
+
+def prehashed() -> generate.Data:
+    """The small table with a second algorithm, Ed25519ph, whose one use is its own, as
+    crypto.json's Ed25519 family: libsodium's cell lists it, and a second backend, BearSSL, has
+    Ed25519 alone, as the browser's WebCrypto lacks Ed25519ph."""
+    data = small_table()
+    family = data['families'][0]
+    family['names'].append({'name': 'ed25519ph', 'title': 'Ed25519ph',
+                            'type': 'curves::ed25519::prehashed_signer<{backend}>'})
+    family['capabilities'][3]['names'] = ['ed25519']
+    family['capabilities'].append(
+        {'name': 'ed25519ph', 'kind': 'use', 'text': 'signing a digest', 'names': ['ed25519ph'],
+         'engines': ['ed25519_engine<tags::ed25519ph, {backend}>']})
+    family['backends']['sodium']['capabilities'].append('ed25519ph')
+    family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': ['emscripten']}
+    data['operations'][0]['backends']['bearssl'] = {'tests': ['ed25519']}
+    family['shown'] = 'ed25519'
+    return data
+
+
+def test_a_cell_may_lack_an_algorithm_whose_uses_it_lists_none_of(_: Path) -> None:
+    # A cell has the algorithms whose every use it lists: BearSSL's has Ed25519 and not
+    # Ed25519ph, and the header and the generated test say so cell by cell.
+    data = prehashed()
+    family = data['families'][0]
+    generate.check_capabilities(data)
+    assert generate.cell_algorithms(family, 'sodium') == ['ed25519', 'ed25519ph']
+    assert generate.cell_algorithms(family, 'bearssl') == ['ed25519']
+    header = generate.capabilities_header(data)
+    assert ('inline constexpr bool supported<families::ed25519, families::ed25519, '
+            'backends::bearssl> = true;') in header, header
+    assert 'supported<families::ed25519, tags::ed25519ph, backends::bearssl>' not in header, (
+        header)
+    assert ('inline constexpr bool supported<families::ed25519, tags::ed25519ph, '
+            'backends::sodium> = true;') in header, header
+    test = generate.capabilities_test(data)
+    assert ('static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, '
+            'backends::bearssl>);\n') in test, test
+    assert ('static_assert(crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, '
+            'backends::sodium>);\n') in test, test
+
+
+def test_a_cell_s_run_time_names_its_own_algorithms(_: Path) -> None:
+    # `runtime` is true, false, or the list of the cell's algorithms decided at run time (the
+    # browser's AES-192), which a refusal names after the targets.
+    data = prehashed()
+    family = data['families'][0]
+    family['backends']['sodium']['runtime'] = ['ed25519ph']
+    generate.check_capabilities(data)
+    assert generate.runtime_words(family['backends']['sodium']) == ', ed25519ph at run time'
+    assert generate.runtime_words({'runtime': True}) == ', at run time'
+    assert generate.runtime_words({'runtime': False}) == ''
+    assert generate.runtime_words({}) == ''
+    assert ('sodium (native, wasip2, wasip3, emscripten, ed25519ph at run time)'
+            ) in generate.have_list(data, family), generate.have_list(data, family)
+    for wrong in ([], ['ed448'], 'yes', 1):
+        family['backends']['sodium']['runtime'] = wrong
+        a_fault(data, {'ed25519': EVERY_TARGET},
+                'the family ed25519 gives sodium a runtime that is neither true, false nor a '
+                'list of the algorithms its cell has')
+    # An algorithm the cell does not have is not one of its run-time algorithms.
+    family['backends']['sodium']['runtime'] = False
+    family['backends']['bearssl']['runtime'] = ['ed25519ph']
+    a_fault(data, {'ed25519': EVERY_TARGET}, 'the family ed25519 gives bearssl a runtime that')
+
+
+def test_a_cell_that_needs_the_default_is_never_offered_in_its_place(_: Path) -> None:
+    # The browser's P-256 needs BearSSL's, the family's default, linked: a refusal of the default
+    # never offers it in the default's place, as a cell at run time is never offered.
+    data = two_backends()
+    family = data['families'][0]
+    family['backends'] = {'sodium': {'capabilities': list(CELL), 'targets': 'all'},
+                          'bearssl': {'capabilities': list(CELL), 'targets': 'all',
+                                      'needs_default': True}}
+    assert generate.others_of(data, family, 'native', 'sodium') == [], (
+        generate.others_of(data, family, 'native', 'sodium'))
+    text = generate.needs(data, family, 'native', 'sodium')
+    assert 'and the one backend that has it there' in text, text
+    family['backends']['bearssl']['needs_default'] = False
+    assert generate.others_of(data, family, 'native', 'sodium') == ['bearssl']
+    family['backends']['bearssl']['needs_default'] = 'yes'
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 gives bearssl a needs_default that is neither true nor false')
+
+
+def test_a_browser_test_is_a_program_and_its_asyncify_twin(scratch: Path) -> None:
+    # browser-run declares a program on Emscripten and its Asyncify twin, whatever the Jamfile's
+    # targets; a table may cite either.
+    written(scratch, 'test/Jamfile', (
+        'webcpp.targets native wasip2 ;\ncrypto-run a : a.cpp ;\n'
+        'browser-run b : b_test.cpp : <library>/webcpp/crypto//browser ;\n'))
+    found = generate.tests(scratch)
+    assert found == {'a': ['native', 'wasip2'], 'b': ['emscripten'],
+                     'b_asyncify': ['emscripten']}, found
+    written(scratch, 'test/Jamfile', 'if $(x)\n{\n    browser-run b : b_test.cpp ;\n}\n')
+    try:
+        generate.tests(scratch)
+    except generate.Fault as fault:
+        assert 'browser-run' in str(fault) and 'inside a block' in str(fault), fault
+    else:
+        raise AssertionError('a browser test inside an if was read')
 
 
 def two_forms() -> generate.Data:
@@ -2240,6 +2353,10 @@ CASES: list[Callable[[Path], None]] = [
     test_the_generated_test_asserts_every_cell,
     test_a_family_s_capabilities_are_checked,
     test_a_cell_lists_known_capabilities_its_use_operations_among_them,
+    test_a_cell_may_lack_an_algorithm_whose_uses_it_lists_none_of,
+    test_a_cell_s_run_time_names_its_own_algorithms,
+    test_a_cell_that_needs_the_default_is_never_offered_in_its_place,
+    test_a_browser_test_is_a_program_and_its_asyncify_twin,
     test_a_use_in_either_form_satisfies_the_family_s_use,
     test_a_cell_has_its_uses_in_one_form,
     test_a_backend_s_traits_agree_with_its_cells,

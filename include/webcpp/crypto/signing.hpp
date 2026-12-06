@@ -711,8 +711,9 @@ constexpr void check_input() noexcept {
             "32>.");
     } else if constexpr (!signs_prehashed_v<Backend>) {
         static_assert(refused_v<Input>,
-                      "webcpp::crypto: this backend cannot sign or verify a digest (WebCrypto has "
-                      "no prehash mode): pass the message.");
+                      "webcpp::crypto: WebCrypto has no prehash mode: "
+                      "crypto::signing_schemes::prehashed's sign, verify, async_sign and "
+                      "async_verify run on a native backend; on this one pass the message.");
     }
 }
 

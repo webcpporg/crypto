@@ -11,11 +11,16 @@
 |===
 |Family |Capability |Kind |What it gives |Backends
 
-|AES-GCM
+.2+|AES-GCM
 |`+gcm+`
 |use
-|AES-GCM's `+seal+` and `+open+`, with a 128-, 192- or 256-bit key
+|AES-GCM's `+seal+` and `+open+`, and the incremental members, with a 128-, 192- or 256-bit key
 |BearSSL, OpenSSL
+
+|`+gcm_one_shot+`
+|use
+|AES-GCM's `+seal+` and `+open+` of a whole message alone, with a 128-, 192- or 256-bit key
+|the browser's WebCrypto
 
 |AES block cipher
 |`+aes_block+`
@@ -93,17 +98,17 @@
 |`+ed25519_import+`
 |import
 |`+from_secret+` of an Ed25519 key pair, from its seed
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+ed25519_generate+`
 |generate
 |`+generate+` of an Ed25519 key pair drawn by the backend
-|none yet
+|the browser's WebCrypto
 
 |`+ed25519_public+`
 |public
 |`+public_key()+` of an Ed25519 key pair
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+ed25519_export+`
 |export
@@ -113,12 +118,12 @@
 |`+ed25519_signing+`
 |use
 |Ed25519 signing of a message
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+ed25519_verifying+`
 |use
 |Ed25519 verifying of a message
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+ed25519_to_x25519+`
 |export
@@ -134,17 +139,17 @@
 |`+x25519_import+`
 |import
 |`+from_secret+` of an X25519 key pair
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+x25519_generate+`
 |generate
 |`+generate+` of an X25519 key pair drawn by the backend
-|none yet
+|the browser's WebCrypto
 
 |`+x25519_public+`
 |public
 |`+public_key()+` of an X25519 key pair
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |`+x25519_export+`
 |export
@@ -154,7 +159,7 @@
 |`+x25519_agreement+`
 |use
 |`+agree+` of an X25519 key pair with a peer's public key
-|libsodium
+|libsodium, the browser's WebCrypto
 
 |crypto_kx
 |`+kx+`
@@ -244,7 +249,7 @@
 |`+p256_import+`
 |import
 |`+from_secret+` of a P-256 key pair
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+p256_generate+`
 |generate
@@ -254,7 +259,7 @@
 |`+p256_public+`
 |public
 |`+public_key()+` of a P-256 key pair
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+p256_export+`
 |export
@@ -264,7 +269,7 @@
 |`+p256_point+`
 |auxiliary
 |a P-256 public key's points: checked on the curve, and decompressed
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+p256_ecdsa_signing+`
 |use
@@ -279,17 +284,17 @@
 |`+p256_ecdsa_message_signing+`
 |use
 |ECDSA signing of a message, hashed with SHA-256 inside the backend
-|none yet
+|the browser's WebCrypto
 
 |`+p256_ecdsa_message_verifying+`
 |use
 |ECDSA verifying of a message, hashed with SHA-256 inside the backend
-|none yet
+|the browser's WebCrypto
 
 |`+p256_ecdh+`
 |use
 |`+agree+` of a P-256 key pair with a peer's public key
-|BearSSL
+|BearSSL, the browser's WebCrypto
 
 |`+p256_ecdsa_der+`
 |auxiliary

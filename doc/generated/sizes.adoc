@@ -31,6 +31,12 @@ The lane sizes measured on 2026-12-05, at variant=release: native, clang-21 on D
 |+2,267,663 B, gzip +755,509 B
 |not on this target
 
+|AES-GCM on the browser's WebCrypto: seal of 16 KiB, 256-bit key
+|not on this target
+|not on this target
+|not on this target
+|not measured yet
+
 |AES block cipher on OpenSSL: encryption of one 16-byte block, 256-bit key
 |+3,244,888 B, gzip +1,744,292 B
 |+2,260,268 B, gzip +753,541 B
@@ -67,11 +73,23 @@ The lane sizes measured on 2026-12-05, at variant=release: native, clang-21 on D
 |+75,418 B, gzip +44,971 B
 |+75,137 B, gzip +46,911 B
 
+|Ed25519 on the browser's WebCrypto: signature of a 32-byte message
+|not on this target
+|not on this target
+|not on this target
+|not measured yet
+
 |X25519 on libsodium: agreement of a secret key and a public key
 |+85,320 B, gzip +58,815 B
 |+62,535 B, gzip +38,807 B
 |+62,765 B, gzip +39,385 B
 |+60,473 B, gzip +40,355 B
+
+|X25519 on the browser's WebCrypto: agreement of a secret key and a public key
+|not on this target
+|not on this target
+|not on this target
+|not measured yet
 
 |crypto_kx on libsodium: a client's session keys from a key pair and the server's public key
 |not measured yet
@@ -204,6 +222,24 @@ The lane sizes measured on 2026-12-05, at variant=release: native, clang-21 on D
 |+31,399 B, gzip +10,282 B
 |+31,413 B, gzip +10,397 B
 |+26,584 B, gzip +9,652 B
+
+|P-256 on the browser's WebCrypto: ECDSA signature of a 32-byte SHA-256 digest
+|not on this target
+|not on this target
+|not on this target
+|not measured yet
+
+|P-256 on the browser's WebCrypto: ECDSA verification of a 32-byte SHA-256 digest
+|not on this target
+|not on this target
+|not on this target
+|not measured yet
+
+|P-256 on the browser's WebCrypto: x coordinate of the ECDH shared point with a peer's public key
+|not on this target
+|not on this target
+|not on this target
+|not measured yet
 |===
 
 OpenSSL: its cells differ by a few bytes whatever the operation: each fetches its algorithm by name from OpenSSL's default provider (link:https://docs.openssl.org/3.5/man7/crypto/[OpenSSL 3.5's crypto(7), algorithm fetching]), and a static link brings the provider's algorithms with it, not the operation's alone.

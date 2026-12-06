@@ -505,7 +505,7 @@ void error_table() {
         row{
             .operation = kind::verify,
             .operation_error = crypto::error::invalid_signature,
-            .data_error = crypto::error::invalid_public_key,
+            .data_error = crypto::error::invalid_signature,
         },
         row{
             .operation = kind::agree_x25519,

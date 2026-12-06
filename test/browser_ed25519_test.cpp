@@ -24,6 +24,9 @@
 // - public_keys_cached: a key verified twice is imported once; many keys keep the cache bounded.
 // - errors: a moved-from key pair's invalid_state, before any WebCrypto call; an empty seed's
 //   invalid_key_size.
+// - off_curve_public_key: A = 02 00 .. 00, canonical and off the curve: invalid_signature in the
+//   four forms, as libsodium gives, whether the runtime imports the point (node) or refuses it at
+//   importKey with a DataError.
 // Every test leaves webcrypto.js's tables empty once its key pairs are gone.
 
 #include <webcpp/crypto/backends/browser.hpp>
@@ -447,6 +450,40 @@ void public_keys_cached() {
     BOOST_TEST_EQ(browser::publics(), 64);
 }
 
+/**
+ A public key off the curve, canonical and not of small order (A = 02 00 .. 00, y = 2): every form
+ of verify gives libsodium's answer, invalid_signature, whatever the runtime's importKey does with
+ the point (design D8 as ruled: one program, one answer on every target).
+*/
+void off_curve_public_key(asio::io_context& context) {
+    std::array<std::uint8_t, 32> key_bytes{};
+    key_bytes[0] = 0x02;
+    auto const public_key = ed25519::public_key::from_bytes(key_bytes);
+    std::array<std::uint8_t, 32> seed{};
+    seed.fill(0x21);
+    auto const signer = sodium_keypair::from_secret(seed);
+    std::array<std::uint8_t, 3> const message{1, 2, 3};
+    if (!BOOST_TEST(public_key && signer)) {
+        return;
+    }
+    auto const signature = signer->sign(eddsa, message);
+    if (!BOOST_TEST(signature.has_value())) {
+        return;
+    }
+    auto const native = public_key->verify<sodium>(eddsa, canonical, *signature, message);
+    BOOST_TEST(native.error() == crypto::error::invalid_signature);
+    // A runtime that checks the point at importKey (DataError), first, while the key is in no
+    // cache; then node's, which imports it and finds the signature false.
+    browser::reject_ed25519_points(true);
+    for (auto const code : verify_four(context, *public_key, *signature, message)) {
+        BOOST_TEST(code == crypto::error::invalid_signature);
+    }
+    browser::reject_ed25519_points(false);
+    for (auto const code : verify_four(context, *public_key, *signature, message)) {
+        BOOST_TEST(code == crypto::error::invalid_signature);
+    }
+}
+
 void errors(asio::io_context& context) {
     std::array<std::uint8_t, 32> seed{};
     seed.fill(0x66);
@@ -493,6 +530,8 @@ int main() {
     public_keys_cached();
     check_tables_empty();
     errors(context);
+    check_tables_empty();
+    off_curve_public_key(context);
     check_tables_empty();
     return webcpp::test::exit_status(boost::report_errors());
 }

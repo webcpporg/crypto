@@ -20,6 +20,8 @@
 //   moved-from object's invalid_state; AES-192, available or not_supported at from_key.
 // - throwing_copy: a copy of the inputs that throws fails each form with backend_failure, the
 //   tables holding only the object's key.
+// - inputs_zeroed: WebCrypto's copies of the raw key and of the plaintext are zeroed once their
+//   operation settles, in both waits, and whole while the asynchronous one is in flight.
 // - destroyed_in_flight: an object destroyed after async_seal and async_open were initiated,
 //   which complete with the right answer: the key lives in the operation.
 // - cancelled_seal: async_seal cancelled through its handler's slot completes at once with
@@ -559,6 +561,44 @@ void throwing_copy() {
     BOOST_TEST(data == message);
 }
 
+/**
+ WebCrypto's copies of the raw key and of the plaintext are zeroed once their operation settles, in
+ both waits; the asynchronous ones are still whole while their operation is in flight.
+*/
+void inputs_zeroed() {
+    asio::io_context context;
+    auto const key = counting(32, 9);
+    auto const nonce = counting(12, 1);
+    auto const associated_data = counting(5, 2);
+    auto const message = counting(40, 3);
+    browser::remember_inputs(true);
+    auto made = gcm256::from_key(key);
+    BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::raw_key), 1);
+    if (!BOOST_TEST(made.has_value())) {
+        browser::remember_inputs(false);
+        return;
+    }
+    auto data = message;
+    BOOST_TEST(made->seal(nonce, associated_data, data).has_value());
+    BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::plaintext), 1);
+
+    auto const imported = complete<gcm256>(context, [&](auto const& executor, auto&& token) {
+        crypto::async_from_key<gcm256>(executor, key, std::forward<decltype(token)>(token));
+        BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::raw_key), 0);
+    });
+    BOOST_TEST(!imported.code);
+    BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::raw_key), 1);
+    data = message;
+    auto const sealed = complete<tag_type>(context, [&](auto const& executor, auto&& token) {
+        made->async_seal(executor, nonce, associated_data, data,
+                         std::forward<decltype(token)>(token));
+        BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::plaintext), 0);
+    });
+    BOOST_TEST(!sealed.code);
+    BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::plaintext), 1);
+    browser::remember_inputs(false);
+}
+
 /** An object destroyed once its asynchronous seal and open were initiated. */
 void destroyed_in_flight() {
     asio::io_context context;
@@ -723,6 +763,7 @@ int main() {
     beside_bearssl();
     errors();
     throwing_copy();
+    inputs_zeroed();
     destroyed_in_flight();
     cancelled_seal();
     refused_in_a_plain_export();

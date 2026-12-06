@@ -49,6 +49,8 @@
 #include "support/browser_completion.hpp"
 
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
+#include <atomic>
+#include <cstdlib>
 #include <thread>
 #endif
 
@@ -553,12 +555,29 @@ struct seen_on_worker {
 };
 
 /**
+ Joins `worker` once `done` holds, main's thread running an io_context until then, so that main
+ never blocks in join while the worker's waits need main's event loop; a worker that has not
+ finished within run_until's bound fails the test at once rather than hanging it.
+
+ @param worker The worker. @param done Set by the worker as its last step.
+*/
+void join_when_done(std::thread& worker, std::atomic<bool> const& done) {
+    asio::io_context context;
+    if (!BOOST_TEST(browser::run_until(context, [&done] { return done.load(); }))) {
+        BOOST_LIGHTWEIGHT_TEST_OSTREAM << "  the worker did not finish\n";
+        std::abort();
+    }
+    worker.join();
+}
+
+/**
  `synchronous()` and `start(executor, handler)` on a worker, with an io_context run there: the
  first cannot_suspend, the second key_on_another_thread, no WebCrypto call.
 */
 template <class Value, class Synchronous, class Start>
 void on_worker(std::string_view what, Synchronous synchronous, Start start) {
     seen_on_worker seen;
+    std::atomic<bool> done{false};
     std::thread worker([&] {
         seen.calls_before = browser::calls();
         auto const now = synchronous();
@@ -574,8 +593,9 @@ void on_worker(std::string_view what, Synchronous synchronous, Start start) {
         }
         context.run();  // lint-run: the worker's loop, until the refusal completes
         seen.calls_after = browser::calls();
+        done = true;
     });
-    worker.join();
+    join_when_done(worker, done);
     if (!BOOST_TEST(seen.synchronous == crypto::error::cannot_suspend) ||
         !BOOST_TEST(seen.asynchronous == crypto::error::key_on_another_thread) ||
         !BOOST_TEST_EQ(seen.calls_after, seen.calls_before)) {
@@ -626,11 +646,13 @@ void another_thread() {
 
     // A key pair moved to the worker and back works on the thread that made it.
     std::optional<p256_keypair> travelled;
+    std::atomic<bool> back{false};
     std::thread worker([&] {
         p256_keypair there = std::move(p256_pair);
         travelled.emplace(std::move(there));
+        back = true;
     });
-    worker.join();
+    join_when_done(worker, back);
     BOOST_TEST(travelled->sign(ecdsa, in.message).has_value());
     BOOST_TEST(travelled->agree(p256_peer).has_value());
 }

@@ -58,7 +58,6 @@
 #include <webcpp/asio/deferred.hpp>
 #include <webcpp/asio/error.hpp>
 #include <webcpp/asio/io_context.hpp>
-#include <webcpp/asio/steady_timer.hpp>
 
 #include <boost/core/lightweight_test.hpp>
 #include <boost/json.hpp>
@@ -77,7 +76,6 @@
 
 #include <algorithm>
 #include <array>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -665,11 +663,9 @@ void cancelled_sign() {
                 aborted.value = value;
             }));
         signal.emit(type);
-        // The promise settles later; a timer keeps the loop until it has, so that its abandoned
-        // envelope is dropped before the tables are read.
-        asio::steady_timer after(context, std::chrono::milliseconds(60));
-        after.async_wait([](boost::system::error_code const&) {});
-        context.run();  // lint-run: the test's event loop
+        // The promise settles later: the loop runs until it has, so that its abandoned envelope
+        // is dropped before the tables are read.
+        browser::run_until(context, [] { return browser::nothing_in_flight(); });
         BOOST_TEST_EQ(aborted.calls, 1);
         BOOST_TEST(aborted.code == asio::error::operation_aborted);
         made.reset();
@@ -754,12 +750,11 @@ void refused_in_a_plain_export() {
     state.public_key.emplace(*public_key);
     state.not_canonical.emplace(*not_canonical);
     asio::io_context context;
-    asio::steady_timer wait(context, std::chrono::milliseconds(60));
-    wait.async_wait([](boost::system::error_code const&) {});
     // clang-format off
-    EM_ASM({ setTimeout(function() { Module['_ed25519_from_event'](); }, 10); });
+    EM_ASM({ setTimeout(function() { Module['_ed25519_from_event'](); }, 0); });
     // clang-format on
-    context.run();  // lint-run: main waits while the event calls the export
+    // main waits in run until the event has called the export.
+    browser::run_until(context, [&state] { return state.called == 1; });
     BOOST_TEST_EQ(state.called, 1);
     for (auto const& code : state.codes) {
         BOOST_TEST(code == crypto::error::cannot_suspend);

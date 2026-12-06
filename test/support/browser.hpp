@@ -35,7 +35,8 @@ EM_JS_DEPS(webcpp_crypto_test_browser, "$webcppCrypto");
 // clang-format off
 // Starts the test's own operation through webcrypto.js's settle and returns its pending promise's
 // handle: by mode, 0 fulfils after milliseconds with value's four bytes (little-endian), the
-// Uint8Array kept as the last fulfilled value (webcpp_crypto_test_last_zeroed), 1
+// Uint8Array kept as the last fulfilled value (webcpp_crypto_test_last_zeroed) and counted
+// (webcpp_crypto_test_echoes), 1
 // rejects after milliseconds with an OperationError, 2 throws synchronously, 3 calls
 // crypto.subtle's digest through webcrypto.js's subtle(), which throws where it is hidden. Three
 // modes stand for a defect of webcrypto.js the waits survive: 4 puts a raw promise that rejects
@@ -78,6 +79,7 @@ EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
                 } else {
                     globalThis.__webcppCryptoLastValue =
                         new Uint8Array(new Uint32Array([value >>> 0]).buffer);
+                    globalThis.__webcppCryptoEchoes = (globalThis.__webcppCryptoEchoes | 0) + 1;
                     resolve(mode === 7 ? {bytes: globalThis.__webcppCryptoLastValue}
                                        : globalThis.__webcppCryptoLastValue);
                 }
@@ -107,6 +109,9 @@ EM_JS(int, webcpp_crypto_test_last_zeroed, (), {
     }
     return last.every((byte) => byte === 0) ? 1 : 0;
 });
+
+// How many values modes 0 and 7 fulfilled with so far.
+EM_JS(int, webcpp_crypto_test_echoes, (), { return globalThis.__webcppCryptoEchoes | 0; });
 
 // How many entries each table of webcrypto.js holds: 0 keys, 1 pending promises, 2 envelopes,
 // 3 abandoned envelopes, 4 the promises a wait took that have not settled.
@@ -395,6 +400,11 @@ inline std::uint32_t timer_promise(int value, int milliseconds = 10) {
 */
 inline bool last_value_zeroed() {
     return webcpp_crypto_test_last_zeroed() == 1;
+}
+
+/** How many values the echo's modes 0 and 7 fulfilled with so far. */
+inline int echoes() {
+    return webcpp_crypto_test_echoes();
 }
 
 /** webcrypto.js's tables. */

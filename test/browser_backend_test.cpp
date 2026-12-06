@@ -35,7 +35,6 @@
 #include <webcpp/asio/io_context.hpp>
 #include <webcpp/asio/post.hpp>
 #include <webcpp/asio/prefer.hpp>
-#include <webcpp/asio/steady_timer.hpp>
 #include <webcpp/asio/strand.hpp>
 
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
@@ -55,9 +54,9 @@
 #include <webcpp/test/exit_status.hpp>
 
 #include "support/browser.hpp"
+#include "support/browser_completion.hpp"
 
 #include <array>
-#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <type_traits>
@@ -253,11 +252,9 @@ void asynchronous_wait() {
         start_echo(cancelled, 5, browser::echo_mode::fulfil, aborted, started, signal.slot());
         started = true;
         signal.emit(type);
-        // The echo's promise settles 20 ms later; a timer keeps the loop until it has, so that its
-        // abandoned envelope is dropped before the tables are read.
-        asio::steady_timer after(cancelled, std::chrono::milliseconds(60));
-        after.async_wait([](boost::system::error_code const&) {});
-        cancelled.run();  // lint-run: the test's event loop
+        // The echo's promise settles later: the loop runs until it has, so that its abandoned
+        // envelope is dropped before the tables are read.
+        browser::run_until(cancelled, [] { return browser::nothing_in_flight(); });
         BOOST_TEST_EQ(aborted.calls, 1);
         BOOST_TEST(aborted.code == asio::error::operation_aborted);
         BOOST_TEST_EQ(aborted.value, 0U);
@@ -282,13 +279,14 @@ void stray_releases() {
     webcpp_crypto_envelope_release(0x7ffffff0);
     BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
 
+    int const echoes_before = browser::echoes();
     auto const untaken = browser::echo(6, browser::echo_mode::fulfil, 5);
     webcpp_crypto_envelope_release(static_cast<int>(untaken));
     BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
     asio::io_context later;
-    asio::steady_timer after(later, std::chrono::milliseconds(40));
-    after.async_wait([](boost::system::error_code const&) {});
-    later.run();  // lint-run: the test's event loop, which returns when the timer fired
+    browser::run_until(later, [echoes_before] {
+        return browser::echoes() > echoes_before && browser::last_value_zeroed();
+    });
     // The untaken handle's value settled after its release, and was dropped zeroed (review 2
     // re-review NF3).
     BOOST_TEST(browser::last_value_zeroed());
@@ -378,17 +376,18 @@ void context_destroyed_in_flight() {
     completion never;
     bool initiated = false;
     asio::cancellation_signal unused;
+    int const echoes_before = browser::echoes();
     {
         asio::io_context doomed;
         start_echo(doomed, 3, browser::echo_mode::fulfil, never, initiated, unused.slot());
         initiated = true;
     }
     BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
-    // Another context's timer outlives the echo's promise (20 ms).
+    // Another context runs until the echo's promise has settled and its value was dropped.
     asio::io_context later;
-    asio::steady_timer after(later, std::chrono::milliseconds(60));
-    after.async_wait([](boost::system::error_code const&) {});
-    later.run();  // lint-run: the test's event loop, which returns when the timer fired
+    browser::run_until(later, [echoes_before] {
+        return browser::echoes() > echoes_before && browser::last_value_zeroed();
+    });
     BOOST_TEST_EQ(never.calls, 0);
     // The echo's value settled after its context was gone, and was dropped zeroed (review 2
     // re-review NF3).

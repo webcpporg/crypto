@@ -20,7 +20,8 @@
 // - generated_beside_bearssl: a key pair generate drew in both waits, its two keys locked, agrees
 //   with a BearSSL key pair on BearSSL's secret and signs what BearSSL verifies.
 // - formats: a browser key pair's public key in spki equals BearSSL's; BearSSL's PKCS#8, its PEM
-//   and the raw scalar decode into a browser key pair that agrees as BearSSL's does.
+//   and the raw scalar decode into a browser key pair whose signatures and BearSSL's verify under
+//   each other's public key, whose raw public key is BearSSL's and which agrees as BearSSL's does.
 // - public_key_imported_when_used: a public key decoded from spki is imported by none of the
 //   decode, by its first verify alone, and by its first agree as ECDH's (design R8).
 // - not_supported: a runtime without ECDSA and ECDH gives errc::not_supported for generate,
@@ -511,6 +512,44 @@ void generated_beside_bearssl(asio::io_context& context) {
     generated_async.value.reset();
 }
 
+/**
+ A key pair decoded into the browser beside BearSSL's of the same scalar (the spec's scenario "A
+ PKCS#8 imported into the browser"): both sign the same message, each signature verifies under the
+ other's public key under both policies, the raw encodings of the two public keys are equal, and
+ both agree with a peer on the same x.
+*/
+void decoded_as_native(boost::system::result<browser_keypair> const& decoded,
+                       native_keypair const& native, native_public const& peer) {
+    if (!BOOST_TEST(decoded.has_value())) {
+        return;
+    }
+    auto const browser_key = decoded->public_key();
+    auto const native_key = native.public_key();
+    if (!BOOST_TEST(browser_key && native_key)) {
+        return;
+    }
+    auto const browser_raw = codecs::encode(crypto::formats::raw, *browser_key);
+    auto const native_raw = codecs::encode(crypto::formats::raw, *native_key);
+    BOOST_TEST(browser_raw && native_raw &&
+               std::ranges::equal(browser_raw->view(), native_raw->view()));
+    auto const message = text_bytes("pkcs8");
+    auto const browser_signed = decoded->sign(ecdsa, message);
+    auto const native_signed = native.sign(ecdsa, message);
+    if (!BOOST_TEST(browser_signed && native_signed)) {
+        return;
+    }
+    BOOST_TEST(bearssl_verifies(*native_key, *browser_signed, message));
+    BOOST_TEST(browser_key->verify(ecdsa, any_s, *native_signed, message).has_value());
+    BOOST_TEST(browser_key->verify(ecdsa, low_s_only, *native_signed, message).has_value());
+    auto const expected = bytes_of(native.agree(peer));
+    BOOST_TEST(expected.has_value() && bytes_of(decoded->agree(on_browser(peer))) == expected);
+}
+
+/**
+ The formats: a browser key pair's spki equals BearSSL's; BearSSL's PKCS#8, by codecs::decode and
+ by the member, its PEM and the raw scalar decode into browser key pairs that sign, verify, encode
+ and agree as BearSSL's does (decoded_as_native).
+*/
 void formats() {
     std::array<std::uint8_t, 32> scalar{};
     scalar.fill(0x21);
@@ -525,32 +564,25 @@ void formats() {
     auto const native_spki = codecs::encode(crypto::formats::spki, *native->public_key());
     auto const browser_spki = codecs::encode(crypto::formats::spki, *in_browser->public_key());
     BOOST_TEST(native_spki && browser_spki && *native_spki == *browser_spki);
-
     auto const peer = peer_pair->public_key();
     if (!BOOST_TEST(peer.has_value())) {
         return;
     }
-    auto const expected = bytes_of(native->agree(*peer));
-    BOOST_TEST(expected.has_value());
-    auto const agrees_as_native = [&](boost::system::result<browser_keypair> const& decoded) {
-        BOOST_TEST(decoded.has_value());
-        if (decoded) {
-            BOOST_TEST(bytes_of(decoded->agree(on_browser(*peer))) == expected);
-            BOOST_TEST(decoded->public_key()->uncompressed() ==
-                       native->public_key()->uncompressed());
-        }
-    };
     auto const der = codecs::encode(crypto::formats::pkcs8, *native);
     if (BOOST_TEST(der.has_value())) {
-        agrees_as_native(codecs::decode<browser_keypair>(crypto::formats::pkcs8, der->view()));
-        agrees_as_native(browser_keypair::decode(crypto::formats::pkcs8, der->view()));
+        decoded_as_native(codecs::decode<browser_keypair>(crypto::formats::pkcs8, der->view()),
+                          *native, *peer);
+        decoded_as_native(browser_keypair::decode(crypto::formats::pkcs8, der->view()), *native,
+                          *peer);
     }
     auto const pem = codecs::encode(crypto::formats::pem(crypto::formats::pkcs8), *native);
     if (BOOST_TEST(pem.has_value())) {
-        agrees_as_native(codecs::decode<browser_keypair>(
-            crypto::formats::pem(crypto::formats::pkcs8), pem->view()));
+        decoded_as_native(codecs::decode<browser_keypair>(
+                              crypto::formats::pem(crypto::formats::pkcs8), pem->view()),
+                          *native, *peer);
     }
-    agrees_as_native(codecs::decode<browser_keypair>(crypto::formats::raw, scalar));
+    decoded_as_native(codecs::decode<browser_keypair>(crypto::formats::raw, scalar), *native,
+                      *peer);
 }
 
 /**

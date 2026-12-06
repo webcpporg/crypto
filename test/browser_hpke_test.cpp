@@ -27,8 +27,8 @@
 //   event loop, and failing on a peer of low order, its state and the stack below its handler
 //   scanned for the entry's secrets, the DH half and the AEAD's key. The stack scan reads the
 //   WebAssembly stack in linear memory: it proves nothing about a value an optimized build keeps
-//   in WebAssembly locals, so it holds in the debug builds of the test alone (not, for example,
-//   in an Asyncify release build).
+//   in WebAssembly locals, so its checks are made in the test's unoptimized builds alone (not, for
+//   example, in a release build).
 // - cancelled: an asynchronous sending setup cancelled at once, while its first step (the
 //   ephemeral key's generation) is in flight, WebCrypto's settlements held back until the
 //   completion ran, completes once with operation_aborted, before the settlement, with an empty
@@ -164,6 +164,17 @@ inline bool on_stack(std::vector<std::uint8_t> const& bytes) {
     auto const region = std::span<std::uint8_t const>(low, size);
     return !bytes.empty() && !std::ranges::search(region, bytes).empty();
 }
+
+/**
+ * Whether the stack scan proves anything: in an unoptimized build, where the frames keep their
+ * values in linear memory. An optimized build keeps them in WebAssembly locals, which no scan
+ * reads, so there the scan's checks, the positive control's included, are not made.
+ */
+#ifdef __OPTIMIZE__
+inline constexpr bool stack_scan_holds = false;
+#else
+inline constexpr bool stack_scan_holds = true;
+#endif
 
 /** The entries of the file another program of this test checks (another suite's). */
 inline std::size_t& other_programs_entries() {
@@ -424,10 +435,12 @@ struct browser_checker {
                 BOOST_TEST_EQ(scan_counts().live, 0U);
                 // Nothing of the key schedule but the context's own is alive on the stack
                 // below the handler: the KEM's shared secret and the schedule's secret.
-                BOOST_TEST(!on_stack(shared_secret));
-                BOOST_TEST(!on_stack(schedule_secret));
-                BOOST_TEST(!on_stack(ephemeral_half));
-                BOOST_TEST(!on_stack(sender_half));
+                if constexpr (stack_scan_holds) {
+                    BOOST_TEST(!on_stack(shared_secret));
+                    BOOST_TEST(!on_stack(schedule_secret));
+                    BOOST_TEST(!on_stack(ephemeral_half));
+                    BOOST_TEST(!on_stack(sender_half));
+                }
                 sender.emplace(std::move(made));
             }));
         browser::run_until(context, [&sender] { return sender.has_value(); });
@@ -718,7 +731,9 @@ std::size_t uncancelled_turns(boost::json::object const& entry,
     BOOST_TEST(seen.first_ciphertext_matches);
     // The positive control: of the probes, the AEAD's key alone is on the stack below the
     // handler, in the context the handler holds; the state was freed, holding none of them.
-    BOOST_TEST_EQ(seen.on_stack_found, 1U);
+    if constexpr (stack_scan_holds) {
+        BOOST_TEST_EQ(seen.on_stack_found, 1U);
+    }
     BOOST_TEST_EQ(seen.live, 0U);
     BOOST_TEST_EQ(scan_counts().found, 0U);
     BOOST_TEST_GE(scan_counts().freed, 1U);
@@ -749,7 +764,8 @@ void cancelled_after(boost::json::object const& entry,
     browser::run_until(context,
                        [&seen] { return seen.calls == 1 && browser::nothing_in_flight(); });
     BOOST_TEST_EQ(seen.calls, 1);
-    bool const right = seen.code == asio::error::operation_aborted && seen.stack_clean;
+    bool const right =
+        seen.code == asio::error::operation_aborted && (!stack_scan_holds || seen.stack_clean);
     if (!BOOST_TEST(right)) {
         BOOST_LIGHTWEIGHT_TEST_OSTREAM << "  cancelled after " << after << " of " << turns
                                        << " turns: " << seen.code.message() << ", stack clean "
@@ -776,7 +792,9 @@ void failed_on_low_order(boost::json::object const& entry,
     start_seam(context, entry, *low_order, allocated_by_scanner, seen, on_stack_secrets);
     browser::run_until(context, [&seen] { return seen.calls == 1; });
     BOOST_TEST(seen.code);
-    BOOST_TEST(seen.stack_clean);
+    if constexpr (stack_scan_holds) {
+        BOOST_TEST(seen.stack_clean);
+    }
     BOOST_TEST_EQ(seen.live, 0U);
     BOOST_TEST_EQ(scan_counts().found, 0U);
 }

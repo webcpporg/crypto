@@ -25,7 +25,10 @@
 // - cancelled_at_each_turn: the seam's setup on the ChaCha20-Poly1305 suite (the AEAD on
 //   libsodium, whose async_from_key ignores a cancellation) cancelled after each turn of the
 //   event loop, and failing on a peer of low order, its state and the stack below its handler
-//   scanned for the entry's secrets, the DH half and the AEAD's key.
+//   scanned for the entry's secrets, the DH half and the AEAD's key. The stack scan reads the
+//   WebAssembly stack in linear memory: it proves nothing about a value an optimized build keeps
+//   in WebAssembly locals, so it holds in the debug builds of the test alone (not, for example,
+//   in an Asyncify release build).
 // - cancelled: an asynchronous sending setup cancelled at once, while its first step (the
 //   ephemeral key's generation) is in flight, WebCrypto's settlements held back until the
 //   completion ran, completes once with operation_aborted, before the settlement, with an empty
@@ -637,7 +640,9 @@ struct turn_completion {
     boost::system::error_code code;
     std::size_t live = 0;
     bool stack_clean = false;
+    std::size_t on_stack_found = 0;
     bool encapsulated_key_matches = false;
+    bool first_ciphertext_matches = false;
 };
 
 /** A handler bound to the scanning allocator. */
@@ -675,8 +680,20 @@ void start_seam(asio::io_context& context, boost::json::object const& entry,
             ++seen.calls;
             seen.code = code;
             seen.live = scan_counts().live;
-            seen.stack_clean = std::ranges::none_of(
-                on_stack_secrets, [](auto const& secret) { return on_stack(secret); });
+            seen.on_stack_found = static_cast<std::size_t>(std::ranges::count_if(
+                on_stack_secrets, [](auto const& secret) { return on_stack(secret); }));
+            seen.stack_clean = seen.on_stack_found == 0;
+            if (!code) {
+                // The context is the file's: its first ciphertext, which depends on the whole
+                // key schedule (info included), as enc does not.
+                auto const& encryptions = entry.at("encryptions").as_array();
+                auto const& first = encryptions.front().as_object();
+                auto const plaintext = vectors::field(first, "pt");
+                std::vector<std::uint8_t> sealed(plaintext.size() + chacha_suite::tag_size);
+                seen.first_ciphertext_matches =
+                    made.seal(vectors::field(first, "aad"), plaintext, sealed).has_value() &&
+                    vectors::same_bytes(sealed, vectors::field(first, "ct"));
+            }
         }));
 }
 
@@ -698,6 +715,13 @@ std::size_t uncancelled_turns(boost::json::object const& entry,
     BOOST_TEST_EQ(seen.calls, 1);
     BOOST_TEST(!seen.code);
     BOOST_TEST(seen.encapsulated_key_matches);
+    BOOST_TEST(seen.first_ciphertext_matches);
+    // The positive control: of the probes, the AEAD's key alone is on the stack below the
+    // handler, in the context the handler holds; the state was freed, holding none of them.
+    BOOST_TEST_EQ(seen.on_stack_found, 1U);
+    BOOST_TEST_EQ(seen.live, 0U);
+    BOOST_TEST_EQ(scan_counts().found, 0U);
+    BOOST_TEST_GE(scan_counts().freed, 1U);
     BOOST_TEST_GE(turns, 2U);
     return turns;
 }
@@ -735,7 +759,11 @@ void cancelled_after(boost::json::object const& entry,
     BOOST_TEST_EQ(scan_counts().found, 0U);
 }
 
-/** A seam setup on a peer of low order, which the agreement refuses: nothing left behind. */
+/**
+ * A seam setup on a peer of low order, which the agreement refuses: it fails before any DH half
+ * and any key schedule exists, so of the probes only the ephemeral secret key (skEm), derived and
+ * imported before the agreement, is meaningfully looked for; the others cannot be there.
+ */
 void failed_on_low_order(boost::json::object const& entry,
                          std::vector<std::vector<std::uint8_t>> const& on_stack_secrets) {
     auto const low_order =

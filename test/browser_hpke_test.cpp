@@ -12,7 +12,8 @@
 //   up through the test seam with ikmE gives enc and seals every encryption's ciphertext, the
 //   recipient opens it, and both export every exported value; then the seam's asynchronous form,
 //   a composed operation over the browser's steps, gives the same enc and first ciphertext, which
-//   the asynchronous receiving setup and open take back.
+//   the asynchronous receiving setup and open take back; and async_derive_from_seed, member and
+//   free, gives pkRm from ikmR, a short seed invalid_input_size.
 // - cancelled: an asynchronous sending setup cancelled at once, while its first step (the
 //   ephemeral key's generation) is in flight, WebCrypto's settlements held back until the
 //   completion ran, completes once with operation_aborted, before the settlement, with an empty
@@ -171,6 +172,35 @@ struct browser_checker {
                                 sender_public_key);
     }
 
+    /**
+     * `async_derive_from_seed`, member and free, a composed operation on the browser: the key pair
+     * of ikmR, its public key pkRm; a seed shorter than a secret key, invalid_input_size and an
+     * empty key pair.
+     */
+    static void derived_asynchronously(boost::json::object const& entry) {
+        asio::io_context context;
+        auto const seed = vectors::field(entry, "ikmR");
+        auto const expected = vectors::field(entry, "pkRm");
+        int done = 0;
+        auto const check = [&done, &expected](boost::system::error_code code,
+                                              typename Suite::recipient_keypair_type made) {
+            BOOST_TEST(!code);
+            BOOST_TEST(vectors::same_bytes(vectors::public_bytes(made), expected));
+            ++done;
+        };
+        Suite::async_derive_from_seed(context.get_executor(), seed, check);
+        hpke::async_derive_from_seed<Suite>(context.get_executor(), seed, check);
+        hpke::async_derive_from_seed<Suite>(
+            context.get_executor(), std::span<std::uint8_t const>(seed).first(16),
+            [&done](boost::system::error_code code, typename Suite::recipient_keypair_type made) {
+                BOOST_TEST(code == crypto::error::invalid_input_size);
+                BOOST_TEST(!made.public_key().has_value());
+                ++done;
+            });
+        browser::run_until(context, [&done] { return done == 3; });
+        BOOST_TEST_EQ(done, 3);
+    }
+
     /** A key pair derived from a seed of the entry, its public key the entry's. */
     static std::optional<typename Suite::recipient_keypair_type> derived(
         boost::json::object const& entry, std::string_view seed_name,
@@ -222,6 +252,7 @@ struct browser_checker {
             ++counted.export_only;
         }
         vectors::check_exports<Suite>(entry, *sender, *recipient, counted);
+        derived_asynchronously(entry);
         sent_asynchronously(entry, mode, *recipient_public_key, *recipient_keypair,
                             with_sender ? &*sender_keypair : nullptr, *sender_public_key);
         ++counted.entries;

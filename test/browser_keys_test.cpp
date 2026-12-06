@@ -656,6 +656,37 @@ void another_thread() {
     BOOST_TEST(travelled->sign(ecdsa, in.message).has_value());
     BOOST_TEST(travelled->agree(p256_peer).has_value());
 }
+
+/**
+ A key pair made on main's thread, moved to a worker and destroyed there: the worker cannot reach
+ main's realm, so main's table keeps its entries (two for P-256, R9) until the realm ends, and
+ nothing calls WebCrypto on either thread. Returns the entries left behind.
+*/
+int destroyed_on_another_thread() {
+    inputs const in;
+    int const keys_before = browser::held(browser::table::keys);
+    auto made = p256_keypair::from_secret(in.p256_scalar);
+    if (!BOOST_TEST(made.has_value())) {
+        return 0;
+    }
+    int const keys_made = browser::held(browser::table::keys);
+    int const calls_before = browser::calls();
+    std::atomic<int> worker_calls{-1};
+    std::atomic<bool> done{false};
+    std::thread worker([&] {
+        int const before = browser::calls();
+        {
+            p256_keypair const there = std::move(*made);
+        }
+        worker_calls = browser::calls() - before;
+        done = true;
+    });
+    join_when_done(worker, done);
+    BOOST_TEST_EQ(worker_calls.load(), 0);
+    BOOST_TEST_EQ(browser::calls(), calls_before);
+    BOOST_TEST_EQ(browser::held(browser::table::keys), keys_made);
+    return keys_made - keys_before;
+}
 #endif
 
 }  // namespace
@@ -666,7 +697,15 @@ int main() {
     moved();
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
     another_thread();
-#endif
+    int const left_behind = destroyed_on_another_thread();
+    BOOST_TEST(left_behind > 0);
+    BOOST_TEST_EQ(browser::held(browser::table::keys), left_behind);
+    BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::envelopes), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::settling), 0);
+#else
     check_tables_empty();
+#endif
     return webcpp::test::exit_status(boost::report_errors());
 }

@@ -544,24 +544,30 @@ public:
     hpke_context_core(hpke_context_core&& moved_from) noexcept { take(moved_from); }
 
     /**
-     * Moves over this core, wiped first; the source is wiped and empty. A source whose asynchronous
-     * message is in flight must not move: that asserts, and with assertions off this core is
-     * made empty and the source is left to its message.
+     * Moves over this core, wiped first; the source is wiped and empty. Neither core may have an
+     * asynchronous message in flight: that asserts, and with assertions off a source in flight
+     * leaves this core empty and is left to its message, and a core in flight here is left
+     * as it is, with the source, to its message.
      *
      * @param moved_from The source.
      * @return This core.
      */
     hpke_context_core& operator=(hpke_context_core&& moved_from) noexcept {
-        if (this != &moved_from) {
-            BOOST_ASSERT_MSG(!in_flight_,
-                             "webcpp::crypto: an HPKE context moved over while its own "
-                             "asynchronous message is in flight");
-            forget();
-            secure::erase_secret(exporter_secret_.writable());
-            sequence_ = 0;
-            keyed_ = false;
-            take(moved_from);
+        if (this == &moved_from) {
+            return *this;
         }
+        BOOST_ASSERT_MSG(!in_flight_,
+                         "webcpp::crypto: an HPKE context moved over while its own "
+                         "asynchronous message is in flight");
+        if (in_flight_) {
+            // The message keeps this core until its completion: neither side changes.
+            return *this;
+        }
+        forget();
+        secure::erase_secret(exporter_secret_.writable());
+        sequence_ = 0;
+        keyed_ = false;
+        take(moved_from);
         return *this;
     }
 

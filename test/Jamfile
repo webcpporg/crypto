@@ -1412,6 +1412,46 @@ browser-run browser_p256 : browser_p256_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;
 
+# Design D8's table on every operation (tasks.md 3.1): each WebCrypto call
+# made to fail with each name the table maps and another, rejected and
+# thrown, in both waits; and a runtime without crypto.subtle
+# (support/browser_faults.hpp).
+browser-run browser_errors : browser_errors_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default ;
+
+# The keys' cancellation and lifetime (tasks.md 3.1; design D6, D9): each
+# asynchronous operation cancelled by each type, with its key destroyed at once
+# and not; a key destroyed in flight; a moved-from object; with pthreads, the
+# keys used on a worker and a key pair moved there and back.
+browser-run browser_keys : browser_keys_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default ;
+browser-run browser_keys_threads : browser_keys_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+    <threading>multi <define>WEBCPP_TEST_CRYPTO_BROWSER_THREADS <linkflags>-sPTHREAD_POOL_SIZE=2 ;
+
+# The spike's table of entries (tasks.md 3.1; design D5) on crypto's own
+# operations: a static initializer, main's stack and a handler of its run, a
+# plain export and the listed one while main waits and after it returned
+# (browser_entries.mjs, as browser_suspension's); with pthreads, a
+# main_thread_context handler and a worker thread.
+rule browser-entries-run ( name : requirements * )
+{
+    browser-run $(name) : browser_entries_test.cpp
+      : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+        <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+        <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs\""
+        <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall,cwrap
+        <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=allowed_from_event
+        $(requirements) ;
+}
+browser-entries-run browser_entries ;
+browser-entries-run browser_entries_threads
+  : <threading>multi <define>WEBCPP_TEST_CRYPTO_BROWSER_THREADS <linkflags>-sPTHREAD_POOL_SIZE=2 ;
+
 # The lane asyncify (plan, Task 12): the browser tests' _asyncify twins,
 # which it makes explicit, so that the library's ordinary lanes never build
 # them: <webcpp-suspend>asyncify composes <exception-handling-method>js, a

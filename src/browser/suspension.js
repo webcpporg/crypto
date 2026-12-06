@@ -47,13 +47,26 @@
 // Under Asyncify it counts the calls in flight of Module.ccall with {async: true} and of the
 // functions Module.cwrap makes with {async: true}, the ways to call an export that may suspend
 // besides main. The runtime's own ccall, which a program's EM_ASM or post-js may call, is not
-// counted: such a call is refused, the safe side.
+// counted: such a call is refused, the safe side. It also reads Asyncify's stack of exports
+// (Asyncify.exportCallStack, kept by the wrapper Emscripten puts around each export), which must
+// hold one call of an export from JavaScript: an export called from JavaScript that a running
+// export called (an EM_ASM's, a library function's) cannot suspend, since Asyncify would unwind
+// through that JavaScript into the export below. The dynCall_* exports above the outermost call are
+// not counted: the invoke_* imports of JavaScript exception handling, which Asyncify unwinds
+// through, call them. They are known by their names where the exports keep them, and else (a
+// release build, which minifies the names) through Emscripten's table of them, dynCalls, which
+// holds their final functions (wasmExports'), the exports as WebAssembly gave them being kept from
+// Asyncify.instrumentWasmExports (Emscripten 6.0.11), wrapped here.
+// A dynCall_* export that other JavaScript calls above the outermost call, embind's or a
+// program's, is not seen. The imports themselves cannot tell, since an optimized build without
+// assertions never passes them to Asyncify.instrumentWasmImports and minifies their names.
 
 addToLibrary({
     $webcppCryptoSuspension__deps: [
         '$addOnPostCtor',
 #if ASYNCIFY == 1
         '$Asyncify',
+        '$dynCalls',
 #endif
     ],
     $webcppCryptoSuspension__postset: 'webcppCryptoSuspension.install();',
@@ -67,6 +80,10 @@ addToLibrary({
         // The module's own main, as WebAssembly exports it (Asyncify): what Asyncify's stack of
         // exports holds, whatever wrappers Emscripten puts around it and whatever its name.
         mains: [],
+        // The module's exports as WebAssembly exports them (Asyncify).
+        rawExports: null,
+        // The dynCall_* exports among them, once known (Asyncify).
+        dynCallExports: null,
         install() {
 #if PTHREADS
             // A worker thread never suspends for WebCrypto (webcpp_crypto_can_suspend), and its
@@ -79,6 +96,7 @@ addToLibrary({
             webcppCryptoSuspension.trackActivations();
 #elif ASYNCIFY == 1
             webcppCryptoSuspension.recordMain();
+            webcppCryptoSuspension.keepExports();
             addOnPostCtor(() => webcppCryptoSuspension.countAsyncCcall());
 #endif
         },
@@ -214,6 +232,32 @@ addToLibrary({
             };
 #endif
         },
+        keepExports() {
+            const state = webcppCryptoSuspension;
+            const instrumentWasmExports = Asyncify.instrumentWasmExports;
+            Asyncify.instrumentWasmExports = (exports) => {
+                state.rawExports = exports;
+                return instrumentWasmExports(exports);
+            };
+        },
+        // The calls of an export from JavaScript on Asyncify's stack of exports: the outermost
+        // call whatever it is, and every other call but a dynCall_* export's.
+        exportCalls() {
+            const state = webcppCryptoSuspension;
+            // The dynCall_* exports, once the exports are assigned: by their names, or (names
+            // minified) as the exports whose final functions dynCalls holds.
+            if (state.dynCallExports === null) {
+                const tabled = new Set(Object.values(dynCalls));
+                state.dynCallExports = new Set();
+                for (const [name, original] of Object.entries(state.rawExports ?? {})) {
+                    if (name.startsWith('dynCall_') || tabled.has(wasmExports[name])) {
+                        state.dynCallExports.add(original);
+                    }
+                }
+            }
+            return Asyncify.exportCallStack.filter(
+                (exported, index) => index === 0 || !state.dynCallExports.has(exported)).length;
+        },
         countAsyncCcall() {
             const state = webcppCryptoSuspension;
             const count = (call) => {
@@ -256,14 +300,16 @@ addToLibrary({
     },
 
     // 1 where the current WebAssembly activation can suspend, else 0 (design D5): under JSPI while
-    // one promising activation of the module runs alone and none is suspended; under Asyncify while nothing sleeps and the
-    // outermost export is main or a call of ccall with {async: true} (the static initializers run
-    // in __wasm_call_ctors, after main returned the outermost export is the one an event called);
-    // never on a worker thread.
+    // one promising activation of the module runs alone and none is suspended; under Asyncify
+    // while nothing sleeps, Asyncify's stack of exports holds one call of an export from
+    // JavaScript and the outermost export is main or a call of ccall with {async: true} (the
+    // static initializers run in __wasm_call_ctors, after main returned the outermost export is
+    // the one an event called); never on a worker thread.
     webcpp_crypto_can_suspend__deps: [
         '$webcppCryptoSuspension',
 #if ASYNCIFY == 1
         '$Asyncify',
+        '$dynCalls',
 #endif
     ],
     webcpp_crypto_can_suspend: () => {
@@ -273,7 +319,8 @@ addToLibrary({
         }
 #endif
 #if ASYNCIFY == 1
-        if (Asyncify.currData !== null || Asyncify.state !== Asyncify.State.Normal) {
+        if (Asyncify.currData !== null || Asyncify.state !== Asyncify.State.Normal ||
+            webcppCryptoSuspension.exportCalls() > 1) {
             return 0;
         }
         const outermost = Asyncify.exportCallStack[0];

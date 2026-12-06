@@ -2602,9 +2602,15 @@ public:
     hpke_chain_storage& operator=(hpke_chain_storage&&) = delete;
 
     /** Destroys the state, its secrets wiped, and frees it through its allocator. */
-    ~hpke_chain_storage() {
+    ~hpke_chain_storage() { reset(); }
+
+    /**
+     * Destroys the state, its secrets wiped, and frees it through its allocator, now: before the
+     * operation's handler runs, as Asio asks of memory from the handler's associated allocator.
+     */
+    void reset() noexcept {
         if (state_ != nullptr) {
-            release_(state_);
+            release_(std::exchange(state_, nullptr));
         }
     }
 
@@ -2822,9 +2828,12 @@ public:
         if constexpr (std::is_same_v<Operation, hpke_operations::open_single_shot>) {
             if (step_ == step::message) {
                 secure::timing_guard const timing_scope;
+                if (!code && self.cancelled() != webcpp::asio::cancellation_type::none) {
+                    code = webcpp::asio::error::operation_aborted;
+                }
                 auto& state = *storage_;
                 state.core.end_async_open(code, state.inputs.message_output);
-                self.complete(code);
+                finish(self, code);
                 return;
             }
         }
@@ -2832,25 +2841,34 @@ public:
     }
 
     /** A step's completion with its value. */
+    /**
+     * A step's completion with its value. A cancellation that arrived since the step started, which
+     * the step's backend may have ignored (a native AEAD's posted `async_from_key`), ends the
+     * operation here, whatever the step: one that arrives between steps completes it with
+     * `operation_aborted`.
+     */
     template <class Self, class Value>
     void operator()(Self& self, boost::system::error_code code, Value&& value) {
         secure::timing_guard const timing_scope;
-        using value_type = std::remove_cvref_t<Value>;
+        using step_value = std::remove_cvref_t<Value>;
+        if (!code && self.cancelled() != webcpp::asio::cancellation_type::none) {
+            code = webcpp::asio::error::operation_aborted;
+        }
         if (code) {
             fail(self, code);
             return;
         }
         auto& state = *storage_;
-        if constexpr (std::is_same_v<value_type, keypair_type>) {
+        if constexpr (std::is_same_v<step_value, keypair_type>) {
             if constexpr (std::is_same_v<Operation, hpke_operations::derive_from_seed>) {
-                self.complete(code, std::forward<Value>(value));
+                finish(self, code, std::forward<Value>(value));
             } else {
                 state.keypair.emplace(std::forward<Value>(value));
                 on_ephemeral(self, state);
             }
-        } else if constexpr (std::is_same_v<value_type, agreement_type>) {
+        } else if constexpr (std::is_same_v<step_value, agreement_type>) {
             on_agreement(self, state, value);
-        } else if constexpr (std::is_same_v<value_type, aead_type>) {
+        } else if constexpr (std::is_same_v<step_value, aead_type>) {
             state.core = hpke_context_core<Suite>::from_schedule(*state.schedule,
                                                                  std::forward<Value>(value));
             on_keyed(self, state);
@@ -2859,7 +2877,8 @@ public:
             state.core.end_async_seal(
                 code, std::span<std::uint8_t const>(value.data(), aead_type::tag_size),
                 state.inputs.message_output);
-            self.complete(code, state.encapsulated_key);
+            auto encapsulated_key = state.encapsulated_key;
+            finish(self, code, std::move(encapsulated_key));
         }
     }
 
@@ -2916,20 +2935,20 @@ private:
             }
         }
         if constexpr (std::is_void_v<value_type>) {
-            self.complete(code);
+            finish(self, code);
         } else {
-            self.complete(code, async_access::empty<value_type>());
+            finish(self, code, async_access::empty<value_type>());
         }
     }
 
-    /** Whether a cancellation arrived since the last step: it ends the operation. */
-    template <class Self>
-    [[nodiscard]] bool cancelled_between_steps(Self& self) {
-        if (self.cancelled() == webcpp::asio::cancellation_type::none) {
-            return false;
-        }
-        fail(self, webcpp::asio::error::operation_aborted);
-        return true;
+    /**
+     * Completes: the state destroyed, its secrets wiped, and freed first, then the handler run
+     * with `values`, which own nothing of the state.
+     */
+    template <class Self, class... Values>
+    void finish(Self& self, boost::system::error_code code, Values&&... values) {
+        storage_.reset();
+        self.complete(code, std::forward<Values>(values)...);
     }
 
     /** The seed's secret key derived inline, then imported (`derive_from_seed`, the test seam). */
@@ -2987,9 +3006,6 @@ private:
             }
             state.add_context(hpke_serialized(sender_public_key.unsafe_value()));
         }
-        if (cancelled_between_steps(self)) {
-            return;
-        }
         step_ = step::first_agreement;
         Executor const completion_executor = executor_;
         auto step_call = [&](Self&& owned) {
@@ -3028,9 +3044,6 @@ private:
                 static_cast<std::ptrdiff_t>(state.agreement_count * dhkem::agreement_size));
         ++state.agreement_count;
         if (state.agreement_count == 1 && state.inputs.authenticated()) {
-            if (cancelled_between_steps(self)) {
-                return;
-            }
             step_ = step::second_agreement;
             Executor const completion_executor = executor_;
             if constexpr (sending) {
@@ -3073,9 +3086,6 @@ private:
         }
         state.schedule.emplace(std::move(schedule).unsafe_value());
         if constexpr (sealing) {
-            if (cancelled_between_steps(self)) {
-                return;
-            }
             step_ = step::aead;
             Executor const completion_executor = executor_;
             auto step_call = [&](Self&& owned) {
@@ -3101,18 +3111,15 @@ private:
         if constexpr (std::is_same_v<Operation, hpke_operations::begin_sending>) {
             auto made =
                 hpke_access::made_sender<Suite>(std::move(state.core), state.encapsulated_key);
-            self.complete(boost::system::error_code{}, std::move(made).unsafe_value());
+            finish(self, boost::system::error_code{}, std::move(made).unsafe_value());
         } else if constexpr (std::is_same_v<Operation, hpke_operations::begin_receiving>) {
             auto made = hpke_access::made_recipient<Suite>(std::move(state.core));
-            self.complete(boost::system::error_code{}, std::move(made).unsafe_value());
+            finish(self, boost::system::error_code{}, std::move(made).unsafe_value());
         } else if constexpr (std::is_same_v<Operation, hpke_operations::seal_single_shot>) {
             auto const prepared = state.core.begin_async_seal(state.inputs.message_input,
                                                               state.inputs.message_output);
             if (!prepared) {
                 fail(self, prepared.error());
-                return;
-            }
-            if (cancelled_between_steps_after_prepare(self, state)) {
                 return;
             }
             step_ = step::message;
@@ -3130,9 +3137,6 @@ private:
                 fail(self, prepared.error());
                 return;
             }
-            if (cancelled_between_steps_after_prepare(self, state)) {
-                return;
-            }
             step_ = step::message;
             Executor const completion_executor = executor_;
             auto step_call = [&](Self&& owned) {
@@ -3143,20 +3147,6 @@ private:
             };
             start_composed_step(std::move(self), step_call);
         }
-    }
-
-    /**
-     * A cancellation before the message step, once its first half wrote the output: the output
-     * zeroed as the message step's own cancellation zeroes it.
-     */
-    template <class Self>
-    [[nodiscard]] bool cancelled_between_steps_after_prepare(Self& self, state_type& /*state*/) {
-        if (self.cancelled() == webcpp::asio::cancellation_type::none) {
-            return false;
-        }
-        step_ = step::message;
-        fail(self, webcpp::asio::error::operation_aborted);
-        return true;
     }
 
     Executor executor_;

@@ -34,7 +34,8 @@ EM_JS_DEPS(webcpp_crypto_test_browser, "$webcppCrypto");
 // modes stand for a defect of webcrypto.js the waits survive: 4 puts a raw promise that rejects
 // after milliseconds in the pending table, bypassing settle; 5 fulfils with a value the envelope
 // cannot convert (bytes a BigInt), so that settle's own promise rejects; 6 returns a handle the
-// pending table does not hold.
+// pending table does not hold; 7 fulfils as 0 does, the value given as {bytes}, an operation's
+// object result.
 EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
     if (mode === 4) {
         const handle = webcppCrypto.handle();
@@ -63,7 +64,8 @@ EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
                 } else {
                     globalThis.__webcppCryptoLastValue =
                         new Uint8Array(new Uint32Array([value >>> 0]).buffer);
-                    resolve(globalThis.__webcppCryptoLastValue);
+                    resolve(mode === 7 ? {bytes: globalThis.__webcppCryptoLastValue}
+                                       : globalThis.__webcppCryptoLastValue);
                 }
             }, milliseconds);
         });
@@ -81,9 +83,9 @@ EM_JS(int, webcpp_crypto_test_envelope_value, (int handle), {
     return new DataView(settled.bytes.buffer, settled.bytes.byteOffset, 4).getInt32(0, true);
 });
 
-// Whether every byte of the last value mode 0 fulfilled with is zero, which webcrypto.js does
-// when it releases or drops the envelope that holds it: 1, 0 where one is not, -1 where there is
-// none.
+// Whether every byte of the last value mode 0 or 7 fulfilled with is zero, which webcrypto.js
+// does when it releases or drops the envelope that holds it: 1, 0 where one is not, -1 where there
+// is none.
 EM_JS(int, webcpp_crypto_test_last_zeroed, (), {
     const last = globalThis.__webcppCryptoLastValue;
     if (last === undefined) {
@@ -143,6 +145,8 @@ enum class echo_mode : unsigned char {
     unconvertible = 5,
     /** A handle the pending table does not hold. */
     unknown = 6,
+    /** Fulfils as `fulfil` does, the value given as an object's bytes, {bytes}. */
+    object_bytes = 7,
 };
 
 /** The test's operation, started by webcrypto.js's settle, by its pending promise's handle. */
@@ -157,8 +161,9 @@ inline std::uint32_t timer_promise(int value, int milliseconds = 10) {
 }
 
 /**
- Whether webcrypto.js zeroed the bytes of the last value `echo_mode::fulfil` fulfilled with, when
- it released or dropped their envelope; false where there is none.
+ Whether webcrypto.js zeroed the bytes of the last value `echo_mode::fulfil` or
+ `echo_mode::object_bytes` fulfilled with, when it released or dropped their envelope; false where
+ there is none.
 */
 inline bool last_value_zeroed() {
     return webcpp_crypto_test_last_zeroed() == 1;

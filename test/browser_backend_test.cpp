@@ -356,6 +356,20 @@ void high_handles() {
 }
 
 /**
+ An operation's object result, {bytes}, is taken without a copy, as its plain bytes are: releasing
+ its envelope zeroes the operation's own bytes (review 2 re-review NF4).
+*/
+void object_bytes_are_viewed() {
+    auto const handle = settled::wait(browser::echo(9, browser::echo_mode::object_bytes));
+    {
+        settled::envelope const once(handle);
+        BOOST_TEST(!browser::last_value_zeroed());
+    }
+    BOOST_TEST(browser::last_value_zeroed());
+    check_tables_empty();
+}
+
+/**
  An operation whose io_context is destroyed before its promise settles (review 2 I3): the context
  destroys the handler without calling it, and the operation abandons its envelope, which is dropped,
  its bytes zeroed, when the promise settles.
@@ -614,6 +628,7 @@ int main() {
     asynchronous_wait();
     key_table();
     stray_releases();
+    object_bytes_are_viewed();
     high_handles();
     accepted_executors();
     associated_executor();

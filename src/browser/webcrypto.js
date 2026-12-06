@@ -7,8 +7,8 @@
 // webcpp::crypto's JavaScript library on Emscripten (--js-library): the functions C++ calls for
 // backends::browser (design D3). Every function C++ calls returns a value and never throws (ruling
 // R2); a WebCrypto operation is a promise that always fulfils, with an envelope
-// {ok, bytes, key, name}. Each thread of a program with pthreads is a realm of its own, with its own
-// tables: a handle names an entry of the realm that made it, which C++ checks (design D6).
+// {ok, bytes, key, name}. Each thread of a program with pthreads is a realm of its own, with its
+// own tables: a handle names an entry of the realm that made it, which C++ checks (design D6).
 
 // The library object is named, never `this`: Closure Compiler turns its methods into free functions
 // (review 1 fix N3).
@@ -87,24 +87,33 @@ addToLibrary({
             webcppCrypto.keys.set(handle, key);
             return handle;
         },
+        // An operation's bytes (an ArrayBuffer or a view, its own fresh result) as a Uint8Array
+        // over the same memory, without a copy, so that zeroing the envelope zeroes the only copy
+        // of a secret; anything else throws a TypeError.
+        view(bytes) {
+            if (bytes instanceof ArrayBuffer) {
+                return new Uint8Array(bytes);
+            }
+            if (ArrayBuffer.isView(bytes)) {
+                return new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+            }
+            throw new TypeError('the bytes are neither an ArrayBuffer nor a view');
+        },
         // An operation's result as an envelope: a CryptoKey is kept and named by its handle; an
-        // object {key, bytes} gives both; bytes (an ArrayBuffer or a view, the operation's own
-        // fresh result) are taken without a copy, so that zeroing the envelope zeroes the only copy
-        // of a secret; a boolean (a verification) is one byte.
+        // object {key, bytes} gives both; bytes, at the top or in {key, bytes}, are taken by
+        // view(), without a copy; a boolean (a verification) is one byte.
         envelope(result) {
             const settled = { ok: true, bytes: null, key: 0, name: '' };
             if (typeof CryptoKey !== 'undefined' && result instanceof CryptoKey) {
                 settled.key = webcppCrypto.keep(result);
             } else if (typeof result === 'boolean') {
                 settled.bytes = new Uint8Array([result ? 1 : 0]);
-            } else if (result instanceof ArrayBuffer) {
-                settled.bytes = new Uint8Array(result);
-            } else if (ArrayBuffer.isView(result)) {
-                settled.bytes = new Uint8Array(result.buffer, result.byteOffset, result.byteLength);
+            } else if (result instanceof ArrayBuffer || ArrayBuffer.isView(result)) {
+                settled.bytes = webcppCrypto.view(result);
             } else if (result && typeof result === 'object') {
                 // The bytes first: a conversion that throws keeps no key.
                 if (result.bytes) {
-                    settled.bytes = new Uint8Array(result.bytes);
+                    settled.bytes = webcppCrypto.view(result.bytes);
                 }
                 if (result.key) {
                     settled.key = webcppCrypto.keep(result.key);

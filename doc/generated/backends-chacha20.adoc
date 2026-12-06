@@ -32,6 +32,11 @@ The backends of `+ciphers::chacha20+`, from the test programs that run it:
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+chacha20_nip44_sodium+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|refused at compile time (`+chacha20_on_browser+`)
 |===
 
 `+chacha20<>+` names the default backend. The default per target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

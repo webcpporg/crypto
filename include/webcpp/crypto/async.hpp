@@ -904,12 +904,14 @@ auto async_from_key(Executor const& completion_executor, std::span<std::uint8_t 
                       "unauthenticated_encryption::stream_cipher) or a secret box: a crypto_box is "
                       "made by from_keys.");
     } else if constexpr (detail::refuses_async_stream_cipher_v<Cipher>) {
-        detail::refuse_stream_cipher_on_asynchronous_backend<
+        detail::refuse_on_asynchronous_backend<
+            typename std::remove_cvref_t<Cipher>::family_type,
             typename std::remove_cvref_t<Cipher>::backend_type>();
     } else if constexpr ((secret_key_encryption::aead::cipher<Cipher> ||
                           detail::is_secretbox_v<Cipher>) &&
                          detail::refuses_async_aead_v<Cipher>) {
-        detail::refuse_aead_on_asynchronous_backend<
+        detail::refuse_on_asynchronous_backend<
+            typename std::remove_cvref_t<Cipher>::family_type,
             typename std::remove_cvref_t<Cipher>::backend_type>();
     } else if constexpr (requires {
                              Cipher::async_from_key(
@@ -1005,7 +1007,8 @@ auto async_seal(Executor const& completion_executor, Cipher& aead_cipher,
                 std::span<std::uint8_t> data_bytes, CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::refuses_async_aead_v<Cipher>) {
-        detail::refuse_aead_on_asynchronous_backend<
+        detail::refuse_on_asynchronous_backend<
+            typename std::remove_cvref_t<Cipher>::family_type,
             typename std::remove_cvref_t<Cipher>::backend_type>();
     } else {
         return aead_cipher.async_seal(completion_executor, nonce_bytes, associated_data_bytes,
@@ -1045,7 +1048,8 @@ auto async_open(Executor const& completion_executor, Cipher& aead_cipher,
                 CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::refuses_async_aead_v<Cipher>) {
-        detail::refuse_aead_on_asynchronous_backend<
+        detail::refuse_on_asynchronous_backend<
+            typename std::remove_cvref_t<Cipher>::family_type,
             typename std::remove_cvref_t<Cipher>::backend_type>();
     } else {
         return aead_cipher.async_open(completion_executor, nonce_bytes, associated_data_bytes,
@@ -1131,8 +1135,8 @@ auto async_seal(Executor const& completion_executor, Box& keyed_box,
                 CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::refuses_async_aead_v<Box>) {
-        detail::refuse_aead_on_asynchronous_backend<
-            typename std::remove_cvref_t<Box>::backend_type>();
+        detail::refuse_on_asynchronous_backend<typename std::remove_cvref_t<Box>::family_type,
+                                               typename std::remove_cvref_t<Box>::backend_type>();
     } else {
         return keyed_box.async_seal(completion_executor, nonce_bytes, data_bytes,
                                     std::forward<CompletionToken>(completion_token));
@@ -1168,8 +1172,8 @@ auto async_open(Executor const& completion_executor, Box& keyed_box,
                 std::span<std::uint8_t const> tag_bytes, CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::refuses_async_aead_v<Box>) {
-        detail::refuse_aead_on_asynchronous_backend<
-            typename std::remove_cvref_t<Box>::backend_type>();
+        detail::refuse_on_asynchronous_backend<typename std::remove_cvref_t<Box>::family_type,
+                                               typename std::remove_cvref_t<Box>::backend_type>();
     } else {
         return keyed_box.async_open(completion_executor, nonce_bytes, data_bytes, tag_bytes,
                                     std::forward<CompletionToken>(completion_token));
@@ -1847,7 +1851,7 @@ auto ciphers::basic_chacha20_poly1305<Family, Backend>::async_from_key(
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_aead_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1863,7 +1867,7 @@ auto ciphers::basic_chacha20_poly1305<Family, Backend>::async_seal(
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_aead_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1881,7 +1885,7 @@ auto ciphers::basic_chacha20_poly1305<Family, Backend>::async_open(
     std::span<std::uint8_t const> tag_bytes, CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_aead_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1898,7 +1902,7 @@ auto ciphers::basic_chacha20<Family, Backend>::async_from_key(
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_stream_cipher_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1914,7 +1918,7 @@ auto ciphers::basic_chacha20<Family, Backend>::async_apply_keystream(
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_stream_cipher_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1931,7 +1935,7 @@ auto authenticators::poly1305<Backend>::async_authenticate(
     std::span<std::uint8_t const> message_bytes, CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_single_use_key_authenticator_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<families::poly1305, Backend>();
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
                                         [key_bytes, message_bytes]() noexcept {
@@ -1949,7 +1953,7 @@ auto authenticators::poly1305<Backend>::async_verify(Executor const& completion_
                                                      CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_single_use_key_authenticator_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<families::poly1305, Backend>();
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
                                         [key_bytes, message_bytes, tag_bytes]() noexcept {
@@ -1966,7 +1970,7 @@ auto secret_key_encryption::basic_secretbox<Family, Backend>::async_from_key(
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_aead_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1981,7 +1985,7 @@ auto secret_key_encryption::basic_secretbox<Family, Backend>::async_seal(
     std::span<std::uint8_t> data_bytes, CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_aead_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -1997,7 +2001,7 @@ auto secret_key_encryption::basic_secretbox<Family, Backend>::async_open(
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_aead_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
                                         [this, nonce_bytes, data_bytes, tag_bytes]() noexcept {
@@ -2013,7 +2017,7 @@ auto public_key_encryption::basic_box<Family, Backend>::async_seal(
     std::span<std::uint8_t> data_bytes, CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_aead_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
@@ -2029,7 +2033,7 @@ auto public_key_encryption::basic_box<Family, Backend>::async_open(
     CompletionToken&& completion_token) {
     secure::timing_guard const timing_scope;
     if constexpr (detail::asynchronous_backend_v<Backend>) {
-        detail::refuse_aead_on_asynchronous_backend<Backend>();
+        detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
                                         [this, nonce_bytes, data_bytes, tag_bytes]() noexcept {

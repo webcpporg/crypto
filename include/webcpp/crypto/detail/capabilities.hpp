@@ -12,6 +12,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 
 #include <type_traits>
@@ -2048,6 +2049,92 @@ using shipped_backends = backend_list<backends::bearssl, backends::openssl, back
     static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: browser's P-256 is in <webcpp/crypto/backends/browser.hpp>, which the program does not include. Include it, and add /webcpp/crypto//browser to the program's Jamfile."); \
     static_assert(std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::openssl> || std::is_same_v<Backend, ::webcpp::crypto::backends::ctaes> || std::is_same_v<Backend, ::webcpp::crypto::backends::secp256k1> || std::is_same_v<Backend, ::webcpp::crypto::backends::sodium> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: P-256 has no backend of that name. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked).")
 #endif
+
+namespace webcpp::crypto::detail {
+
+/**
+ * The refusal of the family `Family` on `Backend`, a backend that completes by itself (design D6):
+ * instantiated by detail/asynchronous.hpp's refuse_on_asynchronous_backend before any member is
+ * named (ruling P12), it stops the build naming the backends that have the family, the list its
+ * refusal of the browser above names; WebCrypto's words for the browser's backend, those of a
+ * backend that completes by itself for another. A family no specialisation names is no construction
+ * such a backend refuses.
+ */
+template <class Family, class Backend>
+struct asynchronous_refusal;
+
+/** ChaCha20-Poly1305 on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::chacha20_poly1305, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).");
+};
+
+/** original ChaCha20-Poly1305 on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::chacha20_poly1305_original, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no original ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no original ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+};
+
+/** XChaCha20-Poly1305 on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::xchacha20_poly1305, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no XChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no XChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+};
+
+/** ChaCha20 on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::chacha20, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).");
+};
+
+/** Poly1305 on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::poly1305, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).");
+};
+
+/** XSalsa20-Poly1305 secret box on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::secretbox_xsalsa20poly1305, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no XSalsa20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no XSalsa20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+};
+
+/** XChaCha20-Poly1305 secret box on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::secretbox_xchacha20poly1305, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no XChaCha20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no XChaCha20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+};
+
+/** X25519-XSalsa20-Poly1305 box on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::box_xsalsa20poly1305, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no X25519-XSalsa20-Poly1305 box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no X25519-XSalsa20-Poly1305 box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+};
+
+/** X25519-XChaCha20-Poly1305 box on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::box_xchacha20poly1305, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no X25519-XChaCha20-Poly1305 box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no X25519-XChaCha20-Poly1305 box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+};
+
+/** X25519-XSalsa20-Poly1305 sealed box on a backend that completes by itself. */
+template <class Backend>
+struct asynchronous_refusal<families::sealed_box, Backend> {
+    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: WebCrypto has no X25519-XSalsa20-Poly1305 sealed box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+    static_assert(!asynchronous_backend_v<Backend> || std::is_same_v<Backend, ::webcpp::crypto::backends::browser>, "webcpp::crypto: a backend that completes by itself has no X25519-XSalsa20-Poly1305 sealed box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).");
+};
+
+}  // namespace webcpp::crypto::detail
+
 // clang-format on
 
 #endif  // WEBCPP_CRYPTO_DETAIL_CAPABILITIES_HPP

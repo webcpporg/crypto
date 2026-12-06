@@ -1098,6 +1098,7 @@ def capabilities_header(data: Data) -> str:
     out = ['#ifndef WEBCPP_CRYPTO_DETAIL_CAPABILITIES_HPP',
            '#define WEBCPP_CRYPTO_DETAIL_CAPABILITIES_HPP', '',
            '#include <webcpp/crypto/config.hpp>', '',
+           '#include <webcpp/crypto/detail/asynchronous.hpp>',
            '#include <webcpp/crypto/detail/engines.hpp>', '',
            '#include <type_traits>', '',
            'namespace webcpp::crypto::families {', '']
@@ -1263,8 +1264,70 @@ def capabilities_header(data: Data) -> str:
                     f'#define WEBCPP_CRYPTO_DETAIL_REFUSE_{family["name"].upper()}(Backend) \\']
             out += [f'    {line}; \\' for line in lines[:-1]] + [f'    {lines[-1]}']
         out.append('#endif')
+    out += ['', 'namespace webcpp::crypto::detail {', '']
+    out += doc_comment('The refusal of the family `Family` on `Backend`, a backend that completes '
+                       'by itself (design D6): instantiated by '
+                       'detail/asynchronous.hpp\'s refuse_on_asynchronous_backend before any '
+                       'member is named (ruling P12), it stops the build naming the backends that '
+                       'have the family, the list its refusal of the browser above names; '
+                       'WebCrypto\'s words for the browser\'s backend, those of a backend that '
+                       'completes by itself for another. A family no specialisation names is no '
+                       'construction such a backend refuses.')
+    out += ['template <class Family, class Backend>', 'struct asynchronous_refusal;']
+    browser = '::webcpp::crypto::backends::browser'
+    for family in data['families']:
+        if family['name'] not in asynchronous_refusals(data):
+            continue
+        browser_text, other_text = asynchronous_refusal(data, family)
+        out += [''] + doc_comment(f'{family["title"]} on a backend that completes by itself.') + [
+            'template <class Backend>',
+            f'struct asynchronous_refusal<families::{family["name"]}, Backend> {{',
+            f'    static_assert(!std::is_same_v<Backend, {browser}>, "{browser_text}");',
+            f'    static_assert(!asynchronous_backend_v<Backend> || '
+            f'std::is_same_v<Backend, {browser}>, "{other_text}");',
+            '};']
+    out += ['', '}  // namespace webcpp::crypto::detail', '']
     out += ['// clang-format on', '', '#endif  // WEBCPP_CRYPTO_DETAIL_CAPABILITIES_HPP', '']
     return '\n'.join(out)
+
+
+# What no form of a family's construction is, per its capability's concept, in the refusal on a
+# backend that completes by itself, and whether the browser's AES-GCM is the one that seals there.
+ASYNCHRONOUS_REFUSED = {
+    'aead': ('it', True),
+    'authenticated_box': ('it', True),
+    'box': ('it', True),
+    'sealed_box': ('it', True),
+    'stream_cipher': ('the raw stream cipher', False),
+    'authenticator': ('the single-use key authenticator', False),
+}
+
+
+def asynchronous_refusals(data: Data) -> List[str]:
+    """The families refused on a backend that completes by itself (design D6): those the browser's
+    backend lacks whose capability is a construction ASYNCHRONOUS_REFUSED names."""
+    return [family['name'] for family in data['families']
+            if 'browser' not in family['backends']
+            and any(capability.get('concept') in ASYNCHRONOUS_REFUSED
+                    for capability in family.get('capabilities', []))]
+
+
+def asynchronous_refusal(data: Data, family: Data) -> Tuple[str, str]:
+    """The refusal of a family on the browser's backend and on another backend that completes by
+    itself: one message, its list of the backends that have it have_list's, as the family's own
+    refusal of the browser names them (refusal)."""
+    concept = next(capability['concept'] for capability in family['capabilities']
+                   if capability.get('concept') in ASYNCHRONOUS_REFUSED)
+    what, seals = ASYNCHRONOUS_REFUSED[concept]
+    gcm = ', on which only AES-GCM seals and opens' if seals else ''
+    have = have_list(data, family)
+    title = family['title']
+    return (f'webcpp::crypto: WebCrypto has no {title}: no form of {what}, synchronous or '
+            f'asynchronous, runs on the browser\'s backend{gcm}. The backends that have it: '
+            f'{have}.',
+            f'webcpp::crypto: a backend that completes by itself has no {title}: no form of '
+            f'{what}, synchronous or asynchronous, runs on it. The backends that have it: '
+            f'{have}.')
 
 
 def others_of(data: Data, family: Data, target: str, backend: str) -> List[str]:

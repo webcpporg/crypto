@@ -403,7 +403,8 @@
             "header": "<webcpp/crypto/curves/secp256k1.hpp>",
             "what": "A secp256k1 key pair: made from its 32-byte secret key, which `secret()` gives back, or drawn from `random_device`; its public key, a `curves::secp256k1::public_key`, and its x-only key, a `curves::secp256k1::xonly_public_key`, with the parity of its y; `sign(crypto::signing_schemes::schnorr, message)` (BIP 340, its auxiliary randomness drawn or given), `sign(crypto::signing_schemes::ecdsa_sha256, input)` (hedged too), `sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` and Ethereum's `sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, input)`, the input a message hashed inside (with Keccak-256 for Ethereum's, which needs `/third_party//xkcp`) or `crypto::signing_schemes::prehashed{digest}`; ECDH in three forms, `agree` (the shared x), `agree_hashed` and `agree_point`, each with a peer's `public_key`; and the x-only tweak.",
             "section": "crypto-secp256k1",
-            "backends": {"secp256k1": {"tests": ["secp256k1", "secp256k1_generate", "secp256k1_bip340", "secp256k1_xonly_tweak", "secp256k1_xonly_key", "secp256k1_ecdh", "secp256k1_recovery"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1", "secp256k1_generate", "secp256k1_bip340", "secp256k1_xonly_tweak", "secp256k1_xonly_key", "secp256k1_ecdh", "secp256k1_recovery"]},
+                         "browser": {"refused": "secp256k1_on_browser"}}
         },
         {
             "id": "verify",
@@ -622,7 +623,8 @@
                                       "agreement_chacha_portable", "agreement_chacha_portable_emscripten"]},
                 "openssl": {"tests": ["chacha_openssl", "chacha_wycheproof_openssl", "allocation_openssl",
                                       "openssl_error_queue", "agreement_chacha", "agreement_chacha_portable"]},
-                "ctaes": {"refused": "chacha_on_ctaes"}
+                "ctaes": {"refused": "chacha_on_ctaes"},
+                "browser": {"refused": "chacha_on_browser"}
             }
         },
         {
@@ -676,7 +678,8 @@
                 "openssl": {"tests": ["chacha20_openssl", "allocation_openssl", "timing_coverage_openssl",
                                       "agreement_chacha20", "agreement_chacha20_portable",
                                       "chacha20_nip44_openssl"]},
-                "ctaes": {"refused": "chacha20_on_ctaes"}
+                "ctaes": {"refused": "chacha20_on_ctaes"},
+                "browser": {"refused": "chacha20_on_browser"}
             }
         },
         {
@@ -1989,6 +1992,9 @@
         "hpke_chacha_on_browser": "WebCrypto has no ChaCha20-Poly1305: name the browser for the keys and libsodium for the cipher, `hpke::backends<backends::browser, backends::sodium>`, or choose an AES-GCM cipher.",
         "hpke_derive_on_kept_keys": "A backend that keeps its keys takes no secret key: make the recipient's key pair with `async_generate`, or name a backend that imports secret keys for the suite's key pairs.",
         "hpke_seam_on_kept_keys": "The test seam imports an ephemeral key derived from a seed: run it on a backend that imports secret keys, such as the browser's or a native one.",
+        "chacha_on_browser": "Name a native backend that has ChaCha20-Poly1305, as in `chacha20_poly1305<backends::sodium>`, or its default, `chacha20_poly1305<>`, and link its library beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "chacha20_on_browser": "Name a native backend that has ChaCha20, as in `chacha20<backends::sodium>`, or its default, `chacha20<>`, and link its library beside /webcpp/crypto//browser.",
+        "secp256k1_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, which is libsecp256k1's, and link /third_party//secp256k1 beside /webcpp/crypto//browser.",
         "hpke_chacha_on_browser_cipher": "WebCrypto has no ChaCha20-Poly1305: name a native backend for the cipher, as `hpke::backends<backends::browser, backends::sodium>`, or choose an AES-GCM cipher.",
         "hpke_ciphers_type_as_cipher": "Name the cipher by its HPKE tag, `hpke::cipher::aes128_gcm`, which wraps `ciphers::aes128_gcm`."
     },

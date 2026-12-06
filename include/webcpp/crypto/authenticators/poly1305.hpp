@@ -163,7 +163,7 @@ public:
         secure::timing_guard const timing_scope;
         if constexpr (detail::asynchronous_backend_v<Backend>) {
             // WebCrypto has no Poly1305: the refusal names a native backend (design D15).
-            detail::refuse_single_use_key_authenticator_on_asynchronous_backend<Backend>();
+            detail::refuse_on_asynchronous_backend<families::poly1305, Backend>();
             return error::backend_failure;
         } else {
             if (key_bytes.size() != key_size) {
@@ -201,7 +201,7 @@ public:
         secure::timing_guard const timing_scope;
         if constexpr (detail::asynchronous_backend_v<Backend>) {
             // WebCrypto has no Poly1305: the refusal names a native backend (design D15).
-            detail::refuse_single_use_key_authenticator_on_asynchronous_backend<Backend>();
+            detail::refuse_on_asynchronous_backend<families::poly1305, Backend>();
             return error::backend_failure;
         } else {
             if (key_bytes.size() != key_size) {

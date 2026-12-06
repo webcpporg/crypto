@@ -216,7 +216,7 @@ public:
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
                 // WebCrypto has no crypto_box: the refusal names a native backend (design D6).
-                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {
                 if (!detail::x25519_access::keyed(own_keypair)) {
@@ -297,7 +297,7 @@ public:
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
                 // WebCrypto has no crypto_box: the refusal names a native backend (design D6).
-                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {
                 auto const guard_result = guard_message(nonce_bytes, data_bytes.size(), tag_size);
@@ -367,7 +367,7 @@ public:
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
                 // WebCrypto has no crypto_box: the refusal names a native backend (design D6).
-                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {
                 auto const guard_result =

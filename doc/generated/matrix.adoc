@@ -126,6 +126,11 @@
 |native, wasip2, wasip3, emscripten
 |`+secp256k1+`, `+secp256k1_generate+`, `+secp256k1_bip340+`, `+secp256k1_xonly_tweak+`, `+secp256k1_xonly_key+`, `+secp256k1_ecdh+`, `+secp256k1_recovery+`
 
+|`+curves::secp256k1::keypair+`
+|the browser's WebCrypto
+|refused at compile time
+|`+secp256k1_on_browser+`
+
 |`+crypto::verify+`, `+curves::secp256k1::recover+`
 |libsecp256k1
 |native, wasip2, wasip3, emscripten
@@ -276,6 +281,11 @@
 |native, wasip2, wasip3, emscripten
 |`+chacha_sodium+`, `+chacha_wycheproof_sodium+`, `+allocation_sodium+`, `+agreement_chacha+`, `+agreement_chacha_emscripten+`
 
+|`+ciphers::chacha20_poly1305+`
+|the browser's WebCrypto
+|refused at compile time
+|`+chacha_on_browser+`
+
 |`+ciphers::chacha20_poly1305_original+`
 |libsodium
 |native, wasip2, wasip3, emscripten
@@ -305,6 +315,11 @@
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+chacha20_nip44_sodium+`
+
+|`+ciphers::chacha20+`
+|the browser's WebCrypto
+|refused at compile time
+|`+chacha20_on_browser+`
 
 |`+unauthenticated_encryption::stream_cipher+`, `+unauthenticated_encryption::apply_keystream+`
 |BearSSL

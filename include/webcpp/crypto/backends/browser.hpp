@@ -418,9 +418,13 @@ struct gcm_engine<backends::browser, KeySize> {
     static void reset(state& engine_state) noexcept { browser::reset_key(engine_state.key); }
 };
 
-static_assert(backend::gcm_one_shot<gcm_engine<backends::browser, 16>>);
-static_assert(backend::gcm_one_shot<gcm_engine<backends::browser, 24>>);
-static_assert(backend::gcm_one_shot<gcm_engine<backends::browser, 32>>);
+/** The browser's AES-GCM engine by the name design D3 gives it. */
+template <std::size_t KeySize>
+using browser_gcm_engine = gcm_engine<backends::browser, KeySize>;
+
+static_assert(backend::gcm_one_shot<browser_gcm_engine<16>>);
+static_assert(backend::gcm_one_shot<browser_gcm_engine<24>>);
+static_assert(backend::gcm_one_shot<browser_gcm_engine<32>>);
 // The specialisation marker (design D5, R7): a capability of the table.
 template <std::size_t KeySize>
 inline constexpr bool specialized_engine_v<gcm_engine<backends::browser, KeySize>> = true;
@@ -444,7 +448,7 @@ struct async_engine<backends::browser> {
     static auto from_key(Executor const& completion_executor,
                          std::span<std::uint8_t const> key_bytes,
                          CompletionToken&& completion_token) {
-        using engine = gcm_engine<backends::browser, Cipher::key_size>;
+        using engine = browser_gcm_engine<Cipher::key_size>;
         return browser::async_settle<Cipher>(
             completion_executor, [key_bytes]() noexcept { return engine::start_import(key_bytes); },
             [](browser::envelope const& settled, Cipher& made) noexcept {
@@ -474,7 +478,7 @@ struct async_engine<backends::browser> {
                      std::span<std::uint8_t const> nonce_bytes,
                      std::span<std::uint8_t const> associated_data_bytes,
                      std::span<std::uint8_t> data_bytes, CompletionToken&& completion_token) {
-        using engine = gcm_engine<backends::browser, Aead::key_size>;
+        using engine = browser_gcm_engine<Aead::key_size>;
         using tag_type = Aead::result_type;
         return browser::async_settle<tag_type>(
             completion_executor,
@@ -516,7 +520,7 @@ struct async_engine<backends::browser> {
                      std::span<std::uint8_t const> associated_data_bytes,
                      std::span<std::uint8_t> data_bytes, std::span<std::uint8_t const> tag_bytes,
                      CompletionToken&& completion_token) {
-        using engine = gcm_engine<backends::browser, Aead::key_size>;
+        using engine = browser_gcm_engine<Aead::key_size>;
         return browser::async_settle<void>(
             completion_executor,
             [&aead, nonce_bytes, associated_data_bytes, data_bytes,

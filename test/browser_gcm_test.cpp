@@ -25,6 +25,11 @@
 //   operation settles, in both waits, and whole while the asynchronous one is in flight.
 // - too_long_for_int: a message whose size with the tag passes INT_MAX is message_too_long
 //   before WebCrypto, where the sum wraps a 32-bit size_t too.
+// - key_locked: from_key's key is non-extractable, AES-GCM of its size, for encrypt and decrypt.
+// - spans_into_the_buffer: an IV and additional data inside the opened buffer, and a tag inside
+//   the data, in both waits.
+// - open_in_a_handler: a synchronous open in a handler while a timer is due returns the
+//   plaintext, the timer's handler after it.
 // - destroyed_in_flight: an object destroyed after async_seal and async_open were initiated,
 //   which complete with the right answer: the key lives in the operation.
 // - cancelled_seal: async_seal cancelled through its handler's slot completes at once with
@@ -48,6 +53,7 @@
 #include <webcpp/asio/cancellation_type.hpp>
 #include <webcpp/asio/error.hpp>
 #include <webcpp/asio/io_context.hpp>
+#include <webcpp/asio/post.hpp>
 #include <webcpp/asio/steady_timer.hpp>
 
 #include <boost/core/lightweight_test.hpp>
@@ -657,6 +663,116 @@ void too_long_for_int() {
     engine::reset(keyed);
 }
 
+/**
+ The key from_key imports is non-extractable, an AES-GCM key of the key's size for encrypt and
+ decrypt alone, in both waits (spec: keys that never leave WebCrypto).
+*/
+void key_locked() {
+    asio::io_context context;
+    auto const made = gcm_of<16>::from_key(counting(16, 5));
+    BOOST_TEST(made.has_value());
+    BOOST_TEST_EQ(browser::last_key_locked(128), 1);
+    auto const imported = complete<gcm256>(context, [&](auto const& executor, auto&& token) {
+        crypto::async_from_key<gcm256>(executor, counting(32, 9),
+                                       std::forward<decltype(token)>(token));
+    });
+    BOOST_TEST(!imported.code);
+    BOOST_TEST_EQ(browser::last_key_locked(256), 1);
+}
+
+/**
+ Spans into one wire buffer, in both waits: an IV and additional data inside it open as copies of
+ them do; a tag inside the data, which the open overwrites, is read first: a wrong one fails with
+ authentication_failed, the data zeroed.
+*/
+void spans_into_the_buffer() {
+    asio::io_context context;
+    auto made = gcm256::from_key(counting(32, 9));
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    gcm256& keyed = *made;
+    auto const message = counting(32, 3);
+    // [IV | additional data | ciphertext], the IV and the additional data opened from inside it.
+    std::vector<std::uint8_t> wire = counting(12, 1);
+    auto const additional = counting(16, 2);
+    wire.insert(wire.end(), additional.begin(), additional.end());
+    wire.insert(wire.end(), message.begin(), message.end());
+    auto const sealed = keyed.seal(std::span(wire).first(12), std::span(wire).subspan(12, 16),
+                                   std::span(wire).subspan(28));
+    if (!BOOST_TEST(sealed.has_value())) {
+        return;
+    }
+    auto const ciphertext = std::vector<std::uint8_t>(wire.begin() + 28, wire.end());
+    auto synchronous = wire;
+    BOOST_TEST(keyed
+                   .open(std::span(synchronous).first(12), std::span(synchronous).subspan(12, 16),
+                         std::span(synchronous).subspan(28), *sealed)
+                   .has_value());
+    BOOST_TEST(std::equal(message.begin(), message.end(), synchronous.begin() + 28));
+    BOOST_TEST(std::equal(wire.begin(), wire.begin() + 28, synchronous.begin()));
+    auto asynchronous = wire;
+    auto const opened = complete_plain(context, [&](auto const& executor, auto&& token) {
+        keyed.async_open(
+            executor, std::span(asynchronous).first(12), std::span(asynchronous).subspan(12, 16),
+            std::span(asynchronous).subspan(28), *sealed, std::forward<decltype(token)>(token));
+    });
+    BOOST_TEST(!opened.code);
+    BOOST_TEST(std::equal(message.begin(), message.end(), asynchronous.begin() + 28));
+
+    // The tag taken from the data's last 16 bytes: not the seal's, so the open fails, after
+    // reading it, and zeroes the data.
+    auto tag_inside = ciphertext;
+    std::span<std::uint8_t const, 16> const synchronous_tag(tag_inside.end() - 16, 16);
+    BOOST_TEST(keyed
+                   .open(std::span(wire).first(12), std::span(wire).subspan(12, 16), tag_inside,
+                         synchronous_tag)
+                   .error() == crypto::error::authentication_failed);
+    BOOST_TEST(all_zero(tag_inside));
+    tag_inside = ciphertext;
+    std::span<std::uint8_t const, 16> const asynchronous_tag(tag_inside.end() - 16, 16);
+    auto const refused = complete_plain(context, [&](auto const& executor, auto&& token) {
+        keyed.async_open(executor, std::span(wire).first(12), std::span(wire).subspan(12, 16),
+                         tag_inside, asynchronous_tag, std::forward<decltype(token)>(token));
+    });
+    BOOST_TEST(refused.code == crypto::error::authentication_failed);
+    BOOST_TEST(all_zero(tag_inside));
+}
+
+/**
+ The spec's waiting inside a handler: a handler run on main's stack opens synchronously while a
+ timer of the same context is due; open returns the plaintext, and the timer's handler runs after.
+*/
+void open_in_a_handler() {
+    asio::io_context context;
+    auto made = gcm256::from_key(counting(32, 9));
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    gcm256& keyed = *made;
+    auto const nonce = counting(12, 1);
+    auto const message = counting(40, 3);
+    auto data = message;
+    auto const sealed = keyed.seal(nonce, {}, data);
+    if (!BOOST_TEST(sealed.has_value())) {
+        return;
+    }
+    bool opened = false;
+    bool timer_ran = false;
+    bool timer_ran_first = false;
+    asio::steady_timer due(context, std::chrono::milliseconds(0));
+    asio::post(context, [&] {
+        opened = keyed.open(nonce, {}, data, *sealed).has_value();
+        timer_ran_first = timer_ran;
+    });
+    due.async_wait([&](boost::system::error_code) { timer_ran = true; });
+    context.run();  // lint-run: the test's event loop, until both handlers ran
+    BOOST_TEST(opened);
+    BOOST_TEST(data == message);
+    BOOST_TEST(timer_ran);
+    BOOST_TEST(!timer_ran_first);
+}
+
 /** An object destroyed once its asynchronous seal and open were initiated. */
 void destroyed_in_flight() {
     asio::io_context context;
@@ -824,6 +940,9 @@ int main() {
     throwing_copy();
     inputs_zeroed();
     too_long_for_int();
+    key_locked();
+    spans_into_the_buffer();
+    open_in_a_handler();
     destroyed_in_flight();
     cancelled_seal();
     refused_in_a_plain_export();

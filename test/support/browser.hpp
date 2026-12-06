@@ -9,8 +9,8 @@
 // calls crypto.subtle), the value of a settled envelope, the sizes of webcrypto.js's tables, a
 // stand-in key, crypto.subtle hidden, webcrypto.js's count of the operations it started, which
 // a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, the raw key
-// and the plaintext WebCrypto took, remembered to see them zeroed, and Chrome's refusal of
-// 192-bit AES keys.
+// and the plaintext WebCrypto took, remembered to see them zeroed, Chrome's refusal of
+// 192-bit AES keys, and the last key's attributes.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -206,6 +206,21 @@ EM_JS(void, webcpp_crypto_test_refuse_aes192, (int refusing), {
         webcppCrypto.subtle = globalThis.__webcppCryptoUnrefused;
     }
 });
+// Whether the key the table took last is an AES-GCM key of `bits` bits, non-extractable, for
+// encrypt and decrypt alone: 1, 0 where it is not, -1 where the table holds no key.
+EM_JS(int, webcpp_crypto_test_last_key_locked, (int bits), {
+    const keys = Array.from(webcppCrypto.keys.values());
+    if (keys.length === 0) {
+        return -1;
+    }
+    const key = keys[keys.length - 1];
+    const usages = Array.from(key.usages).sort();
+    return key.extractable === false && key.algorithm.name === "AES-GCM" &&
+                   key.algorithm.length === bits && usages.length === 2 &&
+                   usages[0] === "decrypt" && usages[1] === "encrypt"
+               ? 1
+               : 0;
+});
 // clang-format on
 
 namespace webcpp::test::crypto_browser {
@@ -320,6 +335,14 @@ inline int remembered_zeroed(input which) {
 /** Has WebCrypto refuse 192-bit AES keys with `NotSupportedError`, as Chrome does (true). */
 inline void refuse_aes192(bool refusing) {
     webcpp_crypto_test_refuse_aes192(refusing ? 1 : 0);
+}
+
+/**
+ 1 where the key the table took last is an AES-GCM key of `bits` bits, non-extractable, for
+ encrypt and decrypt alone; 0 where it is not; -1 where the table holds no key.
+*/
+inline int last_key_locked(int bits) {
+    return webcpp_crypto_test_last_key_locked(bits);
 }
 
 }  // namespace webcpp::test::crypto_browser

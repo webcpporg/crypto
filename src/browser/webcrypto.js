@@ -456,7 +456,8 @@ addToLibrary({
     // then s; a verification of a raw public point, imported once and cached (R8), whose
     // envelope holds one byte, 1 for a signature that verifies; an agreement, deriveBits of 256
     // bits, the shared point's x, with the peer's raw point, imported once and cached, the
-    // private key taken at the call.
+    // private key taken at the call, before the peer's import settles, so that a key pair
+    // destroyed in flight still agrees (browser_p256's destroyed_in_flight_agree).
     webcpp_crypto_p256_import__deps: ['$webcppCrypto'],
     webcpp_crypto_p256_import: (der, der_size) => {
         const wipe = [];

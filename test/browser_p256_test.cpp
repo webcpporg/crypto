@@ -34,6 +34,8 @@
 //   launch, gives the key pair of the scalar at the call.
 // - destroyed_in_flight: a key pair destroyed while its async_sign is in flight; the signature
 //   verifies on BearSSL.
+// - destroyed_in_flight_agree: a key pair destroyed while its async_agree with a peer not yet
+//   imported is in flight; the shared x is BearSSL's.
 // - cancelled_agree: a cancelled async_agree, for every cancellation type, its secret zeroed.
 // - refused_in_a_plain_export: generate, from_secret, sign, verify and agree in a plain export
 //   called from a JavaScript event give cannot_suspend before their inputs' own refusals.
@@ -789,6 +791,49 @@ void destroyed_in_flight() {
 }
 
 /**
+ A key pair destroyed while its async_agree is in flight, with a peer not yet imported: the private
+ key is taken at the call, before the peer's import settles, so the agreement gives BearSSL's x,
+ and the keys are released once it settles.
+*/
+void destroyed_in_flight_agree() {
+    asio::io_context context;
+    std::array<std::uint8_t, 32> scalar{};
+    scalar.fill(0x35);
+    std::array<std::uint8_t, 32> peer_scalar{};
+    peer_scalar.fill(0x36);
+    auto const native = native_keypair::from_secret(scalar);
+    auto const peer_pair = native_keypair::from_secret(peer_scalar);
+    if (!BOOST_TEST(native && peer_pair)) {
+        return;
+    }
+    auto const native_peer = peer_pair->public_key();
+    auto const expected = bytes_of(native->agree(*native_peer));
+    std::optional<browser_keypair> made;
+    {
+        auto imported = browser_keypair::from_secret(scalar);
+        if (!BOOST_TEST(imported.has_value())) {
+            return;
+        }
+        made.emplace(std::move(*imported));
+    }
+    auto const peer = on_browser(*native_peer);
+    browser::completion<shared_secret> agreed;
+    made->async_agree(context.get_executor(), peer,
+                      [&agreed](boost::system::error_code code, shared_secret value) {
+                          ++agreed.calls;
+                          agreed.code = code;
+                          agreed.value.emplace(std::move(value));
+                      });
+    made.reset();
+    context.run();  // lint-run: the test's event loop
+    BOOST_TEST_EQ(agreed.calls, 1);
+    BOOST_TEST(!agreed.code);
+    BOOST_TEST(expected.has_value() && agreed.value.has_value() &&
+               std::ranges::equal(agreed.value->bytes(), *expected));
+    check_tables_empty();
+}
+
+/**
  A cancelled async_agree, for every cancellation type: operation_aborted once with a secret of
  zeros, the late settlement inert, the tables empty once it has settled.
 */
@@ -948,6 +993,7 @@ int main() {
     check_tables_empty();
     deferred_from_secret();
     destroyed_in_flight();
+    destroyed_in_flight_agree();
     cancelled_agree();
     refused_in_a_plain_export();
     return webcpp::test::exit_status(boost::report_errors());

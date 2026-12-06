@@ -21,8 +21,9 @@
 //   BearSSL sealed.
 // - errors: a flipped tag's authentication_failed with data zeroed, in both waits; each guard's
 //   refusal (key size, nonce sizes, tag size) before any WebCrypto call, data untouched; a
-//   moved-from object's invalid_state; AES-192 at from_key, available where the runtime imports
-//   192-bit keys and not_supported where it does not.
+//   moved-from object's invalid_state.
+// - aes192_at_from_key: AES-192 at from_key, available where the runtime imports 192-bit keys
+//   and not_supported where it does not.
 // - throwing_copy: a copy of the inputs that throws fails each form with backend_failure, the
 //   tables holding only the object's key.
 // - inputs_zeroed: WebCrypto's copies of the raw key and of the plaintext are zeroed once their
@@ -504,11 +505,8 @@ void beside_bearssl() {
     check_tables_empty();
 }
 
-/**
- A flipped tag, the guards, a moved-from object, and AES-192 at from_key, which `aes192_imported`
- says the runtime has.
-*/
-void errors(bool aes192_imported) {
+/** A flipped tag, the guards and a moved-from object. */
+void errors() {
     asio::io_context context;
     auto const key = counting(32, 9);
     auto const nonce = counting(12, 1);
@@ -579,9 +577,13 @@ void errors(bool aes192_imported) {
     // The moved object has the key.
     BOOST_TEST(moved.open(nonce, associated_data, data, *sealed).has_value());
     BOOST_TEST(data == message);
+}
 
-    // AES-192: a run-time cell, available where WebCrypto has 192-bit keys (node), not_supported
-    // where it has not (Chrome).
+/**
+ AES-192 at from_key, a run-time cell: available where WebCrypto has 192-bit keys (node,
+ `aes192_imported`), not_supported where it has not (Chrome).
+*/
+void aes192_at_from_key(bool aes192_imported) {
     auto const aes192 = gcm_of<24>::from_key(counting(24, 1));
     if (aes192_imported) {
         BOOST_TEST(aes192.has_value());
@@ -991,7 +993,8 @@ int main() {
     wycheproof(aes192_imported, false);
     wycheproof(aes192_imported, true);
     beside_bearssl();
-    errors(aes192_imported);
+    errors();
+    aes192_at_from_key(aes192_imported);
     throwing_copy();
     inputs_zeroed();
     too_long_for_int();

@@ -29,11 +29,10 @@
 
 |Sign and verify with P-256 in Cobalt coroutines, on the browser's WebCrypto or natively
 |`+async_generate+`, `+async_sign+`, `+async_verify+` with `+cobalt::use_op+` and `+cobalt::as_result+`
-|the browser's (Emscripten only, /webcpp/crypto//browser), the default of P-256 elsewhere
+|the browser's on Emscripten, with `/webcpp/crypto//browser` linked there alone; the default of P-256 elsewhere
 |`+/webcpp/crypto//crypto+` +
 `+/webcpp/crypto//p256-default+` +
-`+/webcpp/cobalt//cobalt+` +
-`+/webcpp/crypto//browser+`
+`+/webcpp/cobalt//cobalt+`
 |<<crypto-async-cobalt,[.keep]`+async_cobalt.cpp+`>>
 
 |Generate a session token, a password-reset link or an API key

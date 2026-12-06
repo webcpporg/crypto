@@ -54,21 +54,22 @@
 // through that JavaScript into the export below. The dynCall_* exports above the outermost call are
 // not counted: the invoke_* imports of JavaScript exception handling, which Asyncify unwinds
 // through, call them. They are known by their names where the exports keep them, and else (a
-// release build, which minifies the names) through Emscripten's table of them, dynCalls, which
-// holds their final functions (wasmExports'), the exports as WebAssembly gave them being kept from
-// Asyncify.instrumentWasmExports (Emscripten 6.0.11), wrapped here, for every module it
-// instruments: the program's and each side module's (-sMAIN_MODULE), instrumented after it.
-// A dynCall_* export that other JavaScript calls above the outermost call, embind's or a
-// program's, is not seen. The imports themselves cannot tell, since an optimized build without
-// assertions never passes them to Asyncify.instrumentWasmImports and minifies their names.
+// release build, which minifies the names) through Emscripten's internal table of them, dynCalls,
+// which holds their final functions (wasmExports'), the exports as WebAssembly gave them being kept
+// from Asyncify.instrumentWasmExports (Emscripten 6.0.11), wrapped here, for every module it
+// instruments: the program's and each side module's (-sMAIN_MODULE), instrumented after it. A
+// dynCall_* export that other JavaScript calls above the outermost call, embind's or a program's,
+// is not seen. The imports themselves cannot tell, since an optimized build without assertions
+// never passes them to Asyncify.instrumentWasmImports and minifies their names.
 
 addToLibrary({
     $webcppCryptoSuspension__deps: [
         '$addOnPostCtor',
 #if ASYNCIFY == 1
         '$Asyncify',
-        // dynCalls, Emscripten's table of the dynCall_* exports, through the public symbol that
-        // needs it: a library that names the internal one itself is warned of.
+        // dynCalls, Emscripten's internal table of the dynCall_* exports, which this library
+        // relies on: reached through the public $dynCallLegacy, which depends on it, as the
+        // Emscripten version the superproject pins (6.0.11) has it.
         '$dynCallLegacy',
 #endif
     ],
@@ -252,6 +253,11 @@ addToLibrary({
             // The dynCall_* exports, once the exports are assigned: by their names, or (names
             // minified) as the exports whose final functions dynCalls holds.
             if (state.dynCallExports === null) {
+                if (typeof dynCalls === 'undefined') {
+                    throw new Error('webcpp::crypto: this library relies on Emscripten\'s ' +
+                        'internal dynCalls table, validated with Emscripten 6.0.11, which this ' +
+                        'Emscripten does not have');
+                }
                 const tabled = new Set(Object.values(dynCalls));
                 state.dynCallExports = new Set();
                 for (const exports of state.rawExports) {
@@ -316,8 +322,9 @@ addToLibrary({
         '$webcppCryptoSuspension',
 #if ASYNCIFY == 1
         '$Asyncify',
-        // dynCalls, Emscripten's table of the dynCall_* exports, through the public symbol that
-        // needs it: a library that names the internal one itself is warned of.
+        // dynCalls, Emscripten's internal table of the dynCall_* exports, which this library
+        // relies on: reached through the public $dynCallLegacy, which depends on it, as the
+        // Emscripten version the superproject pins (6.0.11) has it.
         '$dynCallLegacy',
 #endif
     ],

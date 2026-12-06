@@ -9,6 +9,8 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <boost/system/result.hpp>
+
 namespace webcpp::crypto::detail {
 
 /**
@@ -29,6 +31,37 @@ inline constexpr bool asynchronous_backend_v = false;
 /** The browser's WebCrypto completes by itself (design D1). */
 template <>
 inline constexpr bool asynchronous_backend_v<backends::browser> = true;
+
+/**
+ * Whether the synchronous forms of an operation run on `Backend`: on every backend that does not
+ * complete by itself, and on one that completes by itself and waits for itself, the browser's,
+ * whose synchronous forms suspend the WebAssembly stack until WebCrypto answers (owner decision
+ * 2, amending backend-concepts' D6). Where it is false, a synchronous form stops the build with
+ * the message that names its `async_` form.
+ *
+ * @tparam Backend A backend.
+ */
+template <class Backend>
+inline constexpr bool waits_synchronously_v = !asynchronous_backend_v<Backend>;
+
+/** The browser's synchronous forms suspend until WebCrypto answers (design D4). */
+template <>
+inline constexpr bool waits_synchronously_v<backends::browser> = true;
+
+/**
+ * Whether a synchronous form may wait here, asked by the public member before any check of its
+ * inputs: always on a backend that does not complete by itself; the browser's header specialises
+ * it with the suspension's refusal, `error::cannot_suspend` (design D5), so that the refusal
+ * comes before the guards' errors and the outputs are untouched. The browser's engines ask again,
+ * so that a path through them alone refuses too.
+ *
+ * @tparam Backend A backend whose `waits_synchronously_v` is true.
+ */
+template <class Backend>
+struct synchronous_wait {
+    /** Nothing: the backend computes in place. @return Nothing. */
+    [[nodiscard]] static boost::system::result<void> allowed() noexcept { return {}; }
+};
 
 /**
  * Stops the build: a construction WebCrypto lacks (ChaCha20-Poly1305 and its forms, the secret

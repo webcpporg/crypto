@@ -111,7 +111,7 @@ EM_JS(int, webcpp_crypto_test_calls, (), {
 });
 // clang-format on
 
-namespace webcpp::test::crypto::browser {
+namespace webcpp::test::crypto_browser {
 
 /** How the test's operation settles. */
 enum class echo_mode : unsigned char {
@@ -186,6 +186,6 @@ inline int calls() {
     return webcpp_crypto_test_calls();
 }
 
-}  // namespace webcpp::test::crypto::browser
+}  // namespace webcpp::test::crypto_browser
 
 #endif

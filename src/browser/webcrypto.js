@@ -43,7 +43,28 @@ addToLibrary({
         // Copies `size` bytes of WebAssembly memory at `pointer` into a fresh Uint8Array, so that
         // neither a memory growth nor a later change of the caller's bytes affects the operation.
         copy(pointer, size) {
+            pointer >>>= 0;
             return HEAPU8.slice(pointer, pointer + size);
+        },
+        // The key `handle` names, or a throw that fails the operation's envelope: C++ checks the
+        // handle and its thread before it calls, so a missing key is a defect.
+        key(handle) {
+            const key = webcppCrypto.keys.get(handle >>> 0);
+            if (key === undefined) {
+                const missing = new Error('no key under this handle');
+                missing.name = 'InvalidStateError';
+                throw missing;
+            }
+            return key;
+        },
+        // AES-GCM's parameters: the nonce, the associated data, and the 16-byte tag crypto uses.
+        gcm(nonce, nonce_size, associated_data, associated_data_size) {
+            return {
+                name: 'AES-GCM',
+                iv: webcppCrypto.copy(nonce, nonce_size),
+                additionalData: webcppCrypto.copy(associated_data, associated_data_size),
+                tagLength: 128,
+            };
         },
         // Whether a table holds `handle`.
         held(handle) {
@@ -217,15 +238,20 @@ addToLibrary({
     webcpp_crypto_envelope_error: (handle) =>
         webcppCrypto.error(webcppCrypto.envelopes.get(handle >>> 0) || webcppCrypto.missing()),
     webcpp_crypto_envelope_copy__deps: ['$webcppCrypto'],
-    webcpp_crypto_envelope_copy: (handle, output, capacity) => {
+    webcpp_crypto_envelope_copy: (handle, offset, output, capacity) => {
         handle >>>= 0;
         const settled = webcppCrypto.envelopes.get(handle);
-        if (settled === undefined || !settled.bytes) {
+        if (settled === undefined || !settled.bytes || offset >= settled.bytes.length) {
             return 0;
         }
-        const count = Math.min(capacity, settled.bytes.length);
-        HEAPU8.set(settled.bytes.subarray(0, count), output);
+        const count = Math.min(capacity, settled.bytes.length - offset);
+        HEAPU8.set(settled.bytes.subarray(offset, offset + count), output >>> 0);
         return count;
+    },
+    webcpp_crypto_envelope_size__deps: ['$webcppCrypto'],
+    webcpp_crypto_envelope_size: (handle) => {
+        const settled = webcppCrypto.envelopes.get(handle >>> 0);
+        return settled !== undefined && settled.bytes ? settled.bytes.length : 0;
     },
     // The key an import or a generation made: the envelope gives it up, so that releasing the
     // envelope leaves it in the table.
@@ -270,5 +296,35 @@ addToLibrary({
     webcpp_crypto_key_delete: (handle) => {
         handle >>>= 0;
         webcppCrypto.keys.delete(handle);
+    },
+
+    // AES-GCM (design D2): a raw key imported non-extractable for encrypt and decrypt, its copy
+    // zeroed when the import settles; a seal's envelope holds the ciphertext and the tag, an
+    // open's the plaintext, from data and the tag joined.
+    webcpp_crypto_gcm_import__deps: ['$webcppCrypto'],
+    webcpp_crypto_gcm_import: (key, key_size) => {
+        const key_bytes = webcppCrypto.copy(key, key_size);
+        return webcppCrypto.settle(() => webcppCrypto.subtle().importKey('raw', key_bytes,
+            { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']), [key_bytes]);
+    },
+    webcpp_crypto_gcm_seal__deps: ['$webcppCrypto'],
+    webcpp_crypto_gcm_seal: (key, nonce, nonce_size, associated_data, associated_data_size,
+        data, data_size) => {
+        const parameters = webcppCrypto.gcm(nonce, nonce_size, associated_data,
+            associated_data_size);
+        const plaintext = webcppCrypto.copy(data, data_size);
+        return webcppCrypto.settle(() => webcppCrypto.subtle().encrypt(parameters,
+            webcppCrypto.key(key), plaintext), [plaintext]);
+    },
+    webcpp_crypto_gcm_open__deps: ['$webcppCrypto'],
+    webcpp_crypto_gcm_open: (key, nonce, nonce_size, associated_data, associated_data_size,
+        data, data_size, tag) => {
+        const parameters = webcppCrypto.gcm(nonce, nonce_size, associated_data,
+            associated_data_size);
+        const sealed = new Uint8Array(data_size + 16);
+        sealed.set(webcppCrypto.copy(data, data_size));
+        sealed.set(webcppCrypto.copy(tag, 16), data_size);
+        return webcppCrypto.settle(() => webcppCrypto.subtle().decrypt(parameters,
+            webcppCrypto.key(key), sealed), []);
     },
 });

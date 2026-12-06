@@ -18,6 +18,7 @@
     "webcpp::crypto: backends::browser is WebCrypto in a browser or node, on Emscripten only; on this target use the family's default backend"
 #else
 
+#include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/browser/suspension.hpp>
 #include <webcpp/crypto/error.hpp>
 
@@ -52,10 +53,13 @@ int webcpp_crypto_envelope_ok(int envelope_handle) noexcept;
 /** The envelope's error, a `dom_error`'s value (webcrypto.js). */
 int webcpp_crypto_envelope_error(int envelope_handle) noexcept;
 /**
- Copies at most `capacity` bytes of the envelope's value to `output` and returns how many it
- copied; 0 when the value holds no bytes (webcrypto.js).
+ Copies at most `capacity` bytes of the envelope's value, from its byte `offset` on, to `output`
+ and returns how many it copied; 0 when the value holds no bytes there (webcrypto.js).
 */
-int webcpp_crypto_envelope_copy(int envelope_handle, std::uint8_t* output, int capacity) noexcept;
+int webcpp_crypto_envelope_copy(int envelope_handle, int offset, std::uint8_t* output,
+                                int capacity) noexcept;
+/** How many bytes the envelope's value holds; 0 for none (webcrypto.js). */
+int webcpp_crypto_envelope_size(int envelope_handle) noexcept;
 /** The handle of the key the envelope's value names (an import, a generation), else 0. */
 int webcpp_crypto_envelope_key(int envelope_handle) noexcept;
 /**
@@ -187,13 +191,21 @@ public:
     }
 
     /**
-     Copies the value's bytes, at most `output.size()`.
+     Copies the value's bytes from its byte `offset` on, at most `output.size()`.
 
-     @param output Where the bytes go. @return How many bytes were copied.
+     @param output Where the bytes go. @param offset The first byte copied.
+     @return How many bytes were copied.
     */
-    [[nodiscard]] std::size_t copy_bytes(std::span<std::uint8_t> output) const noexcept {
-        return static_cast<std::size_t>(webcpp_crypto_envelope_copy(
-            static_cast<int>(handle_), output.data(), static_cast<int>(output.size())));
+    [[nodiscard]] std::size_t copy_bytes(std::span<std::uint8_t> output,
+                                         std::size_t offset = 0) const noexcept {
+        return static_cast<std::size_t>(
+            webcpp_crypto_envelope_copy(static_cast<int>(handle_), static_cast<int>(offset),
+                                        output.data(), static_cast<int>(output.size())));
+    }
+
+    /** How many bytes the value holds: 0 for none. @return The size. */
+    [[nodiscard]] std::size_t size() const noexcept {
+        return static_cast<std::size_t>(webcpp_crypto_envelope_size(static_cast<int>(handle_)));
     }
 
     /** The handle of the key the value names, for an import or a generation; 0 otherwise. */
@@ -314,28 +326,34 @@ constexpr void require_io_context_executor() noexcept {
 
 /**
  The composed operation of `async_settle`: starts the promise, awaits it through
- `browser::async_await`, and completes with `finish`'s result. Every cancellation type the
+ `browser::async_await`, and completes with `finish`'s result. A refusal of `start` completes,
+ posted, with its error and the empty value, before any WebCrypto call. Every cancellation type the
  handler's slot emits completes at once with `operation_aborted` and the empty value; the promise's
- envelope is then abandoned, dropped when it settles.
+ envelope is then abandoned, dropped when it settles. Once the promise started, every completion
+ with an error that `finish` did not give (a cancellation, a defect of the promise) calls `fail`,
+ which zeroes the caller's outputs.
 
  @tparam Value The completion's value, `void` for none.
 */
-template <class Value, class Executor, class Start, class Finish>
+template <class Value, class Executor, class Start, class Finish, class Fail>
 class settle_operation {
 public:
     /** The operation, with the executor its promise is awaited on. */
-    settle_operation(Executor completion_executor, Start start, Finish finish)
+    settle_operation(Executor completion_executor, Start start, Finish finish, Fail fail)
         : executor_(std::move(completion_executor)),
           start_(std::move(start)),
-          finish_(std::move(finish)) {}
+          finish_(std::move(finish)),
+          fail_(std::move(fail)) {}
 
     /** Moves the operation; the source names no promise. */
     settle_operation(settle_operation&& moved_source) noexcept(
         std::is_nothrow_move_constructible_v<Executor> &&
-        std::is_nothrow_move_constructible_v<Start> && std::is_nothrow_move_constructible_v<Finish>)
+        std::is_nothrow_move_constructible_v<Start> &&
+        std::is_nothrow_move_constructible_v<Finish> && std::is_nothrow_move_constructible_v<Fail>)
         : executor_(std::move(moved_source.executor_)),
           start_(std::move(moved_source.start_)),
           finish_(std::move(moved_source.finish_)),
+          fail_(std::move(moved_source.fail_)),
           handle_(std::exchange(moved_source.handle_, 0)) {}
 
     /**
@@ -356,10 +374,7 @@ public:
     /** Not move-assignable. */
     settle_operation& operator=(settle_operation&&) = delete;
 
-    /**
-     The initiation (`refused` false), the executor's refusal (`refused` true, posted), or the
-     promise's settlement (`code` and the awaited value).
-    */
+    /** The initiation: the executor's check, `start`, then the wait for the promise. */
     template <class Self>
     void operator()(Self& self) {
         self.reset_cancellation_state(webcpp::asio::enable_total_cancellation());
@@ -374,19 +389,27 @@ public:
                                      emscripten::val::undefined()));
             return;
         }
-        handle_ = start_();
+        boost::system::result<std::uint32_t> const started = start_();
+        if (!started) {
+            webcpp::asio::post(completion_executor,
+                               webcpp::asio::append(std::move(self), started.error(),
+                                                    emscripten::val::undefined()));
+            return;
+        }
+        handle_ = started.unsafe_value();
         auto promise =
             emscripten::val::take_ownership(webcpp_crypto_promise_value(static_cast<int>(handle_)));
         webcpp::asio::browser::async_await(completion_executor, std::move(promise),
                                            std::move(self));
     }
 
-    /** The settlement, the cancellation, or the posted refusal. */
+    /** The settlement, the cancellation, or a posted refusal (the executor's, `start`'s). */
     template <class Self>
     void operator()(Self& self, boost::system::error_code code, emscripten::val const& /*value*/) {
         if (code) {
             if (handle_ != 0) {
                 webcpp_crypto_envelope_release(static_cast<int>(std::exchange(handle_, 0)));
+                fail_();
             }
             if (code == webcpp::asio::browser::error::promise_rejected) {
                 code = error::backend_failure;
@@ -400,10 +423,13 @@ public:
             auto const finished = finish_(settled);
             self.complete(finished ? boost::system::error_code{} : finished.error());
         } else {
-            Value value{};
+            // finish_ writes the value; an instantiation whose finish_ ignores it is not a
+            // reason to make it const for every other one.
+            // NOLINTNEXTLINE(misc-const-correctness)
+            auto value = async_access::empty<Value>();
             auto const finished = finish_(settled, value);
             if (!finished) {
-                self.complete(finished.error(), Value{});
+                self.complete(finished.error(), async_access::empty<Value>());
                 return;
             }
             self.complete(boost::system::error_code{}, std::move(value));
@@ -416,13 +442,14 @@ private:
         if constexpr (std::is_void_v<Value>) {
             self.complete(code);
         } else {
-            self.complete(code, Value{});
+            self.complete(code, async_access::empty<Value>());
         }
     }
 
     Executor executor_;
     Start start_;
     Finish finish_;
+    Fail fail_;
     std::uint32_t handle_ = 0;
 };
 
@@ -440,9 +467,17 @@ struct settle_signature<void> {
     using type = void(boost::system::error_code);
 };
 
+/** Nothing to zero: the `fail` of an operation whose outputs are its completion's value alone. */
+struct no_outputs {
+    /** Does nothing. */
+    void operator()() const noexcept {}
+};
+
 /**
- The asynchronous wait of an operation (design D9): `start()` starts the WebCrypto promise and
- gives its handle; on its settlement `finish(envelope, value)` fills the completion's value (or
+ The asynchronous wait of an operation (design D9): `start()` checks what the operation needs
+ before WebCrypto (the key's thread, a guard) and starts the WebCrypto promise, giving its handle
+ or the refusal, which completes, posted, with its error and the caller's outputs untouched; on its
+ settlement `finish(envelope, value)` fills the completion's value (or
  `finish(envelope)` for `void`) and gives a `boost::system::result<void>`; an error completes with
  the empty value. The completion is posted, never inline; a cancellation through the handler's slot
  (terminal, partial or total) completes at once with `operation_aborted` and the empty value. The
@@ -450,21 +485,32 @@ struct settle_signature<void> {
  type-erased one completes with `errc::invalid_argument`, posted. That `io_context` is run on the
  calling thread: the promise starts in the calling thread's realm, whose table holds its envelope,
  and the completion reads the envelope where it runs; with pthreads, a run on another thread finds
- no envelope and completes with `backend_failure`.
+ no envelope and completes with `backend_failure`. Once the promise started, a completion with an
+ error that `finish` did not give (a cancellation, a defect) calls `fail()`, which zeroes the
+ caller's outputs that are not the completion's value (an AEAD's data).
 
  @tparam Value The completion's value, `void` for none.
  @param completion_executor The io_context's executor. @param start The promise's start.
- @param finish The envelope's reading. @param completion_token The completion token.
+ @param finish The envelope's reading. @param fail The outputs' zeroing.
+ @param completion_token The completion token.
  @return What the completion token's `async_result` gives.
 */
-template <class Value, class Executor, class Start, class Finish, class CompletionToken>
-auto async_settle(Executor const& completion_executor, Start start, Finish finish,
+template <class Value, class Executor, class Start, class Finish, class Fail, class CompletionToken>
+auto async_settle(Executor const& completion_executor, Start start, Finish finish, Fail fail,
                   CompletionToken&& completion_token) {
     require_io_context_executor<Executor>();
     return webcpp::asio::async_compose<CompletionToken, typename settle_signature<Value>::type>(
-        settle_operation<Value, Executor, Start, Finish>(completion_executor, std::move(start),
-                                                         std::move(finish)),
+        settle_operation<Value, Executor, Start, Finish, Fail>(
+            completion_executor, std::move(start), std::move(finish), std::move(fail)),
         completion_token, completion_executor);
+}
+
+/** `async_settle` for an operation whose outputs are its completion's value alone. */
+template <class Value, class Executor, class Start, class Finish, class CompletionToken>
+auto async_settle(Executor const& completion_executor, Start start, Finish finish,
+                  CompletionToken&& completion_token) {
+    return async_settle<Value>(completion_executor, std::move(start), std::move(finish),
+                               no_outputs{}, std::forward<CompletionToken>(completion_token));
 }
 
 /** `async_settle` for an operation that completes without a value, `void(error_code)`. */

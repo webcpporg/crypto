@@ -71,6 +71,31 @@ concept gcm =
     };
 
 /**
+ * GCM in one shot alone, for a backend that has no incremental GCM (WebCrypto's, design D2):
+ * `seal(state, nonce, associated_data, data, tag)` encrypts the whole message in place and writes
+ * the tag; `open(state, nonce, associated_data, data, tag)` checks the tag and decrypts in place
+ * only when it holds (`authentication_failed` otherwise); `abandon(state)` as @ref gcm's.
+ * `ciphers::gcm`'s one-shot members reach such an engine; its incremental members stop the build.
+ *
+ * As for @ref gcm, the key size is the engine class's, not the concept's (ruling 1.1-I2).
+ */
+template <class Engine>
+concept gcm_one_shot =
+    stateful_engine<Engine> && keyed_init<Engine> &&
+    requires(Engine::state& engine_state, std::span<std::uint8_t const> nonce_bytes,
+             std::span<std::uint8_t const> associated_data_bytes,
+             std::span<std::uint8_t> data_bytes, boost::hash2::digest<16>& tag_output,
+             std::array<std::uint8_t, 16> const& expected_tag) {
+        {
+            Engine::seal(engine_state, nonce_bytes, associated_data_bytes, data_bytes, tag_output)
+        } noexcept -> fallible;
+        {
+            Engine::open(engine_state, nonce_bytes, associated_data_bytes, data_bytes, expected_tag)
+        } noexcept -> fallible;
+        { Engine::abandon(engine_state) } noexcept -> std::same_as<void>;
+    };
+
+/**
  * An AEAD of a family: `seal(state, nonce, associated_data, data, tag)` encrypts the data in place
  * and writes the tag; `open(state, nonce, associated_data, data, tag)` checks the tag in constant
  * time and decrypts in place only when it holds (`authentication_failed` otherwise). The tag has

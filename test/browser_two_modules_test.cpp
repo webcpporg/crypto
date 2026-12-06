@@ -28,7 +28,7 @@
 #include <emscripten/emscripten.h>
 
 namespace crypto = webcpp::crypto;
-namespace browser = webcpp::test::crypto::browser;
+namespace browser = webcpp::test::crypto_browser;
 
 namespace {
 

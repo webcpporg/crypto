@@ -11,6 +11,12 @@
 
 #include <webcpp/crypto/detail/defaults.hpp>
 
+#include <boost/system/result.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
 namespace webcpp::crypto {
 
 /**
@@ -110,6 +116,51 @@ struct async_access {
     [[nodiscard]] static auto signed_digest(Keypair const& key_pair,
                                             Digest const& digest_bytes) noexcept {
         return key_pair.signed_digest(digest_bytes);
+    }
+
+    /**
+     * An AEAD's guards of a message, in the documented order (the state, the nonce, the tag, the
+     * lengths), none reading a byte of the spans: what an asynchronous engine checks before it
+     * starts the backend's operation, so that a refusal leaves the data untouched.
+     *
+     * @tparam Aead `ciphers::gcm<Cipher>`.
+     * @param aead The AEAD.
+     * @param nonce_bytes The nonce.
+     * @param associated_data_bytes The associated data.
+     * @param byte_count The message's size.
+     * @param tag_bytes The tag's size: `Aead::tag_size` for a seal.
+     * @return Nothing, or the guard's error.
+     */
+    template <class Aead>
+    [[nodiscard]] static boost::system::result<void> guard_message(
+        Aead const& aead, std::span<std::uint8_t const> nonce_bytes,
+        std::span<std::uint8_t const> associated_data_bytes, std::size_t byte_count,
+        std::size_t tag_bytes) noexcept {
+        return aead.guard_message(nonce_bytes, associated_data_bytes, byte_count, tag_bytes);
+    }
+
+    /**
+     * An AEAD's engine state, which an asynchronous engine reads at the start of an operation and
+     * fills when an import settles.
+     *
+     * @tparam Aead `ciphers::gcm<Cipher>`.
+     * @param aead The AEAD.
+     * @return Its engine's state.
+     */
+    template <class Aead>
+    [[nodiscard]] static auto& engine_state(Aead& aead) noexcept {
+        return aead.state_;
+    }
+
+    /**
+     * Marks an AEAD keyed, once an asynchronous engine filled its state with a key.
+     *
+     * @tparam Aead `ciphers::gcm<Cipher>`.
+     * @param aead The AEAD, its state keyed.
+     */
+    template <class Aead>
+    static void mark_keyed(Aead& aead) noexcept {
+        aead.keyed_ = true;
     }
 };
 

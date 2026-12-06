@@ -101,12 +101,11 @@ void check_wycheproof_gcm_test(Aead& made, wycheproof_gcm_test const& t,
     ++counts.valid;
 }
 
-/** Wycheproof's AES-GCM tests through Backend, each counted by how it ended. */
-template <class Backend>
-void check_wycheproof_gcm() {
+/** Calls `check` with each of Wycheproof's AES-GCM tests, its fields as bytes. */
+template <class Check>
+void for_each_wycheproof_gcm_test(Check&& check) {
     auto const document = boost::json::parse(
         read_file(std::string(WEBCPP_TEST_WYCHEPROOF) + "/testvectors_v1/aes_gcm_test.json"));
-    wycheproof_gcm_counts counts;
     for (auto const& group : document.at("testGroups").as_array()) {
         for (auto const& test : group.at("tests").as_array()) {
             wycheproof_gcm_test const t{
@@ -118,17 +117,31 @@ void check_wycheproof_gcm() {
                 .tag = wycheproof_bytes(test, "tag"),
                 .valid = test.at("result").as_string() == "valid",
             };
-            with_gcm<Backend>(t.key, [&](auto made) {
-                if (BOOST_TEST(made.has_value())) {
-                    check_wycheproof_gcm_test(*made, t, counts);
-                }
-            });
+            check(t);
         }
     }
+}
+
+/** Checks the counts of Wycheproof's AES-GCM tests: every one of the 316 ended as expected. */
+inline void check_wycheproof_gcm_counts(wycheproof_gcm_counts const& counts) {
     BOOST_TEST_EQ(counts.valid, 226U);
     BOOST_TEST_EQ(counts.invalid, 81U);
     BOOST_TEST_EQ(counts.empty_iv, 6U);
     BOOST_TEST_EQ(counts.over_cap, 3U);
+}
+
+/** Wycheproof's AES-GCM tests through Backend, each counted by how it ended. */
+template <class Backend>
+void check_wycheproof_gcm() {
+    wycheproof_gcm_counts counts;
+    for_each_wycheproof_gcm_test([&](wycheproof_gcm_test const& t) {
+        with_gcm<Backend>(t.key, [&](auto made) {
+            if (BOOST_TEST(made.has_value())) {
+                check_wycheproof_gcm_test(*made, t, counts);
+            }
+        });
+    });
+    check_wycheproof_gcm_counts(counts);
 }
 
 }  // namespace webcpp::test

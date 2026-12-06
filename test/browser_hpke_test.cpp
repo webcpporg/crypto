@@ -11,9 +11,14 @@
 //   on main's stack): the key pairs derived from ikmR and ikmS give pkRm and pkSm, the sender set
 //   up through the test seam with ikmE gives enc and seals every encryption's ciphertext, the
 //   recipient opens it, and both export every exported value; then the seam's asynchronous form,
-//   a composed operation over the browser's steps, gives the same enc and first ciphertext, which
-//   the asynchronous receiving setup and open take back; and async_derive_from_seed, member and
-//   free, gives pkRm from ikmR, a short seed invalid_input_size.
+//   a composed operation over the browser's steps, gives the same enc, its state freed before
+//   its handler runs and holding none of the entry's secrets (skEm, key, base_nonce,
+//   exporter_secret, shared_secret) when freed; with the asynchronous receiving setup's context,
+//   every ciphertext (the first through the contexts' asynchronous messages) and every export,
+//   the export-only entries' included, is the file's; the composed single-shot open gives the
+//   first plaintext and the composed single-shot seal opens again to it; and
+//   async_derive_from_seed, member and free, gives pkRm from ikmR, a short seed
+//   invalid_input_size.
 // - cancelled: an asynchronous sending setup cancelled at once, while its first step (the
 //   ephemeral key's generation) is in flight, WebCrypto's settlements held back until the
 //   completion ran, completes once with operation_aborted, before the settlement, with an empty
@@ -29,6 +34,7 @@
 #include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include <webcpp/asio/bind_allocator.hpp>
 #include <webcpp/asio/bind_cancellation_slot.hpp>
 #include <webcpp/asio/cancellation_signal.hpp>
 #include <webcpp/asio/cancellation_type.hpp>
@@ -48,6 +54,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <type_traits>
@@ -74,15 +81,72 @@ template <class KeyEncapsulation, class KeyDerivation, class Cipher>
 using browser_suite =
     hpke::suite<KeyEncapsulation, KeyDerivation, Cipher, browser_backends<Cipher>>;
 
+/** What the scanning allocator saw: live allocations, frees, and secrets found in a freed node. */
+struct scan_count {
+    std::size_t live = 0;
+    std::size_t freed = 0;
+    std::size_t found = 0;
+};
+
+/** The scanning allocator's counts. */
+inline scan_count& scan_counts() {
+    static scan_count counts;
+    return counts;
+}
+
+/** The secrets the scanning allocator looks for in every node it frees. */
+inline std::vector<std::vector<std::uint8_t>>& scanned_secrets() {
+    static std::vector<std::vector<std::uint8_t>> secrets;
+    return secrets;
+}
+
+/**
+ * An allocator that counts its live allocations and, when it frees a node, looks for each of
+ * `scanned_secrets()` in its bytes: the composed operation's state must be wiped before it is
+ * freed, and freed before the handler runs.
+ */
+template <class T>
+struct scanning_allocator {
+    using value_type = T;
+    scanning_allocator() noexcept = default;
+
+    template <class U>
+    // NOLINTNEXTLINE(google-explicit-constructor): an allocator converts implicitly
+    scanning_allocator(scanning_allocator<U> const& /*other*/) noexcept {}
+
+    T* allocate(std::size_t count) {
+        ++scan_counts().live;
+        return std::allocator<T>{}.allocate(count);
+    }
+
+    void deallocate(T* pointer, std::size_t count) noexcept {
+        auto const node = std::span<std::uint8_t const>(
+            reinterpret_cast<std::uint8_t const*>(pointer), count * sizeof(T));
+        for (auto const& secret : scanned_secrets()) {
+            if (!secret.empty() && !std::ranges::search(node, secret).empty()) {
+                ++scan_counts().found;
+            }
+        }
+        --scan_counts().live;
+        ++scan_counts().freed;
+        std::allocator<T>{}.deallocate(pointer, count);
+    }
+
+    template <class U>
+    bool operator==(scanning_allocator<U> const& /*other*/) const noexcept {
+        return true;
+    }
+};
+
 /** One entry through the browser's paths: the synchronous ones, then the seam's composed one. */
 template <class Suite>
 struct browser_checker {
-    /** The mode's setup of the recipient, asynchronously, then its open of `ciphertext`. */
-    static void received_asynchronously(boost::json::object const& entry, std::uint8_t mode,
-                                        Suite::encapsulated_key_type const& encapsulated,
-                                        Suite::recipient_keypair_type const& recipient,
-                                        hpke::pre_shared_key const& pre_shared_key,
-                                        Suite::public_key_type const& sender_public_key) {
+    /** The mode's receiving setup, asynchronously: the recipient's context. */
+    static std::optional<typename Suite::recipient_context_type> received_asynchronously(
+        boost::json::object const& entry, std::uint8_t mode,
+        Suite::encapsulated_key_type const& encapsulated,
+        Suite::recipient_keypair_type const& recipient, hpke::pre_shared_key const& pre_shared_key,
+        Suite::public_key_type const& sender_public_key) {
         asio::io_context context;
         auto const info = vectors::field(entry, "info");
         std::optional<typename Suite::recipient_context_type> made;
@@ -108,26 +172,155 @@ struct browser_checker {
             default: Suite::async_begin_receiving(executor, encapsulated, recipient, info, keep);
         }
         browser::run_until(context, [&made] { return made.has_value(); });
-        if (!BOOST_TEST(made.has_value())) {
-            return;
-        }
-        if constexpr (hpke::sealing_cipher<typename Suite::cipher_type>) {
-            auto const& encryptions = entry.at("encryptions").as_array();
-            auto const& first = encryptions.front().as_object();
-            auto const ciphertext = vectors::field(first, "ct");
-            std::vector<std::uint8_t> opened(ciphertext.size() - Suite::tag_size);
-            bool done = false;
-            made->async_open(executor, vectors::field(first, "aad"), ciphertext, opened,
-                             [&done](boost::system::error_code code) {
-                                 BOOST_TEST(!code);
-                                 done = true;
-                             });
-            browser::run_until(context, [&done] { return done; });
-            BOOST_TEST(done && vectors::same_bytes(opened, vectors::field(first, "pt")));
+        BOOST_TEST(made.has_value());
+        return made;
+    }
+
+    /**
+     * Every encryption of the entry through the composed contexts: the first by their
+     * asynchronous messages, the others by their synchronous ones, each ciphertext the file's.
+     */
+    static void encrypted_asynchronously(boost::json::object const& entry,
+                                         Suite::sender_context_type& sender,
+                                         Suite::recipient_context_type& recipient) {
+        asio::io_context context;
+        auto const& encryptions = entry.at("encryptions").as_array();
+        bool first = true;
+        for (auto const& encryption_value : encryptions) {
+            auto const& encryption = encryption_value.as_object();
+            auto const associated_data = vectors::field(encryption, "aad");
+            auto const plaintext = vectors::field(encryption, "pt");
+            auto const ciphertext = vectors::field(encryption, "ct");
+            std::vector<std::uint8_t> sealed(plaintext.size() + Suite::tag_size);
+            std::vector<std::uint8_t> opened(plaintext.size());
+            if (first) {
+                int done = 0;
+                auto const count = [&done](boost::system::error_code code) {
+                    BOOST_TEST(!code);
+                    ++done;
+                };
+                sender.async_seal(context.get_executor(), associated_data, plaintext, sealed,
+                                  count);
+                recipient.async_open(context.get_executor(), associated_data, ciphertext, opened,
+                                     count);
+                browser::run_until(context, [&done] { return done == 2; });
+                first = false;
+            } else {
+                BOOST_TEST(sender.seal(associated_data, plaintext, sealed).has_value());
+                BOOST_TEST(recipient.open(associated_data, ciphertext, opened).has_value());
+            }
+            BOOST_TEST(vectors::same_bytes(sealed, ciphertext));
+            BOOST_TEST(vectors::same_bytes(opened, plaintext));
         }
     }
 
-    /** The seam's asynchronous form: enc and the first ciphertext of the synchronous setup. */
+    /**
+     * The composed single-shot calls on the browser's AEAD: `async_open` of the entry's first
+     * ciphertext gives its plaintext; `async_seal` of it, under a fresh ephemeral key, opens
+     * again to it by the synchronous single-shot `open`.
+     */
+    static void single_shot_asynchronously(boost::json::object const& entry, std::uint8_t mode,
+                                           Suite::recipient_keypair_type const& recipient,
+                                           Suite::public_key_type const& recipient_public_key,
+                                           Suite::recipient_keypair_type const* sender_keypair,
+                                           hpke::pre_shared_key const& pre_shared_key,
+                                           Suite::public_key_type const& sender_public_key) {
+        asio::io_context context;
+        auto const executor = context.get_executor();
+        auto const info = vectors::field(entry, "info");
+        auto const& encryptions = entry.at("encryptions").as_array();
+        auto const& first = encryptions.front().as_object();
+        auto const associated_data = vectors::field(first, "aad");
+        auto const plaintext = vectors::field(first, "pt");
+        auto const ciphertext = vectors::field(first, "ct");
+        auto const encapsulated =
+            Suite::encapsulated_key_type::from_bytes(vectors::field(entry, "enc"));
+        if (!BOOST_TEST(encapsulated.has_value())) {
+            return;
+        }
+        std::vector<std::uint8_t> opened(plaintext.size());
+        int done = 0;
+        auto const count = [&done](boost::system::error_code code) {
+            BOOST_TEST(!code);
+            ++done;
+        };
+        switch (mode) {
+            case 1:
+                Suite::async_open(executor, *encapsulated, recipient, info, associated_data,
+                                  ciphertext, opened, pre_shared_key, count);
+                break;
+            case 2:
+                Suite::async_open(executor, *encapsulated, recipient, info, associated_data,
+                                  ciphertext, opened, sender_public_key, count);
+                break;
+            case 3:
+                Suite::async_open(executor, *encapsulated, recipient, info, associated_data,
+                                  ciphertext, opened, pre_shared_key, sender_public_key, count);
+                break;
+            default:
+                Suite::async_open(executor, *encapsulated, recipient, info, associated_data,
+                                  ciphertext, opened, count);
+        }
+        browser::run_until(context, [&done] { return done == 1; });
+        BOOST_TEST(vectors::same_bytes(opened, plaintext));
+
+        std::vector<std::uint8_t> sealed(plaintext.size() + Suite::tag_size);
+        std::optional<typename Suite::encapsulated_key_type> sealed_key;
+        auto const keep = [&sealed_key](boost::system::error_code code,
+                                        Suite::encapsulated_key_type key) {
+            BOOST_TEST(!code);
+            sealed_key.emplace(key);
+        };
+        switch (mode) {
+            case 1:
+                Suite::async_seal(executor, recipient_public_key, info, associated_data, plaintext,
+                                  sealed, pre_shared_key, keep);
+                break;
+            case 2:
+                Suite::async_seal(executor, recipient_public_key, info, associated_data, plaintext,
+                                  sealed, *sender_keypair, keep);
+                break;
+            case 3:
+                Suite::async_seal(executor, recipient_public_key, info, associated_data, plaintext,
+                                  sealed, pre_shared_key, *sender_keypair, keep);
+                break;
+            default:
+                Suite::async_seal(executor, recipient_public_key, info, associated_data, plaintext,
+                                  sealed, keep);
+        }
+        browser::run_until(context, [&sealed_key] { return sealed_key.has_value(); });
+        if (!BOOST_TEST(sealed_key.has_value())) {
+            return;
+        }
+        std::ranges::fill(opened, std::uint8_t{0});
+        boost::system::result<void> reopened;
+        switch (mode) {
+            case 1:
+                reopened = Suite::open(*sealed_key, recipient, info, associated_data, sealed,
+                                       opened, pre_shared_key);
+                break;
+            case 2:
+                reopened = Suite::open(*sealed_key, recipient, info, associated_data, sealed,
+                                       opened, sender_public_key);
+                break;
+            case 3:
+                reopened = Suite::open(*sealed_key, recipient, info, associated_data, sealed,
+                                       opened, pre_shared_key, sender_public_key);
+                break;
+            default:
+                reopened =
+                    Suite::open(*sealed_key, recipient, info, associated_data, sealed, opened);
+        }
+        BOOST_TEST(reopened.has_value());
+        BOOST_TEST(vectors::same_bytes(opened, plaintext));
+    }
+
+    /**
+     * The seam's asynchronous form, the composed operation, its state's allocation scanned when
+     * freed for the entry's secrets (skEm, key, base_nonce, exporter_secret, shared_secret), none
+     * of which may remain: enc, every encryption and every export of the composed contexts are the
+     * file's, and the composed single-shot calls round trip.
+     */
     static void sent_asynchronously(boost::json::object const& entry, std::uint8_t mode,
                                     Suite::public_key_type const& recipient_public_key,
                                     Suite::recipient_keypair_type const& recipient,
@@ -140,36 +333,43 @@ struct browser_checker {
         hpke::pre_shared_key const pre_shared_key{.key = psk, .id = psk_id};
         auto const ephemeral_seed = vectors::field(entry, "ikmE");
         auto const info = vectors::field(entry, "info");
+        scanned_secrets() = {vectors::field(entry, "skEm"), vectors::field(entry, "key"),
+                             vectors::field(entry, "base_nonce"),
+                             vectors::field(entry, "exporter_secret"),
+                             vectors::field(entry, "shared_secret")};
+        scan_counts() = {};
         std::optional<typename Suite::sender_context_type> sender;
         access::async_begin_sending_with_ephemeral_seed<Suite>(
             context.get_executor(), ephemeral_seed, recipient_public_key, info,
             (mode & 1U) != 0 ? &pre_shared_key : nullptr, sender_keypair,
-            [&sender](boost::system::error_code code, Suite::sender_context_type made) {
-                BOOST_TEST(!code);
-                sender.emplace(std::move(made));
-            });
+            asio::bind_allocator(
+                scanning_allocator<void>{},
+                [&sender](boost::system::error_code code, Suite::sender_context_type made) {
+                    BOOST_TEST(!code);
+                    BOOST_TEST_EQ(scan_counts().live, 0U);
+                    sender.emplace(std::move(made));
+                }));
         browser::run_until(context, [&sender] { return sender.has_value(); });
+        BOOST_TEST_GE(scan_counts().freed, 1U);
+        BOOST_TEST_EQ(scan_counts().found, 0U);
         if (!BOOST_TEST(sender.has_value())) {
             return;
         }
         BOOST_TEST(
             vectors::same_bytes(sender->encapsulated_key().bytes(), vectors::field(entry, "enc")));
-        if constexpr (hpke::sealing_cipher<typename Suite::cipher_type>) {
-            auto const& encryptions = entry.at("encryptions").as_array();
-            auto const& first = encryptions.front().as_object();
-            auto const plaintext = vectors::field(first, "pt");
-            std::vector<std::uint8_t> sealed(plaintext.size() + Suite::tag_size);
-            bool done = false;
-            sender->async_seal(context.get_executor(), vectors::field(first, "aad"), plaintext,
-                               sealed, [&done](boost::system::error_code code) {
-                                   BOOST_TEST(!code);
-                                   done = true;
-                               });
-            browser::run_until(context, [&done] { return done; });
-            BOOST_TEST(done && vectors::same_bytes(sealed, vectors::field(first, "ct")));
+        auto receiver = received_asynchronously(entry, mode, sender->encapsulated_key(), recipient,
+                                                pre_shared_key, sender_public_key);
+        if (!receiver) {
+            return;
         }
-        received_asynchronously(entry, mode, sender->encapsulated_key(), recipient, pre_shared_key,
-                                sender_public_key);
+        if constexpr (hpke::sealing_cipher<typename Suite::cipher_type>) {
+            encrypted_asynchronously(entry, *sender, *receiver);
+            single_shot_asynchronously(entry, mode, recipient, recipient_public_key, sender_keypair,
+                                       pre_shared_key, sender_public_key);
+        }
+        vectors::counts exported;
+        vectors::check_exports<Suite>(entry, *sender, *receiver, exported);
+        BOOST_TEST_GE(exported.exports, 1U);
     }
 
     /**

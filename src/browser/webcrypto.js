@@ -43,8 +43,13 @@ addToLibrary({
         // Copies `size` bytes of WebAssembly memory at `pointer` into a fresh Uint8Array, so that
         // neither a memory growth nor a later change of the caller's bytes affects the operation.
         copy(pointer, size) {
+            return webcppCrypto.memory(pointer, size).slice();
+        },
+        // The `size` bytes of WebAssembly memory at `pointer`, without a copy: valid until the
+        // memory grows, so for a copy made at once.
+        memory(pointer, size) {
             pointer >>>= 0;
-            return HEAPU8.slice(pointer, pointer + size);
+            return HEAPU8.subarray(pointer, pointer + size);
         },
         // The key `handle` names, or a throw that fails the operation's envelope: C++ checks the
         // handle and its thread before it calls, so a missing key is a defect.
@@ -309,9 +314,10 @@ addToLibrary({
 
     // AES-GCM (design D2): a raw key imported non-extractable for encrypt and decrypt, its copy
     // zeroed when the import settles; a seal's envelope holds the ciphertext and the tag, an
-    // open's the plaintext, from data and the tag joined. The inputs are copied inside settle's
-    // operation, so that a copy that throws (an allocation that fails) fails the envelope instead
-    // of throwing into C++ (ruling R2); a secret's copy joins the list settle zeroes.
+    // open's the plaintext, from data and the tag joined in one copy. The inputs are copied
+    // inside settle's operation, so that a copy that throws (an allocation that fails) fails the
+    // envelope instead of throwing into C++ (ruling R2); a secret's copy joins the list settle
+    // zeroes.
     webcpp_crypto_gcm_import__deps: ['$webcppCrypto'],
     webcpp_crypto_gcm_import: (key, key_size) => {
         const wipe = [];
@@ -340,8 +346,8 @@ addToLibrary({
         const parameters = webcppCrypto.gcm(nonce, nonce_size, associated_data,
             associated_data_size);
         const sealed = new Uint8Array(data_size + 16);
-        sealed.set(webcppCrypto.copy(data, data_size));
-        sealed.set(webcppCrypto.copy(tag, 16), data_size);
+        sealed.set(webcppCrypto.memory(data, data_size));
+        sealed.set(webcppCrypto.memory(tag, 16), data_size);
         return webcppCrypto.subtle().decrypt(parameters, webcppCrypto.key(key), sealed);
     }, []),
 });

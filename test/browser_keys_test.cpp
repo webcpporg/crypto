@@ -62,6 +62,7 @@
 #include <optional>
 #include <span>
 #include <string_view>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -125,19 +126,43 @@ bool in_flight() {
     return !browser::nothing_in_flight();
 }
 
-/** Whether a completion's value is zero: none, or every byte of it 0. */
+/**
+ Whether `Value` holds a WebCrypto key and no bytes of its own (a key pair, an AEAD): what an
+ aborted operation made of it is checked through the tables once its promise settled
+ (`check_tables_empty`), not through the value.
+*/
+template <class Value>
+struct holds_only_a_key : std::false_type {};
+
+template <class Backend>
+struct holds_only_a_key<crypto::curves::ed25519::basic_keypair<Backend>> : std::true_type {};
+
+template <class Backend>
+struct holds_only_a_key<crypto::curves::x25519::basic_keypair<Backend>> : std::true_type {};
+
+template <class Backend>
+struct holds_only_a_key<crypto::curves::p256::basic_keypair<Backend>> : std::true_type {};
+
+template <class Cipher>
+struct holds_only_a_key<crypto::ciphers::gcm<Cipher>> : std::true_type {};
+
+/**
+ Whether a completion's value is zero: none, or every byte of it 0; a value that holds only a key
+ is left to the tables. A value of any other type without `bytes()` does not compile.
+*/
 template <class Value>
 bool value_zero(std::optional<Value> const& value) {
     if constexpr (std::is_same_v<Value, tag_type>) {
         return !value || all_zero({value->data(), value->size()});
-    } else if constexpr (requires { value->bytes(); }) {
+    } else if constexpr (holds_only_a_key<Value>::value) {
+        return true;
+    } else {
+        static_assert(requires { value->bytes(); }, "value_zero reads a value's bytes()");
         if (!value) {
             return true;
         }
         auto const bytes = value->bytes();
         return all_zero({bytes.data(), bytes.size()});
-    } else {
-        return true;
     }
 }
 

@@ -237,8 +237,12 @@ template <class Backend, class Policy, class Input>
     check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
     using engine = p_curve_engine<families::p256, Backend>;
     constexpr bool prehashed = is_prehashed_v<Input>;
-    if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend> &&
-                  p256_verifying_checked<engine, prehashed>()) {
+    // Two tests, so that an input check_input refused never names p256_verifying_checked, whose
+    // assertion would be a second error (review 7 m1): a && in one condition instantiates both.
+    if constexpr (!input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
+        // Never compiled into a program: check_input stopped the build.
+        return error::invalid_signature;
+    } else if constexpr (p256_verifying_checked<engine, prehashed>()) {
         if (!p256_policy_admits<Policy>(signature_bytes)) {
             return error::invalid_signature;
         }
@@ -258,8 +262,7 @@ template <class Backend, class Policy, class Input>
             return {};
         }
     } else {
-        // Never compiled into a program: check_input or an assertion of p256_verifying_checked
-        // stopped the build.
+        // Never compiled into a program: an assertion of p256_verifying_checked stopped the build.
         return error::invalid_signature;
     }
 }

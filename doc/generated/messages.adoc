@@ -421,6 +421,12 @@ The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`, on the browser's back
 
 The fix: Pass the message on the browser's backend, which hashes it with SHA-256 as WebCrypto's ECDSA does, in either form; or sign and verify the digest with a key pair of a native backend.
 
+|`+browser_verify_p256_prehashed+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no prehash mode: crypto::signing_schemes::prehashed's sign, verify, async_sign and async_verify run on a native backend; on this one pass the message.+`
+
+The fix: Verify the message on the browser's backend, which hashes it with SHA-256 as WebCrypto's ECDSA does, in either form; or verify the digest with a public key of a native backend.
+
 |`+chacha20_capability_missing+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: this backend has ChaCha20 but not crypto::capabilities::chacha20: the stream cipher is not available on it.+`

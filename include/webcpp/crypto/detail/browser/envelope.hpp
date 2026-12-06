@@ -150,10 +150,13 @@ enum class operation_kind : unsigned char {
                 case operation_kind::open: return error::invalid_input_size;
                 case operation_kind::agree_x25519:
                 case operation_kind::agree_p256: return error::invalid_public_key;
-                // A public key the runtime refuses at importKey verifies nothing, as on a native
-                // backend, which takes any 32 bytes as A and refuses the signature (one program,
-                // one answer on every target).
-                case operation_kind::verify: return error::invalid_signature;
+                // A public key the runtime refuses at importKey (DataError) verifies nothing, as
+                // on a native backend, which takes any 32 bytes as A and refuses the signature
+                // (one program, one answer on every target). InvalidAccessError is a key used for
+                // what it was not imported for: the library's defect, not a signature's verdict.
+                case operation_kind::verify:
+                    return failure == dom_error::data ? error::invalid_signature
+                                                      : error::backend_failure;
                 case operation_kind::import_key: return error::invalid_key_size;
                 case operation_kind::import_secret: return error::invalid_secret_key;
                 default: return error::backend_failure;

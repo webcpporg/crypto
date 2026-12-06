@@ -59,6 +59,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <type_traits>
 
 namespace asio = webcpp::asio;
@@ -483,6 +484,9 @@ void error_table() {
         kind operation{};
         boost::system::error_code operation_error;
         boost::system::error_code data_error;
+        // InvalidAccessError's, where it is not DataError's: verify's (a key used for what it was
+        // not imported for, the library's own defect, never a signature's verdict).
+        std::optional<boost::system::error_code> access_error{};
     };
 
     std::array const rows{
@@ -505,6 +509,7 @@ void error_table() {
             .operation = kind::verify,
             .operation_error = crypto::error::invalid_signature,
             .data_error = crypto::error::invalid_signature,
+            .access_error = crypto::error::backend_failure,
         },
         row{
             .operation = kind::agree_x25519,
@@ -535,7 +540,8 @@ void error_table() {
     for (auto const& each : rows) {
         BOOST_TEST(settled::map_error(each.operation, dom::operation) == each.operation_error);
         BOOST_TEST(settled::map_error(each.operation, dom::data) == each.data_error);
-        BOOST_TEST(settled::map_error(each.operation, dom::invalid_access) == each.data_error);
+        BOOST_TEST(settled::map_error(each.operation, dom::invalid_access) ==
+                   each.access_error.value_or(each.data_error));
         BOOST_TEST(settled::map_error(each.operation, dom::not_supported) == not_supported);
         BOOST_TEST(settled::map_error(each.operation, dom::no_subtle) == not_supported);
         BOOST_TEST(settled::map_error(each.operation, dom::other) ==

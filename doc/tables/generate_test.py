@@ -753,12 +753,22 @@ def test_a_cell_that_needs_the_default_is_never_offered_in_its_place(_: Path) ->
     data = two_backends()
     family = data['families'][0]
     family['backends'] = {'sodium': {'capabilities': list(CELL), 'targets': 'all'},
-                          'bearssl': {'capabilities': list(CELL), 'targets': 'all',
+                          'bearssl': {'capabilities': list(CELL), 'targets': ['native'],
                                       'needs_default': True}}
+    data['operations'][0]['backends']['bearssl'] = {'tests': ['ed25519']}
     assert generate.others_of(data, family, 'native', 'sodium') == [], (
         generate.others_of(data, family, 'native', 'sodium'))
+    # It is named, with what it needs (review 7 I2, m3): the default is not the only backend there.
     text = generate.needs(data, family, 'native', 'sodium')
-    assert 'and the one backend that has it there' in text, text
+    assert 'one backend that has it' not in text, text
+    assert ('which is not linked, and no other backend there replaces it. Add '
+            '/webcpp/crypto//ed25519-default') in text, text
+    assert ('The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl '
+            '(native, with sodium linked).') in text, text
+    # Where the cell is not, the default is the one backend that has the family.
+    assert 'and the one backend that has it there' in generate.needs(data, family, 'wasip2',
+                                                                     'sodium')
+    assert 'with sodium linked' in generate.have_list(data, family)
     family['backends']['bearssl']['needs_default'] = False
     assert generate.others_of(data, family, 'native', 'sodium') == ['bearssl']
     family['backends']['bearssl']['needs_default'] = 'yes'
@@ -1077,7 +1087,9 @@ def test_the_other_backend_a_refusal_names_is_chosen_as_stated(_: Path) -> None:
     # A backend that has the family only at run time is never offered in its place.
     family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': 'all', 'runtime': True}
     text = generate.needs(data, family, 'native', 'sodium')
-    assert 'and the one backend that has it there' in text, text
+    assert 'and no other backend there replaces it' in text, text
+    assert 'bearssl (native, wasip2, wasip3, emscripten, at run time)' in text, text
+    assert 'one backend that has it' not in text, text
     assert 'name another backend' not in text, text
     # A family whose default has another backend must say which name its refusal shows.
     family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': 'all'}

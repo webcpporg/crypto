@@ -14,7 +14,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so the
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/detail/browser/public_keys.hpp:* {{webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)}}
+// expected-error@webcpp/crypto/detail/browser/public_keys.hpp:* {{webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)}}
 // clang-format on
 #include <webcpp/crypto/backends/browser.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>

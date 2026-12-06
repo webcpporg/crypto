@@ -953,12 +953,26 @@ def default_on(family: Data, target: str) -> Optional[str]:
 
 
 def have_list(data: Data, family: Data) -> str:
-    """The backends that have a family, each with its targets, as a refusal names them."""
+    """The backends that have a family, each with its targets, as a refusal names them, and what
+    each needs: the algorithms decided at run time (runtime_words), the default linked beside a
+    cell that needs it (needs_words)."""
     parts: List[str] = []
     for backend, entry in family['backends'].items():
-        late = runtime_words(entry)
-        parts.append(f'{backend} ({", ".join(cell_targets(data, family, backend))}{late})')
+        targets = cell_targets(data, family, backend)
+        late = runtime_words(entry) + needs_words(family, entry, targets)
+        parts.append(f'{backend} ({", ".join(targets)}{late})')
     return ', '.join(parts)
+
+
+def needs_words(family: Data, entry: Data, targets: List[str]) -> str:
+    """What a cell that needs the family's default (`needs_default`, the browser's P-256, whose
+    points BearSSL checks) adds to its targets in a refusal: the defaults of those targets, linked
+    beside it."""
+    if not entry.get('needs_default'):
+        return ''
+    defaults = list(dict.fromkeys(backend for target in targets
+                                  if (backend := default_on(family, target))))
+    return f', with {" or ".join(defaults)} linked' if defaults else ''
 
 
 def runtime_words(entry: Data) -> str:
@@ -1225,8 +1239,10 @@ def needs(data: Data, family: Data, target: str, backend: str) -> str:
     """What a program that uses a family's default without linking it needs (design D32): the
     Jamfile line that links it, the family's alias /webcpp/crypto//<family>-default (which
     default_aliases writes), and, where another backend has the family on the target, the type
-    that names the first of them (others_of) in the family's shown name; then, as every message
-    of a backend not linked, what a build without b2 defines and links. The text holds on every
+    that names the first of them (others_of) in the family's shown name, or, where the others there
+    are no way around it (decided at run time, or needing the default), that none replaces it and
+    the list that says why; then, as every message of a backend not linked, what a build without
+    b2 defines and links. The text holds on every
     target where the default is that backend, so that one message test checks it on each."""
     facts = data['backends'][backend]
     head = (f'webcpp::crypto: {possessive(family["title"])} default backend on this target is '
@@ -1237,8 +1253,15 @@ def needs(data: Data, family: Data, target: str, backend: str) -> str:
     without = (f'(without b2: define WEBCPP_CRYPTO_HAS_{backend.upper()}=1 and '
                f'{facts["without_b2"]})')
     others = others_of(data, family, target, backend)
-    if not others:
+    present = [other for other in family['backends']
+               if other != backend and target in cell_targets(data, family, other)]
+    if not others and not present:
         return f'{head}, and the one backend that has it there. {add} {without}'
+    if not others:
+        # Another backend has the family there, and none replaces the default: each is decided at
+        # run time or needs the default linked beside it, which the list says.
+        return (f'{head}, and no other backend there replaces it. {add} The backends that have '
+                f'it: {have_list(data, family)}. {without}')
     shown = next(entry for entry in family['names'] if entry['name'] == family['shown'])
     named = shown['type'].replace('{backend}', f'backends::{others[0]}')
     return (f'{head}. {add} or name another backend in the type, as in {named}. The backends '

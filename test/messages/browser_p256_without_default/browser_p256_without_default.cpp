@@ -14,7 +14,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so the
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/detail/browser/public_keys.hpp:* {{webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)}}
+// expected-error@webcpp/crypto/detail/browser/public_keys.hpp:* {{webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)}}
 // clang-format on
 #include <webcpp/crypto/backends/browser.hpp>
 #include <webcpp/crypto/curves/p256.hpp>

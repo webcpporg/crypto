@@ -345,7 +345,7 @@ The fix: Pass the executor of the `+io_context+` run on the calling thread: WebC
 
 |`+browser_from_secret_without_default+`
 |emscripten
-|`+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+|`+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 The fix: Add `+/webcpp/crypto//ed25519-default+` to the program's Jamfile: a browser key pair imported with `+from_secret+` has its public key computed by Ed25519's native default backend, libsodium, from the seed already in WebAssembly memory. `+generate+` needs no such line.
 
@@ -363,7 +363,7 @@ The fix: Use `+backends::browser+` on Emscripten only; on another target name th
 
 |`+browser_p256_without_default+`
 |emscripten
-|`+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+|`+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
 
 The fix: Add `+/webcpp/crypto//p256-default+` to the program's Jamfile: a browser P-256 key's point is checked, decompressed and computed from an imported or generated scalar by P-256's native default backend, BearSSL, in WebAssembly memory. Every browser key of the family needs the line, a public key's `+from_bytes+` and `+generate+` included.
 
@@ -975,7 +975,7 @@ The fix: Add `+/webcpp/crypto//p256-default+`, which links `+/third_party//bears
 
 |`+p256_on_sodium+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten).+`
+|`+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked).+`
 
 The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backends::bearssl+`, and add `+/third_party//bearssl+`.
 
@@ -2020,7 +2020,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/ed25519_default_not_l
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+** `+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 `+ed25519_on_bearssl_on_emscripten+`:: A program for Emscripten that names BearSSL, which has no Ed25519, in an Ed25519 key pair's type. The fix: As `+ed25519_on_bearssl+`.
 +
@@ -2194,7 +2194,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/p256_default_not_link
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+** `+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
 
 `+p256_on_sodium_on_emscripten+`:: A program for Emscripten that names libsodium, which has no P-256, in a P-256 key pair's type. The fix: As `+p256_on_sodium+`.
 +
@@ -2208,7 +2208,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/p256_on_sodium_on_ems
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten).+`
+** `+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked).+`
 
 `+sodium_not_linked_on_emscripten+`:: A program for Emscripten that names libsodium and links none. The fix: Add `+/third_party//sodium+` to the program's sources.
 +
@@ -2236,7 +2236,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/x25519_default_not_li
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+** `+webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at link time; its text is MSVC's own, the same instruction in MSVC's words, and two files compiled with different settings stop the link with LNK2038.
 

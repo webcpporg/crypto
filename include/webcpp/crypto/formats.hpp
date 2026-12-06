@@ -655,6 +655,12 @@ enum class refusal_reason : unsigned char {
     /** `pkcs8` or `pem(pkcs8)` of a key pair whose backend keeps its keys, as `private_kept_raw`.
      */
     private_kept_pkcs8,
+    /**
+     * A private format encoded from a key pair whose backend imports secret keys and lets none
+     * leave (`exports_secret_keys_v` false, `imports_secret_keys_v` true: the browser's), whose
+     * decode is the key pair's `from_secret`.
+     */
+    private_export_kept,
 };
 
 /**
@@ -687,6 +693,17 @@ inline constexpr refusal_reason refusal_reason_v = refusal_reason::none;
  */
 template <class Format, class T>
 inline constexpr refusal_reason decode_refusal_reason_v = refusal_reason::none;
+
+/**
+ * The reason a curve gives for refusing `Format` on `T` when encoding alone, consulted by crypto's
+ * declaration before `refusal_reason_v` (a private format of a key pair whose backend imports its
+ * secret keys and lets none leave); `none` unless the curve's formats header specializes it.
+ *
+ * @tparam Format The format's type.
+ * @tparam T The value's type.
+ */
+template <class Format, class T>
+inline constexpr refusal_reason encode_refusal_reason_v = refusal_reason::none;
 
 /**
  * Whether a change has ruled that the decode bound of the value codec of `Format` and `T` may
@@ -801,7 +818,8 @@ inline constexpr bool
  * Whether `T` refuses `Format` for a reason of crypto's, in the direction `Decoding` says: what
  * crypto's declaration to codecs states as `has_reason` (design D2), in its order. The type's
  * formats header is not included; its `forms_of` for the format lacks the default form; decoding,
- * the pair's reason of decoding alone; the pair's reason of both directions; or the format is an
+ * the pair's reason of decoding alone; encoding, the pair's reason of encoding alone; the pair's
+ * reason of both directions; or the format is an
  * armor over a DER format of a key other than `formats::pem_t` of it; or the format is what
  * `formats::pem` gives for no DER format of a key (`refused_pem_t`), whose refusal is `pem`'s.
  *
@@ -813,6 +831,7 @@ template <bool Decoding, class Format, class T>
 inline constexpr bool refused_for_reason_v =
     is_refused_pem_v<Format> || !formats_declared_v<T> || !default_form_listed_v<Format, T> ||
     (Decoding && decode_refusal_reason_v<Format, T> != refusal_reason::none) ||
+    (!Decoding && encode_refusal_reason_v<Format, T> != refusal_reason::none) ||
     refusal_reason_v<Format, T> != refusal_reason::none || other_armor_v<Format>;
 
 /**
@@ -842,15 +861,23 @@ constexpr void refuse_for_reason() noexcept {
         "webcpp::crypto: this backend keeps its keys: no secret key leaves or enters it "
         "(crypto::exports_secret_keys_v or crypto::imports_secret_keys_v is false), so a key "
         "pair's formats::pkcs8 and formats::pem(formats::pkcs8) are not available on it");
+    static_assert(
+        Reason != refusal_reason::private_export_kept,
+        "webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is "
+        "false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and "
+        "every call that hands out a secret key's bytes are not available. Generate the key on a "
+        "backend that exports secret keys and import it with from_secret where you must keep its "
+        "secret");
 }
 
 /**
  * Stops the build for a pair `refused_for_reason_v` holds for, with the first of crypto's
  * sentences that applies (design D2): the formats header to include; a `forms_of` without the
- * default form; the pair's reason when decoding, then in both directions; or that a key's PEM is
- * `formats::pem(formats::spki)` or `formats::pem(formats::pkcs8)`. What crypto's declaration to
- * codecs states as `refuse`, which codecs calls in place of converting. A `refused_pem_t` adds no
- * error: `formats::pem`'s assertion has stopped the build, and codecs' operation returns an error.
+ * default form; the pair's reason when decoding, or when encoding, then in both directions; or
+ * that a key's PEM is `formats::pem(formats::spki)` or `formats::pem(formats::pkcs8)`. What
+ * crypto's declaration to codecs states as `refuse`, which codecs calls in place of converting. A
+ * `refused_pem_t` adds no error: `formats::pem`'s assertion has stopped the build, and codecs'
+ * operation returns an error.
  *
  * @tparam Decoding Whether the conversion decodes.
  * @tparam Format The format's type.
@@ -879,6 +906,8 @@ constexpr void refuse_with_sentence() noexcept {
                       "the form of a format named without one");
     } else if constexpr (Decoding && decode_refusal_reason_v<Format, T> != refusal_reason::none) {
         refuse_for_reason<decode_refusal_reason_v<Format, T>>();
+    } else if constexpr (!Decoding && encode_refusal_reason_v<Format, T> != refusal_reason::none) {
+        refuse_for_reason<encode_refusal_reason_v<Format, T>>();
     } else if constexpr (refusal_reason_v<Format, T> != refusal_reason::none) {
         refuse_for_reason<refusal_reason_v<Format, T>>();
     } else {

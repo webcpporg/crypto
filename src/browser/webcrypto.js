@@ -62,6 +62,37 @@ addToLibrary({
             }
             return key;
         },
+        // The public keys verify imported, by their bytes in hex (design R8): a key verified
+        // again needs no import. At most `public_limit`, the oldest forgotten first, so that a
+        // program that verifies many keys holds a bounded table.
+        publics: new Map(),
+        public_limit: 64,
+        // The CryptoKey of a raw public key of `algorithm`, imported once for `usages` and kept in
+        // `publics`; a promise, which rejects with WebCrypto's error for bytes it refuses.
+        public_key(algorithm, bytes, usages) {
+            const name = algorithm.name + ':' + Array.from(bytes,
+                (byte) => byte.toString(16).padStart(2, '0')).join('');
+            const kept = webcppCrypto.publics.get(name);
+            if (kept !== undefined) {
+                // Used again: the newest now.
+                webcppCrypto.publics.delete(name);
+                webcppCrypto.publics.set(name, kept);
+                return Promise.resolve(kept);
+            }
+            return webcppCrypto.subtle().importKey('raw', bytes, algorithm, true, usages)
+                .then((key) => {
+                    webcppCrypto.publics.set(name, key);
+                    if (webcppCrypto.publics.size > webcppCrypto.public_limit) {
+                        webcppCrypto.publics.delete(webcppCrypto.publics.keys().next().value);
+                    }
+                    return key;
+                });
+        },
+        // The algorithm and the usages of a private key import_pkcs8 imports, by C++'s number:
+        // 1 Ed25519.
+        private_kinds: {
+            1: { algorithm: { name: 'Ed25519' }, usages: ['sign'] },
+        },
         // AES-GCM's parameters: the nonce, the associated data, and the 16-byte tag crypto uses.
         gcm(nonce, nonce_size, associated_data, associated_data_size) {
             return {
@@ -350,4 +381,46 @@ addToLibrary({
         sealed.set(webcppCrypto.memory(tag, 16), data_size);
         return webcppCrypto.subtle().decrypt(parameters, webcppCrypto.key(key), sealed);
     }, []),
+
+    // A private key from its PKCS#8 (design D6), of the kind private_kinds names, imported
+    // non-extractable; the DER's copy, which holds the secret, is zeroed when the import settles.
+    webcpp_crypto_import_pkcs8__deps: ['$webcppCrypto'],
+    webcpp_crypto_import_pkcs8: (kind, der, der_size) => {
+        const wipe = [];
+        return webcppCrypto.settle(() => {
+            const chosen = webcppCrypto.private_kinds[kind];
+            const der_bytes = webcppCrypto.copy(der, der_size);
+            wipe.push(der_bytes);
+            if (chosen === undefined) {
+                throw new TypeError('no private key of this kind');
+            }
+            return webcppCrypto.subtle().importKey('pkcs8', der_bytes, chosen.algorithm, false,
+                chosen.usages);
+        }, wipe);
+    },
+
+    // Ed25519 (design D2): a key pair WebCrypto draws, its private key non-extractable, with its
+    // public key's raw bytes read once (the envelope holds both); a signature of the message; a
+    // verification of a raw public key, imported once and cached (R8), whose envelope holds one
+    // byte, 1 for a signature that verifies.
+    webcpp_crypto_ed25519_generate__deps: ['$webcppCrypto'],
+    webcpp_crypto_ed25519_generate: () => webcppCrypto.settle(() => webcppCrypto.subtle()
+        .generateKey({ name: 'Ed25519' }, false, ['sign', 'verify'])
+        .then((pair) => webcppCrypto.subtle().exportKey('raw', pair.publicKey)
+            .then((public_bytes) => ({ key: pair.privateKey, bytes: public_bytes }))), []),
+    webcpp_crypto_ed25519_sign__deps: ['$webcppCrypto'],
+    webcpp_crypto_ed25519_sign: (key, message, message_size) => webcppCrypto.settle(() =>
+        webcppCrypto.subtle().sign({ name: 'Ed25519' }, webcppCrypto.key(key),
+            webcppCrypto.copy(message, message_size)), []),
+    webcpp_crypto_ed25519_verify__deps: ['$webcppCrypto'],
+    webcpp_crypto_ed25519_verify: (public_key, message, message_size, signature) =>
+        webcppCrypto.settle(() => {
+            const algorithm = { name: 'Ed25519' };
+            const public_bytes = webcppCrypto.copy(public_key, 32);
+            const message_bytes = webcppCrypto.copy(message, message_size);
+            const signature_bytes = webcppCrypto.copy(signature, 64);
+            return webcppCrypto.public_key(algorithm, public_bytes, ['verify'])
+                .then((key) => webcppCrypto.subtle().verify(algorithm, key, signature_bytes,
+                    message_bytes));
+        }, []),
 });

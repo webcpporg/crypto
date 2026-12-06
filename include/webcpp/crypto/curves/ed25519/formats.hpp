@@ -18,10 +18,11 @@
  bound of 48, which codecs' verbs and the members refuse with `codecs::error::input_too_long` before
  the value codec reads it.
 
- The key pair's private formats exist on a backend whose secret is in the program; on a backend
- whose key pairs live in WebCrypto (`detail::asynchronous_backend_v`), codecs' verbs refuse
- them, naming WebCrypto's `exportKey` (design D7). A public key, which names no backend, is
- encoded and decoded with none: RFC 8410's layouts are constants around the key
+ The key pair's private formats exist on a backend whose secret is in the program. On a backend
+ that imports secret keys and lets none leave, the browser's, they decode, `from_secret` under the
+ format's name, and codecs' verbs refuse to encode them with the text of the backend's trait,
+ `exports_secret_keys_v` (design D10, D16 of browser-backend). A public key, which names no
+ backend, is encoded and decoded with none: RFC 8410's layouts are constants around the key
  (`detail/rfc8410.hpp`), and a key pair's need of its backend only its key capabilities.
 
  @see "Key formats: raw, SPKI, PKCS#8, DER and PEM", in the guide.
@@ -50,26 +51,6 @@
 #include <span>
 
 namespace webcpp::crypto::detail {
-
-/**
- * RFC 8410's SPKI before an Ed25519 public key: SEQUENCE, AlgorithmIdentifier 1.3.101.112,
- * BIT STRING.
- */
-inline constexpr std::array<std::uint8_t, 12> ed25519_spki_prefix{
-    0x30, 0x2a,                                // SEQUENCE, 42 bytes
-    0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70,  // AlgorithmIdentifier, OID 1.3.101.112
-    0x03, 0x21, 0x00,                          // BIT STRING, 33 bytes, no unused bits
-};
-/**
- * RFC 8410's PKCS#8 (version 1) before an Ed25519 seed: OneAsymmetricKey, OCTET STRING of an
- * OCTET STRING.
- */
-inline constexpr std::array<std::uint8_t, 16> ed25519_pkcs8_prefix{
-    0x30, 0x2e,                                // SEQUENCE, 46 bytes
-    0x02, 0x01, 0x00,                          // INTEGER 0, version 1
-    0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70,  // AlgorithmIdentifier, OID 1.3.101.112
-    0x04, 0x22, 0x04, 0x20,                    // OCTET STRING, 34 bytes: an OCTET STRING, 32
-};
 
 /** Reads a key pair's state for its PKCS#8, as `basic_keypair` lets it. */
 template <class Backend>
@@ -119,39 +100,60 @@ inline constexpr std::size_t ed25519_pkcs8_size = ed25519_pkcs8_prefix.size() + 
 inline constexpr std::size_t ed25519_seed_size = 32;
 
 /**
- * Whether a key pair of `Backend` lets its secret key leave and enter its backend, as its private
- * formats do: the backend's secret-key traits, for an engine its header specialises (design D3's
+ * Whether a secret key enters `Backend`'s Ed25519 key pairs, as a private format's decode does:
+ * the backend's `imports_secret_keys_v`, for an engine its header specialises (design D3's
  * amendment).
  *
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool ed25519_secret_passes_v =
-    secret_keys_leave_v<ed25519_engine<families::ed25519, Backend>, Backend> &&
+inline constexpr bool ed25519_secret_enters_v =
     secret_keys_enter_v<ed25519_engine<families::ed25519, Backend>, Backend>;
 
 /**
- * Whether a key pair of `Backend` has Ed25519's private formats: its secret is in the program, on
- * every backend but one that keeps its keys (design D3's amendment) or whose key pairs live in
- * WebCrypto (design D7).
+ * Whether a secret key leaves `Backend`'s Ed25519 key pairs, as a private format's encode does:
+ * the backend's `exports_secret_keys_v`, for an engine its header specialises.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool ed25519_secret_leaves_v =
+    secret_keys_leave_v<ed25519_engine<families::ed25519, Backend>, Backend>;
+
+/**
+ * Whether a key pair of `Backend` has Ed25519's private formats, decoded at least: a secret key
+ * enters its backend, and its synchronous forms run there (the browser's wait by suspension,
+ * design D4 of browser-backend). Whether they encode too is `ed25519_secret_leaves_v`: on a
+ * backend that imports its keys and lets none leave, the browser's, the decode is `from_secret`
+ * under the format's name and the encode is refused (design D10, D16 of browser-backend).
  *
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
 inline constexpr bool ed25519_private_formats_v =
-    ed25519_secret_passes_v<Backend> && !asynchronous_backend_v<Backend>;
+    ed25519_secret_enters_v<Backend> && waits_synchronously_v<Backend>;
 
 /**
  * Why a key pair of `Backend` has no private format: its backend keeps its keys, which is said
- * first, for `raw` apart from `pkcs8` and `pem(pkcs8)`, or its secret lives in WebCrypto.
+ * first, for `raw` apart from `pkcs8` and `pem(pkcs8)`, or its synchronous forms do not run there.
  *
  * @tparam Backend The key pair's backend, one without Ed25519's private formats.
  * @tparam Raw Whether the format is `raw`.
  */
 template <class Backend, bool Raw>
 inline constexpr refusal_reason ed25519_private_refusal_v =
-    ed25519_secret_passes_v<Backend> ? refusal_reason::private_on_asynchronous
+    ed25519_secret_enters_v<Backend> ? refusal_reason::private_on_asynchronous
                                      : private_kept_reason_v<Raw>;
+
+/**
+ * Whether a key pair of `Backend` decodes its private formats and refuses to encode them: its
+ * backend imports secret keys and lets none leave (design D16 of browser-backend).
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool ed25519_private_decode_only_v =
+    ed25519_private_formats_v<Backend> && !ed25519_secret_leaves_v<Backend>;
 
 /** An Ed25519 public key has `raw`, `spki` and `pem(spki)`. */
 template <>
@@ -220,6 +222,40 @@ template <class Backend>
 inline constexpr refusal_reason
     refusal_reason_v<formats::pem_t<formats::pkcs8_t>, curves::ed25519::basic_keypair<Backend>> =
         ed25519_private_refusal_v<Backend, false>;
+
+/**
+ * A key pair whose backend imports its secret keys and lets none leave encodes no `raw`,
+ * `pkcs8` or `pem(pkcs8)`, which it decodes (design D10, D16 of browser-backend).
+ *
+ * @tparam Backend The key pair's backend, the browser's.
+ */
+template <class Backend>
+    requires(ed25519_private_decode_only_v<Backend>)
+inline constexpr refusal_reason
+    encode_refusal_reason_v<formats::raw_t<>, curves::ed25519::basic_keypair<Backend>> =
+        refusal_reason::private_export_kept;
+
+/**
+ * As `raw`'s, for `pkcs8`.
+ *
+ * @tparam Backend The key pair's backend, the browser's.
+ */
+template <class Backend>
+    requires(ed25519_private_decode_only_v<Backend>)
+inline constexpr refusal_reason
+    encode_refusal_reason_v<formats::pkcs8_t, curves::ed25519::basic_keypair<Backend>> =
+        refusal_reason::private_export_kept;
+
+/**
+ * As `raw`'s, for `pem(pkcs8)`.
+ *
+ * @tparam Backend The key pair's backend, the browser's.
+ */
+template <class Backend>
+    requires(ed25519_private_decode_only_v<Backend>)
+inline constexpr refusal_reason encode_refusal_reason_v<formats::pem_t<formats::pkcs8_t>,
+                                                        curves::ed25519::basic_keypair<Backend>> =
+    refusal_reason::private_export_kept;
 
 }  // namespace webcpp::crypto::detail
 
@@ -351,7 +387,7 @@ struct value_codec<crypto::formats::spki_t<>, crypto::curves::ed25519::public_ke
  * from is `invalid_state`, with nothing written, and the decode's errors are `from_secret`'s
  * (`invalid_key_size` for another size than 32 bytes).
  *
- * @tparam Backend The key pair's backend, one whose secret is in the program.
+ * @tparam Backend The key pair's backend, one whose private formats decode.
  */
 template <class Backend>
     requires(crypto::detail::ed25519_private_formats_v<Backend>)
@@ -423,7 +459,7 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::ed25519::basic_keyp
  * v2"), and wipes the seed it read. codecs' verbs refuse a version 2, 83 bytes, with
  * `codecs::error::input_too_long` first, past `max_decode_input_size`, before this decode runs.
  *
- * @tparam Backend The key pair's backend, one whose secret is in the program.
+ * @tparam Backend The key pair's backend, one whose private formats decode.
  */
 template <class Backend>
     requires(crypto::detail::ed25519_private_formats_v<Backend>)

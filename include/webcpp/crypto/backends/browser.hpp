@@ -30,14 +30,20 @@
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/config.hpp>
+#include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/backend/ed25519.hpp>
 #include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/browser/envelope.hpp>
+#include <webcpp/crypto/detail/browser/public_keys.hpp>
 #include <webcpp/crypto/detail/browser/suspension.hpp>
+#include <webcpp/crypto/detail/ed25519_canonical.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/rfc8410.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/erase_secret.hpp>
+#include <webcpp/secure/secret.hpp>
 
 #include <boost/hash2/digest.hpp>
 #include <boost/system/result.hpp>
@@ -65,6 +71,16 @@ int webcpp_crypto_gcm_open(int key_handle, std::uint8_t const* nonce, int nonce_
                            std::uint8_t const* associated_data, int associated_data_size,
                            std::uint8_t const* data, int data_size,
                            std::uint8_t const* tag) noexcept;
+/** Starts the import of a private key's PKCS#8 of the kind `kind` names (1: Ed25519). */
+int webcpp_crypto_import_pkcs8(int kind, std::uint8_t const* der, int der_size) noexcept;
+/** Starts Ed25519's generation; its envelope holds the private key and the public key's bytes. */
+int webcpp_crypto_ed25519_generate() noexcept;
+/** Starts Ed25519's signature of a message; its envelope holds the 64 bytes. */
+int webcpp_crypto_ed25519_sign(int key_handle, std::uint8_t const* message,
+                               int message_size) noexcept;
+/** Starts Ed25519's verification; its envelope holds one byte, 1 for a signature that verifies. */
+int webcpp_crypto_ed25519_verify(std::uint8_t const* public_key, std::uint8_t const* message,
+                                 int message_size, std::uint8_t const* signature) noexcept;
 }
 
 namespace webcpp::crypto::backends {
@@ -438,9 +454,337 @@ template <std::size_t KeySize>
 inline constexpr bool specialized_engine_v<gcm_engine<backends::browser, KeySize>> = true;
 
 /**
+ What an Ed25519 key pair stores on the browser (design D6): its private key, a non-extractable
+ `CryptoKey` of webcrypto.js's table, and its public key's bytes, which `public_key()` and every
+ public format read with no WebCrypto call.
+*/
+template <>
+struct ed25519_state<families::ed25519, backends::browser> {
+    /** The private key's handle and the thread that made it. */
+    browser_key_state key;
+    /** The public key, RFC 8032's A. */
+    std::array<std::uint8_t, 32> public_bytes{};
+};
+
+/**
+ Ed25519 on WebCrypto (design D2, D6, D7): `generateKey` with the public key read once by
+ `exportKey("raw")`; `from_secret` imports the seed's PKCS#8, written into secure memory, with the
+ public key computed by libsodium (owner decision 8); `sign`; and `verify` after the policy
+ `canonical`'s checks in C++ (`detail::ed25519_canonical`), a failure `invalid_signature` without
+ a WebCrypto call, then WebCrypto's verification of the public key, imported once and cached by
+ its bytes (R8). Each operation is `start_*` and `finish_*`, as AES-GCM's; the synchronous
+ functions wait by suspension, `async_engine<backends::browser>` through `async_settle`.
+*/
+template <>
+struct ed25519_engine<families::ed25519, backends::browser> {
+    /** The state it works on. */
+    using state = ed25519_state<families::ed25519, backends::browser>;
+    /** webcrypto.js's number for an Ed25519 private key (`private_kinds`). */
+    static constexpr int pkcs8_kind = 1;
+    /** The size of the PKCS#8 an import writes, RFC 8410's version 1. */
+    static constexpr std::size_t pkcs8_size = ed25519_pkcs8_prefix.size() + rfc8410::key_size;
+
+    /**
+     The public key of a seed, which an import keeps.
+
+     @tparam Default The family's native default backend (design D6): a parameter, so that its
+     refusal speaks only where a key pair is imported.
+     @param seed_bytes The seed. @return The public key; libsodium's errors.
+    */
+    template <class Default = backends::sodium>
+    [[nodiscard]] static boost::system::result<std::array<std::uint8_t, 32>> public_of_seed(
+        std::span<std::uint8_t const, 32> seed_bytes) noexcept {
+        return browser::ed25519_public_from_seed<Default>(seed_bytes);
+    }
+
+    /**
+     Starts the import of a seed: its PKCS#8, written into secure memory, wiped when the call
+     returns (webcrypto.js has copied it, and zeroes its copy when the import settles).
+
+     @param seed_bytes The seed. @return The promise's handle.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_import(
+        std::span<std::uint8_t const, 32> seed_bytes) noexcept {
+        secure::secret<pkcs8_size> der_secret;
+        rfc8410::encode(ed25519_pkcs8_prefix, seed_bytes, der_secret.writable());
+        auto const der_bytes = der_secret.bytes();
+        return static_cast<std::uint32_t>(webcpp_crypto_import_pkcs8(
+            pkcs8_kind, der_bytes.data(), static_cast<int>(der_bytes.size())));
+    }
+
+    /**
+     The imported key and its public key, kept in `engine_state`.
+
+     @param settled The import's envelope. @param engine_state An empty state, keyed after.
+     @param public_bytes The public key `public_of_seed` gave.
+     @return Nothing; `errc::not_supported`, `invalid_secret_key`, `backend_failure`.
+    */
+    [[nodiscard]] static boost::system::result<void> finish_import(
+        browser::envelope const& settled, state& engine_state,
+        std::array<std::uint8_t, 32> const& public_bytes) noexcept {
+        if (!settled.ok()) {
+            return browser::map_error(browser::operation_kind::import_secret, settled.error_name());
+        }
+        std::uint32_t const key_handle = settled.key_handle();
+        if (key_handle == 0) {
+            return error::backend_failure;
+        }
+        engine_state.key = browser::adopt_key(key_handle);
+        engine_state.public_bytes = public_bytes;
+        return {};
+    }
+
+    /**
+     Imports a seed, waiting by suspension (`ed25519_import`).
+
+     @tparam Default The family's native default backend, which computes the public key.
+     @param engine_state An empty state. @param seed_bytes The seed.
+     @return Nothing; `cannot_suspend`, libsodium's errors, or `finish_import`'s.
+    */
+    template <class Default = backends::sodium>
+    [[nodiscard]] static boost::system::result<void> import_secret(
+        state& engine_state, std::span<std::uint8_t const, 32> seed_bytes) noexcept {
+        auto const allowed = browser::require_suspension();
+        if (!allowed) {
+            return allowed.error();
+        }
+        auto const public_bytes = public_of_seed<Default>(seed_bytes);
+        if (!public_bytes) {
+            return public_bytes.error();
+        }
+        auto const started = start_import(seed_bytes);
+        if (!started) {
+            return started.error();
+        }
+        browser::envelope const settled(browser::wait(started.unsafe_value()));
+        return finish_import(settled, engine_state, public_bytes.unsafe_value());
+    }
+
+    /**
+     Starts a generation, WebCrypto's own key.
+
+     @return The promise's handle.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_generate() noexcept {
+        return static_cast<std::uint32_t>(webcpp_crypto_ed25519_generate());
+    }
+
+    /**
+     The generated key and its public key, kept in `engine_state`.
+
+     @param settled The generation's envelope. @param engine_state An empty state, keyed after.
+     @return Nothing; `errc::not_supported`, `backend_failure`.
+    */
+    [[nodiscard]] static boost::system::result<void> finish_generate(
+        browser::envelope const& settled, state& engine_state) noexcept {
+        if (!settled.ok()) {
+            return browser::map_error(browser::operation_kind::generate, settled.error_name());
+        }
+        std::array<std::uint8_t, 32> public_bytes{};
+        // The bytes before the key: a failure leaves the key in the envelope, which deletes it.
+        if (settled.size() != public_bytes.size() ||
+            settled.copy_bytes(public_bytes) != public_bytes.size()) {
+            return error::backend_failure;
+        }
+        std::uint32_t const key_handle = settled.key_handle();
+        if (key_handle == 0) {
+            return error::backend_failure;
+        }
+        engine_state.key = browser::adopt_key(key_handle);
+        engine_state.public_bytes = public_bytes;
+        return {};
+    }
+
+    /**
+     Generates a key pair, waiting by suspension (`ed25519_generate`).
+
+     @param engine_state An empty state.
+     @return Nothing; `cannot_suspend`, or `finish_generate`'s errors.
+    */
+    [[nodiscard]] static boost::system::result<void> generate(state& engine_state) noexcept {
+        auto const allowed = browser::require_suspension();
+        if (!allowed) {
+            return allowed.error();
+        }
+        auto const started = start_generate();
+        if (!started) {
+            return started.error();
+        }
+        browser::envelope const settled(browser::wait(started.unsafe_value()));
+        return finish_generate(settled, engine_state);
+    }
+
+    /**
+     The public key (`ed25519_public`), kept in C++: no WebCrypto call.
+
+     @param engine_state A keyed state. @param output_bytes 32 bytes. @return Nothing.
+    */
+    [[nodiscard]] static boost::system::result<void> public_key(
+        state const& engine_state, std::span<std::uint8_t, 32> output_bytes) noexcept {
+        std::ranges::copy(engine_state.public_bytes, output_bytes.begin());
+        return {};
+    }
+
+    /**
+     Starts a signature of the whole message, its bytes copied at the call.
+
+     @param engine_state A keyed state. @param message_bytes The message.
+     @return The promise's handle; `invalid_state`, `key_on_another_thread`, `message_too_long`.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_sign(
+        state const& engine_state, std::span<std::uint8_t const> message_bytes) noexcept {
+        auto const usable = browser::require_key(engine_state.key);
+        if (!usable) {
+            return usable.error();
+        }
+        if (!browser::fits_int(message_bytes.size())) {
+            return error::message_too_long;
+        }
+        return static_cast<std::uint32_t>(webcpp_crypto_ed25519_sign(
+            static_cast<int>(engine_state.key.handle), message_bytes.data(),
+            static_cast<int>(message_bytes.size())));
+    }
+
+    /**
+     The signature into `signature_output`.
+
+     @param settled The signature's envelope. @param signature_output 64 bytes.
+     @return Nothing; the mapped error, `backend_failure`.
+    */
+    [[nodiscard]] static boost::system::result<void> finish_sign(
+        browser::envelope const& settled, std::span<std::uint8_t, 64> signature_output) noexcept {
+        if (!settled.ok()) {
+            return browser::map_error(browser::operation_kind::sign, settled.error_name());
+        }
+        if (settled.size() != signature_output.size() ||
+            settled.copy_bytes(signature_output) != signature_output.size()) {
+            return error::backend_failure;
+        }
+        return {};
+    }
+
+    /**
+     Signs the whole message, waiting by suspension (`ed25519_signing`).
+
+     @param engine_state A keyed state. @param message_bytes The message.
+     @param signature_output 64 bytes. @return Nothing, or the error.
+    */
+    [[nodiscard]] static boost::system::result<void> sign(
+        state const& engine_state, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t, 64> signature_output) noexcept {
+        auto const allowed = browser::require_suspension();
+        if (!allowed) {
+            return allowed.error();
+        }
+        auto const started = start_sign(engine_state, message_bytes);
+        if (!started) {
+            return started.error();
+        }
+        browser::envelope const settled(browser::wait(started.unsafe_value()));
+        return finish_sign(settled, signature_output);
+    }
+
+    /**
+     Starts a verification under the policy `canonical`: its checks first, in C++, a failure
+     `invalid_signature` without a WebCrypto call (design D7); the bytes copied at the call.
+
+     @param public_key A. @param message_bytes The message. @param signature_bytes R then S.
+     @return The promise's handle; `invalid_signature`, `message_too_long`.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_verify(
+        std::span<std::uint8_t const, 32> public_key, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t const, 64> signature_bytes) noexcept {
+        if (!ed25519_canonical(signature_bytes, public_key)) {
+            return error::invalid_signature;
+        }
+        if (!browser::fits_int(message_bytes.size())) {
+            return error::message_too_long;
+        }
+        return static_cast<std::uint32_t>(webcpp_crypto_ed25519_verify(
+            public_key.data(), message_bytes.data(), static_cast<int>(message_bytes.size()),
+            signature_bytes.data()));
+    }
+
+    /**
+     WebCrypto's verdict.
+
+     @param settled The verification's envelope.
+     @return Nothing for a signature that verifies; `invalid_signature`, the mapped error.
+    */
+    [[nodiscard]] static boost::system::result<void> finish_verify(
+        browser::envelope const& settled) noexcept {
+        if (!settled.ok()) {
+            return browser::map_error(browser::operation_kind::verify, settled.error_name());
+        }
+        std::array<std::uint8_t, 1> verdict{};
+        if (settled.size() != verdict.size() || settled.copy_bytes(verdict) != verdict.size()) {
+            return error::backend_failure;
+        }
+        if (verdict[0] != 1) {
+            return error::invalid_signature;
+        }
+        return {};
+    }
+
+    /**
+     Verifies a signature, waiting by suspension (`ed25519_verifying`).
+
+     @param public_key A. @param message_bytes The message. @param signature_bytes R then S.
+     @return Nothing; `cannot_suspend`, `invalid_signature`, or the mapped error.
+    */
+    [[nodiscard]] static boost::system::result<void> verify(
+        std::span<std::uint8_t const, 32> public_key, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t const, 64> signature_bytes) noexcept {
+        auto const allowed = browser::require_suspension();
+        if (!allowed) {
+            return allowed.error();
+        }
+        auto const started = start_verify(public_key, message_bytes, signature_bytes);
+        if (!started) {
+            return started.error();
+        }
+        browser::envelope const settled(browser::wait(started.unsafe_value()));
+        return finish_verify(settled);
+    }
+
+    /**
+     Moves the key and its public key into an empty state; the source is empty.
+
+     @param target_state An empty state. @param source_state A keyed state, emptied.
+    */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.key = std::exchange(source_state.key, browser_key_state{});
+        target_state.public_bytes = std::exchange(source_state.public_bytes, {});
+    }
+
+    /**
+     Deletes the key from the table; the state is empty.
+
+     @param engine_state Any state.
+    */
+    static void reset(state& engine_state) noexcept {
+        browser::reset_key(engine_state.key);
+        engine_state.public_bytes = {};
+    }
+};
+
+/** The browser's Ed25519 engine by the name design D3 gives it. */
+using browser_ed25519_engine = ed25519_engine<families::ed25519, backends::browser>;
+
+static_assert(backend::ed25519_import<browser_ed25519_engine>);
+static_assert(backend::ed25519_generate<browser_ed25519_engine>);
+static_assert(backend::ed25519_public<browser_ed25519_engine>);
+static_assert(backend::ed25519_signing<browser_ed25519_engine>);
+static_assert(backend::ed25519_verifying<browser_ed25519_engine>);
+static_assert(!backend::ed25519_export<browser_ed25519_engine>);
+// The specialisation marker (design D5, R7): a capability of the table.
+template <>
+inline constexpr bool specialized_engine_v<browser_ed25519_engine> = true;
+
+/**
  The operations of the browser backend that complete by themselves (`async.hpp`'s shapes), each
  `browser::async_settle` over its engine's `start_*` and `finish_*` (design D3, D9): AES-GCM's
- here; Ed25519, X25519 and P-256 add theirs.
+ and Ed25519's here; X25519 and P-256 add theirs.
 */
 template <>
 struct async_engine<backends::browser> {
@@ -550,6 +894,137 @@ struct async_engine<backends::browser> {
                 return opened;
             },
             [data_bytes]() noexcept { secure::erase_secret(data_bytes); },
+            std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
+     Ed25519's key pair of a seed, imported: the seed's size and its public key, computed by the
+     family's native default backend (design D6, owner decision 8), at the call, under the public
+     function's guard; the PKCS#8's import at the initiation.
+
+     @tparam Keypair `curves::ed25519::basic_keypair<backends::browser>`.
+     @param completion_executor An io_context's executor. @param secret_bytes The seed, read at
+     the call and the initiation. @param completion_token The completion token,
+     `void(error_code, Keypair)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Keypair, class Executor, class CompletionToken>
+        requires is_ed25519_keypair_v<Keypair>
+    static auto from_secret(Executor const& completion_executor,
+                            std::span<std::uint8_t const> secret_bytes,
+                            CompletionToken&& completion_token) {
+        using engine = browser_ed25519_engine;
+        boost::system::result<std::array<std::uint8_t, 32>> public_bytes = error::invalid_key_size;
+        if (secret_bytes.size() == Keypair::seed_size) {
+            public_bytes = engine::public_of_seed(secret_bytes.template first<32>());
+        }
+        return browser::async_settle<Keypair>(
+            completion_executor,
+            [secret_bytes, public_bytes]() noexcept -> boost::system::result<std::uint32_t> {
+                if (!public_bytes) {
+                    return public_bytes.error();
+                }
+                return engine::start_import(secret_bytes.template first<32>());
+            },
+            [public_bytes](browser::envelope const& settled, Keypair& made) noexcept {
+                if (!public_bytes) {
+                    // Never reached: start refused, and no envelope settled.
+                    return boost::system::result<void>(public_bytes.error());
+                }
+                auto const imported = engine::finish_import(
+                    settled, async_access::engine_state(made), public_bytes.unsafe_value());
+                if (imported) {
+                    async_access::mark_keyed(made);
+                }
+                return imported;
+            },
+            std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
+     Ed25519's key pair WebCrypto draws, `generateKey`, its public key read once.
+
+     @tparam Keypair `curves::ed25519::basic_keypair<backends::browser>`.
+     @param completion_executor An io_context's executor. @param completion_token The completion
+     token, `void(error_code, Keypair)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Keypair, class Executor, class CompletionToken>
+        requires is_ed25519_keypair_v<Keypair>
+    static auto generate(Executor const& completion_executor, CompletionToken&& completion_token) {
+        using engine = browser_ed25519_engine;
+        return browser::async_settle<Keypair>(
+            completion_executor, []() noexcept { return engine::start_generate(); },
+            [](browser::envelope const& settled, Keypair& made) noexcept {
+                auto const generated =
+                    engine::finish_generate(settled, async_access::engine_state(made));
+                if (generated) {
+                    async_access::mark_keyed(made);
+                }
+                return generated;
+            },
+            std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
+     Ed25519's signature of the whole message: the key and its thread at the initiation.
+
+     @param completion_executor An io_context's executor. @param key_pair The key pair, the
+     caller's until the completion. @param message_bytes The message, read at the initiation.
+     @param completion_token The completion token, `void(error_code, signature)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Executor, class CompletionToken>
+    static auto sign(Executor const& completion_executor,
+                     curves::ed25519::basic_keypair<backends::browser> const& key_pair,
+                     signing_schemes::eddsa_t /*signing_scheme*/,
+                     std::span<std::uint8_t const> message_bytes,
+                     CompletionToken&& completion_token) {
+        using engine = browser_ed25519_engine;
+        using signature_type = curves::ed25519::signature;
+        return browser::async_settle<signature_type>(
+            completion_executor,
+            [&key_pair, message_bytes]() noexcept {
+                return engine::start_sign(async_access::engine_state(key_pair), message_bytes);
+            },
+            [](browser::envelope const& settled, signature_type& signature_output) noexcept {
+                std::array<std::uint8_t, 64> signature_bytes{};
+                auto const signed_bytes = engine::finish_sign(settled, signature_bytes);
+                if (signed_bytes) {
+                    signature_output = signature_access::of<signature_type>(signature_bytes);
+                }
+                return signed_bytes;
+            },
+            std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
+     Ed25519's verification under the policy `canonical`: its checks at the initiation, a failure
+     `invalid_signature` without a WebCrypto call (design D7), then WebCrypto's.
+
+     @param completion_executor An io_context's executor. @param signature_value The signature,
+     copied. @param message_bytes The message, read at the initiation. @param public_key The
+     public key, copied. @param completion_token The completion token, `void(error_code)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Executor, class CompletionToken>
+    static auto verify(Executor const& completion_executor,
+                       signing_schemes::eddsa_t /*signing_scheme*/,
+                       verification_policies::canonical_t /*verification_policy*/,
+                       curves::ed25519::signature const& signature_value,
+                       std::span<std::uint8_t const> message_bytes,
+                       curves::ed25519::public_key const& public_key,
+                       CompletionToken&& completion_token) {
+        using engine = browser_ed25519_engine;
+        return browser::async_settle<void>(
+            completion_executor,
+            [signature_value, message_bytes, public_key]() noexcept {
+                auto const key_bytes = public_key.bytes();
+                return engine::start_verify(key_bytes, message_bytes, signature_value.bytes());
+            },
+            [](browser::envelope const& settled) noexcept {
+                return engine::finish_verify(settled);
+            },
             std::forward<CompletionToken>(completion_token));
     }
 };

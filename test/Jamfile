@@ -40,6 +40,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/detail/backend/asynchronous.hpp crypto/detail/backend/concepts.hpp
   crypto/detail/backend/secp256k1.hpp
   crypto/detail/windows.hpp crypto/detail/families.hpp crypto/detail/rfc8410.hpp
+  crypto/detail/ed25519_canonical.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
   crypto/ciphers/chacha20_poly1305.hpp
@@ -97,14 +98,15 @@ webcpp.headers-alone crypto : ../include
   : crypto/ciphers/aes_block.hpp crypto/backends/ctaes.hpp
   : <library>/third_party//ctaes ;
 # The backend libsodium's header alone, and Ed25519's, X25519's, their key
-# formats', crypto_kx's, the boxes' and the sealed boxes' with it, with
-# libsodium linked, on every target (PEM's compiles alone without it, in the
-# first list).
+# formats', crypto_kx's, the boxes', the sealed boxes' and the browser's public
+# keys' (target-independent, computed by libsodium) with it, with libsodium
+# linked, on every target (PEM's compiles alone without it, in the first list).
 webcpp.headers-alone crypto : ../include
   : crypto/backends/sodium.hpp crypto/curves/ed25519.hpp crypto/curves/x25519.hpp
     crypto/curves/ed25519/formats.hpp crypto/curves/x25519/formats.hpp
     crypto/key_exchange/kx.hpp crypto/public_key_encryption/box.hpp
     crypto/public_key_encryption/sealed_box.hpp
+    crypto/detail/browser/public_keys.hpp
   : <library>/third_party//sodium ;
 # libsecp256k1's headers compile alone only with its library, which defines
 # WEBCPP_CRYPTO_HAS_SECP256K1 (without it, each stops with its message).
@@ -779,6 +781,12 @@ crypto-run ed25519ph_sodium : ed25519ph_sodium_test.cpp
 # moved over, ended and destroyed: optimised, every call inlined, as secret's.
 crypto-run ed25519_wipe_sodium : ed25519_wipe_sodium_test.cpp
   : <library>/third_party//sodium $(OPTIMISED) <inlining>full ;
+# detail::ed25519_canonical, the checks before the browser's Ed25519 verify
+# (design D7), on every target: its boundaries, speccheck's twelve cases and
+# Wycheproof's EdDSA file beside libsodium's strict verification.
+crypto-run ed25519_canonical : ed25519_canonical_test.cpp
+  : <library>/third_party//sodium <library>/third_party//ed25519-speccheck
+    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
 # The twelve Ed25519 edge cases of "Taming the many EdDSAs" (design D31):
 # each backend's raw verdict and strict's against meta/ed25519_cases.json, read
 # at run time from the directory WEBCPP_TEST_CRYPTO_META gives, quoted as
@@ -1360,3 +1368,12 @@ browser-run browser_backend_threads : browser_backend_test.cpp
 browser-run browser_gcm : browser_gcm_test.cpp
   : <library>/webcpp/crypto//browser <library>/third_party//bearssl
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+
+# Ed25519 on the browser (design D2, D6, D7, D10; tasks.md 2.2): RFC 8032 in the
+# four forms, libsodium's signatures and verdicts beside the browser's (the
+# speccheck cases), the formats, a runtime without Ed25519, the keys' locks,
+# the public keys' cache and the errors. ed25519-default computes an imported
+# key pair's public key (owner decision 8).
+browser-run browser_ed25519 : browser_ed25519_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/third_party//ed25519-speccheck <library>/webcpp//boost_json ;

@@ -67,6 +67,7 @@
 #include <webcpp/test/exit_status.hpp>
 
 #include "support/browser.hpp"
+#include "support/browser_completion.hpp"
 #include "support/gcm_spec_vectors.hpp"
 #include "support/hex.hpp"
 #include "support/wycheproof_gcm.hpp"
@@ -91,6 +92,11 @@ namespace asio = webcpp::asio;
 namespace crypto = webcpp::crypto;
 namespace aead = crypto::secret_key_encryption::aead;
 namespace browser = webcpp::test::crypto_browser;
+using browser::check_tables_empty;
+using browser::complete;
+using browser::complete_plain;
+using browser::completion;
+using browser::plain_completion;
 using crypto::backends::bearssl;
 using webcpp::test::from_hex;
 
@@ -129,71 +135,6 @@ bool same_bytes(std::span<std::uint8_t const> left, std::span<std::uint8_t const
 /** A tag's bytes. */
 std::span<std::uint8_t const> bytes_of(tag_type const& tag) {
     return {tag.data(), tag.size()};
-}
-
-/** The tables empty: no key, no pending promise, no envelope, nothing abandoned or settling. */
-void check_tables_empty() {
-    BOOST_TEST_EQ(browser::held(browser::table::keys), 0);
-    BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
-    BOOST_TEST_EQ(browser::held(browser::table::envelopes), 0);
-    BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
-    BOOST_TEST_EQ(browser::held(browser::table::settling), 0);
-}
-
-/** What one asynchronous completion handed over, and whether it came after the initiation. */
-template <class Value>
-struct completion {
-    int calls = 0;
-    bool after_initiation = false;
-    boost::system::error_code code;
-    std::optional<Value> value;
-};
-
-/** The same for an operation without a value. */
-struct plain_completion {
-    int calls = 0;
-    bool after_initiation = false;
-    boost::system::error_code code;
-};
-
-/**
- Runs `start(executor, handler)` on a fresh run of `context` and returns the completion, checked
- to come once and after the initiating call returned.
-*/
-template <class Value, class Start>
-completion<Value> complete(asio::io_context& context, Start start) {
-    completion<Value> done;
-    bool returned = false;
-    start(context.get_executor(), [&done, &returned](boost::system::error_code code, Value value) {
-        ++done.calls;
-        done.after_initiation = returned;
-        done.code = code;
-        done.value.emplace(std::move(value));
-    });
-    returned = true;
-    context.restart();
-    context.run();  // lint-run: the test's event loop, until the completion
-    BOOST_TEST_EQ(done.calls, 1);
-    BOOST_TEST(done.after_initiation);
-    return done;
-}
-
-/** `complete` for an operation without a value. */
-template <class Start>
-plain_completion complete_plain(asio::io_context& context, Start start) {
-    plain_completion done;
-    bool returned = false;
-    start(context.get_executor(), [&done, &returned](boost::system::error_code code) {
-        ++done.calls;
-        done.after_initiation = returned;
-        done.code = code;
-    });
-    returned = true;
-    context.restart();
-    context.run();  // lint-run: the test's event loop, until the completion
-    BOOST_TEST_EQ(done.calls, 1);
-    BOOST_TEST(done.after_initiation);
-    return done;
 }
 
 /** One case through each form of from_key, seal and open, for the gcm of its key's size. */

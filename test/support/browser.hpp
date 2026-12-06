@@ -10,7 +10,8 @@
 // stand-in key, crypto.subtle hidden, webcrypto.js's count of the operations it started, which
 // a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, the raw key
 // and the plaintext WebCrypto took, remembered to see them zeroed, Chrome's refusal of
-// 192-bit AES keys, and the last key's attributes.
+// 192-bit AES keys, a runtime's refusal of Ed25519, the last key's attributes, and the count of
+// the public keys verification keeps imported.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -230,6 +231,53 @@ EM_JS(int, webcpp_crypto_test_last_key_locked, (int bits), {
                ? 1
                : 0;
 });
+// Has webcrypto.js's subtle() give a SubtleCrypto whose every method rejects an Ed25519 algorithm
+// with a NotSupportedError, as a runtime without Ed25519 does (refusing 1), or the runtime's again
+// (refusing 0).
+EM_JS(void, webcpp_crypto_test_refuse_ed25519, (int refusing), {
+    if (refusing) {
+        const subtle = webcppCrypto.subtle;
+        globalThis.__webcppCryptoWithEd25519 = subtle;
+        webcppCrypto.subtle = function() {
+            const real = subtle();
+            return new Proxy(real, {
+                get(target, name) {
+                    const method = target[name];
+                    if (typeof method !== "function") {
+                        return method;
+                    }
+                    return function(...parameters) {
+                        const named = (parameter) => parameter === "Ed25519" ||
+                            (parameter !== null && typeof parameter === "object" &&
+                             parameter.name === "Ed25519");
+                        if (parameters.some(named)) {
+                            return Promise.reject(new DOMException("no Ed25519",
+                                                                   "NotSupportedError"));
+                        }
+                        return method.apply(target, parameters);
+                    };
+                },
+            });
+        };
+    } else if (globalThis.__webcppCryptoWithEd25519) {
+        webcppCrypto.subtle = globalThis.__webcppCryptoWithEd25519;
+    }
+});
+// Whether the key the table took last is an Ed25519 private key, non-extractable, for sign alone:
+// 1, 0 where it is not, -1 where the table holds no key.
+EM_JS(int, webcpp_crypto_test_last_ed25519_locked, (), {
+    const keys = Array.from(webcppCrypto.keys.values());
+    if (keys.length === 0) {
+        return -1;
+    }
+    const key = keys[keys.length - 1];
+    const usages = Array.from(key.usages);
+    return key.extractable === false && key.type === "private" &&
+                   key.algorithm.name === "Ed25519" && usages.length === 1 &&
+                   usages[0] === "sign"
+               ? 1
+               : 0;
+});
 // Whether the program runs on node (1) rather than in a browser (0).
 EM_JS(int, webcpp_crypto_test_on_node, (), {
     return typeof process === "object" && process.versions !== undefined &&
@@ -237,6 +285,8 @@ EM_JS(int, webcpp_crypto_test_on_node, (), {
                ? 1
                : 0;
 });
+// How many public keys webcrypto.js's verification keeps imported.
+EM_JS(int, webcpp_crypto_test_publics, (), { return webcppCrypto.publics.size; });
 // clang-format on
 
 namespace webcpp::test::crypto_browser {
@@ -377,6 +427,24 @@ inline void refuse_aes192(bool refusing) {
 */
 inline int last_key_locked(int bits) {
     return webcpp_crypto_test_last_key_locked(bits);
+}
+
+/** Has WebCrypto refuse Ed25519 with `NotSupportedError`, as a runtime without it does (true). */
+inline void refuse_ed25519(bool refusing) {
+    webcpp_crypto_test_refuse_ed25519(refusing ? 1 : 0);
+}
+
+/**
+ 1 where the key the table took last is an Ed25519 private key, non-extractable, for sign alone; 0
+ where it is not; -1 where the table holds no key.
+*/
+inline int last_ed25519_locked() {
+    return webcpp_crypto_test_last_ed25519_locked();
+}
+
+/** How many public keys webcrypto.js's verification keeps imported (design R8). */
+inline int publics() {
+    return webcpp_crypto_test_publics();
 }
 
 }  // namespace webcpp::test::crypto_browser

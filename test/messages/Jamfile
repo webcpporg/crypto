@@ -144,6 +144,8 @@ build-project kept_async_engine_imports ;
 build-project browser_off_emscripten ;
 build-project browser_not_linked ;
 build-project gcm_incremental_on_browser ;
+build-project browser_secret_ed25519 ;
+build-project browser_pkcs8_encode_ed25519 ;
 build-project browser_async_main_thread_context ;
 build-project p256_prehashed_message_only ;
 build-project p256_operation_named ;

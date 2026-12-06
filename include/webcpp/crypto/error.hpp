@@ -178,8 +178,9 @@ inline const char* message_of(int error_value) noexcept {
             return "this call waits for the browser's WebCrypto, but the WebAssembly stack cannot "
                    "suspend here (a static initializer before main, a plain export called from a "
                    "JavaScript event, an export called while main or another export is "
-                   "suspended, a main_thread_context handler, a worker thread); call it on "
-                   "main's stack or an export listed for suspension, or call its async_ form";
+                   "suspended, an export called from JavaScript that main called, a "
+                   "main_thread_context handler, a worker thread); call it on main's stack or an "
+                   "export listed for suspension, or call its async_ form";
         case error::key_on_another_thread:
             return "this key lives in another thread's WebCrypto: use it on the thread that made "
                    "it";

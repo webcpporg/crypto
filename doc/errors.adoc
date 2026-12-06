@@ -67,8 +67,8 @@ the initial counter: RFC 8439's ChaCha20 has a 32-bit block counter, 256 GiB of 
 counter 0. The data is left untouched.
 |23 |`cannot_suspend` |A synchronous call on `backends::browser` where the WebAssembly stack cannot
 suspend: a static initializer before `main`, a plain export called from a JavaScript event, an
-export called while `main` or another export is suspended, a `main_thread_context` handler, a
-worker thread. Returned before any check of the inputs and any call of WebCrypto, the outputs
+export called while `main` or another export is suspended, an export called from JavaScript that
+`main` called, a `main_thread_context` handler, a worker thread. Returned before any check of the inputs and any call of WebCrypto, the outputs
 untouched. Call it on the stack of `main` or an export listed for suspension, or call its `async_`
 form.
 |24 |`key_on_another_thread` |A key of `backends::browser` used on another thread than the one that

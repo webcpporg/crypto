@@ -102,7 +102,7 @@ void instrument_another_module() {
 
 /** A wait inside a try block (JavaScript exception handling's invoke_* imports): its value. */
 int wait_in_try() {
-#if defined(__cpp_exceptions)
+#ifdef __cpp_exceptions
     try {
         std::vector<int> const kept(1, 0);  // a destructor, so that the call goes through invoke_*
         auto const allowed = crypto::detail::browser::require_suspension();

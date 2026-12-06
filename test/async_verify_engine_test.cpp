@@ -60,6 +60,8 @@ template <>
 struct p_curve_engine<families::p256, stand_in_browser> {
     using state = p_curve_state<families::p256, stand_in_browser>;
 
+    static void move(state& /*target_state*/, state& /*source_state*/) noexcept {}
+
     static void reset(state& /*engine_state*/) noexcept {}
 };
 

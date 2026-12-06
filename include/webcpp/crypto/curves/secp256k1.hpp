@@ -42,7 +42,6 @@
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/random_device.hpp>  // lint-world: the context's randomisation and generate()'s key
 #include <webcpp/crypto/signing.hpp>
-#include <webcpp/secure/declassify.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 #include <webcpp/secure/secret.hpp>
 #include <webcpp/secure/timing_guard.hpp>
@@ -60,7 +59,6 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
-#include <cstring>
 #include <memory>
 #include <memory_resource>
 #include <span>
@@ -144,10 +142,28 @@ struct secp256k1_schnorr_signature_tag {
     static constexpr bool ecdsa = false;
 };
 
+/** The engine of the key pair (design D8): its state, which every other engine reads. */
+using secp256k1_key_engine = secp256k1_engine_of<backend::secp256k1_capabilities::key>;
+/** The engine of the points and x-only keys. */
+using secp256k1_point_engine = secp256k1_engine_of<backend::secp256k1_capabilities::point>;
+/** The engine of ECDSA and its signature's forms. */
+using secp256k1_ecdsa_engine = secp256k1_engine_of<backend::secp256k1_capabilities::ecdsa>;
+/** The engine of BIP340's Schnorr. */
+using secp256k1_schnorr_engine = secp256k1_engine_of<backend::secp256k1_capabilities::schnorr>;
+/** The engine of recoverable ECDSA. */
+using secp256k1_recoverable_engine =
+    secp256k1_engine_of<backend::secp256k1_capabilities::recoverable>;
+/** The engine of ECDH. */
+using secp256k1_ecdh_engine = secp256k1_engine_of<backend::secp256k1_capabilities::ecdh>;
+/** A public point, the point engine's. */
+using secp256k1_point = secp256k1_point_engine::point;
+/** A BIP340 x-only key, the point engine's. */
+using secp256k1_xonly_point = secp256k1_point_engine::xonly_point;
+
 /**
  * The one door of the module headers (those under `curves/secp256k1/`) into a key pair and a public
- * key: the key pair's context and `secp256k1_keypair`, whether it is keyed, and a public key's
- * point. It hands out nothing a caller of crypto could not already do through the key pair.
+ * key: the key pair's engine state, whether it is keyed, and a public key's point. It hands out
+ * nothing a caller of crypto could not already do through the key pair.
  */
 struct secp256k1_access {
     /**
@@ -161,64 +177,54 @@ struct secp256k1_access {
         curves::secp256k1::basic_keypair<Backend> const& key_pair) noexcept;
 
     /**
-     * A key pair's randomised signing context, for the functions that multiply the generator.
+     * A key pair's engine state, which the engines that use the key read.
      *
      * @param key_pair The key pair, keyed.
-     * @return Its context; null moved from.
+     * @return Its state: its context and key, wiped moved from.
      */
     template <class Backend>
-    [[nodiscard]] static secp256k1_context const* context(
-        curves::secp256k1::basic_keypair<Backend> const& key_pair) noexcept;
-
-    /**
-     * A key pair's `secp256k1_keypair`, its secret and public key.
-     *
-     * @param key_pair The key pair, keyed.
-     * @return Its `secp256k1_keypair`, wiped moved from.
-     */
-    template <class Backend>
-    [[nodiscard]] static secp256k1_keypair const& pair(
+    [[nodiscard]] static secp256k1_key_engine::state const& key_state(
         curves::secp256k1::basic_keypair<Backend> const& key_pair) noexcept;
 
     /**
      * A public key's point.
      *
      * @param typed_key The public key.
-     * @return Its `secp256k1_pubkey`.
+     * @return Its point, the engines'.
      */
-    [[nodiscard]] static secp256k1_pubkey const& point(
+    [[nodiscard]] static secp256k1_point const& point(
         curves::secp256k1::public_key const& typed_key) noexcept;
 
     /**
      * A public key's point, to be written by the function that makes the key.
      *
      * @param typed_key The public key.
-     * @return Its `secp256k1_pubkey`.
+     * @return Its point, the engines'.
      */
-    [[nodiscard]] static secp256k1_pubkey& point(curves::secp256k1::public_key& typed_key) noexcept;
+    [[nodiscard]] static secp256k1_point& point(curves::secp256k1::public_key& typed_key) noexcept;
 
     /**
      * A public key whose point is zero, not yet a key: the function that returns it writes its
-     * point first, and returns an error instead where libsecp256k1 writes none.
+     * point first, and returns an error instead where the engine writes none.
      *
      * @return The unwritten key.
      */
     [[nodiscard]] static curves::secp256k1::public_key make_public_key() noexcept;
 
     /**
-     * An x-only key from libsecp256k1's struct, which the caller's libsecp256k1 function wrote: a
-     * valid key, as every `xonly_public_key` is.
+     * An x-only key from the engines' value, which an engine wrote: a valid key, as every
+     * `xonly_public_key` is.
      *
-     * @param native_key The struct, written.
+     * @param native_key The value, written.
      * @return The typed key.
      */
     [[nodiscard]] static curves::secp256k1::xonly_public_key make_xonly_public_key(
-        secp256k1_xonly_pubkey const& native_key) noexcept;
+        secp256k1_xonly_point const& native_key) noexcept;
 
     /**
      * An object of a module header's opaque type (MuSig2's aggregate key, nonces, session and
-     * partial signature), not yet written: the function that returns it writes its
-     * libsecp256k1 struct first, and returns an error instead where libsecp256k1 writes none.
+     * partial signature), not yet written: the function that returns it writes its engine
+     * value first, and returns an error instead where the engine writes none.
      *
      * @tparam Opaque The type, whose default constructor is private.
      * @return The unwritten object.
@@ -230,8 +236,8 @@ struct secp256k1_access {
 
     /**
      * What an opaque type wraps (a module header's, and `xonly_public_key`), its private member
-     * `native_value_`: the libsecp256k1 struct, or for a secret nonce the struct and what crypto
-     * keeps beside it.
+     * `native_value_`: the engine's value, or for a secret nonce the value and what crypto keeps
+     * beside it.
      *
      * @tparam Opaque The type, `const` for a read.
      * @param opaque_object The object.
@@ -242,62 +248,6 @@ struct secp256k1_access {
         return opaque_object.native_value_;
     }
 };
-
-// NOLINTBEGIN(bugprone-signed-bitwise): libsecp256k1's macros shift a signed constant
-#if defined(WEBCPP_SECURE_CT_VALGRIND) || defined(WEBCPP_SECURE_CT_MSAN)
-/**
- * The flags of a context that signs and verifies, under a constant-time checker:
- * `SECP256K1_CONTEXT_DECLASSIFY`, so that libsecp256k1 marks its own public values public (a
- * nonce's retry, a verdict), as its `ctime_tests.c` does; the checker then reports any other
- * branch on a secret.
- */
-inline constexpr unsigned secp256k1_context_flags = SECP256K1_CONTEXT_DECLASSIFY;
-#else
-/** The flags of a context that signs and verifies: none. */
-inline constexpr unsigned secp256k1_context_flags = SECP256K1_CONTEXT_NONE;
-#endif
-
-/** The flag of the SEC1 compressed form. */
-inline constexpr unsigned secp256k1_compressed = SECP256K1_EC_COMPRESSED;
-
-/** The flag of the SEC1 uncompressed form. */
-inline constexpr unsigned secp256k1_uncompressed = SECP256K1_EC_UNCOMPRESSED;
-
-// NOLINTEND(bugprone-signed-bitwise)
-
-/**
- * Whether libsecp256k1 accepted: what it returned on a secret, marked public for the
- * constant-time checks (`secure::declassify`) where webcpp branches on it, as its
- * `ctime_tests.c` marks each verdict.
- *
- * @param returned_code What the function returned: 1, or 0 when it refused.
- * @return Whether it accepted.
- */
-[[nodiscard]] inline bool secp256k1_accepted(int returned_code) noexcept {
-    // Not const: the comparison reads it again after the mark (secure::declassify's tip).
-    // NOLINTNEXTLINE(misc-const-correctness): see above
-    int accepted_verdict = returned_code;
-    secure::declassify(accepted_verdict);
-    return accepted_verdict != 0;
-}
-
-/**
- * A key pair's public key, marked public (`secure::declassify`): libsecp256k1
- * derives it from the secret and marks it public only where it loads the key pair itself, and
- * its `ctime_tests.c` marks a key pair's public key by hand where it reads one.
- *
- * @param secp_context The key pair's context, or the static one.
- * @param key_pair libsecp256k1's key pair.
- * @return The public key.
- */
-[[nodiscard]] inline secp256k1_pubkey secp256k1_public_point(
-    secp256k1_context const* secp_context, secp256k1_keypair const& key_pair) noexcept {
-    secp256k1_pubkey public_point{};
-    // libsecp256k1 returns 1 always: a key pair holds its public key.
-    static_cast<void>(secp256k1_keypair_pub(secp_context, &public_point, &key_pair));
-    secure::declassify(public_point);
-    return public_point;
-}
 
 /**
  * The error of a key pair whose context could not be randomised: every failure of the
@@ -312,20 +262,8 @@ inline boost::system::error_code secp256k1_seed_error(
 }
 
 /**
- * Secret bytes out of a key pair, its secret key or its context's seed, wiped when the scope
- * ends on every path, a failure's or an exception's included.
- */
-struct secp256k1_secret {
-    /** The secret bytes. */
-    std::array<unsigned char, 32> bytes{};
-
-    /** Wipes the bytes. */
-    ~secp256k1_secret() { secure::erase_secret(bytes); }
-};
-
-/**
- * The carver of a caller's workspace into the arrays of pointers libsecp256k1 takes, which
- * wipes the whole workspace when it is destroyed.
+ * The carver of a caller's workspace into the arrays of pointers the engines take, which wipes
+ * the whole workspace when it is destroyed.
  *
  * Each array is aligned to `alignof(std::max_align_t)`, in the order the function's size
  * function lists them; an array of no elements takes no bytes and is `nullptr`.
@@ -387,111 +325,6 @@ private:
 };
 
 /**
- * Parses a public key of 33 bytes, compressed, or 65, uncompressed. libsecp256k1 also
- * accepts X9.62's hybrid forms, prefix 06 or 07, of 65 bytes; they are refused here, as every
- * prefix other than 02, 03 and 04 is.
- *
- * @param key_bytes The key, SEC1.
- * @param parsed_value Where the parsed key goes.
- * @return Whether it is a key: false in every way it can be wrong, `invalid_public_key` to the
- * caller.
- */
-[[nodiscard]] inline bool secp256k1_parse_public_key(std::span<std::uint8_t const> key_bytes,
-                                                     secp256k1_pubkey& parsed_value) noexcept {
-    bool const is_sized =
-        key_bytes.size() == 33 || (key_bytes.size() == 65 && key_bytes[0] == 0x04);
-    return is_sized && secp256k1_ec_pubkey_parse(secp256k1_context_static, &parsed_value,
-                                                 key_bytes.data(), key_bytes.size()) != 0;
-}
-
-/**
- * A public key's BIP340 x-only form, with libsecp256k1's static context; the parity of y is
- * dropped. The caller has read the canary and run the self-test.
- *
- * @param point_value A valid point, as every `public_key` holds.
- * @return The x-only key.
- */
-[[nodiscard]] inline secp256k1_xonly_pubkey secp256k1_xonly_of(
-    secp256k1_pubkey const& point_value) noexcept {
-    secp256k1_xonly_pubkey xonly_key{};
-    // libsecp256k1 returns 1 always: every valid point has an x-only form.
-    static_cast<void>(secp256k1_xonly_pubkey_from_pubkey(secp256k1_context_static, &xonly_key,
-                                                         nullptr, &point_value));
-    return xonly_key;
-}
-
-/**
- * Whether 32 bytes of a compact signature, its r or its s, are not zero.
- *
- * @param half_bytes The 32 bytes.
- * @return Whether one byte is not zero.
- */
-[[nodiscard]] inline bool secp256k1_nonzero(std::span<std::uint8_t const, 32> half_bytes) noexcept {
-    return std::ranges::any_of(half_bytes,
-                               [](std::uint8_t octet_value) { return octet_value != 0; });
-}
-
-/**
- * Parses a compact ECDSA signature, r then s, each below the group order and not zero.
- *
- * @param compact_signature The 64 bytes.
- * @param parsed_value Where the parsed signature goes.
- * @return Whether it is a signature: false in every way it can be wrong, `invalid_signature` to
- * the caller.
- */
-[[nodiscard]] inline bool secp256k1_parse_compact(
-    std::span<std::uint8_t const, 64> compact_signature,
-    secp256k1_ecdsa_signature& parsed_value) noexcept {
-    return secp256k1_ecdsa_signature_parse_compact(secp256k1_context_static, &parsed_value,
-                                                   compact_signature.data()) != 0 &&
-           secp256k1_nonzero(compact_signature.first<32>()) &&
-           secp256k1_nonzero(compact_signature.last<32>());
-}
-
-/**
- * The compact form of a signature a DER parser read, refused when its r or its s is zero,
- * which is how libsecp256k1's parsers give a number not below the group order.
- *
- * @param parsed_value The signature.
- * @param output_bytes Where the 64 bytes go.
- * @return Whether r and s are both in range.
- */
-[[nodiscard]] inline bool secp256k1_compact_of(
-    secp256k1_ecdsa_signature const& parsed_value,
-    std::array<std::uint8_t, 64>& output_bytes) noexcept {
-    secp256k1_ecdsa_signature_serialize_compact(secp256k1_context_static, output_bytes.data(),
-                                                &parsed_value);
-    return secp256k1_nonzero(std::span<std::uint8_t const, 64>(output_bytes).first<32>()) &&
-           secp256k1_nonzero(std::span<std::uint8_t const, 64>(output_bytes).last<32>());
-}
-
-/**
- * The low-S form of a compact ECDSA signature, under libsecp256k1's canary and self-test; the work
- * of both tags' `is_low_s` and `low_s`, whose public functions hold the guard.
- *
- * @param compact_signature The 64 bytes, r then s.
- * @param low_bytes Where the low-S 64 bytes go.
- * @param was_high Whether s was above half the group order, so that it was replaced.
- * @return Whether r and s are in range: false is `invalid_signature` to the caller.
- */
-[[nodiscard]] inline bool secp256k1_low_s_of(std::span<std::uint8_t const, 64> compact_signature,
-                                             std::array<std::uint8_t, 64>& low_bytes,
-                                             bool& was_high) noexcept {
-    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    secp256k1_ecdsa_signature parsed_value{};
-    if (!secp256k1_parse_compact(compact_signature, parsed_value)) {
-        return false;
-    }
-    // libsecp256k1 returns 1 when s was high, and normalizes in place.
-    was_high = secp256k1_ecdsa_signature_normalize(secp256k1_context_static, &parsed_value,
-                                                   &parsed_value) != 0;
-    secp256k1_ecdsa_signature_serialize_compact(secp256k1_context_static, low_bytes.data(),
-                                                &parsed_value);
-    return true;
-}
-
-/**
  * The 32-byte digest ECDSA over SHA-256 signs and verifies: a marker's digest, copied, or the
  * SHA-256 of a message.
  *
@@ -545,41 +378,6 @@ template <class Input>
     return digest_bytes;
 }
 
-extern "C" {
-
-/**
- * libsecp256k1's ECDH hash function that hashes nothing: the shared point's x coordinate,
- * 32 bytes, as Wycheproof's and NIP-44's ECDH give it. C linkage, as libsecp256k1's function
- * pointer type has.
- *
- * @return 1, always.
- */
-inline int webcpp_crypto_detail_secp256k1_copy_x(unsigned char* output_bytes,
-                                                 unsigned char const* x_coordinate,
-                                                 unsigned char const* /*y_coordinate*/,
-                                                 void* /*user_data*/) noexcept {
-    std::memcpy(output_bytes, x_coordinate, 32);
-    return 1;
-}
-
-/**
- * libsecp256k1's ECDH hash function that writes the shared point, SEC1 uncompressed:
- * 0x04, x, y, 65 bytes.
- *
- * @return 1, always.
- */
-inline int webcpp_crypto_detail_secp256k1_copy_point(unsigned char* output_bytes,
-                                                     unsigned char const* x_coordinate,
-                                                     unsigned char const* y_coordinate,
-                                                     void* /*user_data*/) noexcept {
-    output_bytes[0] = 0x04;
-    std::memcpy(output_bytes + 1, x_coordinate, 32);
-    std::memcpy(output_bytes + 33, y_coordinate, 32);
-    return 1;
-}
-
-}  // extern "C"
-
 /**
  * Whether `Backend` is libsecp256k1, the one backend of `curves::secp256k1`.
  *
@@ -592,10 +390,11 @@ inline constexpr bool secp256k1_backend = std::is_same_v<Backend, backends::secp
  * The refusal of `Backend` by a function of the secp256k1 family `Family`: empty for
  * libsecp256k1, the families' one backend; for any other, a specialisation per family whose body
  * is the family's generated refusal (`detail/capabilities.hpp`, design D33), which names the
- * backends that have the family. secp256k1 has no engine trait, so the refusal is reached here,
- * where `secp256k1_refuses_others` instantiates it. The generated macro cannot stand bare in a
- * function: for libsecp256k1 itself it asserts both "linked" and "not linked", so it always
- * fails there; in an engine's primary template, reached only for another backend, that is right.
+ * backends that have the family. The engines of secp256k1 have no primary to refuse, so the
+ * refusal is reached here, where `secp256k1_refuses_others` instantiates it. The generated macro
+ * cannot stand bare in a function: for libsecp256k1 itself it asserts both "linked" and "not
+ * linked", so it always fails there; in an engine's primary template, reached only for another
+ * backend, that is right.
  *
  * @tparam Family The family's tag, `families::secp256k1` or one of its modules'.
  * @tparam Backend The backend a function or the key pair names.
@@ -626,31 +425,10 @@ struct secp256k1_refusal<families::secp256k1, Backend, false> {
 template <class Family, class Backend>
 inline constexpr bool secp256k1_refuses_others = sizeof(secp256k1_refusal<Family, Backend>) != 0;
 
-/**
- * Whether a compact ECDSA signature is low S: 0 < r < n and 0 < s <= (n - 1) / 2, the one verdict
- * of both tags' `is_low_s` and of `recover` under `low_s_only`. The caller has read the canary
- * and run the self-test, and holds the guard.
- *
- * @param compact_signature The 64 bytes, r then s.
- * @return Whether it is low S.
- */
-[[nodiscard]] inline bool secp256k1_low_s_verdict(
-    std::span<std::uint8_t const, 64> compact_signature) noexcept {
-    secp256k1_ecdsa_signature parsed_value{};
-    if (!secp256k1_parse_compact(compact_signature, parsed_value)) {
-        return false;
-    }
-    // libsecp256k1 returns 1 when s was high, and writes nothing when the output is null.
-    return secp256k1_ecdsa_signature_normalize(secp256k1_context_static, nullptr, &parsed_value) ==
-           0;
-}
-
 inline bool secp256k1_ecdsa_signature_tag::is_low_s(
     std::span<std::uint8_t const, 64> signature_bytes) noexcept {
     secure::timing_guard const timing_scope;
-    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    return secp256k1_low_s_verdict(signature_bytes);
+    return secp256k1_ecdsa_engine::is_low_s(signature_bytes);
 }
 
 inline boost::system::result<std::array<std::uint8_t, 64>> secp256k1_ecdsa_signature_tag::low_s(
@@ -658,7 +436,7 @@ inline boost::system::result<std::array<std::uint8_t, 64>> secp256k1_ecdsa_signa
     secure::timing_guard const timing_scope;
     std::array<std::uint8_t, 64> low_bytes{};
     bool was_high = false;
-    if (!secp256k1_low_s_of(signature_bytes, low_bytes, was_high)) {
+    if (!secp256k1_ecdsa_engine::low_s(signature_bytes, low_bytes, was_high)) {
         return error::invalid_signature;
     }
     return low_bytes;
@@ -670,9 +448,7 @@ inline bool secp256k1_recoverable_signature_tag::is_low_s(
     if (signature_bytes[64] > 3) {
         return false;
     }
-    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    return secp256k1_low_s_verdict(signature_bytes.first<64>());
+    return secp256k1_ecdsa_engine::is_low_s(signature_bytes.first<64>());
 }
 
 inline boost::system::result<std::array<std::uint8_t, 65>>
@@ -684,7 +460,7 @@ secp256k1_recoverable_signature_tag::low_s(
     }
     std::array<std::uint8_t, 64> compact_bytes{};
     bool was_high = false;
-    if (!secp256k1_low_s_of(signature_bytes.first<64>(), compact_bytes, was_high)) {
+    if (!secp256k1_ecdsa_engine::low_s(signature_bytes.first<64>(), compact_bytes, was_high)) {
         return error::invalid_signature;
     }
     std::array<std::uint8_t, 65> low_bytes{};
@@ -696,8 +472,8 @@ secp256k1_recoverable_signature_tag::low_s(
 }
 
 /**
- * Verifies a BIP340 signature against an x-only key already parsed, with libsecp256k1's static
- * context: the end of every verification of `schnorr`, whose public functions hold the guard.
+ * Verifies a BIP340 signature against an x-only key already parsed: the end of every verification
+ * of `schnorr`, whose public functions hold the guard.
  *
  * @param signature_bytes 64 bytes.
  * @param message_bytes The signed message, as given.
@@ -706,17 +482,16 @@ secp256k1_recoverable_signature_tag::low_s(
  */
 [[nodiscard]] inline boost::system::result<void> secp256k1_verify_schnorr(
     std::span<std::uint8_t const, 64> signature_bytes, std::span<std::uint8_t const> message_bytes,
-    secp256k1_xonly_pubkey const& xonly_key) noexcept {
-    if (secp256k1_schnorrsig_verify(secp256k1_context_static, signature_bytes.data(),
-                                    message_bytes.data(), message_bytes.size(), &xonly_key) == 0) {
+    secp256k1_xonly_point const& xonly_key) noexcept {
+    if (!secp256k1_schnorr_engine::verify(xonly_key, message_bytes, signature_bytes)) {
         return error::invalid_signature;
     }
     return {};
 }
 
 /**
- * Verifies a BIP340 signature against a public key's point, through its x-only form, with
- * libsecp256k1's static context: the work of `public_key::verify` and of `crypto::verify` of
+ * Verifies a BIP340 signature against a public key's point, through its x-only form: the work
+ * of `public_key::verify` and of `crypto::verify` of
  * `schnorr` against the typed key, which hold the guard.
  *
  * @tparam Backend The backend, libsecp256k1.
@@ -729,13 +504,12 @@ secp256k1_recoverable_signature_tag::low_s(
 template <class Backend, class Input>
 [[nodiscard]] boost::system::result<void> secp256k1_verify_schnorr_key(
     std::span<std::uint8_t const, 64> signature_bytes, Input const& message_input,
-    secp256k1_pubkey const& point_value) noexcept {
+    secp256k1_point const& point_value) noexcept {
     check_input<signing_schemes::schnorr_t, Input, Backend>();
     if constexpr (input_valid_v<signing_schemes::schnorr_t, Input, Backend>) {
         auto const bytes_of_message = message_bytes(message_input);
-        read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
-        auto const xonly_key = secp256k1_xonly_of(point_value);
+        secp256k1_xonly_point xonly_key{};
+        secp256k1_point_engine::to_xonly(point_value, xonly_key);
         return secp256k1_verify_schnorr(signature_bytes, bytes_of_message, xonly_key);
     } else {
         // Never compiled into a program: check_input stopped the build.
@@ -744,9 +518,8 @@ template <class Backend, class Input>
 }
 
 /**
- * Verifies a BIP340 signature against an x-only key, with libsecp256k1's static context: the work
- * of `xonly_public_key::verify` and of `crypto::verify` of `schnorr` against the x-only key, which
- * hold the guard.
+ * Verifies a BIP340 signature against an x-only key: the work of `xonly_public_key::verify` and of
+ * `crypto::verify` of `schnorr` against the x-only key, which hold the guard.
  *
  * @tparam Backend The backend, libsecp256k1.
  * @tparam Input A message; anything else stops the build.
@@ -758,12 +531,10 @@ template <class Backend, class Input>
 template <class Backend, class Input>
 [[nodiscard]] boost::system::result<void> secp256k1_verify_schnorr_xonly(
     std::span<std::uint8_t const, 64> signature_bytes, Input const& message_input,
-    secp256k1_xonly_pubkey const& xonly_key) noexcept {
+    secp256k1_xonly_point const& xonly_key) noexcept {
     check_input<signing_schemes::schnorr_t, Input, Backend>();
     if constexpr (input_valid_v<signing_schemes::schnorr_t, Input, Backend>) {
         auto const bytes_of_message = message_bytes(message_input);
-        read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
         return secp256k1_verify_schnorr(signature_bytes, bytes_of_message, xonly_key);
     } else {
         // Never compiled into a program: check_input stopped the build.
@@ -772,9 +543,8 @@ template <class Backend, class Input>
 }
 
 /**
- * Verifies an ECDSA signature over SHA-256 against a public key's point, with libsecp256k1's
- * static context, after its self-test: the work of `public_key::verify` and of `crypto::verify`
- * of `ecdsa_sha256`, which hold the guard.
+ * Verifies an ECDSA signature over SHA-256 against a public key's point: the work of
+ * `public_key::verify` and of `crypto::verify` of `ecdsa_sha256`, which hold the guard.
  *
  * @tparam Backend The backend, libsecp256k1.
  * @tparam Input A message or `crypto::signing_schemes::prehashed<32>`; anything else stops the
@@ -788,17 +558,11 @@ template <class Backend, class Input>
 template <class Backend, class Input>
 [[nodiscard]] boost::system::result<void> secp256k1_verify_ecdsa(
     std::span<std::uint8_t const, 64> signature_bytes, Input const& signing_input,
-    secp256k1_pubkey const& point_value) noexcept {
+    secp256k1_point const& point_value) noexcept {
     check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
     if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
         auto const digest_bytes = secp256k1_digest(signing_input);
-        read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
-        secp256k1_ecdsa_signature parsed_value{};
-        if (secp256k1_ecdsa_signature_parse_compact(secp256k1_context_static, &parsed_value,
-                                                    signature_bytes.data()) == 0 ||
-            secp256k1_ecdsa_verify(secp256k1_context_static, &parsed_value, digest_bytes.data(),
-                                   &point_value) == 0) {
+        if (!secp256k1_ecdsa_engine::verify(point_value, digest_bytes, signature_bytes)) {
             return error::invalid_signature;
         }
         return {};
@@ -913,11 +677,9 @@ public:
         if (key_bytes.size() != size) {
             return error::invalid_public_key;
         }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
-        secp256k1_xonly_pubkey parsed_key{};
-        if (secp256k1_xonly_pubkey_parse(secp256k1_context_static, &parsed_key, key_bytes.data()) ==
-            0) {
+        webcpp::crypto::detail::secp256k1_xonly_point parsed_key{};
+        if (!webcpp::crypto::detail::secp256k1_point_engine::parse_xonly(key_bytes.first<size>(),
+                                                                         parsed_key)) {
             return error::invalid_public_key;
         }
         return xonly_public_key(parsed_key);
@@ -930,12 +692,9 @@ public:
      */
     [[nodiscard]] std::array<std::uint8_t, 32> bytes() const noexcept {
         secure::timing_guard const timing_scope;
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
         std::array<std::uint8_t, 32> output_bytes{};
-        // libsecp256k1 returns 1 always: every key here is valid.
-        static_cast<void>(secp256k1_xonly_pubkey_serialize(secp256k1_context_static,
-                                                           output_bytes.data(), &native_value_));
+        webcpp::crypto::detail::secp256k1_point_engine::serialize_xonly(native_value_,
+                                                                        output_bytes);
         return output_bytes;
     }
 
@@ -1119,28 +878,26 @@ private:
     friend struct webcpp::crypto::detail::secp256k1_access;
 
     /**
-     * The key libsecp256k1 wrote.
+     * The key an engine wrote.
      *
      * @param native_key A valid key.
      */
-    explicit xonly_public_key(secp256k1_xonly_pubkey const& native_key) noexcept
+    explicit xonly_public_key(
+        webcpp::crypto::detail::secp256k1_xonly_point const& native_key) noexcept
         : native_value_(native_key) {}
 
     /**
-     * libsecp256k1's comparison of two keys with the static context, which reads them as their
-     * 32 bytes. Both are valid: no key is made otherwise, so the illegal callback is never
-     * reached.
+     * The engine's comparison of two keys, which reads them as their 32 bytes.
      *
      * @return Negative, zero or positive, as `memcmp`.
      */
     [[nodiscard]] static int compare(xonly_public_key const& left_key,
                                      xonly_public_key const& right_key) noexcept {
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        return secp256k1_xonly_pubkey_cmp(secp256k1_context_static, &left_key.native_value_,
-                                          &right_key.native_value_);
+        return webcpp::crypto::detail::secp256k1_point_engine::compare_xonly(
+            left_key.native_value_, right_key.native_value_);
     }
 
-    secp256k1_xonly_pubkey native_value_;
+    webcpp::crypto::detail::secp256k1_xonly_point native_value_;
 };
 
 /** An x-only key tweaked by `xonly_public_key::tweak_add`: the key and the parity of its y. */
@@ -1156,18 +913,13 @@ boost::system::result<tweaked_xonly_key> xonly_public_key::tweak_add(
     std::span<std::uint8_t const, 32> tweak_bytes) const noexcept {
     secure::timing_guard const timing_scope;
     static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    secp256k1_pubkey tweaked_point{};
-    if (secp256k1_xonly_pubkey_tweak_add(secp256k1_context_static, &tweaked_point, &native_value_,
-                                         tweak_bytes.data()) == 0) {
+    using tweak_engine = webcpp::crypto::detail::secp256k1_engine_of<
+        webcpp::crypto::detail::backend::secp256k1_capabilities::tweak>;
+    webcpp::crypto::detail::secp256k1_xonly_point tweaked_native{};
+    int tweaked_parity = 0;
+    if (!tweak_engine::xonly_add(native_value_, tweak_bytes, tweaked_native, tweaked_parity)) {
         return error::invalid_secret_key;
     }
-    secp256k1_xonly_pubkey tweaked_native{};
-    int tweaked_parity = 0;
-    // libsecp256k1 returns 1 always: every valid point has an x-only form.
-    static_cast<void>(secp256k1_xonly_pubkey_from_pubkey(secp256k1_context_static, &tweaked_native,
-                                                         &tweaked_parity, &tweaked_point));
     return tweaked_xonly_key{.key = xonly_public_key(tweaked_native), .parity = tweaked_parity};
 }
 
@@ -1177,15 +929,10 @@ boost::system::result<void> xonly_public_key::verify_tweak(
     tweaked_xonly_key const& tweaked) const noexcept {
     secure::timing_guard const timing_scope;
     static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
-    std::array<std::uint8_t, 32> tweaked_bytes{};
-    // libsecp256k1 returns 1 always: every key here is valid.
-    static_cast<void>(secp256k1_xonly_pubkey_serialize(
-        secp256k1_context_static, tweaked_bytes.data(), &tweaked.key.native_value_));
-    if (secp256k1_xonly_pubkey_tweak_add_check(secp256k1_context_static, tweaked_bytes.data(),
-                                               tweaked.parity, &native_value_,
-                                               tweak_bytes.data()) == 0) {
+    using tweak_engine = webcpp::crypto::detail::secp256k1_engine_of<
+        webcpp::crypto::detail::backend::secp256k1_capabilities::tweak>;
+    if (!tweak_engine::xonly_check(native_value_, tweak_bytes, tweaked.key.native_value_,
+                                   tweaked.parity)) {
         return error::invalid_public_key;
     }
     return {};
@@ -1220,11 +967,9 @@ public:
         secure::timing_guard const timing_scope;
         static_assert(
             webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
         public_key made_key;
-        if (!webcpp::crypto::detail::secp256k1_parse_public_key(encoded_key,
-                                                                made_key.point_value_)) {
+        if (!webcpp::crypto::detail::secp256k1_point_engine::parse(encoded_key,
+                                                                   made_key.point_value_)) {
             return error::invalid_public_key;
         }
         return made_key;
@@ -1238,8 +983,7 @@ public:
     [[nodiscard]] std::array<std::uint8_t, point_size<point_form::compressed>> compressed()
         const noexcept {
         secure::timing_guard const timing_scope;
-        return serialized<point_size<point_form::compressed>>(
-            webcpp::crypto::detail::secp256k1_compressed);
+        return serialized<point_size<point_form::compressed>>();
     }
 
     /**
@@ -1250,8 +994,7 @@ public:
     [[nodiscard]] std::array<std::uint8_t, point_size<point_form::uncompressed>> uncompressed()
         const noexcept {
         secure::timing_guard const timing_scope;
-        return serialized<point_size<point_form::uncompressed>>(
-            webcpp::crypto::detail::secp256k1_uncompressed);
+        return serialized<point_size<point_form::uncompressed>>();
     }
 
     /**
@@ -1263,10 +1006,9 @@ public:
      */
     [[nodiscard]] xonly_public_key xonly() const noexcept {
         secure::timing_guard const timing_scope;
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
-        return webcpp::crypto::detail::secp256k1_access::make_xonly_public_key(
-            webcpp::crypto::detail::secp256k1_xonly_of(point_value_));
+        webcpp::crypto::detail::secp256k1_xonly_point xonly_key{};
+        webcpp::crypto::detail::secp256k1_point_engine::to_xonly(point_value_, xonly_key);
+        return webcpp::crypto::detail::secp256k1_access::make_xonly_public_key(xonly_key);
     }
 
     /**
@@ -1430,38 +1172,30 @@ private:
     public_key() noexcept = default;
 
     /**
-     * The key in the SEC1 form `encoding_flags` names, with libsecp256k1's static context.
+     * The key in the SEC1 form of `N` bytes.
      *
      * @tparam N The form's size, 33 or 65.
-     * @param encoding_flags libsecp256k1's flag of the form.
      * @return `N` bytes.
      */
     template <std::size_t N>
-    [[nodiscard]] std::array<std::uint8_t, N> serialized(unsigned encoding_flags) const noexcept {
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
+    [[nodiscard]] std::array<std::uint8_t, N> serialized() const noexcept {
         std::array<std::uint8_t, N> output_bytes{};
-        std::size_t written_size = output_bytes.size();
-        secp256k1_ec_pubkey_serialize(secp256k1_context_static, output_bytes.data(), &written_size,
-                                      &point_value_, encoding_flags);
+        webcpp::crypto::detail::secp256k1_point_engine::serialize(point_value_, output_bytes);
         return output_bytes;
     }
 
     /**
-     * libsecp256k1's comparison of two keys with the static context, which reads both as
-     * compressed encodings. Both are valid points: no key is made otherwise, so the illegal
-     * callback is never reached.
+     * The engine's comparison of two keys, which reads both as compressed encodings.
      *
      * @return Negative, zero or positive, as `memcmp`.
      */
     [[nodiscard]] static int compare(public_key const& left_key,
                                      public_key const& right_key) noexcept {
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        return secp256k1_ec_pubkey_cmp(secp256k1_context_static, &left_key.point_value_,
-                                       &right_key.point_value_);
+        return webcpp::crypto::detail::secp256k1_point_engine::compare(left_key.point_value_,
+                                                                       right_key.point_value_);
     }
 
-    secp256k1_pubkey point_value_{};
+    webcpp::crypto::detail::secp256k1_point point_value_{};
 };
 
 /**
@@ -1511,10 +1245,8 @@ public:
         if (secret_bytes.size() != secret_key_size) {
             return error::invalid_key_size;
         }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
-        if (!webcpp::crypto::detail::secp256k1_accepted(
-                secp256k1_ec_seckey_verify(secp256k1_context_static, secret_bytes.data()))) {
+        auto const checked_secret = secret_bytes.first<secret_key_size>();
+        if (!key_engine::valid_secret(checked_secret)) {
             return error::invalid_secret_key;
         }
         webcpp::crypto::detail::secp256k1_secret context_seed;
@@ -1525,14 +1257,11 @@ public:
         }
         basic_keypair made_object;
         made_object.memory_ = memory_resource;
-        made_object.context_ = secp256k1_context_preallocated_create(
-            memory_resource->allocate(context_size(), alignof(std::max_align_t)),
-            webcpp::crypto::detail::secp256k1_context_flags);
-        bool const context_randomised = webcpp::crypto::detail::secp256k1_accepted(
-            secp256k1_context_randomize(made_object.context_, context_seed.bytes.data()));
-        if (!context_randomised ||
-            !webcpp::crypto::detail::secp256k1_accepted(secp256k1_keypair_create(
-                made_object.context_, &made_object.keypair_, secret_bytes.data()))) {
+        // The one allocation, the public layer's (design D2): an engine never allocates.
+        made_object.storage_ =
+            memory_resource->allocate(key_engine::context_size(), alignof(std::max_align_t));
+        if (!key_engine::start(made_object.state_, made_object.storage_, context_seed.bytes) ||
+            !key_engine::import_secret(made_object.state_, checked_secret)) {
             return error::backend_failure;
         }
         made_object.keyed_ = true;
@@ -1576,11 +1305,10 @@ public:
      * @param moved_source The source, empty afterwards.
      */
     basic_keypair(basic_keypair&& moved_source) noexcept
-        : context_(std::exchange(moved_source.context_, nullptr)),
-          memory_(moved_source.memory_),
-          keypair_(moved_source.keypair_),
+        : memory_(moved_source.memory_),
+          storage_(std::exchange(moved_source.storage_, nullptr)),
           keyed_(std::exchange(moved_source.keyed_, false)) {
-        secure::erase_secret(std::span(&moved_source.keypair_, 1));
+        key_engine::move(state_, moved_source.state_);
     }
 
     /**
@@ -1592,11 +1320,10 @@ public:
     basic_keypair& operator=(basic_keypair&& moved_source) noexcept {
         if (this != &moved_source) {
             release();
-            context_ = std::exchange(moved_source.context_, nullptr);
             memory_ = moved_source.memory_;
-            keypair_ = moved_source.keypair_;
+            storage_ = std::exchange(moved_source.storage_, nullptr);
             keyed_ = std::exchange(moved_source.keyed_, false);
-            secure::erase_secret(std::span(&moved_source.keypair_, 1));
+            key_engine::move(state_, moved_source.state_);
         }
         return *this;
     }
@@ -1620,11 +1347,9 @@ public:
         if (!keyed_) {
             return error::invalid_state;
         }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
         using access = webcpp::crypto::detail::secp256k1_access;
         public_key_type made_key = access::make_public_key();
-        access::point(made_key) =
-            webcpp::crypto::detail::secp256k1_public_point(context_, keypair_);
+        key_engine::public_point(state_, access::point(made_key));
         return made_key;
     }
 
@@ -1639,8 +1364,10 @@ public:
         if (!keyed_) {
             return error::invalid_state;
         }
-        return webcpp::crypto::detail::secp256k1_access::make_xonly_public_key(
-            xonly_of_pair().first);
+        webcpp::crypto::detail::secp256k1_xonly_point xonly_key{};
+        int key_parity = 0;
+        key_engine::xonly_key(state_, xonly_key, key_parity);
+        return webcpp::crypto::detail::secp256k1_access::make_xonly_public_key(xonly_key);
     }
 
     /**
@@ -1654,7 +1381,10 @@ public:
         if (!keyed_) {
             return error::invalid_state;
         }
-        return xonly_of_pair().second;
+        webcpp::crypto::detail::secp256k1_xonly_point xonly_key{};
+        int key_parity = 0;
+        key_engine::xonly_key(state_, xonly_key, key_parity);
+        return key_parity;
     }
 
     /**
@@ -1668,10 +1398,11 @@ public:
         if (!keyed_) {
             return error::invalid_state;
         }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
         secure::secret<secret_key_size> secret_key;
-        // libsecp256k1 returns 1 always: a key pair holds its secret key.
-        static_cast<void>(secp256k1_keypair_sec(context_, secret_key.writable().data(), &keypair_));
+        if (auto const exported = key_engine::export_secret(state_, secret_key.writable());
+            !exported) {
+            return exported.error();
+        }
         return secret_key;
     }
 
@@ -1786,8 +1517,7 @@ public:
             } else if constexpr (std::is_same_v<Scheme, signing_schemes::schnorr_t>) {
                 return signed_schnorr_drawn(detail::message_bytes(signing_input));
             } else if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>) {
-                return signed_ecdsa(webcpp::crypto::detail::secp256k1_digest(signing_input),
-                                    nullptr);
+                return signed_ecdsa(webcpp::crypto::detail::secp256k1_digest(signing_input), {});
             } else if constexpr (std::is_same_v<Scheme,
                                                 signing_schemes::ecdsa_sha256_recoverable_t>) {
                 return signed_recoverable(webcpp::crypto::detail::secp256k1_digest(signing_input));
@@ -1824,7 +1554,7 @@ public:
             webcpp::crypto::detail::secp256k1_secret nonce_data;
             std::ranges::copy(extra_entropy, nonce_data.bytes.begin());
             return signed_ecdsa(webcpp::crypto::detail::secp256k1_digest(signing_input),
-                                nonce_data.bytes.data());
+                                nonce_data.bytes);
         } else {
             // Never compiled into a program: check_input stopped the build.
             return error::backend_failure;
@@ -1871,8 +1601,17 @@ public:
     [[nodiscard]] boost::system::result<secure::secret<32>> agree(
         public_key_type const& peer_key) const noexcept {
         secure::timing_guard const timing_scope;
-        return ecdh_secret<32>(peer_key,
-                               webcpp::crypto::detail::webcpp_crypto_detail_secp256k1_copy_x);
+        if (!keyed_) {
+            return error::invalid_state;
+        }
+        secure::secret<32> shared_secret;
+        if (auto const agreed = webcpp::crypto::detail::secp256k1_ecdh_engine::shared_x(
+                state_, webcpp::crypto::detail::secp256k1_access::point(peer_key),
+                shared_secret.writable());
+            !agreed) {
+            return agreed.error();
+        }
+        return shared_secret;
     }
 
     /**
@@ -1886,7 +1625,17 @@ public:
     [[nodiscard]] boost::system::result<secure::secret<32>> agree_hashed(
         public_key_type const& peer_key) const noexcept {
         secure::timing_guard const timing_scope;
-        return ecdh_secret<32>(peer_key, nullptr);
+        if (!keyed_) {
+            return error::invalid_state;
+        }
+        secure::secret<32> shared_secret;
+        if (auto const agreed = webcpp::crypto::detail::secp256k1_ecdh_engine::shared_hashed(
+                state_, webcpp::crypto::detail::secp256k1_access::point(peer_key),
+                shared_secret.writable());
+            !agreed) {
+            return agreed.error();
+        }
+        return shared_secret;
     }
 
     /**
@@ -1899,8 +1648,17 @@ public:
     [[nodiscard]] boost::system::result<secure::secret<65>> agree_point(
         public_key_type const& peer_key) const noexcept {
         secure::timing_guard const timing_scope;
-        return ecdh_secret<65>(peer_key,
-                               webcpp::crypto::detail::webcpp_crypto_detail_secp256k1_copy_point);
+        if (!keyed_) {
+            return error::invalid_state;
+        }
+        secure::secret<65> shared_secret;
+        if (auto const agreed = webcpp::crypto::detail::secp256k1_ecdh_engine::shared_point(
+                state_, webcpp::crypto::detail::secp256k1_access::point(peer_key),
+                shared_secret.writable());
+            !agreed) {
+            return agreed.error();
+        }
+        return shared_secret;
     }
 
     /**
@@ -1923,9 +1681,9 @@ public:
         if (!keyed_) {
             return error::invalid_state;
         }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        if (!webcpp::crypto::detail::secp256k1_accepted(
-                secp256k1_keypair_xonly_tweak_add(context_, &keypair_, tweak_bytes.data()))) {
+        using tweak_engine = webcpp::crypto::detail::secp256k1_engine_of<
+            webcpp::crypto::detail::backend::secp256k1_capabilities::tweak>;
+        if (!tweak_engine::key_xonly_add(state_, tweak_bytes)) {
             release();
             return error::invalid_secret_key;
         }
@@ -1935,52 +1693,30 @@ public:
 private:
     friend struct webcpp::crypto::detail::secp256k1_access;
 
+    /** The engine of the key pair, on the family's one backend. */
+    using key_engine = webcpp::crypto::detail::secp256k1_key_engine;
+
     basic_keypair() noexcept = default;
 
     /**
-     * The key pair's x-only key and its parity (`secp256k1_keypair_xonly_pub`), marked public
-     * (`secure::declassify`), as `public_key()`'s point is; the caller holds the guard and has
-     * found the pair keyed.
-     *
-     * @return The x-only key and the parity of y.
-     */
-    [[nodiscard]] std::pair<secp256k1_xonly_pubkey, int> xonly_of_pair() const noexcept {
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_xonly_pubkey native_key{};
-        int key_parity = 0;
-        // libsecp256k1 returns 1 always: a key pair holds its public key.
-        static_cast<void>(
-            secp256k1_keypair_xonly_pub(context_, &native_key, &key_parity, &keypair_));
-        secure::declassify(native_key);
-        secure::declassify(key_parity);
-        return {native_key, key_parity};
-    }
-
-    /**
-     * An ECDSA signature with RFC 6979's nonce, `nonce_data` mixed in when it is not null.
+     * An ECDSA signature with RFC 6979's nonce, `extra_entropy` mixed in when it is not empty.
      *
      * @param message_hash The 32-byte hash signed.
-     * @param nonce_data 32 bytes of extra entropy, libsecp256k1's `ndata`, or null.
+     * @param extra_entropy Empty, or 32 bytes of extra entropy, libsecp256k1's `ndata`.
      * @return The signature, r then s, low-S; `invalid_state`; `backend_failure`.
      */
     [[nodiscard]] boost::system::result<ecdsa_signature> signed_ecdsa(
         std::span<std::uint8_t const, 32> message_hash,
-        unsigned char const* nonce_data) const noexcept {
+        std::span<std::uint8_t const> extra_entropy) const noexcept {
         if (!keyed_) {
             return error::invalid_state;
         }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        webcpp::crypto::detail::secp256k1_secret secret_bytes;
-        secp256k1_keypair_sec(context_, secret_bytes.bytes.data(), &keypair_);
-        secp256k1_ecdsa_signature signature_bytes{};
         std::array<std::uint8_t, 64> output_bytes{};
-        if (!webcpp::crypto::detail::secp256k1_accepted(
-                secp256k1_ecdsa_sign(context_, &signature_bytes, message_hash.data(),
-                                     secret_bytes.bytes.data(), nullptr, nonce_data))) {
-            return error::backend_failure;
+        if (auto const signed_result = webcpp::crypto::detail::secp256k1_ecdsa_engine::sign(
+                state_, message_hash, extra_entropy, output_bytes);
+            !signed_result) {
+            return signed_result.error();
         }
-        secp256k1_ecdsa_signature_serialize_compact(context_, output_bytes.data(),
-                                                    &signature_bytes);
         return webcpp::crypto::detail::signature_access::of<ecdsa_signature>(output_bytes);
     }
 
@@ -1996,20 +1732,12 @@ private:
         if (!keyed_) {
             return error::invalid_state;
         }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        webcpp::crypto::detail::secp256k1_secret secret_bytes;
-        secp256k1_keypair_sec(context_, secret_bytes.bytes.data(), &keypair_);
-        secp256k1_ecdsa_recoverable_signature signature_value{};
-        if (!webcpp::crypto::detail::secp256k1_accepted(
-                secp256k1_ecdsa_sign_recoverable(context_, &signature_value, message_hash.data(),
-                                                 secret_bytes.bytes.data(), nullptr, nullptr))) {
-            return error::backend_failure;
-        }
         std::array<std::uint8_t, recoverable_signature_size> output_bytes{};
-        int recovery_id = 0;
-        secp256k1_ecdsa_recoverable_signature_serialize_compact(context_, output_bytes.data(),
-                                                                &recovery_id, &signature_value);
-        output_bytes[64] = static_cast<std::uint8_t>(recovery_id);
+        if (auto const signed_result = webcpp::crypto::detail::secp256k1_recoverable_engine::sign(
+                state_, message_hash, output_bytes);
+            !signed_result) {
+            return signed_result.error();
+        }
         return webcpp::crypto::detail::signature_access::of<recoverable_signature>(output_bytes);
     }
 
@@ -2039,18 +1767,15 @@ private:
      */
     [[nodiscard]] boost::system::result<schnorr_signature> signed_schnorr(
         std::span<std::uint8_t const> message_bytes,
-        webcpp::crypto::detail::secp256k1_secret& auxiliary_randomness) const noexcept {
+        webcpp::crypto::detail::secp256k1_secret const& auxiliary_randomness) const noexcept {
         if (!keyed_) {
             return error::invalid_state;
         }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_schnorrsig_extraparams extra_parameters = SECP256K1_SCHNORRSIG_EXTRAPARAMS_INIT;
-        extra_parameters.ndata = auxiliary_randomness.bytes.data();
         std::array<std::uint8_t, 64> output_bytes{};
-        if (!webcpp::crypto::detail::secp256k1_accepted(secp256k1_schnorrsig_sign_custom(
-                context_, output_bytes.data(), message_bytes.data(), message_bytes.size(),
-                &keypair_, &extra_parameters))) {
-            return error::backend_failure;
+        if (auto const signed_result = webcpp::crypto::detail::secp256k1_schnorr_engine::sign(
+                state_, message_bytes, auxiliary_randomness.bytes, output_bytes);
+            !signed_result) {
+            return signed_result.error();
         }
         return webcpp::crypto::detail::signature_access::of<schnorr_signature>(output_bytes);
     }
@@ -2078,52 +1803,23 @@ private:
     }
 
     /**
-     * ECDH with a peer's public key, its output written by `hash_function` into the secret:
-     * libsecp256k1's SHA-256 when it is null. The worker of `agree`, `agree_hashed` and
-     * `agree_point`, which hold the guard.
-     *
-     * @tparam N The output's size, which `hash_function` writes.
-     * @param peer_key The peer's public key.
-     * @param hash_function libsecp256k1's hash function, or null for its default.
-     * @return `N` secret bytes; `invalid_state`; `backend_failure`.
+     * Wipes the key, destroys the context through the engine, and gives the context's storage
+     * back to its resource.
      */
-    template <std::size_t N>
-    [[nodiscard]] boost::system::result<secure::secret<N>> ecdh_secret(
-        public_key_type const& peer_key,
-        secp256k1_ecdh_hash_function hash_function) const noexcept {
-        if (!keyed_) {
-            return error::invalid_state;
-        }
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        webcpp::crypto::detail::secp256k1_secret secret_bytes;
-        secp256k1_keypair_sec(context_, secret_bytes.bytes.data(), &keypair_);
-        secure::secret<N> shared_secret;
-        if (!webcpp::crypto::detail::secp256k1_accepted(
-                secp256k1_ecdh(context_, shared_secret.writable().data(),
-                               &webcpp::crypto::detail::secp256k1_access::point(peer_key),
-                               secret_bytes.bytes.data(), hash_function, nullptr))) {
-            return error::backend_failure;
-        }
-        return shared_secret;
-    }
-
-    static std::size_t context_size() noexcept {
-        return secp256k1_context_preallocated_size(webcpp::crypto::detail::secp256k1_context_flags);
-    }
-
     void release() noexcept {
-        secure::erase_secret(std::span(&keypair_, 1));
+        key_engine::reset(state_);
         keyed_ = false;
-        if (context_ != nullptr) {
-            secp256k1_context_preallocated_destroy(context_);
-            memory_->deallocate(context_, context_size(), alignof(std::max_align_t));
-            context_ = nullptr;
+        if (storage_ != nullptr) {
+            memory_->deallocate(storage_, key_engine::context_size(), alignof(std::max_align_t));
+            storage_ = nullptr;
         }
     }
 
-    secp256k1_context* context_ = nullptr;
+    // The resource first, then the engine's state (its context's pointer, then libsecp256k1's key
+    // pair), as the wipe test reads the key pair's offset.
     std::pmr::memory_resource* memory_ = nullptr;
-    secp256k1_keypair keypair_{};
+    key_engine::state state_{};
+    void* storage_ = nullptr;
     bool keyed_ = false;
 };
 
@@ -2141,24 +1837,17 @@ inline bool secp256k1_access::keyed(
 }
 
 template <class Backend>
-inline secp256k1_context const* secp256k1_access::context(
+inline secp256k1_key_engine::state const& secp256k1_access::key_state(
     curves::secp256k1::basic_keypair<Backend> const& key_pair) noexcept {
-    return key_pair.context_;
+    return key_pair.state_;
 }
 
-template <class Backend>
-inline secp256k1_keypair const& secp256k1_access::pair(
-    curves::secp256k1::basic_keypair<Backend> const& key_pair) noexcept {
-    return key_pair.keypair_;
-}
-
-inline secp256k1_pubkey const& secp256k1_access::point(
+inline secp256k1_point const& secp256k1_access::point(
     curves::secp256k1::public_key const& typed_key) noexcept {
     return typed_key.point_value_;
 }
 
-inline secp256k1_pubkey& secp256k1_access::point(
-    curves::secp256k1::public_key& typed_key) noexcept {
+inline secp256k1_point& secp256k1_access::point(curves::secp256k1::public_key& typed_key) noexcept {
     return typed_key.point_value_;
 }
 
@@ -2167,7 +1856,7 @@ inline curves::secp256k1::public_key secp256k1_access::make_public_key() noexcep
 }
 
 inline curves::secp256k1::xonly_public_key secp256k1_access::make_xonly_public_key(
-    secp256k1_xonly_pubkey const& native_key) noexcept {
+    secp256k1_xonly_point const& native_key) noexcept {
     return curves::secp256k1::xonly_public_key(native_key);
 }
 
@@ -2188,22 +1877,17 @@ inline curves::secp256k1::xonly_public_key secp256k1_access::make_xonly_public_k
 [[nodiscard]] inline boost::system::result<curves::secp256k1::public_key> secp256k1_recovered(
     std::array<std::uint8_t, curves::secp256k1::recoverable_signature_size> const& signature_bytes,
     std::span<std::uint8_t const, 32> message_hash) noexcept {
-    read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    // libsecp256k1 checks the id with ARG_CHECK, whose callback aborts: refused first here.
-    int const recovery_id = signature_bytes[curves::secp256k1::recoverable_signature_size - 1];
-    if (recovery_id > 3) {
+    // libsecp256k1 checks the id with ARG_CHECK, whose callback aborts: refused first here, and
+    // again by the engine.
+    if (signature_bytes[curves::secp256k1::recoverable_signature_size - 1] > 3) {
         return error::invalid_signature;
     }
-    secp256k1_selftest();
-    if (!secp256k1_low_s_verdict(std::span(signature_bytes).first<64>())) {
+    if (!secp256k1_ecdsa_engine::is_low_s(std::span(signature_bytes).first<64>())) {
         return error::invalid_signature;
     }
-    secp256k1_ecdsa_recoverable_signature parsed_value{};
     curves::secp256k1::public_key recovered_key = secp256k1_access::make_public_key();
-    if (secp256k1_ecdsa_recoverable_signature_parse_compact(
-            secp256k1_context_static, &parsed_value, signature_bytes.data(), recovery_id) == 0 ||
-        secp256k1_ecdsa_recover(secp256k1_context_static, &secp256k1_access::point(recovered_key),
-                                &parsed_value, message_hash.data()) == 0) {
+    if (!secp256k1_recoverable_engine::recover(signature_bytes, message_hash,
+                                               secp256k1_access::point(recovered_key))) {
         return error::invalid_signature;
     }
     return recovered_key;

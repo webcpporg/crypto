@@ -55,10 +55,13 @@ A program that wants another backend than the default names it as the type's
 last template argument and links its library, as
 `ciphers::chacha20_poly1305<backends::bearssl>` with `/third_party//bearssl`,
 or `ciphers::gcm<ciphers::aes256<backends::bearssl>>` on MSVC. The backend
-must have the family on the target being compiled, which
-`supports_v<Algorithm, Backend>` tells at compile time; a backend that lacks
-it, or that the program does not link, stops the build with a message that
-says what to do (<<crypto-jamfile-messages>>). Every backend of a family gives
+must have the family's operations on the target being compiled:
+`supports_v<Algorithm, Backend>` tells at compile time whether it has the use
+operations, and `supports_capability_v<Capability, Backend>` whether it has
+each capability beside them, such as importing or exporting a key
+(<<crypto-backends-capabilities>>); a backend that lacks one, or that the
+program does not link, stops the build with a message that says what to do
+(<<crypto-jamfile-messages>>). Every backend of a family gives
 the same bytes: the agreement tests seal with one and open with another. What
 differs is what each costs and what it promises of its timing: the
 <<crypto-backends-facts,library behind each>>, its

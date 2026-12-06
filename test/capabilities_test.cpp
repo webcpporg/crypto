@@ -25,6 +25,9 @@
 #include <webcpp/crypto/curves/secp256k1/musig.hpp>
 #include <webcpp/crypto/curves/secp256k1/silent_payments.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/detail/backend/concepts.hpp>
+#include <webcpp/crypto/detail/capabilities.hpp>
+#include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/key_exchange/kx.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
 #include <webcpp/crypto/public_key_encryption/sealed_box.hpp>
@@ -51,6 +54,1241 @@
 #include "support/capabilities.hpp"
 
 #include <boost/core/lightweight_test.hpp>
+
+#include <cstddef>
+
+namespace webcpp::crypto::detail::capability_check {
+
+namespace {
+
+// Per capability: whether an engine meets its concept, asked only of a marked
+// engine (the primary false, the specialisation for a marked one reads the
+// concept), and how many of its engines on a backend do, one engine a line. The
+// formatter is off: an engine's type name, which the generator writes whole, makes
+// lines it cannot break.
+// clang-format off
+
+/** Whether `Engine`, of `Backend`, is marked and meets `backend::gcm`, for the capability `gcm`. */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_gcm = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_gcm<Backend, Engine, true> = backend::gcm<Engine>;
+
+/** How many engines of the capability `gcm` on `Backend` are marked and meet `backend::gcm`. */
+template <class Backend>
+constexpr std::size_t gcm() {
+    return (meets_gcm<Backend, gcm_engine<Backend, 16>> ? 1U : 0U) +
+           (meets_gcm<Backend, gcm_engine<Backend, 24>> ? 1U : 0U) +
+           (meets_gcm<Backend, gcm_engine<Backend, 32>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::block_cipher`, for the capability
+ * `aes_block`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_aes_block = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_aes_block<Backend, Engine, true> = backend::block_cipher<Engine>;
+
+/**
+ * How many engines of the capability `aes_block` on `Backend` are marked and meet
+ * `backend::block_cipher`.
+ */
+template <class Backend>
+constexpr std::size_t aes_block() {
+    return (meets_aes_block<Backend, block_engine<Backend, 16>> ? 1U : 0U) +
+           (meets_aes_block<Backend, block_engine<Backend, 24>> ? 1U : 0U) +
+           (meets_aes_block<Backend, block_engine<Backend, 32>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_import`, for the
+ * capability `secp256k1_import`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_import = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_import<Backend, Engine, true> = backend::secp256k1_import<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_import` on `Backend` are marked and meet
+ * `backend::secp256k1_import`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_import() {
+    return (meets_secp256k1_import<Backend, secp256k1_engine<backend::secp256k1_capabilities::key, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_generate`, for the
+ * capability `secp256k1_generate`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_generate = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_generate<Backend, Engine, true> = backend::secp256k1_generate<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_generate` on `Backend` are marked and meet
+ * `backend::secp256k1_generate`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_generate() {
+    return (meets_secp256k1_generate<Backend, secp256k1_engine<backend::secp256k1_capabilities::key, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_public`, for the
+ * capability `secp256k1_public`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_public = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_public<Backend, Engine, true> = backend::secp256k1_public<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_public` on `Backend` are marked and meet
+ * `backend::secp256k1_public`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_public() {
+    return (meets_secp256k1_public<Backend, secp256k1_engine<backend::secp256k1_capabilities::key, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_export`, for the
+ * capability `secp256k1_export`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_export = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_export<Backend, Engine, true> = backend::secp256k1_export<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_export` on `Backend` are marked and meet
+ * `backend::secp256k1_export`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_export() {
+    return (meets_secp256k1_export<Backend, secp256k1_engine<backend::secp256k1_capabilities::key, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_point`, for the
+ * capability `secp256k1_point`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_point = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_point<Backend, Engine, true> = backend::secp256k1_point<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_point` on `Backend` are marked and meet
+ * `backend::secp256k1_point`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_point() {
+    return (meets_secp256k1_point<Backend, secp256k1_engine<backend::secp256k1_capabilities::point, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_ecdsa_signing`, for the
+ * capability `secp256k1_ecdsa_signing`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_ecdsa_signing = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_ecdsa_signing<Backend, Engine, true> = backend::secp256k1_ecdsa_signing<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_ecdsa_signing` on `Backend` are marked and meet
+ * `backend::secp256k1_ecdsa_signing`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_ecdsa_signing() {
+    return (meets_secp256k1_ecdsa_signing<Backend, secp256k1_engine<backend::secp256k1_capabilities::ecdsa, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_ecdsa_verifying`, for the
+ * capability `secp256k1_ecdsa_verifying`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_ecdsa_verifying = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_ecdsa_verifying<Backend, Engine, true> = backend::secp256k1_ecdsa_verifying<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_ecdsa_verifying` on `Backend` are marked and meet
+ * `backend::secp256k1_ecdsa_verifying`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_ecdsa_verifying() {
+    return (meets_secp256k1_ecdsa_verifying<Backend, secp256k1_engine<backend::secp256k1_capabilities::ecdsa, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_ecdsa_forms`, for the
+ * capability `secp256k1_ecdsa_forms`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_ecdsa_forms = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_ecdsa_forms<Backend, Engine, true> = backend::secp256k1_ecdsa_forms<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_ecdsa_forms` on `Backend` are marked and meet
+ * `backend::secp256k1_ecdsa_forms`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_ecdsa_forms() {
+    return (meets_secp256k1_ecdsa_forms<Backend, secp256k1_engine<backend::secp256k1_capabilities::ecdsa, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_schnorr_signing`, for the
+ * capability `secp256k1_schnorr_signing`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_schnorr_signing = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_schnorr_signing<Backend, Engine, true> = backend::secp256k1_schnorr_signing<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_schnorr_signing` on `Backend` are marked and meet
+ * `backend::secp256k1_schnorr_signing`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_schnorr_signing() {
+    return (meets_secp256k1_schnorr_signing<Backend, secp256k1_engine<backend::secp256k1_capabilities::schnorr, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_schnorr_verifying`, for
+ * the capability `secp256k1_schnorr_verifying`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_schnorr_verifying = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_schnorr_verifying<Backend, Engine, true> = backend::secp256k1_schnorr_verifying<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_schnorr_verifying` on `Backend` are marked and meet
+ * `backend::secp256k1_schnorr_verifying`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_schnorr_verifying() {
+    return (meets_secp256k1_schnorr_verifying<Backend, secp256k1_engine<backend::secp256k1_capabilities::schnorr, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_recoverable`, for the
+ * capability `secp256k1_recoverable`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_recoverable = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_recoverable<Backend, Engine, true> = backend::secp256k1_recoverable<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_recoverable` on `Backend` are marked and meet
+ * `backend::secp256k1_recoverable`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_recoverable() {
+    return (meets_secp256k1_recoverable<Backend, secp256k1_engine<backend::secp256k1_capabilities::recoverable, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_ecdh`, for the capability
+ * `secp256k1_ecdh`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_ecdh = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_ecdh<Backend, Engine, true> = backend::secp256k1_ecdh<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_ecdh` on `Backend` are marked and meet
+ * `backend::secp256k1_ecdh`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_ecdh() {
+    return (meets_secp256k1_ecdh<Backend, secp256k1_engine<backend::secp256k1_capabilities::ecdh, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_tweak`, for the
+ * capability `secp256k1_tweak`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_tweak = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_tweak<Backend, Engine, true> = backend::secp256k1_tweak<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_tweak` on `Backend` are marked and meet
+ * `backend::secp256k1_tweak`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_tweak() {
+    return (meets_secp256k1_tweak<Backend, secp256k1_engine<backend::secp256k1_capabilities::tweak, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ed25519_import`, for the capability
+ * `ed25519_import`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_ed25519_import = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_ed25519_import<Backend, Engine, true> = backend::ed25519_import<Engine>;
+
+/**
+ * How many engines of the capability `ed25519_import` on `Backend` are marked and meet
+ * `backend::ed25519_import`.
+ */
+template <class Backend>
+constexpr std::size_t ed25519_import() {
+    return (meets_ed25519_import<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ed25519_generate`, for the
+ * capability `ed25519_generate`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_ed25519_generate = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_ed25519_generate<Backend, Engine, true> = backend::ed25519_generate<Engine>;
+
+/**
+ * How many engines of the capability `ed25519_generate` on `Backend` are marked and meet
+ * `backend::ed25519_generate`.
+ */
+template <class Backend>
+constexpr std::size_t ed25519_generate() {
+    return (meets_ed25519_generate<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ed25519_public`, for the capability
+ * `ed25519_public`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_ed25519_public = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_ed25519_public<Backend, Engine, true> = backend::ed25519_public<Engine>;
+
+/**
+ * How many engines of the capability `ed25519_public` on `Backend` are marked and meet
+ * `backend::ed25519_public`.
+ */
+template <class Backend>
+constexpr std::size_t ed25519_public() {
+    return (meets_ed25519_public<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ed25519_export`, for the capability
+ * `ed25519_export`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_ed25519_export = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_ed25519_export<Backend, Engine, true> = backend::ed25519_export<Engine>;
+
+/**
+ * How many engines of the capability `ed25519_export` on `Backend` are marked and meet
+ * `backend::ed25519_export`.
+ */
+template <class Backend>
+constexpr std::size_t ed25519_export() {
+    return (meets_ed25519_export<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ed25519_signing`, for the
+ * capability `ed25519_signing`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_ed25519_signing = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_ed25519_signing<Backend, Engine, true> = backend::ed25519_signing<Engine>;
+
+/**
+ * How many engines of the capability `ed25519_signing` on `Backend` are marked and meet
+ * `backend::ed25519_signing`.
+ */
+template <class Backend>
+constexpr std::size_t ed25519_signing() {
+    return (meets_ed25519_signing<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ed25519_verifying`, for the
+ * capability `ed25519_verifying`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_ed25519_verifying = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_ed25519_verifying<Backend, Engine, true> = backend::ed25519_verifying<Engine>;
+
+/**
+ * How many engines of the capability `ed25519_verifying` on `Backend` are marked and meet
+ * `backend::ed25519_verifying`.
+ */
+template <class Backend>
+constexpr std::size_t ed25519_verifying() {
+    return (meets_ed25519_verifying<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ed25519_to_x25519`, for the
+ * capability `ed25519_to_x25519`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_ed25519_to_x25519 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_ed25519_to_x25519<Backend, Engine, true> = backend::ed25519_to_x25519<Engine>;
+
+/**
+ * How many engines of the capability `ed25519_to_x25519` on `Backend` are marked and meet
+ * `backend::ed25519_to_x25519`.
+ */
+template <class Backend>
+constexpr std::size_t ed25519_to_x25519() {
+    return (meets_ed25519_to_x25519<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ed25519ph`, for the capability
+ * `ed25519ph`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_ed25519ph = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_ed25519ph<Backend, Engine, true> = backend::ed25519ph<Engine, ed25519_engine<families::ed25519, Backend>>;
+
+/**
+ * How many engines of the capability `ed25519ph` on `Backend` are marked and meet
+ * `backend::ed25519ph`.
+ */
+template <class Backend>
+constexpr std::size_t ed25519ph() {
+    return (meets_ed25519ph<Backend, ed25519ph_engine<tags::ed25519ph, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::x25519_import`, for the capability
+ * `x25519_import`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_x25519_import = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_x25519_import<Backend, Engine, true> = backend::x25519_import<Engine>;
+
+/**
+ * How many engines of the capability `x25519_import` on `Backend` are marked and meet
+ * `backend::x25519_import`.
+ */
+template <class Backend>
+constexpr std::size_t x25519_import() {
+    return (meets_x25519_import<Backend, x25519_engine<families::x25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::x25519_generate`, for the
+ * capability `x25519_generate`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_x25519_generate = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_x25519_generate<Backend, Engine, true> = backend::x25519_generate<Engine>;
+
+/**
+ * How many engines of the capability `x25519_generate` on `Backend` are marked and meet
+ * `backend::x25519_generate`.
+ */
+template <class Backend>
+constexpr std::size_t x25519_generate() {
+    return (meets_x25519_generate<Backend, x25519_engine<families::x25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::x25519_public`, for the capability
+ * `x25519_public`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_x25519_public = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_x25519_public<Backend, Engine, true> = backend::x25519_public<Engine>;
+
+/**
+ * How many engines of the capability `x25519_public` on `Backend` are marked and meet
+ * `backend::x25519_public`.
+ */
+template <class Backend>
+constexpr std::size_t x25519_public() {
+    return (meets_x25519_public<Backend, x25519_engine<families::x25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::x25519_export`, for the capability
+ * `x25519_export`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_x25519_export = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_x25519_export<Backend, Engine, true> = backend::x25519_export<Engine>;
+
+/**
+ * How many engines of the capability `x25519_export` on `Backend` are marked and meet
+ * `backend::x25519_export`.
+ */
+template <class Backend>
+constexpr std::size_t x25519_export() {
+    return (meets_x25519_export<Backend, x25519_engine<families::x25519, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::x25519_agreement`, for the
+ * capability `x25519_agreement`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_x25519_agreement = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_x25519_agreement<Backend, Engine, true> = backend::x25519_agreement<Engine>;
+
+/**
+ * How many engines of the capability `x25519_agreement` on `Backend` are marked and meet
+ * `backend::x25519_agreement`.
+ */
+template <class Backend>
+constexpr std::size_t x25519_agreement() {
+    return (meets_x25519_agreement<Backend, x25519_engine<families::x25519, Backend>> ? 1U : 0U);
+}
+
+/** Whether `Engine`, of `Backend`, is marked and meets `backend::kx`, for the capability `kx`. */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_kx = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_kx<Backend, Engine, true> = backend::kx<Engine>;
+
+/** How many engines of the capability `kx` on `Backend` are marked and meet `backend::kx`. */
+template <class Backend>
+constexpr std::size_t kx() {
+    return (meets_kx<Backend, kx_engine<families::kx, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::aead`, for the capability
+ * `chacha20_poly1305`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_chacha20_poly1305 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_chacha20_poly1305<Backend, Engine, true> = backend::aead<Engine, families::chacha20_poly1305>;
+
+/**
+ * How many engines of the capability `chacha20_poly1305` on `Backend` are marked and meet
+ * `backend::aead`.
+ */
+template <class Backend>
+constexpr std::size_t chacha20_poly1305() {
+    return (meets_chacha20_poly1305<Backend, aead_engine<families::chacha20_poly1305, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::aead`, for the capability
+ * `chacha20_poly1305_original`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_chacha20_poly1305_original = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_chacha20_poly1305_original<Backend, Engine, true> = backend::aead<Engine, families::chacha20_poly1305_original>;
+
+/**
+ * How many engines of the capability `chacha20_poly1305_original` on `Backend` are marked and meet
+ * `backend::aead`.
+ */
+template <class Backend>
+constexpr std::size_t chacha20_poly1305_original() {
+    return (meets_chacha20_poly1305_original<Backend, aead_engine<families::chacha20_poly1305_original, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::aead`, for the capability
+ * `xchacha20_poly1305`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_xchacha20_poly1305 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_xchacha20_poly1305<Backend, Engine, true> = backend::aead<Engine, families::xchacha20_poly1305>;
+
+/**
+ * How many engines of the capability `xchacha20_poly1305` on `Backend` are marked and meet
+ * `backend::aead`.
+ */
+template <class Backend>
+constexpr std::size_t xchacha20_poly1305() {
+    return (meets_xchacha20_poly1305<Backend, aead_engine<families::xchacha20_poly1305, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::stream_cipher`, for the capability
+ * `chacha20`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_chacha20 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_chacha20<Backend, Engine, true> = backend::stream_cipher<Engine, families::chacha20>;
+
+/**
+ * How many engines of the capability `chacha20` on `Backend` are marked and meet
+ * `backend::stream_cipher`.
+ */
+template <class Backend>
+constexpr std::size_t chacha20() {
+    return (meets_chacha20<Backend, stream_engine<families::chacha20, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::authenticator`, for the capability
+ * `poly1305`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_poly1305 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_poly1305<Backend, Engine, true> = backend::authenticator<Engine, families::poly1305>;
+
+/**
+ * How many engines of the capability `poly1305` on `Backend` are marked and meet
+ * `backend::authenticator`.
+ */
+template <class Backend>
+constexpr std::size_t poly1305() {
+    return (meets_poly1305<Backend, authenticator_engine<families::poly1305, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::authenticated_box`, for the
+ * capability `secretbox_xsalsa20poly1305`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secretbox_xsalsa20poly1305 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secretbox_xsalsa20poly1305<Backend, Engine, true> = backend::authenticated_box<Engine, families::secretbox_xsalsa20poly1305>;
+
+/**
+ * How many engines of the capability `secretbox_xsalsa20poly1305` on `Backend` are marked and meet
+ * `backend::authenticated_box`.
+ */
+template <class Backend>
+constexpr std::size_t secretbox_xsalsa20poly1305() {
+    return (meets_secretbox_xsalsa20poly1305<Backend, secretbox_engine<families::secretbox_xsalsa20poly1305, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::authenticated_box`, for the
+ * capability `secretbox_xchacha20poly1305`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secretbox_xchacha20poly1305 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secretbox_xchacha20poly1305<Backend, Engine, true> = backend::authenticated_box<Engine, families::secretbox_xchacha20poly1305>;
+
+/**
+ * How many engines of the capability `secretbox_xchacha20poly1305` on `Backend` are marked and meet
+ * `backend::authenticated_box`.
+ */
+template <class Backend>
+constexpr std::size_t secretbox_xchacha20poly1305() {
+    return (meets_secretbox_xchacha20poly1305<Backend, secretbox_engine<families::secretbox_xchacha20poly1305, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::box`, for the capability
+ * `box_xsalsa20poly1305`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_box_xsalsa20poly1305 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_box_xsalsa20poly1305<Backend, Engine, true> = backend::box<Engine>;
+
+/**
+ * How many engines of the capability `box_xsalsa20poly1305` on `Backend` are marked and meet
+ * `backend::box`.
+ */
+template <class Backend>
+constexpr std::size_t box_xsalsa20poly1305() {
+    return (meets_box_xsalsa20poly1305<Backend, box_engine<families::box_xsalsa20poly1305, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::box`, for the capability
+ * `box_xchacha20poly1305`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_box_xchacha20poly1305 = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_box_xchacha20poly1305<Backend, Engine, true> = backend::box<Engine>;
+
+/**
+ * How many engines of the capability `box_xchacha20poly1305` on `Backend` are marked and meet
+ * `backend::box`.
+ */
+template <class Backend>
+constexpr std::size_t box_xchacha20poly1305() {
+    return (meets_box_xchacha20poly1305<Backend, box_engine<families::box_xchacha20poly1305, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::sealed_box`, for the capability
+ * `sealed_box`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_sealed_box = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_sealed_box<Backend, Engine, true> = backend::sealed_box<Engine>;
+
+/**
+ * How many engines of the capability `sealed_box` on `Backend` are marked and meet
+ * `backend::sealed_box`.
+ */
+template <class Backend>
+constexpr std::size_t sealed_box() {
+    return (meets_sealed_box<Backend, sealed_box_engine<families::sealed_box, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_ellswift`, for the
+ * capability `secp256k1_ellswift`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_ellswift = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_ellswift<Backend, Engine, true> = backend::secp256k1_ellswift<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_ellswift` on `Backend` are marked and meet
+ * `backend::secp256k1_ellswift`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_ellswift() {
+    return (meets_secp256k1_ellswift<Backend, secp256k1_engine<backend::secp256k1_capabilities::ellswift, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_musig`, for the
+ * capability `secp256k1_musig`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_musig = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_musig<Backend, Engine, true> = backend::secp256k1_musig<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_musig` on `Backend` are marked and meet
+ * `backend::secp256k1_musig`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_musig() {
+    return (meets_secp256k1_musig<Backend, secp256k1_engine<backend::secp256k1_capabilities::musig, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::secp256k1_silent_payments`, for the
+ * capability `secp256k1_silent_payments`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_secp256k1_silent_payments = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_secp256k1_silent_payments<Backend, Engine, true> = backend::secp256k1_silent_payments<Engine>;
+
+/**
+ * How many engines of the capability `secp256k1_silent_payments` on `Backend` are marked and meet
+ * `backend::secp256k1_silent_payments`.
+ */
+template <class Backend>
+constexpr std::size_t secp256k1_silent_payments() {
+    return (meets_secp256k1_silent_payments<Backend, secp256k1_engine<backend::secp256k1_capabilities::silent_payments, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_import`, for the capability
+ * `p256_import`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_import = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_import<Backend, Engine, true> = backend::p256_import<Engine>;
+
+/**
+ * How many engines of the capability `p256_import` on `Backend` are marked and meet
+ * `backend::p256_import`.
+ */
+template <class Backend>
+constexpr std::size_t p256_import() {
+    return (meets_p256_import<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_generate`, for the capability
+ * `p256_generate`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_generate = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_generate<Backend, Engine, true> = backend::p256_generate<Engine>;
+
+/**
+ * How many engines of the capability `p256_generate` on `Backend` are marked and meet
+ * `backend::p256_generate`.
+ */
+template <class Backend>
+constexpr std::size_t p256_generate() {
+    return (meets_p256_generate<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_public`, for the capability
+ * `p256_public`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_public = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_public<Backend, Engine, true> = backend::p256_public<Engine>;
+
+/**
+ * How many engines of the capability `p256_public` on `Backend` are marked and meet
+ * `backend::p256_public`.
+ */
+template <class Backend>
+constexpr std::size_t p256_public() {
+    return (meets_p256_public<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_export`, for the capability
+ * `p256_export`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_export = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_export<Backend, Engine, true> = backend::p256_export<Engine>;
+
+/**
+ * How many engines of the capability `p256_export` on `Backend` are marked and meet
+ * `backend::p256_export`.
+ */
+template <class Backend>
+constexpr std::size_t p256_export() {
+    return (meets_p256_export<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_point`, for the capability
+ * `p256_point`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_point = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_point<Backend, Engine, true> = backend::p256_point<Engine>;
+
+/**
+ * How many engines of the capability `p256_point` on `Backend` are marked and meet
+ * `backend::p256_point`.
+ */
+template <class Backend>
+constexpr std::size_t p256_point() {
+    return (meets_p256_point<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_ecdsa_signing`, for the
+ * capability `p256_ecdsa_signing`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_ecdsa_signing = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_ecdsa_signing<Backend, Engine, true> = backend::p256_ecdsa_signing<Engine>;
+
+/**
+ * How many engines of the capability `p256_ecdsa_signing` on `Backend` are marked and meet
+ * `backend::p256_ecdsa_signing`.
+ */
+template <class Backend>
+constexpr std::size_t p256_ecdsa_signing() {
+    return (meets_p256_ecdsa_signing<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_ecdsa_verifying`, for the
+ * capability `p256_ecdsa_verifying`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_ecdsa_verifying = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_ecdsa_verifying<Backend, Engine, true> = backend::p256_ecdsa_verifying<Engine>;
+
+/**
+ * How many engines of the capability `p256_ecdsa_verifying` on `Backend` are marked and meet
+ * `backend::p256_ecdsa_verifying`.
+ */
+template <class Backend>
+constexpr std::size_t p256_ecdsa_verifying() {
+    return (meets_p256_ecdsa_verifying<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_ecdsa_message_signing`, for
+ * the capability `p256_ecdsa_message_signing`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_ecdsa_message_signing = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_ecdsa_message_signing<Backend, Engine, true> = backend::p256_ecdsa_message_signing<Engine>;
+
+/**
+ * How many engines of the capability `p256_ecdsa_message_signing` on `Backend` are marked and meet
+ * `backend::p256_ecdsa_message_signing`.
+ */
+template <class Backend>
+constexpr std::size_t p256_ecdsa_message_signing() {
+    return (meets_p256_ecdsa_message_signing<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_ecdsa_message_verifying`, for
+ * the capability `p256_ecdsa_message_verifying`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_ecdsa_message_verifying = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_ecdsa_message_verifying<Backend, Engine, true> = backend::p256_ecdsa_message_verifying<Engine>;
+
+/**
+ * How many engines of the capability `p256_ecdsa_message_verifying` on `Backend` are marked and
+ * meet `backend::p256_ecdsa_message_verifying`.
+ */
+template <class Backend>
+constexpr std::size_t p256_ecdsa_message_verifying() {
+    return (meets_p256_ecdsa_message_verifying<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::p256_ecdh`, for the capability
+ * `p256_ecdh`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_ecdh = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_ecdh<Backend, Engine, true> = backend::p256_ecdh<Engine>;
+
+/**
+ * How many engines of the capability `p256_ecdh` on `Backend` are marked and meet
+ * `backend::p256_ecdh`.
+ */
+template <class Backend>
+constexpr std::size_t p256_ecdh() {
+    return (meets_p256_ecdh<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+/**
+ * Whether `Engine`, of `Backend`, is marked and meets `backend::ecdsa_der`, for the capability
+ * `p256_ecdsa_der`.
+ */
+template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>
+constexpr bool meets_p256_ecdsa_der = false;
+/** A marked engine: its concept. */
+template <class Backend, class Engine>
+constexpr bool meets_p256_ecdsa_der<Backend, Engine, true> = backend::ecdsa_der<Engine>;
+
+/**
+ * How many engines of the capability `p256_ecdsa_der` on `Backend` are marked and meet
+ * `backend::ecdsa_der`.
+ */
+template <class Backend>
+constexpr std::size_t p256_ecdsa_der() {
+    return (meets_p256_ecdsa_der<Backend, p_curve_engine<families::p256, Backend>> ? 1U : 0U);
+}
+
+// clang-format on
+
+/**
+ * The table against `Backend`'s engines, where the target links it: each
+ * assertion instantiates with the class, which the fold below does.
+ *
+ * @tparam Backend A backend tag of `detail::shipped_backends`.
+ */
+template <class Backend>
+struct table_meets_engines {
+    // clang-format off
+    static_assert(!linked<Backend> || gcm<Backend>() ==
+                      (capability_supported<capabilities::gcm, Backend> ? 3U : 0U),
+                  "crypto.json's cell gcm disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::gcm (design D5)");
+    static_assert(!linked<Backend> || aes_block<Backend>() ==
+                      (capability_supported<capabilities::aes_block, Backend> ? 3U : 0U),
+                  "crypto.json's cell aes_block disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::block_cipher (design D5)");
+    static_assert(!linked<Backend> || secp256k1_import<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_import, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_import (design D5)");
+    static_assert(!linked<Backend> || secp256k1_generate<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_generate, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_generate (design D5)");
+    static_assert(!linked<Backend> || secp256k1_public<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_public, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_public (design D5)");
+    static_assert(!linked<Backend> || secp256k1_export<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_export, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_export (design D5)");
+    static_assert(!linked<Backend> || secp256k1_point<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_point, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_point disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_point (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ecdsa_signing<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ecdsa_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ecdsa_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_signing (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ecdsa_verifying<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ecdsa_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ecdsa_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_verifying (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ecdsa_forms<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ecdsa_forms, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ecdsa_forms disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdsa_forms (design D5)");
+    static_assert(!linked<Backend> || secp256k1_schnorr_signing<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_schnorr_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_schnorr_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_schnorr_signing (design D5)");
+    static_assert(!linked<Backend> || secp256k1_schnorr_verifying<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_schnorr_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_schnorr_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_schnorr_verifying (design D5)");
+    static_assert(!linked<Backend> || secp256k1_recoverable<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_recoverable, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_recoverable disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_recoverable (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ecdh<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ecdh, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ecdh disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ecdh (design D5)");
+    static_assert(!linked<Backend> || secp256k1_tweak<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_tweak, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_tweak disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_tweak (design D5)");
+    static_assert(!linked<Backend> || ed25519_import<Backend>() ==
+                      (capability_supported<capabilities::ed25519_import, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_import (design D5)");
+    static_assert(!linked<Backend> || ed25519_generate<Backend>() ==
+                      (capability_supported<capabilities::ed25519_generate, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_generate (design D5)");
+    static_assert(!linked<Backend> || ed25519_public<Backend>() ==
+                      (capability_supported<capabilities::ed25519_public, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_public (design D5)");
+    static_assert(!linked<Backend> || ed25519_export<Backend>() ==
+                      (capability_supported<capabilities::ed25519_export, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_export (design D5)");
+    static_assert(!linked<Backend> || ed25519_signing<Backend>() ==
+                      (capability_supported<capabilities::ed25519_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_signing (design D5)");
+    static_assert(!linked<Backend> || ed25519_verifying<Backend>() ==
+                      (capability_supported<capabilities::ed25519_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_verifying (design D5)");
+    static_assert(!linked<Backend> || ed25519_to_x25519<Backend>() ==
+                      (capability_supported<capabilities::ed25519_to_x25519, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519_to_x25519 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519_to_x25519 (design D5)");
+    static_assert(!linked<Backend> || ed25519ph<Backend>() ==
+                      (capability_supported<capabilities::ed25519ph, Backend> ? 1U : 0U),
+                  "crypto.json's cell ed25519ph disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ed25519ph (design D5)");
+    static_assert(!linked<Backend> || x25519_import<Backend>() ==
+                      (capability_supported<capabilities::x25519_import, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_import (design D5)");
+    static_assert(!linked<Backend> || x25519_generate<Backend>() ==
+                      (capability_supported<capabilities::x25519_generate, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_generate (design D5)");
+    static_assert(!linked<Backend> || x25519_public<Backend>() ==
+                      (capability_supported<capabilities::x25519_public, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_public (design D5)");
+    static_assert(!linked<Backend> || x25519_export<Backend>() ==
+                      (capability_supported<capabilities::x25519_export, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_export (design D5)");
+    static_assert(!linked<Backend> || x25519_agreement<Backend>() ==
+                      (capability_supported<capabilities::x25519_agreement, Backend> ? 1U : 0U),
+                  "crypto.json's cell x25519_agreement disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::x25519_agreement (design D5)");
+    static_assert(!linked<Backend> || kx<Backend>() ==
+                      (capability_supported<capabilities::kx, Backend> ? 1U : 0U),
+                  "crypto.json's cell kx disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::kx (design D5)");
+    static_assert(!linked<Backend> || chacha20_poly1305<Backend>() ==
+                      (capability_supported<capabilities::chacha20_poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell chacha20_poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
+    static_assert(!linked<Backend> || chacha20_poly1305_original<Backend>() ==
+                      (capability_supported<capabilities::chacha20_poly1305_original, Backend> ? 1U : 0U),
+                  "crypto.json's cell chacha20_poly1305_original disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
+    static_assert(!linked<Backend> || xchacha20_poly1305<Backend>() ==
+                      (capability_supported<capabilities::xchacha20_poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell xchacha20_poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::aead (design D5)");
+    static_assert(!linked<Backend> || chacha20<Backend>() ==
+                      (capability_supported<capabilities::chacha20, Backend> ? 1U : 0U),
+                  "crypto.json's cell chacha20 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::stream_cipher (design D5)");
+    static_assert(!linked<Backend> || poly1305<Backend>() ==
+                      (capability_supported<capabilities::poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticator (design D5)");
+    static_assert(!linked<Backend> || secretbox_xsalsa20poly1305<Backend>() ==
+                      (capability_supported<capabilities::secretbox_xsalsa20poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell secretbox_xsalsa20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticated_box (design D5)");
+    static_assert(!linked<Backend> || secretbox_xchacha20poly1305<Backend>() ==
+                      (capability_supported<capabilities::secretbox_xchacha20poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell secretbox_xchacha20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::authenticated_box (design D5)");
+    static_assert(!linked<Backend> || box_xsalsa20poly1305<Backend>() ==
+                      (capability_supported<capabilities::box_xsalsa20poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell box_xsalsa20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::box (design D5)");
+    static_assert(!linked<Backend> || box_xchacha20poly1305<Backend>() ==
+                      (capability_supported<capabilities::box_xchacha20poly1305, Backend> ? 1U : 0U),
+                  "crypto.json's cell box_xchacha20poly1305 disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::box (design D5)");
+    static_assert(!linked<Backend> || sealed_box<Backend>() ==
+                      (capability_supported<capabilities::sealed_box, Backend> ? 1U : 0U),
+                  "crypto.json's cell sealed_box disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::sealed_box (design D5)");
+    static_assert(!linked<Backend> || secp256k1_ellswift<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_ellswift, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_ellswift disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_ellswift (design D5)");
+    static_assert(!linked<Backend> || secp256k1_musig<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_musig, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_musig disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_musig (design D5)");
+    static_assert(!linked<Backend> || secp256k1_silent_payments<Backend>() ==
+                      (capability_supported<capabilities::secp256k1_silent_payments, Backend> ? 1U : 0U),
+                  "crypto.json's cell secp256k1_silent_payments disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::secp256k1_silent_payments (design D5)");
+    static_assert(!linked<Backend> || p256_import<Backend>() ==
+                      (capability_supported<capabilities::p256_import, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_import disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_import (design D5)");
+    static_assert(!linked<Backend> || p256_generate<Backend>() ==
+                      (capability_supported<capabilities::p256_generate, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_generate disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_generate (design D5)");
+    static_assert(!linked<Backend> || p256_public<Backend>() ==
+                      (capability_supported<capabilities::p256_public, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_public disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_public (design D5)");
+    static_assert(!linked<Backend> || p256_export<Backend>() ==
+                      (capability_supported<capabilities::p256_export, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_export disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_export (design D5)");
+    static_assert(!linked<Backend> || p256_point<Backend>() ==
+                      (capability_supported<capabilities::p256_point, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_point disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_point (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_signing<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_signing (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_verifying<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_verifying (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_message_signing<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_message_signing, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_message_signing disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_message_signing (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_message_verifying<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_message_verifying, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_message_verifying disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdsa_message_verifying (design D5)");
+    static_assert(!linked<Backend> || p256_ecdh<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdh, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdh disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::p256_ecdh (design D5)");
+    static_assert(!linked<Backend> || p256_ecdsa_der<Backend>() ==
+                      (capability_supported<capabilities::p256_ecdsa_der, Backend> ? 1U : 0U),
+                  "crypto.json's cell p256_ecdsa_der disagrees with this backend's engines: it is present exactly where each engine is specialised and meets backend::ecdsa_der (design D5)");
+    static_assert(!linked<Backend> || exports_secret_keys_v<Backend> ||
+                      (secp256k1_export<Backend>() + ed25519_export<Backend>() + ed25519_to_x25519<Backend>() + x25519_export<Backend>() + p256_export<Backend>()) == 0U,
+                  "a backend whose exports_secret_keys_v is false has an engine that meets a export concept");
+    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||
+                      secp256k1_import<Backend>() == 0U || (secp256k1_export<Backend>() == 1U),
+                  "a backend whose exports_secret_keys_v is true lacks secp256k1's export, which its import asks");
+    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||
+                      ed25519_import<Backend>() == 0U || (ed25519_export<Backend>() == 1U && ed25519_to_x25519<Backend>() == 1U),
+                  "a backend whose exports_secret_keys_v is true lacks Ed25519's export, which its import asks");
+    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||
+                      x25519_import<Backend>() == 0U || (x25519_export<Backend>() == 1U),
+                  "a backend whose exports_secret_keys_v is true lacks X25519's export, which its import asks");
+    static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||
+                      p256_import<Backend>() == 0U || (p256_export<Backend>() == 1U),
+                  "a backend whose exports_secret_keys_v is true lacks P-256's export, which its import asks");
+    static_assert(!linked<Backend> || imports_secret_keys_v<Backend> ||
+                      (secp256k1_import<Backend>() + ed25519_import<Backend>() + x25519_import<Backend>() + p256_import<Backend>()) == 0U,
+                  "a backend whose imports_secret_keys_v is false has an engine that meets a import concept");
+    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> ||
+                      secp256k1_public<Backend>() == 0U || (secp256k1_import<Backend>() == 1U),
+                  "a backend whose imports_secret_keys_v is true lacks secp256k1's import, which its public asks");
+    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> ||
+                      ed25519_public<Backend>() == 0U || (ed25519_import<Backend>() == 1U),
+                  "a backend whose imports_secret_keys_v is true lacks Ed25519's import, which its public asks");
+    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> ||
+                      x25519_public<Backend>() == 0U || (x25519_import<Backend>() == 1U),
+                  "a backend whose imports_secret_keys_v is true lacks X25519's import, which its public asks");
+    static_assert(!linked<Backend> || !imports_secret_keys_v<Backend> ||
+                      p256_public<Backend>() == 0U || (p256_import<Backend>() == 1U),
+                  "a backend whose imports_secret_keys_v is true lacks P-256's import, which its public asks");
+    // clang-format on
+
+    /** Read by the fold below, which instantiates the class. */
+    static constexpr bool checked = true;
+};
+
+/**
+ * Checks the table against each shipped backend's engines.
+ *
+ * @tparam Backends The backends of `detail::shipped_backends`.
+ * @return True.
+ */
+template <class... Backends>
+constexpr bool every_backend_checked(backend_list<Backends...> /*backends*/) {
+    return (table_meets_engines<Backends>::checked && ...);
+}
+
+static_assert(every_backend_checked(shipped_backends{}));
+
+}  // namespace
+
+}  // namespace webcpp::crypto::detail::capability_check
 
 namespace {
 
@@ -207,6 +1445,11 @@ static_assert(crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, bac
 #else
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::bearssl>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::gcm, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::bearssl>);
+#endif
 // AES-GCM on openssl: native, wasip2, wasip3.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
 static_assert(crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::openssl>);
@@ -223,19 +1466,28 @@ static_assert(crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, bac
 #else
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::openssl>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+static_assert(crypto::supports_capability_v<crypto::capabilities::gcm, backends::openssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::openssl>);
+#endif
 // AES-GCM on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::ctaes>);
 // AES-GCM on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::secp256k1>);
 // AES-GCM on sodium: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::sodium>);
 // AES block cipher on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::bearssl>);
@@ -255,6 +1507,11 @@ static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes256>, b
 #else
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::openssl>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+static_assert(crypto::supports_capability_v<crypto::capabilities::aes_block, backends::openssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::openssl>);
+#endif
 // AES block cipher on ctaes: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::ctaes>);
@@ -271,19 +1528,65 @@ static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes256>, b
 #else
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::ctaes>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::aes_block, backends::ctaes>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::ctaes>);
+#endif
 // AES block cipher on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::secp256k1>);
 // AES block cipher on sodium: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::sodium>);
 // secp256k1 on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::bearssl>);
 // secp256k1 on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::openssl>);
 // secp256k1 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::ctaes>);
 // secp256k1 on secp256k1: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -291,18 +1594,124 @@ static_assert(crypto::supports_v<algorithm<families::secp256k1, families::secp25
 #else
 static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::secp256k1>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::secp256k1>);
+#endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::secp256k1>);
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::secp256k1>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::secp256k1>);
+#endif
 // secp256k1 on sodium: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::sodium>);
 // Ed25519 on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::bearssl>);
 // Ed25519 on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::openssl>);
 // Ed25519 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::ctaes>);
 // Ed25519 on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::secp256k1>);
 // Ed25519 on sodium: native, wasip2, wasip3, emscripten.
@@ -316,13 +1725,69 @@ static_assert(crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, 
 #else
 static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::sodium>);
+#endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::sodium>);
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::sodium>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::sodium>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::sodium>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::sodium>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::sodium>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::sodium>);
+#endif
 // X25519 on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::bearssl>);
 // X25519 on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::openssl>);
 // X25519 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::ctaes>);
 // X25519 on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::secp256k1>);
 // X25519 on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -330,13 +1795,38 @@ static_assert(crypto::supports_v<algorithm<families::x25519, families::x25519>, 
 #else
 static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::sodium>);
+#endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::sodium>);
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::sodium>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::sodium>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::sodium>);
+#endif
 // crypto_kx on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::bearssl>);
 // crypto_kx on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::openssl>);
 // crypto_kx on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::ctaes>);
 // crypto_kx on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::secp256k1>);
 // crypto_kx on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -344,11 +1834,21 @@ static_assert(crypto::supports_v<algorithm<families::kx, families::kx>, backends
 #else
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::kx, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::sodium>);
+#endif
 // ChaCha20-Poly1305 on bearssl: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::bearssl>);
 #else
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::bearssl>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::bearssl>);
 #endif
 // ChaCha20-Poly1305 on openssl: native, wasip2, wasip3.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
@@ -356,9 +1856,16 @@ static_assert(crypto::supports_v<algorithm<families::chacha20_poly1305, families
 #else
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::openssl>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::openssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::openssl>);
+#endif
 // ChaCha20-Poly1305 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::ctaes>);
 // ChaCha20-Poly1305 on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::secp256k1>);
 // ChaCha20-Poly1305 on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -366,13 +1873,22 @@ static_assert(crypto::supports_v<algorithm<families::chacha20_poly1305, families
 #else
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::sodium>);
+#endif
 // original ChaCha20-Poly1305 on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::bearssl>);
 // original ChaCha20-Poly1305 on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::openssl>);
 // original ChaCha20-Poly1305 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::ctaes>);
 // original ChaCha20-Poly1305 on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::secp256k1>);
 // original ChaCha20-Poly1305 on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -380,13 +1896,22 @@ static_assert(crypto::supports_v<algorithm<families::chacha20_poly1305_original,
 #else
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::sodium>);
+#endif
 // XChaCha20-Poly1305 on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::bearssl>);
 // XChaCha20-Poly1305 on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::openssl>);
 // XChaCha20-Poly1305 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::ctaes>);
 // XChaCha20-Poly1305 on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::secp256k1>);
 // XChaCha20-Poly1305 on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -394,11 +1919,21 @@ static_assert(crypto::supports_v<algorithm<families::xchacha20_poly1305, familie
 #else
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::sodium>);
+#endif
 // ChaCha20 on bearssl: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::bearssl>);
 #else
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::bearssl>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::bearssl>);
 #endif
 // ChaCha20 on openssl: native, wasip2, wasip3.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
@@ -406,9 +1941,16 @@ static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha2
 #else
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::openssl>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20, backends::openssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::openssl>);
+#endif
 // ChaCha20 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::ctaes>);
 // ChaCha20 on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::secp256k1>);
 // ChaCha20 on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -416,7 +1958,13 @@ static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha2
 #else
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::sodium>);
+#endif
 // Poly1305 on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::bearssl>);
 // Poly1305 on openssl: native, wasip2, wasip3.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
@@ -424,9 +1972,16 @@ static_assert(crypto::supports_v<algorithm<families::poly1305, families::poly130
 #else
 static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::openssl>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)
+static_assert(crypto::supports_capability_v<crypto::capabilities::poly1305, backends::openssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::openssl>);
+#endif
 // Poly1305 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::ctaes>);
 // Poly1305 on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::secp256k1>);
 // Poly1305 on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -434,13 +1989,22 @@ static_assert(crypto::supports_v<algorithm<families::poly1305, families::poly130
 #else
 static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::poly1305, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::sodium>);
+#endif
 // XSalsa20-Poly1305 secret box on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::bearssl>);
 // XSalsa20-Poly1305 secret box on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::openssl>);
 // XSalsa20-Poly1305 secret box on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::ctaes>);
 // XSalsa20-Poly1305 secret box on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::secp256k1>);
 // XSalsa20-Poly1305 secret box on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -448,13 +2012,22 @@ static_assert(crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305,
 #else
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::sodium>);
+#endif
 // XChaCha20-Poly1305 secret box on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::bearssl>);
 // XChaCha20-Poly1305 secret box on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::openssl>);
 // XChaCha20-Poly1305 secret box on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::ctaes>);
 // XChaCha20-Poly1305 secret box on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::secp256k1>);
 // XChaCha20-Poly1305 secret box on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -462,13 +2035,22 @@ static_assert(crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305
 #else
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::sodium>);
+#endif
 // X25519-XSalsa20-Poly1305 box on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::bearssl>);
 // X25519-XSalsa20-Poly1305 box on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::openssl>);
 // X25519-XSalsa20-Poly1305 box on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::ctaes>);
 // X25519-XSalsa20-Poly1305 box on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::secp256k1>);
 // X25519-XSalsa20-Poly1305 box on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -476,13 +2058,22 @@ static_assert(crypto::supports_v<algorithm<families::box_xsalsa20poly1305, famil
 #else
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::sodium>);
+#endif
 // X25519-XChaCha20-Poly1305 box on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::bearssl>);
 // X25519-XChaCha20-Poly1305 box on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::openssl>);
 // X25519-XChaCha20-Poly1305 box on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::ctaes>);
 // X25519-XChaCha20-Poly1305 box on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::secp256k1>);
 // X25519-XChaCha20-Poly1305 box on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -490,13 +2081,22 @@ static_assert(crypto::supports_v<algorithm<families::box_xchacha20poly1305, fami
 #else
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::sodium>);
+#endif
 // X25519-XSalsa20-Poly1305 sealed box on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::bearssl>);
 // X25519-XSalsa20-Poly1305 sealed box on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::openssl>);
 // X25519-XSalsa20-Poly1305 sealed box on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::ctaes>);
 // X25519-XSalsa20-Poly1305 sealed box on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::secp256k1>);
 // X25519-XSalsa20-Poly1305 sealed box on sodium: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -504,11 +2104,19 @@ static_assert(crypto::supports_v<algorithm<families::sealed_box, families::seale
 #else
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::sodium>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::sodium>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::sodium>);
+#endif
 // ElligatorSwift on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::bearssl>);
 // ElligatorSwift on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::openssl>);
 // ElligatorSwift on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::ctaes>);
 // ElligatorSwift on secp256k1: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -516,13 +2124,22 @@ static_assert(crypto::supports_v<algorithm<families::secp256k1_ellswift, familie
 #else
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::secp256k1>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::secp256k1>);
+#endif
 // ElligatorSwift on sodium: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::sodium>);
 // MuSig2 on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::bearssl>);
 // MuSig2 on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::openssl>);
 // MuSig2 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::ctaes>);
 // MuSig2 on secp256k1: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -530,13 +2147,22 @@ static_assert(crypto::supports_v<algorithm<families::secp256k1_musig, families::
 #else
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::secp256k1>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::secp256k1>);
+#endif
 // MuSig2 on sodium: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::sodium>);
 // BIP 352 silent payments on bearssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::bearssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::bearssl>);
 // BIP 352 silent payments on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::openssl>);
 // BIP 352 silent payments on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::ctaes>);
 // BIP 352 silent payments on secp256k1: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -544,7 +2170,13 @@ static_assert(crypto::supports_v<algorithm<families::secp256k1_silent_payments, 
 #else
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::secp256k1>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::secp256k1>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::secp256k1>);
+#endif
 // BIP 352 silent payments on sodium: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::sodium>);
 // P-256 on bearssl: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
@@ -552,14 +2184,111 @@ static_assert(crypto::supports_v<algorithm<families::p256, families::p256>, back
 #else
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::bearssl>);
 #endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_import, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::bearssl>);
+#endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::bearssl>);
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_public, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::bearssl>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_export, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::bearssl>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_point, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::bearssl>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::bearssl>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::bearssl>);
+#endif
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::bearssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::bearssl>);
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::bearssl>);
+#endif
+#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
+static_assert(crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::bearssl>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::bearssl>);
+#endif
 // P-256 on openssl: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::openssl>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::openssl>);
 // P-256 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::ctaes>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::ctaes>);
 // P-256 on secp256k1: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::secp256k1>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::secp256k1>);
 // P-256 on sodium: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::sodium>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::sodium>);
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::sodium>);
+static_assert(crypto::exports_secret_keys_v<backends::bearssl>);
+static_assert(crypto::imports_secret_keys_v<backends::bearssl>);
+static_assert(crypto::exports_secret_keys_v<backends::openssl>);
+static_assert(crypto::imports_secret_keys_v<backends::openssl>);
+static_assert(crypto::exports_secret_keys_v<backends::ctaes>);
+static_assert(crypto::imports_secret_keys_v<backends::ctaes>);
+static_assert(crypto::exports_secret_keys_v<backends::secp256k1>);
+static_assert(crypto::imports_secret_keys_v<backends::secp256k1>);
+static_assert(crypto::exports_secret_keys_v<backends::sodium>);
+static_assert(crypto::imports_secret_keys_v<backends::sodium>);
 // clang-format on
 
 // NOLINTNEXTLINE(readability-function-cognitive-complexity): one check per cell

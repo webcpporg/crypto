@@ -46,8 +46,10 @@
     "webcpp::crypto: the backend OpenSSL needs OpenSSL 3.0 or later, and the headers found are of an older OpenSSL. In the program's Jamfile, name /webcpp/crypto//openssl, which builds OpenSSL 3.5.9. (without b2: put OpenSSL 3's include/ first)"
 #else
 
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/erase_secret.hpp>
 #include <webcpp/secure/timing_guard.hpp>
@@ -585,6 +587,14 @@ struct gcm_engine<backends::openssl, KeySize> {
     }
 };
 
+static_assert(backend::gcm<gcm_engine<backends::openssl, 16>>);
+static_assert(backend::gcm<gcm_engine<backends::openssl, 24>>);
+static_assert(backend::gcm<gcm_engine<backends::openssl, 32>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <std::size_t KeySize>
+inline constexpr bool specialized_engine_v<gcm_engine<backends::openssl, KeySize>> = true;
+
 /** ChaCha20-Poly1305's state on OpenSSL: one context, keyed once. */
 template <>
 struct aead_state<families::chacha20_poly1305, backends::openssl> {
@@ -703,6 +713,14 @@ struct aead_engine<families::chacha20_poly1305, backends::openssl> {
     }
 };
 
+static_assert(backend::aead<aead_engine<families::chacha20_poly1305, backends::openssl>,
+                            families::chacha20_poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<aead_engine<families::chacha20_poly1305, backends::openssl>> = true;
+
 /** ChaCha20's state on OpenSSL: one context, keyed once. */
 template <>
 struct stream_state<families::chacha20, backends::openssl> {
@@ -787,6 +805,14 @@ struct stream_engine<families::chacha20, backends::openssl> {
     }
 };
 
+static_assert(backend::stream_cipher<stream_engine<families::chacha20, backends::openssl>,
+                                     families::chacha20>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool specialized_engine_v<stream_engine<families::chacha20, backends::openssl>> =
+    true;
+
 /**
  * RFC 8439's Poly1305 on OpenSSL, the MAC "POLY1305" fetched by name, one context per tag (design
  * D14, R26): no object keeps a key, so each call fetches the MAC, makes a context, keys it, feeds
@@ -847,6 +873,14 @@ struct authenticator_engine<families::poly1305, backends::openssl> {
         return {};
     }
 };
+
+static_assert(backend::authenticator<authenticator_engine<families::poly1305, backends::openssl>,
+                                     families::poly1305>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <>
+inline constexpr bool
+    specialized_engine_v<authenticator_engine<families::poly1305, backends::openssl>> = true;
 
 /**
  * The block cipher's state on OpenSSL: a context per direction, since a context keyed for
@@ -910,6 +944,14 @@ struct block_engine<backends::openssl, KeySize> {
         secure::erase_secret(std::span(&engine_state, 1));
     }
 };
+
+static_assert(backend::block_cipher<block_engine<backends::openssl, 16>>);
+static_assert(backend::block_cipher<block_engine<backends::openssl, 24>>);
+static_assert(backend::block_cipher<block_engine<backends::openssl, 32>>);
+// The specialisation marker (design D5, R7): a capability of the table, counted by
+// capabilities_test.
+template <std::size_t KeySize>
+inline constexpr bool specialized_engine_v<block_engine<backends::openssl, KeySize>> = true;
 
 }  // namespace webcpp::crypto::detail
 

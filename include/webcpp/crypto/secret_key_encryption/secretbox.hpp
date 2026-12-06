@@ -31,9 +31,11 @@
 
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/detail/limits.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>  // crypto::from_key, which serves its from_key (design R23)
@@ -50,46 +52,6 @@
 #include <cstdint>
 #include <span>
 #include <utility>
-
-namespace webcpp::crypto::families {
-
-/**
- * NaCl's and libsodium's `crypto_secretbox`, XSalsa20-Poly1305: a 32-byte key, a 24-byte nonce
- * safe to draw at random, a 16-byte tag, and no associated data.
- */
-struct secretbox_xsalsa20poly1305 {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly. */
-    static constexpr std::size_t nonce_size = 24;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-    /**
-     * The longest message, 2^64 - 17 bytes: libsodium's `crypto_secretbox_MESSAGEBYTES_MAX` on a
-     * 64-bit target.
-     *
-     * On a 32-bit target, wasm32 among them, libsodium's is 2^32 - 17 bytes, more than a
-     * message there can be, since the 4 GiB of memory also hold the program.
-     */
-    static constexpr std::uint64_t max_message_size = ~std::uint64_t{0} - 16;
-};
-
-/**
- * libsodium's `crypto_secretbox_xchacha20poly1305`: `crypto_secretbox` with XChaCha20 in place
- * of XSalsa20, a 24-byte nonce safe to draw at random, and no associated data.
- */
-struct secretbox_xchacha20poly1305 {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly. */
-    static constexpr std::size_t nonce_size = 24;
-    /** The tag's size. */
-    static constexpr std::size_t tag_size = 16;
-    /** The longest message, 2^64 - 17 bytes. */
-    static constexpr std::uint64_t max_message_size = ~std::uint64_t{0} - 16;
-};
-
-}  // namespace webcpp::crypto::families
 
 namespace webcpp::crypto::detail {
 
@@ -197,6 +159,38 @@ struct secretbox_engine : secretbox_refusal<Family, Backend> {
     static void reset(Arguments&&... /*arguments*/) noexcept {}
 };
 
+/**
+ * Whether the engine of a secret box family on a backend has its capability (design D9): true for
+ * the family's primary engine, whose generated refusal speaks, and for a test's unmarked stand-in,
+ * taken at its word; for an engine a backend's header specialises (`specialized_engine_v`), the
+ * capability, asserted by a message that names it. Each public member that calls the engine asks it
+ * first.
+ *
+ * @tparam Family The secret box's family.
+ * @tparam Engine Its engine on the backend.
+ * @return Whether the member may call the engine.
+ */
+template <class Family, class Engine>
+constexpr bool secretbox_capability_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        if constexpr (std::is_same_v<Family, families::secretbox_xsalsa20poly1305>) {
+            static_assert(backend::authenticated_box<Engine, Family>,
+                          "webcpp::crypto: this backend has the XSalsa20-Poly1305 secret box but "
+                          "not crypto::capabilities::secretbox_xsalsa20poly1305: the box is not "
+                          "available on it.");
+        }
+        if constexpr (std::is_same_v<Family, families::secretbox_xchacha20poly1305>) {
+            static_assert(backend::authenticated_box<Engine, Family>,
+                          "webcpp::crypto: this backend has the XChaCha20-Poly1305 secret box but "
+                          "not crypto::capabilities::secretbox_xchacha20poly1305: the box is not "
+                          "available on it.");
+        }
+        return backend::authenticated_box<Engine, Family>;
+    }
+}
+
 }  // namespace webcpp::crypto::detail
 
 namespace webcpp::crypto::secret_key_encryption {
@@ -254,21 +248,27 @@ public:
     [[nodiscard]] static boost::system::result<basic_secretbox> from_key(
         std::span<std::uint8_t const> key_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no such construction: the refusal names a native backend (design D6).
-            detail::refuse_aead_on_asynchronous_backend<Backend>();
+        if constexpr (!detail::secretbox_capability_checked<Family, engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            if (key_bytes.size() != key_size) {
-                return error::invalid_key_size;
+            if constexpr (detail::asynchronous_backend_v<Backend>) {
+                // WebCrypto has no such construction: the refusal names a native backend (design
+                // D6).
+                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                return error::backend_failure;
+            } else {
+                if (key_bytes.size() != key_size) {
+                    return error::invalid_key_size;
+                }
+                basic_secretbox made_object;
+                auto const key_result = engine::init(made_object.state_, key_bytes);
+                if (!key_result) {
+                    return key_result.error();
+                }
+                made_object.keyed_ = true;
+                return made_object;
             }
-            basic_secretbox made_object;
-            auto const key_result = engine::init(made_object.state_, key_bytes);
-            if (!key_result) {
-                return key_result.error();
-            }
-            made_object.keyed_ = true;
-            return made_object;
         }
     }
 
@@ -355,23 +355,29 @@ public:
     [[nodiscard]] boost::system::result<result_type> seal(
         std::span<std::uint8_t const> nonce_bytes, std::span<std::uint8_t> data_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no such construction: the refusal names a native backend (design D6).
-            detail::refuse_aead_on_asynchronous_backend<Backend>();
+        if constexpr (!detail::secretbox_capability_checked<Family, engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            auto const guard_result = guard_message(nonce_bytes, data_bytes.size(), tag_size);
-            if (!guard_result) {
-                return guard_result.error();
+            if constexpr (detail::asynchronous_backend_v<Backend>) {
+                // WebCrypto has no such construction: the refusal names a native backend (design
+                // D6).
+                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                return error::backend_failure;
+            } else {
+                auto const guard_result = guard_message(nonce_bytes, data_bytes.size(), tag_size);
+                if (!guard_result) {
+                    return guard_result.error();
+                }
+                result_type tag_bytes{};
+                auto const seal_result =
+                    engine::seal(state_, nonce_bytes.first<nonce_size>(), data_bytes, tag_bytes);
+                if (!seal_result) {
+                    secure::erase_secret(data_bytes);
+                    return seal_result.error();
+                }
+                return tag_bytes;
             }
-            result_type tag_bytes{};
-            auto const seal_result =
-                engine::seal(state_, nonce_bytes.first<nonce_size>(), data_bytes, tag_bytes);
-            if (!seal_result) {
-                secure::erase_secret(data_bytes);
-                return seal_result.error();
-            }
-            return tag_bytes;
         }
     }
 
@@ -420,26 +426,32 @@ public:
         std::span<std::uint8_t const> nonce_bytes, std::span<std::uint8_t> data_bytes,
         std::span<std::uint8_t const> tag_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no such construction: the refusal names a native backend (design D6).
-            detail::refuse_aead_on_asynchronous_backend<Backend>();
+        if constexpr (!detail::secretbox_capability_checked<Family, engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            auto const guard_result =
-                guard_message(nonce_bytes, data_bytes.size(), tag_bytes.size());
-            if (!guard_result) {
-                return guard_result.error();
+            if constexpr (detail::asynchronous_backend_v<Backend>) {
+                // WebCrypto has no such construction: the refusal names a native backend (design
+                // D6).
+                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                return error::backend_failure;
+            } else {
+                auto const guard_result =
+                    guard_message(nonce_bytes, data_bytes.size(), tag_bytes.size());
+                if (!guard_result) {
+                    return guard_result.error();
+                }
+                // The tag may lie in data, which decryption overwrites: a copy is checked.
+                std::array<std::uint8_t, tag_size> expected_tag{};
+                std::ranges::copy(tag_bytes, expected_tag.begin());
+                auto const open_result =
+                    engine::open(state_, nonce_bytes.first<nonce_size>(), data_bytes, expected_tag);
+                if (!open_result) {
+                    secure::erase_secret(data_bytes);
+                    return open_result.error();
+                }
+                return {};
             }
-            // The tag may lie in data, which decryption overwrites: a copy is checked.
-            std::array<std::uint8_t, tag_size> expected_tag{};
-            std::ranges::copy(tag_bytes, expected_tag.begin());
-            auto const open_result =
-                engine::open(state_, nonce_bytes.first<nonce_size>(), data_bytes, expected_tag);
-            if (!open_result) {
-                secure::erase_secret(data_bytes);
-                return open_result.error();
-            }
-            return {};
         }
     }
 

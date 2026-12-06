@@ -37,13 +37,16 @@
 
 namespace webcpp::crypto::detail {
 
+/** The engine of MuSig2 (design D8). */
+using secp256k1_musig_engine = secp256k1_engine_of<backend::secp256k1_capabilities::musig>;
+
 /**
- * What a MuSig2 secret nonce holds: libsecp256k1's secret nonce first, then the compressed key
+ * What a MuSig2 secret nonce holds: the engine's secret nonce first, then the compressed key
  * of the key pair it was made for, and whether it may still sign.
  */
 struct secp256k1_nonce_state {
-    /** libsecp256k1's secret nonce: its magic, two secret scalars and the signer's point. */
-    secp256k1_musig_secnonce nonce_value{};
+    /** The engine's secret nonce: its magic, two secret scalars and the signer's point. */
+    secp256k1_musig_engine::secret_nonce nonce_value{};
     /** The signer's public key, SEC1 compressed, public. */
     std::array<std::uint8_t, 33> signer_key{};
     /** True from `generate_nonce` until a partial signature, a move or the destructor uses it. */
@@ -93,10 +96,9 @@ public:
      */
     [[nodiscard]] xonly_public_key_type xonly_public_key() const noexcept {
         secure::timing_guard const timing_scope;
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
-        return webcpp::crypto::detail::secp256k1_access::make_xonly_public_key(
-            webcpp::crypto::detail::secp256k1_xonly_of(full_point()));
+        webcpp::crypto::detail::secp256k1_xonly_point xonly_key{};
+        webcpp::crypto::detail::secp256k1_point_engine::to_xonly(full_point(), xonly_key);
+        return webcpp::crypto::detail::secp256k1_access::make_xonly_public_key(xonly_key);
     }
 
     /**
@@ -106,8 +108,6 @@ public:
      */
     [[nodiscard]] public_key full_public_key() const noexcept {
         secure::timing_guard const timing_scope;
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
         using access = webcpp::crypto::detail::secp256k1_access;
         public_key full_key = access::make_public_key();
         access::point(full_key) = full_point();
@@ -125,7 +125,11 @@ public:
     [[nodiscard]] boost::system::result<void> tweak_add(
         std::span<std::uint8_t const, 32> tweak_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        return tweaked(tweak_bytes, secp256k1_musig_pubkey_ec_tweak_add);
+        if (!webcpp::crypto::detail::secp256k1_musig_engine::tweak_add(native_value_,
+                                                                       tweak_bytes)) {
+            return error::invalid_secret_key;
+        }
+        return {};
     }
 
     /**
@@ -139,7 +143,11 @@ public:
     [[nodiscard]] boost::system::result<void> tweak_xonly_add(
         std::span<std::uint8_t const, 32> tweak_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        return tweaked(tweak_bytes, secp256k1_musig_pubkey_xonly_tweak_add);
+        if (!webcpp::crypto::detail::secp256k1_musig_engine::tweak_xonly_add(native_value_,
+                                                                             tweak_bytes)) {
+            return error::invalid_secret_key;
+        }
+        return {};
     }
 
 private:
@@ -148,42 +156,18 @@ private:
     aggregate_key() noexcept = default;
 
     /**
-     * The aggregate as libsecp256k1's point (`secp256k1_musig_pubkey_get`), the work of both
-     * public keys' members, which hold the guard, read the canary and run the self-test.
+     * The aggregate as the engines' point (`secp256k1_musig_pubkey_get`), the work of both public
+     * keys' members, which hold the guard.
      *
      * @return The point, the tweaks included.
      */
-    [[nodiscard]] secp256k1_pubkey full_point() const noexcept {
-        secp256k1_pubkey point_value{};
-        // The cache is valid, made by key_aggregate: libsecp256k1 returns 1. The status is named
-        // and dropped, since GCC's warn_unused_result does not yield to a cast to void.
-        int const get_status =
-            secp256k1_musig_pubkey_get(secp256k1_context_static, &point_value, &native_value_);
-        static_cast<void>(get_status);
+    [[nodiscard]] webcpp::crypto::detail::secp256k1_point full_point() const noexcept {
+        webcpp::crypto::detail::secp256k1_point point_value{};
+        webcpp::crypto::detail::secp256k1_musig_engine::aggregate_point(native_value_, point_value);
         return point_value;
     }
 
-    /**
-     * The cache tweaked by libsecp256k1, which leaves it as it was when it refuses.
-     *
-     * @param tweak_bytes The 32-byte tweak.
-     * @param tweak_function libsecp256k1's plain or x-only tweak.
-     * @return Nothing; `invalid_secret_key`.
-     */
-    [[nodiscard]] boost::system::result<void> tweaked(
-        std::span<std::uint8_t const, 32> tweak_bytes,
-        int (*tweak_function)(secp256k1_context const*, secp256k1_pubkey*,
-                              secp256k1_musig_keyagg_cache*, unsigned char const*)) noexcept {
-        webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
-        if (tweak_function(secp256k1_context_static, nullptr, &native_value_, tweak_bytes.data()) ==
-            0) {
-            return error::invalid_secret_key;
-        }
-        return {};
-    }
-
-    secp256k1_musig_keyagg_cache native_value_{};
+    webcpp::crypto::detail::secp256k1_musig_engine::key_cache native_value_{};
 };
 
 /**
@@ -196,7 +180,7 @@ private:
 
     public_nonce() noexcept = default;
 
-    secp256k1_musig_pubnonce native_value_{};
+    webcpp::crypto::detail::secp256k1_musig_engine::public_nonce native_value_{};
 };
 
 /**
@@ -209,7 +193,7 @@ private:
 
     aggregate_nonce() noexcept = default;
 
-    secp256k1_musig_aggnonce native_value_{};
+    webcpp::crypto::detail::secp256k1_musig_engine::aggregate_nonce native_value_{};
 };
 
 /**
@@ -222,7 +206,7 @@ private:
 
     session() noexcept = default;
 
-    secp256k1_musig_session native_value_{};
+    webcpp::crypto::detail::secp256k1_musig_engine::session native_value_{};
 };
 
 /**
@@ -235,7 +219,7 @@ private:
 
     partial_signature() noexcept = default;
 
-    secp256k1_musig_partial_sig native_value_{};
+    webcpp::crypto::detail::secp256k1_musig_engine::partial_signature native_value_{};
 };
 
 /**
@@ -328,16 +312,15 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     // The carver first: it wipes the workspace on every return, a refusal's included.
     webcpp::crypto::detail::secp256k1_workspace pointer_carver(pointer_space);
     // libsecp256k1 checks the count with ARG_CHECK, whose callback aborts: refused first here.
     if (signer_keys.empty() || pointer_space.size() < workspace_size(signer_keys.size())) {
         return error::invalid_input_size;
     }
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
-    auto* const key_pointers = pointer_carver.take<secp256k1_pubkey const*>(signer_keys.size());
+    auto* const key_pointers =
+        pointer_carver.take<webcpp::crypto::detail::secp256k1_point const*>(signer_keys.size());
     if (key_pointers == nullptr) {
         return error::invalid_input_size;
     }
@@ -345,9 +328,8 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
         key_pointers[key_index] = &access::point(signer_keys[key_index]);
     }
     auto aggregated_key = access::make_opaque<aggregate_key>();
-    if (secp256k1_musig_pubkey_agg(secp256k1_context_static, nullptr,
-                                   &access::native(aggregated_key), key_pointers,
-                                   signer_keys.size()) == 0) {
+    if (!webcpp::crypto::detail::secp256k1_musig_engine::key_aggregate(
+            std::span(key_pointers, signer_keys.size()), access::native(aggregated_key))) {
         return error::backend_failure;
     }
     return aggregated_key;
@@ -377,7 +359,6 @@ template <class Backend>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     using access = webcpp::crypto::detail::secp256k1_access;
     if (!access::keyed(signer_pair)) {
         return error::invalid_state;
@@ -393,25 +374,21 @@ template <class Backend>
     if (!entropy_drawn) {
         return webcpp::crypto::detail::secp256k1_seed_error(entropy_drawn.error());
     }
-    webcpp::crypto::detail::secp256k1_secret secret_bytes;
-    secp256k1_keypair_sec(access::context(signer_pair), secret_bytes.bytes.data(),
-                          &access::pair(signer_pair));
-    secp256k1_pubkey const signer_point = webcpp::crypto::detail::secp256k1_public_point(
-        access::context(signer_pair), access::pair(signer_pair));
     auto made_secret = access::make_opaque<secret_nonce>();
     auto made_public = access::make_opaque<public_nonce>();
     auto& nonce_state = access::native(made_secret);
-    if (!webcpp::crypto::detail::secp256k1_accepted(secp256k1_musig_nonce_gen(
-            access::context(signer_pair), &nonce_state.nonce_value, &access::native(made_public),
-            session_randomness.bytes.data(), secret_bytes.bytes.data(), &signer_point,
-            message_hash.empty() ? nullptr : message_hash.data(), &access::native(signers_key),
-            extra_input.empty() ? nullptr : extra_input.data()))) {
-        return error::backend_failure;
+    if (auto const generated = webcpp::crypto::detail::secp256k1_musig_engine::nonce_generate(
+            access::key_state(signer_pair), session_randomness.bytes, message_hash,
+            access::native(signers_key), extra_input, nonce_state.nonce_value,
+            access::native(made_public));
+        !generated) {
+        return generated.error();
     }
-    std::size_t written_size = nonce_state.signer_key.size();
-    secp256k1_ec_pubkey_serialize(secp256k1_context_static, nonce_state.signer_key.data(),
-                                  &written_size, &signer_point,
-                                  webcpp::crypto::detail::secp256k1_compressed);
+    if (auto const signer_key = webcpp::crypto::detail::secp256k1_key_engine::public_key(
+            access::key_state(signer_pair), nonce_state.signer_key);
+        !signer_key) {
+        return signer_key.error();
+    }
     nonce_state.fresh = true;
     return nonce_pair{.secret_part = std::move(made_secret), .public_part = made_public};
 }
@@ -433,17 +410,16 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     // The carver first: it wipes the workspace on every return, a refusal's included.
     webcpp::crypto::detail::secp256k1_workspace pointer_carver(pointer_space);
     // libsecp256k1 checks the count with ARG_CHECK, whose callback aborts: refused first here.
     if (signer_nonces.empty() || pointer_space.size() < workspace_size(signer_nonces.size())) {
         return error::invalid_input_size;
     }
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
     auto* const nonce_pointers =
-        pointer_carver.take<secp256k1_musig_pubnonce const*>(signer_nonces.size());
+        pointer_carver.take<webcpp::crypto::detail::secp256k1_musig_engine::public_nonce const*>(
+            signer_nonces.size());
     if (nonce_pointers == nullptr) {
         return error::invalid_input_size;
     }
@@ -451,8 +427,8 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
         nonce_pointers[nonce_index] = &access::native(signer_nonces[nonce_index]);
     }
     auto nonce_sum = access::make_opaque<aggregate_nonce>();
-    if (secp256k1_musig_nonce_agg(secp256k1_context_static, &access::native(nonce_sum),
-                                  nonce_pointers, signer_nonces.size()) == 0) {
+    if (!webcpp::crypto::detail::secp256k1_musig_engine::nonce_aggregate(
+            std::span(nonce_pointers, signer_nonces.size()), access::native(nonce_sum))) {
         return error::backend_failure;
     }
     return nonce_sum;
@@ -475,13 +451,11 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
     auto signing_session = access::make_opaque<session>();
-    if (secp256k1_musig_nonce_process(secp256k1_context_static, &access::native(signing_session),
-                                      &access::native(nonce_sum), message_bytes.data(),
-                                      &access::native(signers_key)) == 0) {
+    if (!webcpp::crypto::detail::secp256k1_musig_engine::nonce_process(
+            access::native(nonce_sum), message_bytes, access::native(signers_key),
+            access::native(signing_session))) {
         return error::backend_failure;
     }
     return signing_session;
@@ -506,7 +480,6 @@ template <class Backend>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     using access = webcpp::crypto::detail::secp256k1_access;
     auto& nonce_state = access::native(signer_nonce);
     // libsecp256k1 checks a used nonce and the signer's key with ARG_CHECK, whose callback
@@ -514,22 +487,19 @@ template <class Backend>
     if (!access::keyed(signer_pair) || !nonce_state.fresh) {
         return error::invalid_state;
     }
-    secp256k1_pubkey const signer_point = webcpp::crypto::detail::secp256k1_public_point(
-        access::context(signer_pair), access::pair(signer_pair));
     std::array<std::uint8_t, 33> signer_key{};
-    std::size_t written_size = signer_key.size();
-    secp256k1_ec_pubkey_serialize(secp256k1_context_static, signer_key.data(), &written_size,
-                                  &signer_point, webcpp::crypto::detail::secp256k1_compressed);
-    if (signer_key != nonce_state.signer_key) {
+    if (!webcpp::crypto::detail::secp256k1_key_engine::public_key(access::key_state(signer_pair),
+                                                                  signer_key) ||
+        signer_key != nonce_state.signer_key) {
         return error::invalid_state;
     }
     nonce_state.fresh = false;
     auto signature_part = access::make_opaque<partial_signature>();
-    if (!webcpp::crypto::detail::secp256k1_accepted(secp256k1_musig_partial_sign(
-            access::context(signer_pair), &access::native(signature_part), &nonce_state.nonce_value,
-            &access::pair(signer_pair), &access::native(signers_key),
-            &access::native(signing_session)))) {
-        return error::backend_failure;
+    if (auto const signed_part = webcpp::crypto::detail::secp256k1_musig_engine::partial_sign(
+            access::key_state(signer_pair), nonce_state.nonce_value, access::native(signers_key),
+            access::native(signing_session), access::native(signature_part));
+        !signed_part) {
+        return signed_part.error();
     }
     return signature_part;
 }
@@ -554,13 +524,10 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
-    if (secp256k1_musig_partial_sig_verify(
-            secp256k1_context_static, &access::native(signature_part),
-            &access::native(signer_nonce), &access::point(signer_key), &access::native(signers_key),
-            &access::native(signing_session)) == 0) {
+    if (!webcpp::crypto::detail::secp256k1_musig_engine::partial_verify(
+            access::native(signature_part), access::native(signer_nonce), access::point(signer_key),
+            access::native(signers_key), access::native(signing_session))) {
         return error::invalid_signature;
     }
     return {};
@@ -586,17 +553,17 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     // The carver first: it wipes the workspace on every return, a refusal's included.
     webcpp::crypto::detail::secp256k1_workspace pointer_carver(pointer_space);
     // libsecp256k1 checks the count with ARG_CHECK, whose callback aborts: refused first here.
     if (signature_parts.empty() || pointer_space.size() < workspace_size(signature_parts.size())) {
         return error::invalid_input_size;
     }
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
     auto* const part_pointers =
-        pointer_carver.take<secp256k1_musig_partial_sig const*>(signature_parts.size());
+        pointer_carver
+            .take<webcpp::crypto::detail::secp256k1_musig_engine::partial_signature const*>(
+                signature_parts.size());
     if (part_pointers == nullptr) {
         return error::invalid_input_size;
     }
@@ -604,9 +571,9 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
         part_pointers[part_index] = &access::native(signature_parts[part_index]);
     }
     std::array<std::uint8_t, 64> output_bytes{};
-    if (secp256k1_musig_partial_sig_agg(secp256k1_context_static, output_bytes.data(),
-                                        &access::native(signing_session), part_pointers,
-                                        signature_parts.size()) == 0) {
+    if (!webcpp::crypto::detail::secp256k1_musig_engine::partial_aggregate(
+            access::native(signing_session), std::span(part_pointers, signature_parts.size()),
+            output_bytes)) {
         return error::backend_failure;
     }
     return webcpp::crypto::detail::signature_access::of<schnorr_signature>(output_bytes);
@@ -626,15 +593,13 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     if (encoded_nonce.size() != public_nonce_size) {
         return error::invalid_input_size;
     }
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
     auto parsed_nonce = access::make_opaque<public_nonce>();
-    if (secp256k1_musig_pubnonce_parse(secp256k1_context_static, &access::native(parsed_nonce),
-                                       encoded_nonce.data()) == 0) {
+    if (!webcpp::crypto::detail::secp256k1_musig_engine::parse(
+            encoded_nonce.first<public_nonce_size>(), access::native(parsed_nonce))) {
         return error::invalid_point;
     }
     return parsed_nonce;
@@ -653,13 +618,9 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
     std::array<std::uint8_t, public_nonce_size> output_bytes{};
-    // A parsed or made nonce always serialises: libsecp256k1 returns 1.
-    static_cast<void>(secp256k1_musig_pubnonce_serialize(
-        secp256k1_context_static, output_bytes.data(),
-        &webcpp::crypto::detail::secp256k1_access::native(parsed_nonce)));
+    webcpp::crypto::detail::secp256k1_musig_engine::serialize(
+        webcpp::crypto::detail::secp256k1_access::native(parsed_nonce), output_bytes);
     return output_bytes;
 }
 
@@ -678,15 +639,13 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     if (encoded_nonce.size() != aggregate_nonce_size) {
         return error::invalid_input_size;
     }
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
     auto parsed_nonce = access::make_opaque<aggregate_nonce>();
-    if (secp256k1_musig_aggnonce_parse(secp256k1_context_static, &access::native(parsed_nonce),
-                                       encoded_nonce.data()) == 0) {
+    if (!webcpp::crypto::detail::secp256k1_musig_engine::parse(
+            encoded_nonce.first<aggregate_nonce_size>(), access::native(parsed_nonce))) {
         return error::invalid_point;
     }
     return parsed_nonce;
@@ -705,13 +664,9 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
     std::array<std::uint8_t, aggregate_nonce_size> output_bytes{};
-    // A parsed or summed nonce always serialises: libsecp256k1 returns 1.
-    static_cast<void>(secp256k1_musig_aggnonce_serialize(
-        secp256k1_context_static, output_bytes.data(),
-        &webcpp::crypto::detail::secp256k1_access::native(parsed_nonce)));
+    webcpp::crypto::detail::secp256k1_musig_engine::serialize(
+        webcpp::crypto::detail::secp256k1_access::native(parsed_nonce), output_bytes);
     return output_bytes;
 }
 
@@ -729,16 +684,13 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     if (encoded_signature.size() != partial_signature_size) {
         return error::invalid_input_size;
     }
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
     auto parsed_signature = access::make_opaque<partial_signature>();
-    if (secp256k1_musig_partial_sig_parse(secp256k1_context_static,
-                                          &access::native(parsed_signature),
-                                          encoded_signature.data()) == 0) {
+    if (!webcpp::crypto::detail::secp256k1_musig_engine::parse(
+            encoded_signature.first<partial_signature_size>(), access::native(parsed_signature))) {
         return error::invalid_signature;
     }
     return parsed_signature;
@@ -757,13 +709,9 @@ template <class Backend = default_backend_t<families::secp256k1_musig>>
     secure::timing_guard const timing_scope;
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_musig, Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
     std::array<std::uint8_t, partial_signature_size> output_bytes{};
-    // A parsed or made partial signature always serialises: libsecp256k1 returns 1.
-    static_cast<void>(secp256k1_musig_partial_sig_serialize(
-        secp256k1_context_static, output_bytes.data(),
-        &webcpp::crypto::detail::secp256k1_access::native(parsed_signature)));
+    webcpp::crypto::detail::secp256k1_musig_engine::serialize(
+        webcpp::crypto::detail::secp256k1_access::native(parsed_signature), output_bytes);
     return output_bytes;
 }
 

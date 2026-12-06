@@ -69,6 +69,18 @@ template <>
 struct p_curve_engine<families::p256, stand_in_browser> {
     using state = p_curve_state<families::p256, stand_in_browser>;
 
+    static void move(state& /*target_state*/, state& /*source_state*/) noexcept {}
+
+    static void reset(state& /*engine_state*/) noexcept {}
+};
+
+// X25519's key pair moves and resets its state: the stand-in's state holds nothing.
+template <>
+struct x25519_engine<families::x25519, stand_in_browser> {
+    using state = x25519_state<families::x25519, stand_in_browser>;
+
+    static void move(state& /*target_state*/, state& /*source_state*/) noexcept {}
+
     static void reset(state& /*engine_state*/) noexcept {}
 };
 

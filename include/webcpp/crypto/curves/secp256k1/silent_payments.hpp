@@ -22,7 +22,6 @@
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/error.hpp>
-#include <webcpp/secure/declassify.hpp>
 #include <webcpp/secure/secret.hpp>
 #include <webcpp/secure/timing_guard.hpp>
 
@@ -50,16 +49,9 @@ struct secp256k1_refusal<families::secp256k1_silent_payments, Backend, false> {
     WEBCPP_CRYPTO_DETAIL_REFUSE_SECP256K1_SILENT_PAYMENTS(Backend);
 };
 
-/**
- * What `scan_outputs` gives libsecp256k1 as its label context: the caller's lookup, and the
- * function that calls it, so that the C callback reaches a C++ callable of any type.
- */
-struct secp256k1_label_context {
-    /** The caller's lookup, which outlives the scan. */
-    void const* lookup_object;
-    /** Calls the lookup with a candidate label's 33 bytes: its tweak's 32 bytes, or null. */
-    unsigned char const* (*call_lookup)(void const*, unsigned char const*) noexcept;
-};
+/** The engine of silent payments (design D8). */
+using secp256k1_silent_payments_engine =
+    secp256k1_engine_of<backend::secp256k1_capabilities::silent_payments>;
 
 /**
  * Calls a lookup of type `LabelLookup` with a candidate label.
@@ -79,24 +71,6 @@ template <class LabelLookup>
     return found_tweak ? found_tweak->data() : nullptr;
 }
 
-extern "C" {
-
-/**
- * libsecp256k1's label lookup callback, which reaches the caller's lookup through the
- * `secp256k1_label_context` it is given. C linkage, as libsecp256k1's function pointer type has.
- *
- * @param label_bytes The candidate label's 33 bytes.
- * @param label_context The `secp256k1_label_context`.
- * @return The label's tweak, or null.
- */
-inline unsigned char const* webcpp_crypto_detail_secp256k1_label_lookup(
-    unsigned char const* label_bytes, void const* label_context) noexcept {
-    auto const* const typed_context = static_cast<secp256k1_label_context const*>(label_context);
-    return typed_context->call_lookup(typed_context->lookup_object, label_bytes);
-}
-
-}  // extern "C"
-
 }  // namespace webcpp::crypto::detail
 
 namespace webcpp::crypto::curves::secp256k1::silent_payments {
@@ -105,7 +79,8 @@ namespace webcpp::crypto::curves::secp256k1::silent_payments {
 inline constexpr std::size_t outpoint_size = 36;
 
 /** The most outputs one scan key's group may hold (BIP 352's limit). */
-inline constexpr std::size_t group_limit = SECP256K1_SILENTPAYMENTS_RECIPIENT_GROUP_LIMIT;
+inline constexpr std::size_t group_limit =
+    webcpp::crypto::detail::secp256k1_silent_payments_engine::group_limit;
 
 /**
  * A recipient as the sender reads it from the address: its scan and spend keys (decoding
@@ -150,7 +125,7 @@ private:
 
     previous_outputs_summary() noexcept = default;
 
-    secp256k1_silentpayments_prevouts_summary native_value_{};
+    webcpp::crypto::detail::secp256k1_silent_payments_engine::summary native_value_{};
 };
 
 /**
@@ -198,8 +173,9 @@ struct no_labels {
 [[nodiscard]] constexpr std::size_t send_workspace_size(std::size_t recipient_count,
                                                         std::size_t taproot_input_count,
                                                         std::size_t plain_input_count) noexcept {
-    return (recipient_count * (sizeof(secp256k1_silentpayments_recipient) + sizeof(void*) +
-                               sizeof(secp256k1_xonly_pubkey) + sizeof(void*))) +
+    using engine = webcpp::crypto::detail::secp256k1_silent_payments_engine;
+    return (recipient_count * (sizeof(engine::recipient) + sizeof(void*) +
+                               sizeof(engine::xonly_point) + sizeof(void*))) +
            (taproot_input_count * sizeof(void*)) + (plain_input_count * (32 + sizeof(void*))) +
            (7 * alignof(std::max_align_t));
 }
@@ -214,7 +190,8 @@ struct no_labels {
  */
 [[nodiscard]] constexpr std::size_t summary_workspace_size(std::size_t taproot_input_count,
                                                            std::size_t plain_input_count) noexcept {
-    return (taproot_input_count * (sizeof(secp256k1_xonly_pubkey) + sizeof(void*))) +
+    using engine = webcpp::crypto::detail::secp256k1_silent_payments_engine;
+    return (taproot_input_count * (sizeof(engine::xonly_point) + sizeof(void*))) +
            (plain_input_count * sizeof(void*)) + (3 * alignof(std::max_align_t));
 }
 
@@ -226,45 +203,13 @@ struct no_labels {
  * pointers, and one `alignof(std::max_align_t)` of padding per array.
  */
 [[nodiscard]] constexpr std::size_t scan_workspace_size(std::size_t output_count) noexcept {
-    return (output_count * (sizeof(secp256k1_xonly_pubkey) + sizeof(void*) +
-                            sizeof(secp256k1_silentpayments_found_output) + sizeof(void*))) +
+    using engine = webcpp::crypto::detail::secp256k1_silent_payments_engine;
+    return (output_count * (sizeof(engine::xonly_point) + sizeof(void*) +
+                            sizeof(engine::found_output) + sizeof(void*))) +
            (4 * alignof(std::max_align_t));
 }
 
 }  // namespace webcpp::crypto::curves::secp256k1::silent_payments
-
-namespace webcpp::crypto::detail {
-
-/**
- * Whether more than `group_limit` recipients share one scan key, which libsecp256k1 refuses as
- * it refuses a sum of zero. The recipients' pointers are sorted in place by scan key, as
- * libsecp256k1 sorts them, and each run of one key is counted: O(n log n), nothing allocated.
- *
- * @param recipient_pointers The recipients' pointers, in the workspace.
- * @return Whether a group is over the limit.
- */
-[[nodiscard]] inline bool secp256k1_over_group_limit(
-    std::span<secp256k1_silentpayments_recipient const*> recipient_pointers) noexcept {
-    auto const scan_key_order = [](secp256k1_silentpayments_recipient const* left_recipient,
-                                   secp256k1_silentpayments_recipient const* right_recipient) {
-        return secp256k1_ec_pubkey_cmp(secp256k1_context_static, &left_recipient->scan_pubkey,
-                                       &right_recipient->scan_pubkey) < 0;
-    };
-    std::ranges::sort(recipient_pointers, scan_key_order);
-    std::size_t group_size = 0;
-    for (std::size_t item_index = 0; item_index < recipient_pointers.size(); ++item_index) {
-        bool const same_group =
-            item_index != 0 &&
-            !scan_key_order(recipient_pointers[item_index - 1], recipient_pointers[item_index]);
-        group_size = same_group ? group_size + 1 : 1;
-        if (group_size > curves::secp256k1::silent_payments::group_limit) {
-            return true;
-        }
-    }
-    return false;
-}
-
-}  // namespace webcpp::crypto::detail
 
 namespace webcpp::crypto::curves::secp256k1::silent_payments {
 
@@ -306,7 +251,6 @@ template <class Backend = default_backend_t<families::secp256k1_silent_payments>
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_silent_payments,
                                                          Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     // The carver first: it wipes the workspace, the plain inputs' secrets in it, on every return.
     webcpp::crypto::detail::secp256k1_workspace pointer_carver(pointer_space);
     std::size_t const recipient_count = recipient_list.size();
@@ -327,14 +271,13 @@ template <class Backend = default_backend_t<families::secp256k1_silent_payments>
         !std::ranges::all_of(plain_inputs, usable_input)) {
         return error::invalid_state;
     }
-    auto* const recipient_values =
-        pointer_carver.take<secp256k1_silentpayments_recipient>(recipient_count);
-    auto* const recipient_pointers =
-        pointer_carver.take<secp256k1_silentpayments_recipient const*>(recipient_count);
-    auto* const output_values = pointer_carver.take<secp256k1_xonly_pubkey>(recipient_count);
-    auto* const output_pointers = pointer_carver.take<secp256k1_xonly_pubkey*>(recipient_count);
+    using engine = webcpp::crypto::detail::secp256k1_silent_payments_engine;
+    auto* const recipient_values = pointer_carver.take<engine::recipient>(recipient_count);
+    auto* const recipient_pointers = pointer_carver.take<engine::recipient const*>(recipient_count);
+    auto* const output_values = pointer_carver.take<engine::xonly_point>(recipient_count);
+    auto* const output_pointers = pointer_carver.take<engine::xonly_point*>(recipient_count);
     // Arrays of no elements are nullptr, as libsecp256k1 requires of a side with no input.
-    auto* const taproot_pointers = pointer_carver.take<secp256k1_keypair const*>(taproot_count);
+    auto* const taproot_pointers = pointer_carver.take<engine::key_handle>(taproot_count);
     auto* const plain_secrets = pointer_carver.take<std::array<unsigned char, 32>>(plain_count);
     auto* const plain_pointers = pointer_carver.take<unsigned char const*>(plain_count);
     if (recipient_values == nullptr || recipient_pointers == nullptr || output_values == nullptr ||
@@ -343,39 +286,39 @@ template <class Backend = default_backend_t<families::secp256k1_silent_payments>
         return error::invalid_input_size;
     }
     for (std::size_t item_index = 0; item_index < recipient_count; ++item_index) {
-        recipient_values[item_index] = secp256k1_silentpayments_recipient{
-            .scan_pubkey = access::point(recipient_list[item_index].scan_key),
-            .spend_pubkey = access::point(recipient_list[item_index].spend_key),
-            .index = item_index,
-        };
+        engine::make_recipient(access::point(recipient_list[item_index].scan_key),
+                               access::point(recipient_list[item_index].spend_key), item_index,
+                               recipient_values[item_index]);
         recipient_pointers[item_index] = &recipient_values[item_index];
-        output_values[item_index] = secp256k1_xonly_pubkey{};
+        output_values[item_index] = engine::xonly_point{};
         output_pointers[item_index] = &output_values[item_index];
     }
     for (std::size_t item_index = 0; item_index < taproot_count; ++item_index) {
-        taproot_pointers[item_index] = &access::pair(*taproot_inputs[item_index]);
+        taproot_pointers[item_index] =
+            engine::key_handle_of(access::key_state(*taproot_inputs[item_index]));
     }
     for (std::size_t item_index = 0; item_index < plain_count; ++item_index) {
-        secp256k1_keypair_sec(access::context(*plain_inputs[item_index]),
-                              plain_secrets[item_index].data(),
-                              &access::pair(*plain_inputs[item_index]));
+        if (auto const exported = webcpp::crypto::detail::secp256k1_key_engine::export_secret(
+                access::key_state(*plain_inputs[item_index]), plain_secrets[item_index]);
+            !exported) {
+            return exported.error();
+        }
         plain_pointers[item_index] = plain_secrets[item_index].data();
     }
     auto const* const first_signer = taproot_count != 0 ? taproot_inputs[0] : plain_inputs[0];
-    if (!webcpp::crypto::detail::secp256k1_accepted(secp256k1_silentpayments_sender_create_outputs(
-            access::context(*first_signer), output_pointers, recipient_pointers, recipient_count,
-            smallest_outpoint.data(), taproot_pointers, taproot_count, plain_pointers,
-            plain_count))) {
-        if (recipient_count > group_limit && webcpp::crypto::detail::secp256k1_over_group_limit(
-                                                 std::span(recipient_pointers, recipient_count))) {
+    std::span<engine::recipient const*> const recipient_span(recipient_pointers, recipient_count);
+    if (!engine::create_outputs(access::key_state(*first_signer),
+                                std::span(output_pointers, recipient_count), recipient_span,
+                                smallest_outpoint, std::span(taproot_pointers, taproot_count),
+                                std::span(plain_pointers, plain_count))) {
+        if (recipient_count > group_limit && engine::over_group_limit(recipient_span)) {
             return error::invalid_input_size;
         }
         return error::invalid_secret_key;
     }
     for (std::size_t item_index = 0; item_index < recipient_count; ++item_index) {
-        // A made output always serialises: libsecp256k1 returns 1.
-        static_cast<void>(secp256k1_xonly_pubkey_serialize(
-            secp256k1_context_static, output_keys[item_index].data(), &output_values[item_index]));
+        webcpp::crypto::detail::secp256k1_point_engine::serialize_xonly(output_values[item_index],
+                                                                        output_keys[item_index]);
     }
     return {};
 }
@@ -400,27 +343,16 @@ template <class Backend>
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_silent_payments,
                                                          Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     using access = webcpp::crypto::detail::secp256k1_access;
     if (!access::keyed(scan_key)) {
         return error::invalid_state;
     }
-    webcpp::crypto::detail::secp256k1_secret scan_secret;
-    secp256k1_keypair_sec(access::context(scan_key), scan_secret.bytes.data(),
-                          &access::pair(scan_key));
-    secp256k1_silentpayments_label made_label{};
     label created_label{};
-    if (!webcpp::crypto::detail::secp256k1_accepted(secp256k1_silentpayments_recipient_label_create(
-            access::context(scan_key), &made_label, created_label.tweak.data(),
-            scan_secret.bytes.data(), label_number))) {
-        return error::backend_failure;
+    if (auto const created = webcpp::crypto::detail::secp256k1_silent_payments_engine::create_label(
+            access::key_state(scan_key), label_number, created_label.point, created_label.tweak);
+        !created) {
+        return created.error();
     }
-    // The label's point is public, the labelled address's part; libsecp256k1 made it from the
-    // scan key's secret, so it is marked public here (secure::declassify). A made label always
-    // serialises: libsecp256k1 returns 1.
-    secure::declassify(made_label);
-    static_cast<void>(secp256k1_silentpayments_recipient_label_serialize(
-        secp256k1_context_static, created_label.point.data(), &made_label));
     return created_label;
 }
 
@@ -440,19 +372,13 @@ template <class Backend = default_backend_t<families::secp256k1_silent_payments>
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_silent_payments,
                                                          Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
-    secp256k1_silentpayments_label parsed_label{};
-    if (secp256k1_silentpayments_recipient_label_parse(secp256k1_context_static, &parsed_label,
-                                                       address_label.point.data()) == 0) {
-        return error::invalid_point;
-    }
     public_key labeled_key = access::make_public_key();
-    if (secp256k1_silentpayments_recipient_create_labeled_spend_pubkey(
-            secp256k1_context_static, &access::point(labeled_key), &access::point(spend_key),
-            &parsed_label) == 0) {
-        return error::invalid_public_key;
+    if (auto const labeled =
+            webcpp::crypto::detail::secp256k1_silent_payments_engine::labeled_spend_key(
+                access::point(spend_key), address_label.point, access::point(labeled_key));
+        !labeled) {
+        return labeled.error();
     }
     return labeled_key;
 }
@@ -481,7 +407,6 @@ template <class Backend = default_backend_t<families::secp256k1_silent_payments>
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_silent_payments,
                                                          Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     // The carver first: it wipes the workspace on every return, a refusal's included.
     webcpp::crypto::detail::secp256k1_workspace pointer_carver(pointer_space);
     std::size_t const taproot_count = taproot_input_keys.size();
@@ -491,19 +416,19 @@ template <class Backend = default_backend_t<families::secp256k1_silent_payments>
         pointer_space.size() < summary_workspace_size(taproot_count, plain_count)) {
         return error::invalid_input_size;
     }
-    secp256k1_selftest();
     using access = webcpp::crypto::detail::secp256k1_access;
+    using engine = webcpp::crypto::detail::secp256k1_silent_payments_engine;
     // Arrays of no elements are nullptr, as libsecp256k1 requires of a side with no input.
-    auto* const xonly_values = pointer_carver.take<secp256k1_xonly_pubkey>(taproot_count);
-    auto* const xonly_pointers = pointer_carver.take<secp256k1_xonly_pubkey const*>(taproot_count);
-    auto* const plain_pointers = pointer_carver.take<secp256k1_pubkey const*>(plain_count);
+    auto* const xonly_values = pointer_carver.take<engine::xonly_point>(taproot_count);
+    auto* const xonly_pointers = pointer_carver.take<engine::xonly_point const*>(taproot_count);
+    auto* const plain_pointers = pointer_carver.take<engine::point const*>(plain_count);
     if ((taproot_count != 0 && (xonly_values == nullptr || xonly_pointers == nullptr)) ||
         (plain_count != 0 && plain_pointers == nullptr)) {
         return error::invalid_input_size;
     }
     for (std::size_t item_index = 0; item_index < taproot_count; ++item_index) {
-        if (secp256k1_xonly_pubkey_parse(secp256k1_context_static, &xonly_values[item_index],
-                                         taproot_input_keys[item_index].data()) == 0) {
+        if (!webcpp::crypto::detail::secp256k1_point_engine::parse_xonly(
+                taproot_input_keys[item_index], xonly_values[item_index])) {
             return error::invalid_public_key;
         }
         xonly_pointers[item_index] = &xonly_values[item_index];
@@ -512,9 +437,9 @@ template <class Backend = default_backend_t<families::secp256k1_silent_payments>
         plain_pointers[item_index] = &access::point(plain_input_keys[item_index]);
     }
     auto made_summary = access::make_opaque<previous_outputs_summary>();
-    if (secp256k1_silentpayments_recipient_prevouts_summary_create(
-            secp256k1_context_static, &access::native(made_summary), smallest_outpoint.data(),
-            xonly_pointers, taproot_count, plain_pointers, plain_count) == 0) {
+    if (!engine::make_summary(smallest_outpoint, std::span(xonly_pointers, taproot_count),
+                              std::span(plain_pointers, plain_count),
+                              access::native(made_summary))) {
         return error::invalid_public_key;
     }
     return made_summary;
@@ -556,7 +481,6 @@ template <class Backend, label_lookup LabelLookup = no_labels>
     static_assert(
         webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1_silent_payments,
                                                          Backend>);
-    webcpp::crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
     // The carver first: it wipes the workspace, the found tweaks in it, on every return.
     webcpp::crypto::detail::secp256k1_workspace pointer_carver(pointer_space);
     std::size_t const output_count = output_keys.size();
@@ -569,63 +493,53 @@ template <class Backend, label_lookup LabelLookup = no_labels>
     if (!access::keyed(scan_key)) {
         return error::invalid_state;
     }
-    secp256k1_selftest();
-    auto* const output_values = pointer_carver.take<secp256k1_xonly_pubkey>(output_count);
-    auto* const output_pointers = pointer_carver.take<secp256k1_xonly_pubkey const*>(output_count);
-    auto* const found_values =
-        pointer_carver.take<secp256k1_silentpayments_found_output>(output_count);
-    auto* const found_pointers =
-        pointer_carver.take<secp256k1_silentpayments_found_output*>(output_count);
+    using engine = webcpp::crypto::detail::secp256k1_silent_payments_engine;
+    auto* const output_values = pointer_carver.take<engine::xonly_point>(output_count);
+    auto* const output_pointers = pointer_carver.take<engine::xonly_point const*>(output_count);
+    auto* const found_values = pointer_carver.take<engine::found_output>(output_count);
+    auto* const found_pointers = pointer_carver.take<engine::found_output*>(output_count);
     if (output_values == nullptr || output_pointers == nullptr || found_values == nullptr ||
         found_pointers == nullptr) {
         return error::invalid_input_size;
     }
     for (std::size_t item_index = 0; item_index < output_count; ++item_index) {
-        if (secp256k1_xonly_pubkey_parse(secp256k1_context_static, &output_values[item_index],
-                                         output_keys[item_index].data()) == 0) {
+        if (!webcpp::crypto::detail::secp256k1_point_engine::parse_xonly(
+                output_keys[item_index], output_values[item_index])) {
             return error::invalid_public_key;
         }
         output_pointers[item_index] = &output_values[item_index];
-        found_values[item_index] = secp256k1_silentpayments_found_output{};
+        found_values[item_index] = engine::found_output{};
         found_pointers[item_index] = &found_values[item_index];
     }
-    webcpp::crypto::detail::secp256k1_secret scan_secret;
-    secp256k1_keypair_sec(access::context(scan_key), scan_secret.bytes.data(),
-                          &access::pair(scan_key));
     std::uint32_t found_count = 0;
-    // The scan runs on the scan key pair's context, as a key pair's other functions do, so that
-    // libsecp256k1 marks its public values public under the constant-time checkers.
-    int scan_status = 0;
+    std::span<engine::xonly_point const* const> const output_span(output_pointers, output_count);
+    std::span<engine::found_output*> const found_span(found_pointers, output_count);
+    boost::system::result<void> scanned;
     if constexpr (std::is_same_v<LabelLookup, no_labels>) {
-        scan_status = secp256k1_silentpayments_recipient_scan_outputs(
-            access::context(scan_key), found_pointers, &found_count, output_pointers, output_count,
-            scan_secret.bytes.data(), &access::native(inputs_summary), &access::point(spend_key),
-            nullptr, nullptr);
+        scanned =
+            engine::scan(access::key_state(scan_key), access::native(inputs_summary),
+                         access::point(spend_key), output_span, found_span, found_count, nullptr);
     } else {
-        webcpp::crypto::detail::secp256k1_label_context const lookup_context{
+        engine::label_lookup const lookup_context{
             .lookup_object = &label_lookup,
             .call_lookup = &webcpp::crypto::detail::secp256k1_call_label_lookup<LabelLookup>,
         };
-        scan_status = secp256k1_silentpayments_recipient_scan_outputs(
-            access::context(scan_key), found_pointers, &found_count, output_pointers, output_count,
-            scan_secret.bytes.data(), &access::native(inputs_summary), &access::point(spend_key),
-            &webcpp::crypto::detail::webcpp_crypto_detail_secp256k1_label_lookup, &lookup_context);
+        scanned = engine::scan(access::key_state(scan_key), access::native(inputs_summary),
+                               access::point(spend_key), output_span, found_span, found_count,
+                               &lookup_context);
     }
-    if (!webcpp::crypto::detail::secp256k1_accepted(scan_status)) {
-        return error::backend_failure;
+    if (!scanned) {
+        return scanned.error();
     }
     for (std::size_t item_index = 0; item_index < found_count; ++item_index) {
         auto const& found_value = *found_pointers[item_index];
         auto& found_entry = found_outputs[item_index];
-        // A found output and its label always serialise: libsecp256k1 returns 1.
-        static_cast<void>(secp256k1_xonly_pubkey_serialize(
-            secp256k1_context_static, found_entry.output_key.data(), &found_value.output));
-        std::ranges::copy(found_value.tweak, found_entry.spend_tweak.writable().begin());
+        engine::found_output_key(found_value, found_entry.output_key);
+        std::ranges::copy(engine::found_tweak(found_value),
+                          found_entry.spend_tweak.writable().begin());
         found_entry.label_point.reset();
-        if (found_value.found_with_label != 0) {
-            std::array<std::uint8_t, 33> label_bytes{};
-            static_cast<void>(secp256k1_silentpayments_recipient_label_serialize(
-                secp256k1_context_static, label_bytes.data(), &found_value.label));
+        std::array<std::uint8_t, 33> label_bytes{};
+        if (engine::found_label(found_value, label_bytes)) {
             found_entry.label_point = label_bytes;
         }
     }

@@ -16,13 +16,114 @@ that target, and refused where a message test stops it. The data and the
 tables are regenerated, and checked by the documentation's build, at every
 change of a test or a pin.
 
-A program asks the same table in {cpp}: `supports_v<Algorithm, Backend>`, in
-`<webcpp/crypto/supports.hpp>`, is `true` exactly where the table says that
-the backend has the algorithm on the target being compiled, and needs neither
-the backend's header nor its library, so that generic code can choose a
-backend at compile time. Each algorithm's type names its family and its
-algorithm for it (`family_type` and `name_type`, tags of `families` and
-`tags`); the test that asserts every cell is generated from the same data.
+A program asks the same table in {cpp}, in `<webcpp/crypto/supports.hpp>`,
+which needs neither the backend's header nor its library, so that generic code
+can choose a backend at compile time. `supports_v<Algorithm, Backend>` is
+`true` exactly where the table says that the backend has the algorithm's use
+operations on the target being compiled: sign and verify, agree, seal and
+open, or the algorithm's one operation. The operations on keys, making,
+importing and exporting them, are answered by `supports_capability_v`
+(<<crypto-backends-capabilities>>). Each algorithm's type
+names its family and its algorithm for it (`family_type` and `name_type`, tags
+of `families` and `tags`); the test that asserts every cell is generated from
+the same data.
+
+[#crypto-backends-capabilities]
+=== What a backend has, operation by operation
+
+A family's cell for a backend is a list of capabilities: making a key from
+secret bytes (import), drawing one (generate), its public key (public), its
+secret bytes handed out (export), the operations `supports_v` counts (use), and
+the operations on public values the family's types need (auxiliary), such as
+a P-256 point's check. `supports_capability_v<Capability, Backend>` answers
+each, from the same table and with no header either, the capability named by
+its tag of `crypto::capabilities`: a program asks
+`supports_capability_v<capabilities::p256_export, Backend>` before it calls
+`secret()`. A cell may be partial: `supports_v` is `true` for a backend that
+signs and verifies but makes no key from secret bytes, and that backend's
+`from_secret` stops the build with a message that names the capability it
+lacks (<<crypto-jamfile-messages>>). Each capability, by its tag of
+`crypto::capabilities`, with the backends whose cell has it:
+
+include::generated/capabilities.adoc[]
+
+P-256's ECDSA comes in two forms. The digest form
+(`capabilities::p256_ecdsa_signing`, `p256_ecdsa_verifying`) signs and
+verifies a SHA-256 digest, BearSSL's form; the message form
+(`p256_ecdsa_message_signing`, `p256_ecdsa_message_verifying`) takes the
+message and hashes it inside the backend, the form WebCrypto's ECDSA has; no
+backend crypto ships has the message form yet. A backend has either or both.
+`sign` and `verify` of a message work on either: crypto gives the message to
+the backend's message form when it has one, and otherwise hashes it and uses
+the digest form; the signature is made low S either way, and the verification
+policy is checked before the backend sees the signature. A digest given as
+`crypto::signing_schemes::prehashed` needs the digest form, so `supports_v` is
+`true` when either form is present, and
+`supports_capability_v<capabilities::p256_ecdsa_signing, Backend>` tells
+whether a prehashed digest can be signed.
+
+[#crypto-backends-opaque]
+==== Keys that never leave their backend
+
+A backend may keep its keys: the secret is a handle inside the backend, as a
+hardware token's or the browser's non-extractable key is, and its bytes never
+leave it or enter it. `exports_secret_keys_v<Backend>` says whether a secret
+key's bytes leave the backend, and `imports_secret_keys_v<Backend>` whether
+they enter it; both are `true` for every backend crypto ships:
+
+include::generated/secret-key-traits.adoc[]
+
+On a backend whose keys stay inside, a program makes its key pairs with
+`generate` (or `async_generate`), which draws the key in the backend, and
+keeps the key pair object itself, moved where it is needed. What would carry
+the secret's bytes stops the build with a message that names the trait, before
+any capability:
+
+* `from_secret` and `async_from_secret`, the bytes entering;
+* `secret()`, the bytes leaving;
+* a key pair's private formats, `formats::raw`, `formats::pkcs8` and
+  `formats::pem(formats::pkcs8)`, both ways, the bytes leaving or entering;
+* Ed25519's `to_x25519()` of a key pair, whose X25519 secret is computed from
+  the Ed25519 secret's bytes.
+
+Everything else works as on any backend: `public_key()`, signing, verifying,
+agreeing, the public key's formats. A program written for both kinds asks the
+two traits, or `supports_capability_v` of the import and export capabilities,
+and takes the other branch at compile time.
+
+[#crypto-backends-contract]
+==== What every backend gives
+
+Every backend crypto ships keeps the same promises, which the capability
+tests, the coverage tests and the lanes check, so that a program sees the same
+behaviour whatever backend it names:
+
+* Each public function sets the data-independent timing of the CPU where it
+  has it, around the backend's whole work (<<crypto-backends-dit>>).
+* A backend allocates little, and what it allocates is named in its row of
+  <<crypto-backends-facts>>. BearSSL, ctaes and libsodium allocate nothing.
+  OpenSSL allocates a cipher's context at `from_key`, and Poly1305's MAC
+  context at each call, through its own allocator, or through
+  `openssl_memory_resource()` when a native program sets
+  `WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE`; its failure is an error value.
+  libsecp256k1 allocates a key pair's signing context in the
+  `std::pmr::memory_resource` the program gives `from_secret` or `decode`, the
+  default resource (the {cpp} heap unless the program replaced it) when none is
+  named; its failure is the resource's to report.
+* Distinct objects may be used on distinct threads at once; one object is
+  shared only under the program's own synchronization. A backend's one-time
+  initialization, libsodium's or libsecp256k1's, is done by crypto, once,
+  safely.
+* A key pair's or a cipher's secret is wiped when the object is destroyed or
+  moved from, and an output that holds a secret is written only on success.
+* Errors are error codes: `crypto::error::backend_failure` for a failure the
+  backend does not explain, and `errc::not_supported` for a capability decided
+  at run time that the machine lacks.
+
+How a backend is written is crypto's own: the interfaces between crypto and
+its backends are internal, change with crypto's backends, and are documented
+for crypto's maintainers alone. A program names a backend crypto ships; it
+does not add one.
 
 [#crypto-backends-matrix]
 === Operations, backends and targets

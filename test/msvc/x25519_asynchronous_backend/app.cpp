@@ -10,8 +10,8 @@
 // An X25519 key pair's from_secret, generate and agree (through the free crypto::agree) on a
 // backend that completes by itself (a stand-in whose detail::asynchronous_backend_v is true) each
 // stop with the refusal that names its asynchronous form, and with those errors alone: no engine
-// is reached. The key pair and the peer are parameters of agree's caller, since making them would
-// run the stand-in's engine.
+// operation is reached. The stand-in's engine has only what the key pair's special members call,
+// move and reset; the key pair and the peer are parameters of agree's caller.
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
@@ -30,8 +30,22 @@ struct stand_in_browser {};
 
 }  // namespace
 
+namespace webcpp::crypto::detail {
+
 template <>
-inline constexpr bool webcpp::crypto::detail::asynchronous_backend_v<stand_in_browser> = true;
+inline constexpr bool asynchronous_backend_v<stand_in_browser> = true;
+
+// X25519's key pair moves and resets its state: the stand-in's state holds nothing.
+template <>
+struct x25519_engine<families::x25519, stand_in_browser> {
+    using state = x25519_state<families::x25519, stand_in_browser>;
+
+    static void move(state& /*target_state*/, state& /*source_state*/) noexcept {}
+
+    static void reset(state& /*engine_state*/) noexcept {}
+};
+
+}  // namespace webcpp::crypto::detail
 
 namespace {
 

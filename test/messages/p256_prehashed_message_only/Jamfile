@@ -1,0 +1,15 @@
+# Copyright (c) 2026 WebCpp.org
+#
+# Distributed under the Boost Software License, Version 1.0. (See
+# accompanying file LICENSE_1_0.txt or copy at
+# https://www.boost.org/LICENSE_1_0.txt)
+
+project : requirements <library>/webcpp/crypto//crypto ;
+
+import webcpp ;
+
+# alone: the assertions are the compile's only errors, so an engine's error
+# after them, of the digest form it lacks, fails the test.
+webcpp.compile-diagnostic p256_prehashed_message_only : p256_prehashed_message_only.cpp
+  : 
+  : native wasip2 wasip3 : alone ;

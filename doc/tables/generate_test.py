@@ -17,13 +17,15 @@ comparison table's columns, its measured cells and its refusal of a fact without
 decision table's link to its example, llms.txt's entry of a function, every backend's facts and own
 suite, every API page's default per target, the formats table's list read from formats.hpp, a format
 missing from either list, its columns and its PEM sizes), and the capability table's: its checks of
-crypto.json's families, the refusals and cells of include/webcpp/crypto/detail/capabilities.hpp, the
-cells test/capabilities_test.cpp asserts, and the comparison --check makes; and the size matrix's:
-what each cell adds to the baseline per target, read from the lane sizes' tables (generate.py
---sizes), "not measured yet" where the lane has not built it, and the refusal of a table not built
-at release, of a program measured twice or of no cell, and of doc/tables/sizes.json edited by hand.
-generate.py --check proves only that the committed tables are what generate.py writes now: a reader
-that regresses and is regenerated in the same change would pass it, and fails here.
+crypto.json's families and their capability cells, the refusals, cells, capability cells and
+traits of include/webcpp/crypto/detail/capabilities.hpp, the cells test/capabilities_test.cpp
+asserts and its two-way check against the engines, and the comparison --check makes; and the size
+matrix's: what each cell adds to the baseline per target, read from the lane sizes' tables
+(generate.py --sizes), "not measured yet" where the lane has not built it, and the refusal of a
+table not built at release, of a program measured twice or of no cell, and of
+doc/tables/sizes.json edited by hand. generate.py --check proves only that the committed tables are
+what generate.py writes now: a reader that regresses and is regenerated in the same change would
+pass it, and fails here.
 
 Usage: generate_test.py [<case>...]. The doc build runs it before generate.py --check
 (doc/Jamfile). Exit 0, or 1 at the first failing case.
@@ -384,6 +386,12 @@ def test_the_decision_table_writes_no_jamfile_as_prose(scratch: Path) -> None:
 EVERY_TARGET = ['native', 'wasip2', 'wasip3', 'emscripten']
 
 
+# The engine of the small table's capabilities.
+ENGINE = 'ed25519_engine<families::ed25519, {backend}>'
+# What a backend's cell of the small table lists: no generation of its own.
+CELL = ['ed25519_import', 'ed25519_export', 'ed25519_signing']
+
+
 def small_table() -> generate.Data:
     """A capability table of one family, Ed25519, on libsodium alone, beside BearSSL and a
     backend that is no tag of `backends` (the operating system's generator)."""
@@ -405,7 +413,16 @@ def small_table() -> generate.Data:
                        'type': 'curves::ed25519::basic_keypair<{backend}>'}],
             'default': [{'targets': EVERY_TARGET, 'backend': 'sodium', 'tests': ['ed25519'],
                          'why': 'the only backend ({rfc8032})'}],
-            'backends': {'sodium': {'targets': 'all'}}}]}
+            'capabilities': [
+                {'name': 'ed25519_import', 'kind': 'import', 'text': '`from_secret`',
+                 'engines': [ENGINE]},
+                {'name': 'ed25519_generate', 'kind': 'generate', 'text': '`generate`',
+                 'engines': [ENGINE]},
+                {'name': 'ed25519_export', 'kind': 'export', 'text': '`secret()`',
+                 'engines': [ENGINE]},
+                {'name': 'ed25519_signing', 'kind': 'use', 'text': 'signing',
+                 'engines': [ENGINE]}],
+            'backends': {'sodium': {'capabilities': list(CELL), 'targets': 'all'}}}]}
 
 
 def a_fault(data: generate.Data, declared: dict[str, list[str]], wanted: str) -> None:
@@ -519,6 +536,23 @@ def test_user_globals_includes_the_umbrella_but_its_formats_headers(scratch: Pat
     a_library_fault(generate.check_user_globals, scratch, 'is no header of include/')
 
 
+def test_the_header_free_test_refuses_every_backend_s_header(scratch: Path) -> None:
+    data = small_table()
+    test = 'test/supports_header_free_test.cpp'
+    written(scratch, test, '#if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP) || '
+            'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP)\n#error\n#endif\n')
+    generate.check_header_free(data, scratch)
+    written(scratch, test, '#if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP)\n#error\n#endif\n')
+    a_library_fault(lambda library: generate.check_header_free(data, library), scratch,
+                    'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP) is not refused')
+    # A guard named in a comment alone refuses nothing.
+    written(scratch, test, '// defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP)\n/* also\n'
+            'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP) */\n'
+            '#if defined(WEBCPP_CRYPTO_BACKENDS_BEARSSL_HPP)\n#error\n#endif\n')
+    a_library_fault(lambda library: generate.check_header_free(data, library), scratch,
+                    'defined(WEBCPP_CRYPTO_BACKENDS_SODIUM_HPP) is not refused')
+
+
 def test_a_backend_without_a_family_is_refused_naming_those_that_have_it(_: Path) -> None:
     header = generate.capabilities_header(small_table())
     assert ('static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::bearssl>, '
@@ -540,7 +574,8 @@ def test_a_backend_without_a_family_is_refused_naming_those_that_have_it(_: Path
 
 def test_a_cell_decided_at_run_time_says_so(_: Path) -> None:
     data = small_table()
-    data['families'][0]['backends']['sodium'] = {'targets': ['native'], 'runtime': True}
+    data['families'][0]['backends']['sodium'] = {'capabilities': list(CELL),
+                                                 'targets': ['native'], 'runtime': True}
     assert generate.refusal(data, data['families'][0], 'bearssl') == (
         'webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, at '
         'run time).')
@@ -577,6 +612,217 @@ def test_the_generated_test_asserts_every_cell(_: Path) -> None:
         test), test
     # The refusal macro is parsed, in a template no one instantiates.
     assert 'WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend);' in test, test
+
+
+def test_a_family_s_capabilities_are_checked(_: Path) -> None:
+    data = small_table()
+    del data['families'][0]['capabilities']
+    a_fault(data, {'ed25519': EVERY_TARGET}, 'the family ed25519 lists no capabilities')
+    data = small_table()
+    data['families'][0]['capabilities'][0]['kind'] = 'secret'
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_import of the family ed25519 is of the kind secret')
+    data = small_table()
+    data['families'][0]['capabilities'][0]['engines'] = ['ed25519_engine<families::ed25519>']
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_import of the family ed25519 names no engine, or one that')
+    data = small_table()
+    data['families'].append(dict(data['families'][0], name='x25519'))
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_import is listed by the families ed25519 and x25519')
+    data = small_table()
+    data['families'][0]['capabilities'][3]['names'] = ['ed25519ph']
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_signing of the family ed25519 is for ed25519ph, which is '
+            'none of its algorithms')
+    data = small_table()
+    data['families'][0]['capabilities'][3]['kind'] = 'auxiliary'
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 has no use capability for ed25519, which supports_v would count')
+    data = small_table()
+    del data['families'][0]['capabilities'][0]['text']
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_import of the family ed25519 has no text in a program\'s '
+            'terms')
+    for internal in ('the concept `detail::backend::x`', 'its `backend::x`',
+                     'what its engine has', 'the `ed25519_import` concept',
+                     'ed25519_import, its concept'):
+        data = small_table()
+        data['families'][0]['capabilities'][0]['text'] = internal
+        a_fault(data, {'ed25519': EVERY_TARGET},
+                'the capability ed25519_import of the family ed25519 has no text in a '
+                'program\'s terms')
+
+
+def test_a_cell_lists_known_capabilities_its_use_operations_among_them(_: Path) -> None:
+    data = small_table()
+    data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_agreement')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 gives sodium the capability ed25519_agreement, which the family '
+            'does not list')
+    data = small_table()
+    data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_import')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 lists a capability of sodium twice')
+    data = small_table()
+    data['families'][0]['backends']['sodium']['capabilities'].remove('ed25519_signing')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 claims sodium, whose cell has none of ed25519_signing: '
+            'supports_v counts the use operations of ed25519')
+
+
+def two_forms() -> generate.Data:
+    """The small table with Ed25519's signing and verifying each in a digest and a message form,
+    as P-256's, and a cell of the digest forms."""
+    data = small_table()
+    capabilities = data['families'][0]['capabilities']
+    capabilities[3].update(form='digest', either=['ed25519_message_signing'])
+    capabilities += [
+        {'name': 'ed25519_message_signing', 'kind': 'use', 'text': 'signing a message',
+         'form': 'message', 'engines': [ENGINE], 'either': ['ed25519_signing']},
+        {'name': 'ed25519_verifying', 'kind': 'use', 'text': 'verifying', 'form': 'digest',
+         'engines': [ENGINE], 'either': ['ed25519_message_verifying']},
+        {'name': 'ed25519_message_verifying', 'kind': 'use', 'text': 'verifying a message',
+         'form': 'message', 'engines': [ENGINE], 'either': ['ed25519_verifying']}]
+    data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_verifying')
+    return data
+
+
+def test_a_use_in_either_form_satisfies_the_family_s_use(_: Path) -> None:
+    data = two_forms()
+    generate.check_capabilities(data)
+    assert generate.uses_of(data['families'][0], 'ed25519') == [
+        ['ed25519_message_signing', 'ed25519_signing'],
+        ['ed25519_message_verifying', 'ed25519_verifying']]
+    # The message forms alone satisfy the uses too.
+    cell = data['families'][0]['backends']['sodium']['capabilities']
+    cell.remove('ed25519_signing')
+    cell.remove('ed25519_verifying')
+    cell += ['ed25519_message_signing', 'ed25519_message_verifying']
+    generate.check_capabilities(data)
+    # Neither form of verifying is no use of the algorithm.
+    cell.remove('ed25519_message_verifying')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 claims sodium, whose cell has none of ed25519_message_verifying, '
+            'ed25519_verifying: supports_v counts the use operations of ed25519')
+    data = two_forms()
+    del data['families'][0]['capabilities'][3]['either']
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_message_signing of the family ed25519 may stand for '
+            'ed25519_signing, which is no use capability of the family that may stand for it')
+
+
+def test_a_cell_has_its_uses_in_one_form(_: Path) -> None:
+    # Signing a digest and verifying a message alone: no one form has both.
+    data = two_forms()
+    cell = data['families'][0]['backends']['sodium']['capabilities']
+    cell.remove('ed25519_verifying')
+    cell.append('ed25519_message_verifying')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 gives sodium its uses in no one form')
+    # Both forms of signing with one of verifying share that one.
+    cell.append('ed25519_message_signing')
+    generate.check_capabilities(data)
+    # Partners name two forms.
+    data = two_forms()
+    data['families'][0]['capabilities'][4]['form'] = 'digest'
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the capability ed25519_signing of the family ed25519 may stand for '
+            'ed25519_message_signing, and the two do not name two forms')
+
+
+def test_a_backend_s_traits_agree_with_its_cells(_: Path) -> None:
+    data = small_table()
+    data['backends']['sodium']['exports_secret_keys'] = False
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'sodium exports no secret keys, and its cell of the family ed25519 lists an export '
+            'capability')
+    data = small_table()
+    data['backends']['sodium']['imports_secret_keys'] = False
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'sodium imports no secret keys, and its cell of the family ed25519 lists an import '
+            'capability')
+    data = small_table()
+    data['backends']['sodium']['imports_secret_keys'] = False
+    data['families'][0]['backends']['sodium']['capabilities'].remove('ed25519_import')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'sodium imports no secret keys and does not generate the keys of the family ed25519: '
+            'it has no way to make one')
+    data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_generate')
+    generate.check_capabilities(data)
+    header = generate.capabilities_header(data)
+    assert ('inline constexpr bool imports_secret_keys_v = false;\ntemplate <>\n'
+            'inline constexpr bool imports_secret_keys_v<backends::bearssl> = true;\n\n') in (
+        header), header
+    assert 'inline constexpr bool exports_secret_keys_v<backends::sodium> = true;\n' in header
+
+
+def test_the_header_writes_each_capability_s_tag_and_cell(_: Path) -> None:
+    data = small_table()
+    data['families'][0]['backends']['sodium']['targets'] = ['native', 'wasip3']
+    header = generate.capabilities_header(data)
+    assert ('namespace webcpp::crypto::capabilities {\n\n/**\n * The capability `ed25519_import` '
+            'of the family Ed25519, a key made from secret bytes the program\n * gives: '
+            '`from_secret`.\n */\nstruct ed25519_import;\n') in header, header
+    # The public tags' comments name no internal concept (design D10): the generated test alone
+    # writes the concepts.
+    tags = header[header.index('namespace webcpp::crypto::capabilities {'):
+                  header.index('}  // namespace webcpp::crypto::capabilities')]
+    assert 'detail::backend' not in tags and 'backend::' not in tags, tags
+    assert ('#if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP3)\n'
+            'template <>\ninline constexpr bool capability_supported<capabilities::ed25519_export,'
+            ' backends::sodium> = true;\n#endif\n') in header, header
+    # A capability the cell does not list has no cell.
+    assert 'capability_supported<capabilities::ed25519_generate' not in header, header
+    assert ('using shipped_backends = backend_list<backends::bearssl, backends::sodium>;\n'
+            ) in header, header
+
+
+def two_engines() -> generate.Data:
+    """The small table whose signing has two engines."""
+    data = small_table()
+    data['families'][0]['capabilities'][3]['engines'].append(
+        'ed25519ph_engine<tags::ed25519ph, {backend}>')
+    return data
+
+
+def test_the_generated_test_checks_the_engines_both_ways(_: Path) -> None:
+    test = generate.capabilities_test(small_table())
+    # Each capability asks its concept of a marked engine alone, and counts those that meet it.
+    assert ('template <class Backend, class Engine, bool Marked = specialized_engine_v<Engine>>\n'
+            'constexpr bool meets_ed25519_export = false;\n/** A marked engine: its concept. */\n'
+            'template <class Backend, class Engine>\n'
+            'constexpr bool meets_ed25519_export<Backend, Engine, true> = '
+            'backend::ed25519_export<Engine>;\n') in test, test
+    assert ('template <class Backend>\nconstexpr std::size_t ed25519_export() {\n    return '
+            '(meets_ed25519_export<Backend, ed25519_engine<families::ed25519, Backend>> ? 1U : '
+            '0U);\n}\n') in test, test
+    # One engine a line where a capability has several.
+    test_of_two = generate.capabilities_test(two_engines())
+    assert ('    return (meets_ed25519_signing<Backend, ed25519_engine<families::ed25519, '
+            'Backend>> ? 1U : 0U) +\n           (meets_ed25519_signing<Backend, '
+            'ed25519ph_engine<tags::ed25519ph, Backend>> ? 1U : 0U);\n') in test_of_two, (
+        test_of_two)
+    assert 'engines of the capability `ed25519_signing`' in test_of_two, test_of_two
+    # The cell is present exactly where they all do, on each backend the target links.
+    assert ('static_assert(!linked<Backend> || ed25519_generate<Backend>() ==\n'
+            '                      (capability_supported<capabilities::ed25519_generate, Backend> '
+            '? 1U : 0U),\n                  "crypto.json\'s cell ed25519_generate disagrees'
+            ) in test, test
+    # The traits against the engines: none of the governed kind where false; a key's export
+    # where it imports, its import where it has its public key, where true.
+    assert ('static_assert(!linked<Backend> || exports_secret_keys_v<Backend> ||\n'
+            '                      (ed25519_export<Backend>()) == 0U,\n') in test, test
+    assert ('static_assert(!linked<Backend> || !exports_secret_keys_v<Backend> ||\n'
+            '                      ed25519_import<Backend>() == 0U || '
+            '(ed25519_export<Backend>() == 1U),\n') in test, test
+    assert 'static_assert(every_backend_checked(shipped_backends{}));\n' in test, test
+    # supports_capability_v of every capability on every backend, and the traits.
+    assert ('static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate'
+            ', backends::sodium>);\n') in test, test
+    assert ('static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, '
+            'backends::bearssl>);\n') in test, test
+    assert 'static_assert(crypto::imports_secret_keys_v<backends::bearssl>);\n' in test, test
 
 
 def test_a_family_that_names_an_unknown_backend_is_a_fault(_: Path) -> None:
@@ -672,7 +918,7 @@ def two_backends() -> generate.Data:
     alone, BearSSL elsewhere."""
     data = small_table()
     family = data['families'][0]
-    family['backends']['bearssl'] = {'targets': 'all'}
+    family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': 'all'}
     family['shown'] = 'ed25519'
     family['default'] = [a_default(['native'], 'sodium'),
                          a_default(['wasip2', 'wasip3', 'emscripten'], 'bearssl')]
@@ -709,18 +955,19 @@ def test_the_other_backend_a_refusal_names_is_chosen_as_stated(_: Path) -> None:
     # the family on the target when the program is built; the type is the family's shown name.
     data = two_backends()
     family = data['families'][0]
-    family['backends'] = {'sodium': {'targets': 'all'}, 'bearssl': {'targets': 'all'}}
+    family['backends'] = {'sodium': {'capabilities': list(CELL), 'targets': 'all'},
+                          'bearssl': {'capabilities': list(CELL), 'targets': 'all'}}
     family['names'].append({'name': 'ed25519ph', 'title': 'Ed25519ph',
                             'type': 'curves::ed25519ph::keypair<{backend}>'})
     text = generate.needs(data, family, 'native', 'sodium')
     assert 'as in curves::ed25519::basic_keypair<backends::bearssl>.' in text, text
     # A backend that has the family only at run time is never offered in its place.
-    family['backends']['bearssl'] = {'targets': 'all', 'runtime': True}
+    family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': 'all', 'runtime': True}
     text = generate.needs(data, family, 'native', 'sodium')
     assert 'and the one backend that has it there' in text, text
     assert 'name another backend' not in text, text
     # A family whose default has another backend must say which name its refusal shows.
-    family['backends']['bearssl'] = {'targets': 'all'}
+    family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': 'all'}
     data['operations'][0]['backends']['bearssl'] = {'tests': ['ed25519']}
     del family['shown']
     a_fault(data, {'ed25519': EVERY_TARGET}, 'the family ed25519 has no shown name, which its '
@@ -995,7 +1242,7 @@ def test_the_size_matrix_reads_the_lane_s_tables(_: Path) -> None:
 
 def test_a_cell_the_backend_does_not_have_says_so(_: Path) -> None:
     data = sized_table()
-    data['families'][0]['backends']['sodium'] = {'targets': ['native']}
+    data['families'][0]['backends']['sodium'] = {'capabilities': list(CELL), 'targets': ['native']}
     sizes = generate.imported([lane_table('native', {'baseline': 0, 'ed25519_sodium': 1})])
     page = generate.sizes_page(data, sizes)
     assert ('|+1 B, gzip +0 B\n'
@@ -1412,6 +1659,30 @@ def test_every_backend_s_facts_and_design_are_written_with_its_own_suite(_: Path
     assert 'The system' not in facts and 'The system' not in page, (facts, page)
 
 
+def test_the_catalogue_names_each_capability_and_its_backends(_: Path) -> None:
+    data = small_table()
+    data['backends']['bearssl']['imports_secret_keys'] = False
+    family = data['families'][0]
+    family['backends']['bearssl'] = {'capabilities': ['ed25519_signing'],
+                                     'targets': ['native', 'wasip2']}
+    page = generate.capabilities_page(data)
+    # A capability a cell lists names its backends, with the cell's targets where they are fewer
+    # than the backend's own; one no cell lists says so. Each is named by its tag of
+    # `capabilities`, which the page's text names once.
+    # The family's title spans its rows.
+    assert '\n.4+|Ed25519\n|`+ed25519_import+`\n|import\n' in page, page
+    assert ('\n|`+ed25519_signing+`\n|use\n|signing\n'
+            '|BearSSL (native, wasip2), libsodium\n') in page, page
+    assert '\n|`+ed25519_generate+`\n|generate\n|`+generate+`\n|none yet\n' in page, page
+    # The catalogue is one table; the traits are a page of their own.
+    assert page.count('|===') == 2 and 'imports_secret_keys' not in page, page
+    traits = generate.secret_key_traits_page(data)
+    # Each tag of `backends` has its traits, true unless its row says false; the system's
+    # generator, no tag, has none.
+    assert '\n|BearSSL\n|yes\n|no\n' in traits and '\n|libsodium\n|yes\n|yes\n' in traits, traits
+    assert 'The system' not in traits, traits
+
+
 def test_the_namespaces_and_backends_come_from_the_data(_: Path) -> None:
     data = {'namespaces': {'pq': {'title': 'webcpp::crypto::post_quantum'}},
             'backends': {'zeta': {}, 'alpha': {}}}
@@ -1797,9 +2068,30 @@ def test_llms_gives_no_default_where_the_family_has_none(_: Path) -> None:
     data = small_table()
     data['families'][0]['default'] = [{'targets': EVERY_TARGET, 'backend': None, 'tests': [],
                                        'why': 'none'}]
-    operation = {'family': 'ed25519', 'default': '`x<>` names the default.'}
-    assert generate.llms_default(data, operation) == (
+    operation = dict(data['operations'][0], default='`x<>` names the default.')
+    matrix = generate.Matrix(data, {'ed25519': EVERY_TARGET}, {})
+    assert generate.llms_default(data, matrix, operation) == (
         ' Default: none on native, wasip2, wasip3, emscripten.')
+
+
+def test_an_operation_on_no_backend_names_no_default_and_its_own_header(_: Path) -> None:
+    data = small_table()
+    data['backends']['none'] = {'title': 'no backend', 'jamfile': '/webcpp/crypto//crypto',
+                                'header': '<webcpp/crypto/error.hpp>', 'targets': EVERY_TARGET}
+    data['operations'].append({'id': 'public_formats', 'family': 'ed25519',
+                               'api': 'curves::ed25519::public_key::encode',
+                               'header': '<webcpp/crypto/curves/ed25519/formats.hpp>',
+                               'backends': {'none': {'tests': ['rfc8410_no_backend']}}})
+    matrix = generate.Matrix(
+        data, {'ed25519': EVERY_TARGET, 'rfc8410_no_backend': EVERY_TARGET}, {})
+    operation = data['operations'][1]
+    assert generate.llms_default(data, matrix, operation) == ''
+    assert generate.llms_default(data, matrix, data['operations'][0]) == (
+        ' Default: libsodium on native, wasip2, wasip3, emscripten.')
+    page = generate.api_backends(data, matrix, operation)
+    assert '<webcpp/crypto/curves/ed25519/formats.hpp>' in page, page
+    assert '<webcpp/crypto/error.hpp>' not in page, page
+    assert 'takes the family\'s default' not in page, page
 
 
 def block_and_gcm() -> generate.Data:
@@ -1819,7 +2111,10 @@ def block_and_gcm() -> generate.Data:
                              'why': 'w'},
                             {'targets': wasm, 'backend': wasm_backend, 'tests': ['t'],
                              'why': 'w'}],
-                'backends': {'openssl': {'targets': 'all'}, wasm_backend: {'targets': 'all'}}}
+                'capabilities': [{'name': name, 'kind': 'use', 'text': title,
+                                  'engines': [f'{name}<{{backend}}>']}],
+                'backends': {'openssl': {'capabilities': [name], 'targets': 'all'},
+                             wasm_backend: {'capabilities': [name], 'targets': 'all'}}}
     return {
         'targets': EVERY_TARGET, 'sources': {},
         'compilers': {'clang': 'Clang', 'gcc': 'GCC', 'msvc': 'MSVC'},
@@ -1874,7 +2169,7 @@ def test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it(_: Path) -
             'program links,') in page, page
     assert '|wasip2, wasip3, emscripten\n|ctaes\n' in page, page
     assert 'BearSSL\n' not in page.split('reasons and tests:', 1)[1], page
-    assert generate.llms_default(data, data['operations'][1]) == (
+    assert generate.llms_default(data, matrix, data['operations'][1]) == (
         ' Default: OpenSSL on native; ctaes on wasip2, wasip3, emscripten.')
 
 
@@ -1895,6 +2190,27 @@ def test_a_namespace_table_is_split_into_its_parts(_: Path) -> None:
                               'not 0 to 1'), fault
     else:
         raise AssertionError('a row left out of every part was written')
+
+
+def unlisted_cases(names: dict[str, object],
+                   cases: list[Callable[[Path], None]]) -> list[str]:
+    """The cases a module defines and does not list: they would never run."""
+    return sorted(name for name, value in names.items()
+                  if name.startswith('test_') and callable(value) and value not in cases)
+
+
+def test_a_case_defined_and_not_listed_is_found(_: Path) -> None:
+    def test_listed(_: Path) -> None:
+        pass
+
+    def test_forgotten(_: Path) -> None:
+        pass
+
+    names = {'test_listed': test_listed, 'test_forgotten': test_forgotten,
+             'test_data': 'not a case', 'helper': test_forgotten}
+    assert unlisted_cases(names, [test_listed]) == ['test_forgotten']
+    assert unlisted_cases(names, [test_listed, test_forgotten]) == []
+
 
 CASES: list[Callable[[Path], None]] = [
     test_a_rule_body_declares_nothing,
@@ -1922,6 +2238,13 @@ CASES: list[Callable[[Path], None]] = [
     test_a_cell_decided_at_run_time_says_so,
     test_each_cell_is_true_on_its_targets_alone,
     test_the_generated_test_asserts_every_cell,
+    test_a_family_s_capabilities_are_checked,
+    test_a_cell_lists_known_capabilities_its_use_operations_among_them,
+    test_a_use_in_either_form_satisfies_the_family_s_use,
+    test_a_cell_has_its_uses_in_one_form,
+    test_a_backend_s_traits_agree_with_its_cells,
+    test_the_header_writes_each_capability_s_tag_and_cell,
+    test_the_generated_test_checks_the_engines_both_ways,
     test_a_family_that_names_an_unknown_backend_is_a_fault,
     test_a_cell_claimed_where_no_test_runs_is_a_fault,
     test_a_default_is_a_backend_of_the_family_its_tests_run_on,
@@ -1957,6 +2280,7 @@ CASES: list[Callable[[Path], None]] = [
     test_the_formats_table_has_a_row_per_type_and_the_pem_sizes_of_rfc_7468,
     test_llms_lists_a_function_with_its_use_case_and_backends,
     test_every_backend_s_facts_and_design_are_written_with_its_own_suite,
+    test_the_catalogue_names_each_capability_and_its_backends,
     test_the_namespaces_and_backends_come_from_the_data,
     test_every_api_page_lists_its_default_per_target,
     test_a_use_case_joins_the_operation_it_names,
@@ -1981,16 +2305,24 @@ CASES: list[Callable[[Path], None]] = [
     test_an_unjudged_checker_is_written_with_no_result,
     test_an_unjudged_checker_must_be_a_checker,
     test_llms_gives_no_default_where_the_family_has_none,
+    test_an_operation_on_no_backend_names_no_default_and_its_own_header,
     test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it,
     test_a_namespace_table_is_split_into_its_parts,
     test_a_without_b2_text_names_every_c_file_of_the_backend,
     test_a_message_test_without_its_msvc_twin_is_refused,
     test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts,
     test_user_globals_includes_the_umbrella_but_its_formats_headers,
+    test_the_header_free_test_refuses_every_backend_s_header,
+    test_a_case_defined_and_not_listed_is_found,
 ]
 
 
 def main(argv: list[str]) -> int:
+    # A case defined and not listed would never run: refuse it.
+    unlisted = unlisted_cases(globals(), CASES)
+    if unlisted:
+        print(f'generate_test: cases not in CASES: {", ".join(unlisted)}', file=sys.stderr)
+        return 2
     unknown = set(argv) - {case.__name__ for case in CASES}
     if unknown:
         print(f'generate_test: no case named {", ".join(sorted(unknown))}', file=sys.stderr)

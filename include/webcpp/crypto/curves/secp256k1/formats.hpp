@@ -968,23 +968,19 @@ struct value_codec<crypto::formats::der_t, crypto::curves::secp256k1::ecdsa_sign
         secure::timing_guard const timing_scope;
         static_assert(
             crypto::detail::secp256k1_refuses_others<crypto::families::secp256k1, Backend>);
-        crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
         std::span<std::uint8_t const, 64> const signature_bytes(signature.bytes());
         // The value's fault before the size's, as codecs orders an encode's faults.
-        secp256k1_ecdsa_signature parsed_value{};
-        if (!crypto::detail::secp256k1_parse_compact(signature_bytes, parsed_value)) {
+        std::array<std::uint8_t, max_encoded_size> der_bytes{};
+        std::size_t written_size = 0;
+        if (!crypto::detail::secp256k1_ecdsa_engine::to_der(signature_bytes, der_bytes,
+                                                            written_size)) {
             return crypto::error::invalid_signature;
         }
         std::size_t const der_size = crypto::detail::secp256k1_der_size_of(signature_bytes);
         if (output_bytes.size() < der_size) {
             return error::output_too_small;
         }
-        std::array<std::uint8_t, max_encoded_size> der_bytes{};
-        std::size_t written_size = der_bytes.size();
-        if (secp256k1_ecdsa_signature_serialize_der(secp256k1_context_static, der_bytes.data(),
-                                                    &written_size, &parsed_value) == 0 ||
-            written_size != der_size) {
+        if (written_size != der_size) {
             return crypto::error::backend_failure;  // strict DER has one size: never reached
         }
         std::ranges::copy(std::span<std::uint8_t const>(der_bytes).first(der_size),
@@ -1011,13 +1007,8 @@ struct value_codec<crypto::formats::der_t, crypto::curves::secp256k1::ecdsa_sign
         if (input_bytes.empty() || input_bytes.size() > max_decode_input_size) {
             return crypto::error::invalid_signature;
         }
-        crypto::detail::read_canary(WEBCPP_CRYPTO_DETAIL_SECP256K1_CANARY);
-        secp256k1_selftest();
-        secp256k1_ecdsa_signature parsed_value{};
         std::array<std::uint8_t, 64> signature_bytes{};
-        if (secp256k1_ecdsa_signature_parse_der(secp256k1_context_static, &parsed_value,
-                                                input_bytes.data(), input_bytes.size()) == 0 ||
-            !crypto::detail::secp256k1_compact_of(parsed_value, signature_bytes)) {
+        if (!crypto::detail::secp256k1_ecdsa_engine::from_der(input_bytes, signature_bytes)) {
             return crypto::error::invalid_signature;
         }
         return crypto::detail::signature_access::of<crypto::curves::secp256k1::ecdsa_signature>(

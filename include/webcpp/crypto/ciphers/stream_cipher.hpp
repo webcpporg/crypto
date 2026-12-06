@@ -24,8 +24,10 @@
 
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/families.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/factories.hpp>  // crypto::from_key, which serves its from_key
 #include <webcpp/crypto/unauthenticated_encryption/stream_cipher.hpp>  // its free form (design D3)
@@ -40,24 +42,6 @@
 #include <cstdint>
 #include <span>
 #include <utility>
-
-namespace webcpp::crypto::families {
-
-/** RFC 8439's ChaCha20: a 32-byte key, a 12-byte nonce, a 32-bit block counter. */
-struct chacha20 {
-    /** The key's size. */
-    static constexpr std::size_t key_size = 32;
-    /** The nonce's size, exactly (RFC 8439 section 2.3). */
-    static constexpr std::size_t nonce_size = 12;
-    /** The block's size: the keystream is made one 64-byte block per counter value. */
-    static constexpr std::size_t block_size = 64;
-    /** The block counter, RFC 8439's 32 bits. */
-    using counter_type = std::uint32_t;
-    /** The longest data from counter 0, 2^38 bytes: 2^32 blocks of 64 bytes. */
-    static constexpr std::uint64_t max_message_size = std::uint64_t{1} << 38U;
-};
-
-}  // namespace webcpp::crypto::families
 
 namespace webcpp::crypto::detail {
 
@@ -148,6 +132,29 @@ struct stream_engine : stream_refusal<Family, Backend> {
     static void reset(Arguments&&... /*arguments*/) noexcept {}
 };
 
+/**
+ * Whether the engine of a stream cipher family on a backend has its capability (design D9): true
+ * for the family's primary engine, whose generated refusal speaks, and for a test's unmarked
+ * stand-in, taken at its word; for an engine a backend's header specialises
+ * (`specialized_engine_v`), the capability, asserted by a message that names it. Each public member
+ * that calls the engine asks it first.
+ *
+ * @tparam Family The stream cipher's family.
+ * @tparam Engine Its engine on the backend.
+ * @return Whether the member may call the engine.
+ */
+template <class Family, class Engine>
+constexpr bool stream_capability_checked() noexcept {
+    if constexpr (!specialized_engine_v<Engine>) {
+        return true;
+    } else {
+        static_assert(backend::stream_cipher<Engine, Family>,
+                      "webcpp::crypto: this backend has ChaCha20 but not "
+                      "crypto::capabilities::chacha20: the stream cipher is not available on it.");
+        return backend::stream_cipher<Engine, Family>;
+    }
+}
+
 }  // namespace webcpp::crypto::detail
 
 namespace webcpp::crypto::ciphers {
@@ -202,21 +209,26 @@ public:
     [[nodiscard]] static boost::system::result<basic_chacha20> from_key(
         std::span<std::uint8_t const> key_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no ChaCha20: the refusal names a native backend (design D6).
-            detail::refuse_stream_cipher_on_asynchronous_backend<Backend>();
+        if constexpr (!detail::stream_capability_checked<Family, engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            if (key_bytes.size() != key_size) {
-                return error::invalid_key_size;
+            if constexpr (detail::asynchronous_backend_v<Backend>) {
+                // WebCrypto has no ChaCha20: the refusal names a native backend (design D6).
+                detail::refuse_stream_cipher_on_asynchronous_backend<Backend>();
+                return error::backend_failure;
+            } else {
+                if (key_bytes.size() != key_size) {
+                    return error::invalid_key_size;
+                }
+                basic_chacha20 made_object;
+                auto const key_result = engine::init(made_object.state_, key_bytes);
+                if (!key_result) {
+                    return key_result.error();
+                }
+                made_object.keyed_ = true;
+                return made_object;
             }
-            basic_chacha20 made_object;
-            auto const key_result = engine::init(made_object.state_, key_bytes);
-            if (!key_result) {
-                return key_result.error();
-            }
-            made_object.keyed_ = true;
-            return made_object;
         }
     }
 
@@ -313,34 +325,39 @@ public:
         std::span<std::uint8_t const> nonce_bytes, std::span<std::uint8_t> data_bytes,
         counter_type initial_counter) noexcept {
         secure::timing_guard const timing_scope;
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no ChaCha20: the refusal names a native backend (design D6).
-            detail::refuse_stream_cipher_on_asynchronous_backend<Backend>();
+        if constexpr (!detail::stream_capability_checked<Family, engine>()) {
+            // Never compiled into a program: the capability's assertion stopped the build.
             return error::backend_failure;
         } else {
-            if (!keyed_) {
-                return error::invalid_state;
-            }
-            if (nonce_bytes.size() != nonce_size) {
-                return error::invalid_nonce_size;
-            }
-            if (detail::counter_overflows<block_size>(data_bytes.size(), initial_counter)) {
-                return error::counter_overflow;
-            }
-            if (data_bytes.empty()) {
+            if constexpr (detail::asynchronous_backend_v<Backend>) {
+                // WebCrypto has no ChaCha20: the refusal names a native backend (design D6).
+                detail::refuse_stream_cipher_on_asynchronous_backend<Backend>();
+                return error::backend_failure;
+            } else {
+                if (!keyed_) {
+                    return error::invalid_state;
+                }
+                if (nonce_bytes.size() != nonce_size) {
+                    return error::invalid_nonce_size;
+                }
+                if (detail::counter_overflows<block_size>(data_bytes.size(), initial_counter)) {
+                    return error::counter_overflow;
+                }
+                if (data_bytes.empty()) {
+                    return {};
+                }
+                // The nonce may lie in the data, which the backend overwrites: a copy is used.
+                std::array<std::uint8_t, nonce_size> nonce_copy{};
+                std::ranges::copy(nonce_bytes, nonce_copy.begin());
+                auto const applied =
+                    engine::apply(state_, std::span<std::uint8_t const, nonce_size>(nonce_copy),
+                                  initial_counter, data_bytes);
+                if (!applied) {
+                    secure::erase_secret(data_bytes);
+                    return applied.error();
+                }
                 return {};
             }
-            // The nonce may lie in the data, which the backend overwrites: a copy is used.
-            std::array<std::uint8_t, nonce_size> nonce_copy{};
-            std::ranges::copy(nonce_bytes, nonce_copy.begin());
-            auto const applied =
-                engine::apply(state_, std::span<std::uint8_t const, nonce_size>(nonce_copy),
-                              initial_counter, data_bytes);
-            if (!applied) {
-                secure::erase_secret(data_bytes);
-                return applied.error();
-            }
-            return {};
         }
     }
 

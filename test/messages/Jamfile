@@ -264,3 +264,6 @@ build-project hpke_chacha_on_browser_cipher ;
 build-project hpke_derive_on_kept_keys ;
 build-project hpke_seam_on_kept_keys ;
 build-project hpke_ciphers_type_as_cipher ;
+build-project secp256k1_on_browser ;
+build-project chacha20_on_browser ;
+build-project chacha_on_browser ;

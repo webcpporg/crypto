@@ -34,6 +34,8 @@ Usage: generate_test.py [<case>...]. The doc build runs it before generate.py --
 from __future__ import annotations
 
 import io
+import json
+import re
 import sys
 import tempfile
 from contextlib import redirect_stderr
@@ -2405,6 +2407,30 @@ def test_a_case_defined_and_not_listed_is_found(_: Path) -> None:
     assert unlisted_cases(names, [test_listed, test_forgotten]) == []
 
 
+def test_an_asynchronous_refusal_names_the_list_the_browser_s_refusal_names(_: Path) -> None:
+    # T106: the refusal of a construction on a backend that completes by itself names the backends
+    # that have the family, the same list as the family's own refusal of the browser in the
+    # primary engine's refusals, both read back from the header generate.py writes.
+    data = json.loads((HERE / 'crypto.json').read_text(encoding='utf-8'))
+    header = generate.capabilities_header(data)
+    families = generate.asynchronous_refusals(data)
+    assert {'chacha20_poly1305', 'chacha20', 'poly1305', 'secretbox_xsalsa20poly1305',
+            'box_xsalsa20poly1305', 'sealed_box'} <= set(families), families
+    browser = '::webcpp::crypto::backends::browser'
+    for name in families:
+        start = header.index(f'struct asynchronous_refusal<families::{name}, Backend> {{')
+        body = header[start:header.index('};', start)]
+        texts = re.findall(r'"(webcpp::crypto: [^"]*)"', body)
+        assert len(texts) == 2, (name, texts)
+        primary = header.index(f'#define WEBCPP_CRYPTO_DETAIL_REFUSE_{name.upper()}(Backend)')
+        refusal = re.search(rf'static_assert\(!std::is_same_v<Backend, {re.escape(browser)}>, '
+                            r'"(webcpp::crypto: [^"]*)"\)', header[primary:])
+        assert refusal, name
+        listed = refusal.group(1).split('The backends that have it: ')[1]
+        for text in texts:
+            assert text.split('The backends that have it: ')[1] == listed, (name, text, listed)
+
+
 CASES: list[Callable[[Path], None]] = [
     test_a_rule_body_declares_nothing,
     test_a_program_inside_an_if_is_a_fault,
@@ -2415,6 +2441,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_test_of_several_removed_names_lists_each,
     test_a_function_is_read_in_the_header_the_operation_maps_it_to,
     test_a_backend_says_why_it_is_missing_elsewhere,
+    test_an_asynchronous_refusal_names_the_list_the_browser_s_refusal_names,
     test_a_backend_s_refused_parts_and_needs_are_written_on_its_row,
     test_a_needed_library_is_a_default_s_alias,
     test_a_reason_elsewhere_is_openssl_s_alone,

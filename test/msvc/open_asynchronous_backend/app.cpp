@@ -8,7 +8,7 @@
 // program does not compile on MSVC, whose text is not checked; clang checks it there.
 //
 // ChaCha20-Poly1305's own open on a backend that completes by itself (a stand-in whose
-// detail::asynchronous_backend_v is true) stops with the refusal that sends it to a native backend,
+// detail::asynchronous_backend_v is true) stops with the refusal naming the backends that have it,
 // as its asynchronous forms do (design D6): WebCrypto has no ChaCha20-Poly1305, so async_open would
 // not complete there either. That error alone: no engine is reached. The object is a parameter,
 // since making one would run the stand-in's engine.

@@ -12,7 +12,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/detail/asynchronous.hpp:* {{webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.}}
+// expected-error@webcpp/crypto/detail/capabilities.hpp:* {{webcpp::crypto: a backend that completes by itself has no XSalsa20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).}}
 // clang-format on
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/secret_key_encryption/secretbox.hpp>

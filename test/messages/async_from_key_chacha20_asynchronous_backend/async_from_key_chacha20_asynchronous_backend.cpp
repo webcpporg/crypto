@@ -12,7 +12,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/detail/asynchronous.hpp:* {{webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.}}
+// expected-error@webcpp/crypto/detail/capabilities.hpp:* {{webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).}}
 // clang-format on
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/ciphers/chacha20.hpp>

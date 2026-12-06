@@ -10,7 +10,7 @@
 //
 // The box form secret_key_encryption::async_seal of a secret box, which WebCrypto lacks, on a
 // backend that completes by itself (a stand-in whose detail::asynchronous_backend_v is true) stops
-// with the refusal that sends it to a native backend (design D6), and with that error alone: it
+// with the refusal naming the backends that have it (design D6), and with that error alone: it
 // fires before any member of the box is named (ruling P12). The box is a parameter, since making
 // one would run the stand-in's engine.
 

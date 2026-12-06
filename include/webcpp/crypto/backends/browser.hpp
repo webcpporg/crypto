@@ -38,6 +38,7 @@
 #include <webcpp/crypto/detail/browser/envelope.hpp>
 #include <webcpp/crypto/detail/browser/public_keys.hpp>
 #include <webcpp/crypto/detail/browser/suspension.hpp>
+#include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/ed25519_canonical.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/rfc8410.hpp>
@@ -491,7 +492,7 @@ struct ed25519_engine<families::ed25519, backends::browser> {
      refusal speaks only where a key pair is imported.
      @param seed_bytes The seed. @return The public key; libsodium's errors.
     */
-    template <class Default = backends::sodium>
+    template <class Default = default_backend_t<families::ed25519>>
     [[nodiscard]] static boost::system::result<std::array<std::uint8_t, 32>> public_of_seed(
         std::span<std::uint8_t const, 32> seed_bytes) noexcept {
         return browser::ed25519_public_from_seed<Default>(seed_bytes);
@@ -572,7 +573,7 @@ struct ed25519_engine<families::ed25519, backends::browser> {
      @param engine_state An empty state. @param seed_bytes The seed.
      @return Nothing; `cannot_suspend`, libsodium's errors, or `finish_import`'s.
     */
-    template <class Default = backends::sodium>
+    template <class Default = default_backend_t<families::ed25519>>
     [[nodiscard]] static boost::system::result<void> import_secret(
         state& engine_state, std::span<std::uint8_t const, 32> seed_bytes) noexcept {
         auto const allowed = browser::require_suspension();

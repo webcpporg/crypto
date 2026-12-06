@@ -17,6 +17,7 @@
 
 #include <webcpp/crypto/config.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
+#include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/secret.hpp>
 
@@ -31,6 +32,7 @@
 #include <array>
 #include <cstdint>
 #include <span>
+#include <type_traits>
 
 namespace webcpp::crypto::detail::browser {
 
@@ -38,14 +40,19 @@ namespace webcpp::crypto::detail::browser {
  Ed25519's public key of a seed, RFC 8032's A, by `crypto_sign_ed25519_seed_keypair`; libsodium's
  64-byte secret key it writes beside it is wiped.
 
- @tparam Default The family's native default backend, libsodium: a parameter so that the
- generated refusal speaks only where the helper is called.
+ @tparam Default The family's native default backend (`default_backend_t<families::ed25519>`,
+ libsodium on every target): a parameter so that the generated refusal speaks only where the
+ helper is called.
  @param seed_bytes The seed, secret. @return The public key; `backend_failure`, or libsodium's
  initialisation's errors.
 */
-template <class Default = backends::sodium>
+template <class Default = default_backend_t<families::ed25519>>
 [[nodiscard]] boost::system::result<std::array<std::uint8_t, 32>> ed25519_public_from_seed(
     std::span<std::uint8_t const, 32> seed_bytes) noexcept {
+    static_assert(std::is_same_v<Default, backends::sodium>,
+                  "webcpp::crypto: the browser computes an imported Ed25519 key pair's public key "
+                  "with the family's native default backend, which this helper calls as libsodium: "
+                  "a change of Ed25519's default in crypto.json changes this helper with it.");
     if constexpr (!linked<Default>) {
         // The generated refusal of the family's primary engine, whose one failing assertion here
         // names the line to link.

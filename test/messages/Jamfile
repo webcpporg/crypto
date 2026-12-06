@@ -261,4 +261,6 @@ build-project hpke_span_as_pre_shared_key ;
 build-project hpke_export_length ;
 build-project hpke_chacha_on_browser ;
 build-project hpke_chacha_on_browser_cipher ;
+build-project hpke_derive_on_kept_keys ;
+build-project hpke_seam_on_kept_keys ;
 build-project hpke_ciphers_type_as_cipher ;

@@ -255,6 +255,8 @@ build-project x25519_asynchronous_backend ;
 build-project x25519_constructions_other_backend ;
 build-project x25519_free_functions_removed ;
 build-project hpke_ciphers_type_as_cipher ;
+build-project hpke_derive_on_kept_keys ;
+build-project hpke_seam_on_kept_keys ;
 build-project hpke_context_copied ;
 build-project hpke_context_seal_export_only ;
 build-project hpke_export_length ;

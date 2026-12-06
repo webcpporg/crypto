@@ -1986,6 +1986,8 @@
         "hpke_span_as_pre_shared_key": "Write the pre-shared key with its id, `hpke::pre_shared_key{key, id}`.",
         "hpke_export_length": "An export is 1 to `Suite::max_export_size` bytes (255 times the hash size); for a length known at run time, `export_secret(purpose, output)`.",
         "hpke_chacha_on_browser": "WebCrypto has no ChaCha20-Poly1305: name the browser for the keys and libsodium for the cipher, `hpke::backends<backends::browser, backends::sodium>`, or choose an AES-GCM cipher.",
+        "hpke_derive_on_kept_keys": "A backend that keeps its keys takes no secret key: make the recipient's key pair with `async_generate`, or name a backend that imports secret keys for the suite's key pairs.",
+        "hpke_seam_on_kept_keys": "The test seam imports an ephemeral key derived from a seed: run it on a backend that imports secret keys, such as the browser's or a native one.",
         "hpke_chacha_on_browser_cipher": "WebCrypto has no ChaCha20-Poly1305: name a native backend for the cipher, as `hpke::backends<backends::browser, backends::sodium>`, or choose an AES-GCM cipher.",
         "hpke_ciphers_type_as_cipher": "Name the cipher by its HPKE tag, `hpke::cipher::aes128_gcm`, which wraps `ciphers::aes128_gcm`."
     },

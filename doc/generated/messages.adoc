@@ -741,6 +741,12 @@ The fix: As `+heavy_without_threads+`.
 
 The fix: WebCrypto has no ChaCha20-Poly1305: name the browser for the keys and libsodium for the cipher, `+hpke::backends<backends::browser, backends::sodium>+`, or choose an AES-GCM cipher.
 
+|`+hpke_chacha_on_browser_cipher+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use hpke::backends<backends::browser, N> with a native N for the cipher.+`
+
+The fix: WebCrypto has no ChaCha20-Poly1305: name a native backend for the cipher, as `+hpke::backends<backends::browser, backends::sodium>+`, or choose an AES-GCM cipher.
+
 |`+hpke_ciphers_type_as_cipher+`
 |native, wasip2, wasip3
 |`+constraints not satisfied for class template 'suite'+`
@@ -758,6 +764,12 @@ The fix: A context is moved, never copied: a copy would reuse its nonces. Keep o
 |`+webcpp::crypto: an export-only HPKE suite only exports: it has no seal or open. Call export_secret, or name a cipher that seals (hpke::cipher::aes128_gcm, aes256_gcm or chacha20_poly1305).+`
 
 The fix: As `+hpke_seal_export_only+`: an export-only suite's contexts only export.
+
+|`+hpke_derive_on_kept_keys+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so async_derive_from_seed is not available on it; make a key with async_generate.+`
+
+The fix: A backend that keeps its keys takes no secret key: make the recipient's key pair with `+async_generate+`, or name a backend that imports secret keys for the suite's key pairs.
 
 |`+hpke_export_length+`
 |native, wasip2, wasip3
@@ -794,6 +806,12 @@ The fix: Give the recipient the sender's public key, `+sender_keypair.public_key
 |`+webcpp::crypto: an export-only HPKE suite only exports: it has no seal or open. Call export_secret, or name a cipher that seals (hpke::cipher::aes128_gcm, aes256_gcm or chacha20_poly1305).+`
 
 The fix: An export-only suite only exports: call `+begin_sending+` and `+export_secret+`, or name a cipher that seals, `+hpke::cipher::aes128_gcm+`, `+aes256_gcm+` or `+chacha20_poly1305+`.
+
+|`+hpke_seam_on_kept_keys+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend keeps its keys: the test seam's ephemeral seed cannot enter it.+`
+
+The fix: The test seam imports an ephemeral key derived from a seed: run it on a backend that imports secret keys, such as the browser's or a native one.
 
 |`+hpke_sending_sender_public_key+`
 |native, wasip2, wasip3
@@ -2714,6 +2732,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |As `+hpke_seal_export_only+`: an export-only suite's contexts only export.
 
+|`+hpke_derive_on_kept_keys+`
+|the compile
+|A backend that keeps its keys takes no secret key: make the recipient's key pair with `+async_generate+`, or name a backend that imports secret keys for the suite's key pairs.
+
 |`+hpke_export_length+`
 |the compile
 |An export is 1 to `+Suite::max_export_size+` bytes (255 times the hash size); for a length known at run time, `+export_secret(purpose, output)+`.
@@ -2737,6 +2759,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+hpke_seal_export_only+`
 |the compile
 |An export-only suite only exports: call `+begin_sending+` and `+export_secret+`, or name a cipher that seals, `+hpke::cipher::aes128_gcm+`, `+aes256_gcm+` or `+chacha20_poly1305+`.
+
+|`+hpke_seam_on_kept_keys+`
+|the compile
+|The test seam imports an ephemeral key derived from a seed: run it on a backend that imports secret keys, such as the browser's or a native one.
 
 |`+hpke_sending_sender_public_key+`
 |the compile

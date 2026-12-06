@@ -1411,3 +1411,12 @@ browser-run browser_capabilities : browser_capabilities_test.cpp
 browser-run browser_p256 : browser_p256_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+
+# The lane asyncify (plan, Task 12): the browser tests' _asyncify twins,
+# which it makes explicit, so that the library's ordinary lanes never build
+# them: <webcpp-suspend>asyncify composes <exception-handling-method>js, a
+# feature only the emscripten toolset defines, which a build with no
+# emscripten configured, such as MSVC's, cannot expand, as asio's and
+# webrtc's lanes asyncify do. It stays the Jamfile's last line, after every
+# browser-run.
+webcpp.lane asyncify : $(.asyncify) : emscripten ;

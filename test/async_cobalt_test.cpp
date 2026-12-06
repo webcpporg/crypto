@@ -187,8 +187,12 @@ cobalt::promise<void> cancelled(cobalt::executor executor) {
             co_await settled(executor, [&calls] { return calls != 0; });
         }
         BOOST_TEST_EQ(calls, 1U);
-        BOOST_TEST(slotted == asio::error::operation_aborted);
         BOOST_TEST(browser::nothing_in_flight());
+        // The race needs a sign that honours its cancellation: Cobalt's race waits for the loser,
+        // which a held settlement never completes. Without one the test fails here, at once.
+        if (!BOOST_TEST(slotted == asio::error::operation_aborted)) {
+            co_return;
+        }
         browser::hold_settlements();
         asio::steady_timer timer(executor, std::chrono::milliseconds(0));
 #ifdef __cpp_exceptions

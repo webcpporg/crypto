@@ -237,32 +237,36 @@ template <class Backend, class Policy, class Input>
     check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
     using engine = p_curve_engine<families::p256, Backend>;
     constexpr bool prehashed = is_prehashed_v<Input>;
-    // Two tests, so that an input check_input refused never names p256_verifying_checked, whose
-    // assertion would be a second error (review 7 m1): a && in one condition instantiates both.
-    if constexpr (!input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
-        // Never compiled into a program: check_input stopped the build.
-        return error::invalid_signature;
-    } else if constexpr (p256_verifying_checked<engine, prehashed>()) {
-        if (!p256_policy_admits<Policy>(signature_bytes)) {
-            return error::invalid_signature;
-        }
-        if constexpr (!prehashed && backend::p256_ecdsa_message_verifying<engine>) {
-            return engine::verify_message(point_bytes, message_bytes(signing_input),
-                                          signature_bytes);
-        } else {
-            std::array<std::uint8_t, curves::p256::digest_size> digest_bytes{};
-            if constexpr (prehashed) {
-                std::ranges::copy(signing_input.digest, digest_bytes.begin());
-            } else {
-                digest_bytes = sha256_of(message_bytes(signing_input));
-            }
-            if (!engine::verify(point_bytes, digest_bytes, signature_bytes)) {
+    // Nested tests, so that an input check_input refused never names p256_verifying_checked, whose
+    // assertion would be a second error (review 7 m1): a && in one condition instantiates both;
+    // nested rather than chained, whose two refusals would be clones of one branch.
+    if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
+        if constexpr (p256_verifying_checked<engine, prehashed>()) {
+            if (!p256_policy_admits<Policy>(signature_bytes)) {
                 return error::invalid_signature;
             }
-            return {};
+            if constexpr (!prehashed && backend::p256_ecdsa_message_verifying<engine>) {
+                return engine::verify_message(point_bytes, message_bytes(signing_input),
+                                              signature_bytes);
+            } else {
+                std::array<std::uint8_t, curves::p256::digest_size> digest_bytes{};
+                if constexpr (prehashed) {
+                    std::ranges::copy(signing_input.digest, digest_bytes.begin());
+                } else {
+                    digest_bytes = sha256_of(message_bytes(signing_input));
+                }
+                if (!engine::verify(point_bytes, digest_bytes, signature_bytes)) {
+                    return error::invalid_signature;
+                }
+                return {};
+            }
+        } else {
+            // Never compiled into a program: an assertion of p256_verifying_checked stopped the
+            // build.
+            return error::invalid_signature;
         }
     } else {
-        // Never compiled into a program: an assertion of p256_verifying_checked stopped the build.
+        // Never compiled into a program: check_input stopped the build.
         return error::invalid_signature;
     }
 }

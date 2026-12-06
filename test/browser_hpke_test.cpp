@@ -15,7 +15,8 @@
 //   recipient opens it, and both export every exported value; then the seam's asynchronous form,
 //   a composed operation over the browser's steps, gives the same enc, its state freed before
 //   its handler runs and holding none of the entry's secrets (skEm, key, base_nonce,
-//   exporter_secret, shared_secret) when freed; with the asynchronous receiving setup's context,
+//   exporter_secret, secret) when freed, and neither the shared secret nor the schedule's secret
+//   alive on the stack below the handler; with the asynchronous receiving setup's context,
 //   every ciphertext (the first through the contexts' asynchronous messages) and every export,
 //   the export-only entries' included, is the file's; the composed single-shot open gives the
 //   first plaintext and the composed single-shot seal opens again to it; and
@@ -43,6 +44,7 @@
 #include <webcpp/asio/error.hpp>
 #include <webcpp/asio/io_context.hpp>
 
+#include <emscripten/stack.h>
 #include <boost/core/lightweight_test.hpp>
 #include <boost/json.hpp>
 #include <boost/system/error_code.hpp>
@@ -139,6 +141,18 @@ struct scanning_allocator {
         return true;
     }
 };
+
+/**
+ * Whether `bytes` are anywhere on the WebAssembly stack between the current frame and the stack's
+ * base: the frames of the calls the current one runs in.
+ */
+inline bool on_stack(std::vector<std::uint8_t> const& bytes) {
+    auto const current = emscripten_stack_get_current();
+    auto const base = emscripten_stack_get_base();
+    auto const region = std::span<std::uint8_t const>(
+        reinterpret_cast<std::uint8_t const*>(current), base - current);
+    return !bytes.empty() && !std::ranges::search(region, bytes).empty();
+}
 
 /** The entries of the file another program of this test checks (another suite's). */
 inline std::size_t& other_programs_entries() {
@@ -325,9 +339,10 @@ struct browser_checker {
 
     /**
      * The seam's asynchronous form, the composed operation, its state's allocation scanned when
-     * freed for the entry's secrets (skEm, key, base_nonce, exporter_secret, shared_secret), none
-     * of which may remain: enc, every encryption and every export of the composed contexts are the
-     * file's, and the composed single-shot calls round trip.
+     * freed for the entry's secrets (skEm, key, base_nonce, exporter_secret, secret), none of which
+     * may remain, and the stack below its handler for the shared secret and the schedule's secret:
+     * enc, every encryption and every export of the composed contexts are the file's, and the
+     * composed single-shot calls round trip.
      */
     static void sent_asynchronously(boost::json::object const& entry, std::uint8_t mode,
                                     Suite::public_key_type const& recipient_public_key,
@@ -342,22 +357,27 @@ struct browser_checker {
         auto const ephemeral_seed = vectors::field(entry, "ikmE");
         auto const info = vectors::field(entry, "info");
         scanned_secrets() = {
-            vectors::field(entry, "skEm"),          vectors::field(entry, "key"),
-            vectors::field(entry, "base_nonce"),    vectors::field(entry, "exporter_secret"),
-            vectors::field(entry, "shared_secret"),
+            vectors::field(entry, "skEm"),       vectors::field(entry, "key"),
+            vectors::field(entry, "base_nonce"), vectors::field(entry, "exporter_secret"),
+            vectors::field(entry, "secret"),
         };
+        auto const shared_secret = vectors::field(entry, "shared_secret");
+        auto const schedule_secret = vectors::field(entry, "secret");
         scan_counts() = {};
         std::optional<typename Suite::sender_context_type> sender;
         access::async_begin_sending_with_ephemeral_seed<Suite>(
             context.get_executor(), ephemeral_seed, recipient_public_key, info,
             (mode & 1U) != 0 ? &pre_shared_key : nullptr, sender_keypair,
-            asio::bind_allocator(
-                scanning_allocator<void>{},
-                [&sender](boost::system::error_code code, Suite::sender_context_type made) {
-                    BOOST_TEST(!code);
-                    BOOST_TEST_EQ(scan_counts().live, 0U);
-                    sender.emplace(std::move(made));
-                }));
+            asio::bind_allocator(scanning_allocator<void>{}, [&](boost::system::error_code code,
+                                                                 Suite::sender_context_type made) {
+                BOOST_TEST(!code);
+                BOOST_TEST_EQ(scan_counts().live, 0U);
+                // Nothing of the key schedule but the context's own is alive on the stack
+                // below the handler: the KEM's shared secret and the schedule's secret.
+                BOOST_TEST(!on_stack(shared_secret));
+                BOOST_TEST(!on_stack(schedule_secret));
+                sender.emplace(std::move(made));
+            }));
         browser::run_until(context, [&sender] { return sender.has_value(); });
         BOOST_TEST_GE(scan_counts().freed, 1U);
         BOOST_TEST_EQ(scan_counts().found, 0U);
@@ -578,9 +598,15 @@ int main() {
     // The file's 64 entries of crypto's suites, this program's in every mode.
     auto const counted = vectors::check_file<browser_suite, browser_checker>();
     BOOST_TEST_EQ(counted.entries + other_programs_entries(), 64U);
+    // Each key encapsulation and key derivation has 16 of them, 4 per mode, 4 export-only, 12
+    // with 257 encryptions each, and 3 exports per entry, from both contexts.
+    BOOST_TEST_EQ(counted.entries, 16U);
     for (std::size_t const per_mode : counted.modes) {
-        BOOST_TEST_GE(per_mode, 1U);
+        BOOST_TEST_EQ(per_mode, 4U);
     }
+    BOOST_TEST_EQ(counted.export_only, 4U);
+    BOOST_TEST_EQ(counted.encryptions, 12U * 257U);
+    BOOST_TEST_EQ(counted.exports, 16U * 3U * 2U);
 #if WEBCPP_TEST_HPKE_KEM_ID == 0x0020 && WEBCPP_TEST_HPKE_KDF_ID == 0x0001
     BOOST_TEST(static_seal.code == crypto::error::cannot_suspend);
     BOOST_TEST(static_seal.untouched);

@@ -1417,10 +1417,14 @@ browser-run browser_hpke_p256_sha512 : browser_hpke_test.cpp
     <define>WEBCPP_TEST_HPKE_KDF_ID=0x0003 ;
 
 # An HPKE context moved while its asynchronous message is in flight asserts
-# (ruling on review 9 M4), the program's assertion handler counting it.
+# (ruling on review 9 M4, N2), the program's assertion handler counting it; and
+# with assertions off, the ruling's behaviour.
 browser-run browser_hpke_moved : browser_hpke_moved_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
     <define>BOOST_ENABLE_ASSERT_HANDLER ;
+browser-run browser_hpke_moved_asserts_off : browser_hpke_moved_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
+    <define>BOOST_DISABLE_ASSERTS ;
 
 # The browser's cells of the capability table as a program asks them (design
 # D14, R11; tasks.md 2.5): supports_v and supports_capability_v of each family,

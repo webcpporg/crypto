@@ -5,14 +5,20 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // An HPKE context on the browser's AEAD must not move while its asynchronous message is in flight
-// (ruling on review 9 M4): the message keeps the context's core, the caller's until the
-// completion. A move constructor's or a move assignment's source in flight asserts (the program's
-// assertion handler counts it); the message still completes once on the source, which stays
-// alive until then. A context moved after its message completed seals again.
+// (ruling on review 9 M4, N2): the message keeps the context's core, the caller's until the
+// completion. Built twice: with an assertion handler that counts (each such move asserts once)
+// and with assertions off (BOOST_DISABLE_ASSERTS), where the ruling's behaviour is checked:
+// - a source in flight, moved by construction and by assignment: the destination is empty (its
+//   seal is invalid_state), the source's message completes on the source, whose ciphertext opens
+//   at the recipient, and whose sequence number advanced (its next seal opens too);
+// - a destination in flight, assigned over: neither side changes; the destination's message
+//   completes on it and opens, and the source still seals messages that open at its recipient.
+// A context moved after its message completed seals again.
 
 #include <webcpp/crypto/backends/browser.hpp>
 
 #include <webcpp/crypto/async.hpp>
+#include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/test/exit_status.hpp>
 
@@ -42,28 +48,93 @@ using suite =
     hpke::suite<hpke::key_encapsulation::x25519_hkdf_sha256, hpke::key_derivation::hkdf_sha256,
                 hpke::cipher::aes128_gcm, crypto::backends::browser>;
 
+/** Whether this build counts its assertions (else they are off). */
+#ifdef BOOST_DISABLE_ASSERTS
+constexpr bool counting = false;
+#else
+constexpr bool counting = true;
+#endif
+
 // The assertions the program's handler counted.
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables)
 std::size_t assertions = 0;
 
-/** Moves a sender while its asynchronous seal is in flight, by `move(source)`. */
-template <class Move>
-void moved_in_flight(suite::sender_context_type& source, Move move) {
+/** The plaintext of every message. */
+constexpr std::array<std::uint8_t, 3> plaintext{1, 2, 3};
+
+/** A ciphertext of the plaintext. */
+using sealed_type = std::array<std::uint8_t, plaintext.size() + suite::tag_size>;
+
+/** A sender and its recipient's context, set up together. */
+struct pair {
+    suite::sender_context_type sender;
+    suite::recipient_context_type recipient;
+};
+
+/** A sender to the recipient key pair, and the recipient's context of it. */
+std::optional<pair> paired(suite::recipient_keypair_type const& recipient_keypair) {
+    auto const public_key = recipient_keypair.public_key();
+    if (!BOOST_TEST(public_key.has_value())) {
+        return std::nullopt;
+    }
+    auto sender = suite::begin_sending(*public_key, std::span<std::uint8_t const>{});
+    if (!BOOST_TEST(sender.has_value())) {
+        return std::nullopt;
+    }
+    auto recipient = suite::begin_receiving(sender->encapsulated_key(), recipient_keypair,
+                                            std::span<std::uint8_t const>{});
+    if (!BOOST_TEST(recipient.has_value())) {
+        return std::nullopt;
+    }
+    return pair{std::move(sender).value(), std::move(recipient).value()};
+}
+
+/** Whether `ciphertext` opens at `recipient` to the plaintext. */
+bool opens(suite::recipient_context_type& recipient, sealed_type const& ciphertext) {
+    std::array<std::uint8_t, plaintext.size()> opened{};
+    return recipient.open({}, ciphertext, opened).has_value() && opened == plaintext;
+}
+
+/** Whether `sender` refuses to seal: an empty context. */
+bool empty(suite::sender_context_type& sender) {
+    sealed_type sealed{};
+    return sender.seal({}, plaintext, sealed).error() == crypto::error::invalid_state;
+}
+
+/**
+ Seals asynchronously on `source`, runs `move(source)` while the seal is in flight, then
+ completes the seal: one assertion, the destination empty (`empty_destination()`), the source's
+ ciphertext and its next one opening at its recipient.
+*/
+template <class Move, class EmptyDestination>
+void source_in_flight(pair& source, Move move, EmptyDestination empty_destination) {
     asio::io_context context;
-    std::array<std::uint8_t, 3> const plaintext{1, 2, 3};
-    std::array<std::uint8_t, plaintext.size() + suite::tag_size> sealed{};
+    sealed_type sealed{};
     int calls = 0;
+    boost::system::error_code seen;
     std::size_t const before = assertions;
-    source.async_seal(context.get_executor(), std::span<std::uint8_t const>{}, plaintext, sealed,
-                      [&calls](boost::system::error_code /*code*/) { ++calls; });
-    move(source);
-    BOOST_TEST_EQ(assertions, before + 1);
+    source.sender.async_seal(context.get_executor(), std::span<std::uint8_t const>{}, plaintext,
+                             sealed, [&](boost::system::error_code code) {
+                                 ++calls;
+                                 seen = code;
+                             });
+    move(source.sender);
+    if constexpr (counting) {
+        BOOST_TEST_EQ(assertions, before + 1);
+    }
+    BOOST_TEST(empty_destination());
     browser::run_until(context, [&calls] { return calls == 1; });
     BOOST_TEST_EQ(calls, 1);
+    BOOST_TEST(!seen);
+    BOOST_TEST(opens(source.recipient, sealed));
+    sealed_type next{};
+    BOOST_TEST(source.sender.seal({}, plaintext, next).has_value());
+    BOOST_TEST(opens(source.recipient, next));
 }
 
 }  // namespace
 
+#ifndef BOOST_DISABLE_ASSERTS
 namespace boost {
 
 void assertion_failed(const char* /*expr*/, const char* /*function*/, const char* /*file*/,
@@ -77,41 +148,68 @@ void assertion_failed_msg(const char* /*expr*/, const char* /*msg*/, const char*
 }
 
 }  // namespace boost
+#endif
 
 int main() {
     auto const recipient = suite::derive_from_seed(std::array<std::uint8_t, 32>{});
     if (!BOOST_TEST(recipient.has_value())) {
         return webcpp::test::exit_status(boost::report_errors());
     }
-    auto const recipient_public_key = recipient->public_key();
-    if (!BOOST_TEST(recipient_public_key.has_value())) {
-        return webcpp::test::exit_status(boost::report_errors());
+    // A source in flight, moved by construction.
+    if (auto first = paired(*recipient)) {
+        std::optional<suite::sender_context_type> constructed;
+        source_in_flight(
+            *first,
+            [&constructed](suite::sender_context_type& source) {
+                constructed.emplace(std::move(source));
+            },
+            [&constructed] { return empty(*constructed); });
     }
-    auto first = suite::begin_sending(*recipient_public_key, std::span<std::uint8_t const>{});
-    auto second = suite::begin_sending(*recipient_public_key, std::span<std::uint8_t const>{});
-    if (!BOOST_TEST(first.has_value() && second.has_value())) {
-        return webcpp::test::exit_status(boost::report_errors());
+    // A source in flight, moved by assignment over a keyed destination.
+    auto second = paired(*recipient);
+    auto third = paired(*recipient);
+    if (second && third) {
+        source_in_flight(
+            *third,
+            [&second](suite::sender_context_type& source) { second->sender = std::move(source); },
+            [&second] { return empty(second->sender); });
     }
-    std::optional<suite::sender_context_type> constructed;
-    moved_in_flight(*first, [&constructed](suite::sender_context_type& source) {
-        constructed.emplace(std::move(source));
-    });
-    suite::sender_context_type assigned = std::move(*second);
-    auto third = suite::begin_sending(*recipient_public_key, std::span<std::uint8_t const>{});
-    if (!BOOST_TEST(third.has_value())) {
-        return webcpp::test::exit_status(boost::report_errors());
+    // A destination in flight, assigned over: neither side changes.
+    auto destination = paired(*recipient);
+    auto source = paired(*recipient);
+    if (destination && source) {
+        asio::io_context context;
+        sealed_type sealed{};
+        int calls = 0;
+        std::size_t const before = assertions;
+        destination->sender.async_seal(context.get_executor(), std::span<std::uint8_t const>{},
+                                       plaintext, sealed, [&calls](boost::system::error_code code) {
+                                           BOOST_TEST(!code);
+                                           ++calls;
+                                       });
+        destination->sender = std::move(source->sender);
+        if constexpr (counting) {
+            BOOST_TEST_EQ(assertions, before + 1);
+        }
+        browser::run_until(context, [&calls] { return calls == 1; });
+        BOOST_TEST(opens(destination->recipient, sealed));
+        sealed_type next{};
+        BOOST_TEST(destination->sender.seal({}, plaintext, next).has_value());
+        BOOST_TEST(opens(destination->recipient, next));
+        BOOST_TEST(source->sender.seal({}, plaintext, next).has_value());
+        BOOST_TEST(opens(source->recipient, next));
     }
-    moved_in_flight(
-        *third, [&assigned](suite::sender_context_type& source) { assigned = std::move(source); });
     // A context moved after its message completed seals again.
-    std::array<std::uint8_t, 1> const plaintext{1};
-    std::array<std::uint8_t, plaintext.size() + suite::tag_size> sealed{};
-    auto fourth = suite::begin_sending(*recipient_public_key, std::span<std::uint8_t const>{});
-    if (BOOST_TEST(fourth.has_value())) {
-        BOOST_TEST(fourth->seal({}, plaintext, sealed).has_value());
-        suite::sender_context_type moved = std::move(*fourth);
+    if (auto fourth = paired(*recipient)) {
+        sealed_type sealed{};
+        BOOST_TEST(fourth->sender.seal({}, plaintext, sealed).has_value());
+        BOOST_TEST(opens(fourth->recipient, sealed));
+        suite::sender_context_type moved = std::move(fourth->sender);
         BOOST_TEST(moved.seal({}, plaintext, sealed).has_value());
+        BOOST_TEST(opens(fourth->recipient, sealed));
     }
-    BOOST_TEST_EQ(assertions, 2U);
+    if constexpr (counting) {
+        BOOST_TEST_EQ(assertions, 3U);
+    }
     return webcpp::test::exit_status(boost::report_errors());
 }

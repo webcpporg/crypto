@@ -8,8 +8,8 @@
 // webcrypto.js's settle (a promise that fulfils after a timer, rejects, throws synchronously, or
 // calls crypto.subtle), the value of a settled envelope, the sizes of webcrypto.js's tables, a
 // stand-in key, crypto.subtle hidden, webcrypto.js's count of the operations it started, which
-// a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, and the raw key
-// and the plaintext WebCrypto took, remembered to see them zeroed.
+// a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, and the raw
+// key and the plaintext WebCrypto took, remembered to see them zeroed.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP

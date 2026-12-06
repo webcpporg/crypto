@@ -282,12 +282,11 @@ struct wycheproof_opens {
 template <class Gcm>
 wycheproof_opens open_both(asio::io_context& context, Gcm& keyed,
                            webcpp::test::wycheproof_gcm_test const& t) {
-    wycheproof_opens opens{
-        .synchronous = t.ciphertext,
-        .asynchronous = t.ciphertext,
-        .opened = {},
-        .opened_async = {},
-    };
+    // Assigned one by one: readability-trailing-comma reads the empty braces of a designated
+    // initializer differently from one compile command to another.
+    wycheproof_opens opens;
+    opens.synchronous = t.ciphertext;
+    opens.asynchronous = t.ciphertext;
     opens.opened = keyed.open(t.nonce, t.associated_data, opens.synchronous, t.tag);
     opens.opened_async = complete_plain(context, [&](auto const& executor, auto&& token) {
         keyed.async_open(executor, t.nonce, t.associated_data, opens.asynchronous, t.tag,
@@ -616,8 +615,9 @@ void too_long_for_int() {
     std::array<std::uint8_t, engine::tag_size> const bytes{};
     auto const nonce = counting(12, 1);
     int const calls_before = browser::calls();
-    for (std::size_t const size : {static_cast<std::size_t>(INT_MAX) - engine::tag_size + 1,
-                                   SIZE_MAX - engine::tag_size + 1}) {
+    std::size_t const past_int = static_cast<std::size_t>(INT_MAX) - engine::tag_size + 1;
+    std::size_t const wrapping = SIZE_MAX - engine::tag_size + 1;
+    for (std::size_t const size : {past_int, wrapping}) {
         // NOLINTNEXTLINE(bugprone-dangling-handle): never read, the check comes first
         std::span<std::uint8_t const> const data(bytes.data(), size);
         BOOST_TEST(engine::start_seal(keyed, nonce, {}, data).error() ==

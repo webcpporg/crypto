@@ -93,18 +93,32 @@ EM_JS(void, webcpp_crypto_test_fault, (int method, int name, int kind), {
         });
     };
 });
-// Has webcrypto.js's subtle() give a SubtleCrypto every method of which settles its promise
-// `milliseconds` after the runtime's own did, through a setTimeout, with the same value or reason,
-// so that a test reads a state before the settlement whatever microtasks the runtime runs in
-// between; webcpp_crypto_test_fault(-1, ...) restores the runtime's.
-EM_JS(void, webcpp_crypto_test_hold, (int milliseconds), {
+// Has webcrypto.js's subtle() give a SubtleCrypto every method of which holds its promise's
+// settlement back, with the runtime's value or reason, until webcpp_crypto_test_release, after
+// which every settlement goes through at once, so that a test reads a state before the settlement
+// whatever microtasks the runtime runs in between; webcpp_crypto_test_fault(-1, ...) restores the
+// runtime's.
+EM_JS(void, webcpp_crypto_test_hold, (), {
     if (globalThis.__webcppCryptoUnfaulted) {
         webcppCrypto.subtle = globalThis.__webcppCryptoUnfaulted;
     }
     const subtle = webcppCrypto.subtle;
     globalThis.__webcppCryptoUnfaulted = subtle;
+    const held = [];
+    let released = false;
+    globalThis.__webcppCryptoRelease = () => {
+        released = true;
+        for (const settle of held.splice(0)) {
+            settle();
+        }
+    };
     const later = (settle) => new Promise((resolve, reject) => {
-        setTimeout(() => settle(resolve, reject), milliseconds);
+        const run = () => settle(resolve, reject);
+        if (released) {
+            run();
+        } else {
+            held.push(run);
+        }
     });
     webcppCrypto.subtle = function() {
         const real = subtle();
@@ -122,6 +136,12 @@ EM_JS(void, webcpp_crypto_test_hold, (int milliseconds), {
             },
         });
     };
+});
+// Lets every settlement webcpp_crypto_test_hold held back go through, and every later one.
+EM_JS(void, webcpp_crypto_test_release, (), {
+    if (globalThis.__webcppCryptoRelease) {
+        globalThis.__webcppCryptoRelease();
+    }
 });
 // How many calls the failing method of webcpp_crypto_test_fault took since it was set.
 EM_JS(int, webcpp_crypto_test_faulted, (), { return globalThis.__webcppCryptoFaulted | 0; });
@@ -147,9 +167,14 @@ inline int faulted() {
     return webcpp_crypto_test_faulted();
 }
 
-/** Each promise of the runtime's SubtleCrypto settled `milliseconds` late, until `clear_fault`. */
-inline void hold_settlements(int milliseconds) {
-    webcpp_crypto_test_hold(milliseconds);
+/** Each promise of the runtime's SubtleCrypto held back until `release_settlements`. */
+inline void hold_settlements() {
+    webcpp_crypto_test_hold();
+}
+
+/** The settlements `hold_settlements` held back go through, and every later one. */
+inline void release_settlements() {
+    webcpp_crypto_test_release();
 }
 
 /** The cache of imported public keys emptied. */

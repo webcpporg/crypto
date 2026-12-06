@@ -3166,6 +3166,8 @@ private:
  */
 template <class Suite, class Operation, class Executor, class... Arguments>
 auto hpke_compose(Executor const& completion_executor, Arguments&&... arguments_then_token) {
+    static_assert(!std::is_same_v<Operation, hpke_operations::derive_from_seed>,
+                  "derive_from_seed's inputs are its seed alone: hpke_launch takes them");
     constexpr std::size_t argument_count = sizeof...(Arguments);
     auto forwarded = std::forward_as_tuple(std::forward<Arguments>(arguments_then_token)...);
     auto& completion_token = std::get<argument_count - 1>(forwarded);
@@ -3646,8 +3648,10 @@ auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher,
             "webcpp::crypto: this backend keeps its keys: no secret key enters it "
             "(crypto::imports_secret_keys_v is false), so async_derive_from_seed is not "
             "available on it; make a key with async_generate.");
-        return detail::hpke_compose<suite, detail::hpke_operations::derive_from_seed>(
-            completion_executor, seed, std::forward<CompletionToken>(completion_token));
+        detail::hpke_chain_inputs<suite> call_inputs;
+        call_inputs.seed.emplace(seed);
+        return detail::hpke_launch<suite, detail::hpke_operations::derive_from_seed>(
+            completion_executor, completion_token, std::move(call_inputs));
     } else {
         return detail::complete_by_post(completion_executor, completion_token, [seed]() noexcept {
             return suite::derive_from_seed(seed);

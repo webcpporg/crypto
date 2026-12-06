@@ -277,6 +277,7 @@ void stray_releases() {
     {
         settled::envelope const once(handle);
     }
+    BOOST_TEST(browser::last_value_zeroed());
     webcpp_crypto_envelope_release(static_cast<int>(handle));
     webcpp_crypto_envelope_release(0x7ffffff0);
     BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
@@ -288,6 +289,9 @@ void stray_releases() {
     asio::steady_timer after(later, std::chrono::milliseconds(40));
     after.async_wait([](boost::system::error_code const&) {});
     later.run();  // lint-run: the test's event loop, which returns when the timer fired
+    // The untaken handle's value settled after its release, and was dropped zeroed (review 2
+    // re-review NF3).
+    BOOST_TEST(browser::last_value_zeroed());
     check_tables_empty();
 }
 
@@ -372,6 +376,9 @@ void context_destroyed_in_flight() {
     after.async_wait([](boost::system::error_code const&) {});
     later.run();  // lint-run: the test's event loop, which returns when the timer fired
     BOOST_TEST_EQ(never.calls, 0);
+    // The echo's value settled after its context was gone, and was dropped zeroed (review 2
+    // re-review NF3).
+    BOOST_TEST(browser::last_value_zeroed());
     check_tables_empty();
 }
 

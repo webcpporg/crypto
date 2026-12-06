@@ -27,7 +27,8 @@ EM_JS_DEPS(webcpp_crypto_test_browser, "$webcppCrypto");
 
 // clang-format off
 // Starts the test's own operation through webcrypto.js's settle and returns its pending promise's
-// handle: by mode, 0 fulfils after milliseconds with value's four bytes (little-endian), 1
+// handle: by mode, 0 fulfils after milliseconds with value's four bytes (little-endian), the
+// Uint8Array kept as the last fulfilled value (webcpp_crypto_test_last_zeroed), 1
 // rejects after milliseconds with an OperationError, 2 throws synchronously, 3 calls
 // crypto.subtle's digest through webcrypto.js's subtle(), which throws where it is hidden. Three
 // modes stand for a defect of webcrypto.js the waits survive: 4 puts a raw promise that rejects
@@ -60,7 +61,9 @@ EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
                 if (mode === 1) {
                     reject(new DOMException("echo rejected", "OperationError"));
                 } else {
-                    resolve(new Uint8Array(new Uint32Array([value >>> 0]).buffer));
+                    globalThis.__webcppCryptoLastValue =
+                        new Uint8Array(new Uint32Array([value >>> 0]).buffer);
+                    resolve(globalThis.__webcppCryptoLastValue);
                 }
             }, milliseconds);
         });
@@ -76,6 +79,17 @@ EM_JS(int, webcpp_crypto_test_envelope_value, (int handle), {
         return -1;
     }
     return new DataView(settled.bytes.buffer, settled.bytes.byteOffset, 4).getInt32(0, true);
+});
+
+// Whether every byte of the last value mode 0 fulfilled with is zero, which webcrypto.js does
+// when it releases or drops the envelope that holds it: 1, 0 where one is not, -1 where there is
+// none.
+EM_JS(int, webcpp_crypto_test_last_zeroed, (), {
+    const last = globalThis.__webcppCryptoLastValue;
+    if (last === undefined) {
+        return -1;
+    }
+    return last.every((byte) => byte === 0) ? 1 : 0;
 });
 
 // How many entries each table of webcrypto.js holds: 0 keys, 1 pending promises, 2 envelopes,
@@ -140,6 +154,14 @@ inline std::uint32_t echo(int value, echo_mode mode = echo_mode::fulfil, int mil
 /** A pending promise that fulfils after `milliseconds` with `value`, by its handle. */
 inline std::uint32_t timer_promise(int value, int milliseconds = 10) {
     return echo(value, echo_mode::fulfil, milliseconds);
+}
+
+/**
+ Whether webcrypto.js zeroed the bytes of the last value `echo_mode::fulfil` fulfilled with, when
+ it released or dropped their envelope; false where there is none.
+*/
+inline bool last_value_zeroed() {
+    return webcpp_crypto_test_last_zeroed() == 1;
 }
 
 /** webcrypto.js's tables. */

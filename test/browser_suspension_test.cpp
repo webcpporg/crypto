@@ -110,7 +110,9 @@ int main() {
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
 
     // The driver calls the exports from a timer while main waits in run.
+    // clang-format off
     EM_ASM({ Module['webcppCryptoEntries'].duringRun(); });
+    // clang-format on
     asio::io_context context;
     asio::steady_timer timer(context, std::chrono::milliseconds(300));
     bool handled = false;
@@ -127,11 +129,16 @@ int main() {
 
     BOOST_TEST_EQ(observed().refused_during_run, static_cast<int>(crypto::error::cannot_suspend));
     BOOST_TEST(observed().refusal_called_nothing);
-    if (EM_ASM_INT({ return Module['webcppCryptoEntries'].jspi ? 1 : 0; }) != 0) {
+    // clang-format off
+    bool const jspi = EM_ASM_INT({ return Module['webcppCryptoEntries'].jspi ? 1 : 0; }) != 0;
+    // clang-format on
+    if (jspi) {
         BOOST_TEST_EQ(observed().allowed_during_run, 7);
     }
 
     // The driver checks the exports after main returned and ends the test with both halves.
+    // clang-format off
     EM_ASM({ Module['webcppCryptoEntries'].afterMain($0); }, boost::report_errors());
+    // clang-format on
     return 0;
 }

@@ -48,6 +48,7 @@
 #include <webcpp/crypto/curves/secp256k1/tweak.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/curves/x25519/formats.hpp>
+#include <webcpp/crypto/detail/browser/public_keys.hpp>
 #include <webcpp/crypto/detail/bytes.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/formats.hpp>
@@ -329,6 +330,25 @@ int sodium_ed25519() {
                  "Ed25519ph on libsodium") +
            check(kept.has_value() && carries_mark<Checker>(kept->bytes()),
                  "Ed25519's secret on libsodium");
+}
+
+/**
+ * The browser's public key of an imported Ed25519 key pair (crypto/browser-backend's design D6),
+ * computed in WebAssembly memory from the secret seed by the family's native default backend, the
+ * helper built natively here so that the checkers reach the code the browser runs: with the seed
+ * secret, the helper must not branch on it or index with it, and the public key it returns is
+ * traced where the checker's shadow follows the arithmetic, as to_x25519's public key is.
+ */
+template <class Checker>
+int browser_ed25519_public_helper() {
+    std::array<std::uint8_t, 32> seed{};
+    seed.fill(0x42);
+    Checker::mark_secret(seed);
+    auto const public_bytes =
+        crypto::detail::browser::ed25519_public_from_seed(std::span<std::uint8_t const, 32>(seed));
+    bool const traced = public_bytes.has_value() &&
+                        (!Checker::exact_subtraction || carries_mark<Checker>(*public_bytes));
+    return check(traced, "the browser's Ed25519 public key of a seed");
 }
 
 /**
@@ -1277,8 +1297,8 @@ int common_paths() {
                "BearSSL ChaCha") +
            keystream<Checker, ciphers::chacha20<crypto::backends::bearssl>>("BearSSL ChaCha20") +
            sodium_ed25519<Checker>() + sodium_ed25519_formats<Checker>() +
-           sodium_x25519<Checker>() + sodium_x25519_formats<Checker>() +
-           sodium_x25519_keypair_wipe<Checker>() +
+           browser_ed25519_public_helper<Checker>() + sodium_x25519<Checker>() +
+           sodium_x25519_formats<Checker>() + sodium_x25519_keypair_wipe<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<sodium>>(
                "ChaCha20-Poly1305 on libsodium") +
            keystream<Checker, ciphers::chacha20<sodium>>("ChaCha20 on libsodium") +

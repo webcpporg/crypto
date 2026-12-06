@@ -195,28 +195,6 @@ include::{examples}/async_sign.cpp[tag=program,indent=0]
 include::{examples}/async_sign.expected[]
 ----
 
-[#crypto-async-cobalt]
-==== With Cobalt
-
-In the browser, write asynchronous code with Cobalt. A `co_await` of an
-`async_` function reads as the synchronous call it replaces, keeps the page's
-event loop and the program's other coroutines running while WebCrypto works,
-and reports errors as exceptions (`cobalt::use_op`) or as values
-(`cobalt::as_result`). The synchronous forms also work on the browser backend,
-by suspending the whole WebAssembly stack until the browser answers: simpler
-where nothing else must run meanwhile, and refused where the stack cannot
-suspend. The same program runs natively and on WASI on P-256's default:
-
-[source]
-----
-include::{examples}/async_cobalt.cpp[tag=program,indent=0]
-----
-
-[listing]
-----
-include::{examples}/async_cobalt.expected[]
-----
-
 HPKE's setups, single-shot calls, contexts' `seal` and `open` and
 `derive_from_seed` have their asynchronous forms too, the synchronous arguments
 between the executor and the completion token: `hpke::async_begin_sending<Suite>(executor,
@@ -278,6 +256,28 @@ exception; a program built without exceptions reads errors with a callback or
 with the completion queued destroys the handler without calling it and gives
 its storage back, as Asio does for any operation: a `use_future` future then
 reports a broken promise.
+
+[#crypto-async-cobalt]
+==== With Cobalt
+
+In the browser, write asynchronous code with Cobalt. A `co_await` of an
+`async_` function reads as the synchronous call it replaces, keeps the page's
+event loop and the program's other coroutines running while WebCrypto works,
+and reports errors as exceptions (`cobalt::use_op`) or as values
+(`cobalt::as_result`). The synchronous forms also work on the browser backend,
+by suspending the whole WebAssembly stack until the browser answers: simpler
+where nothing else must run meanwhile, and refused where the stack cannot
+suspend. The same program runs natively and on WASI on P-256's default:
+
+[source]
+----
+include::{examples}/async_cobalt.cpp[tag=program,indent=0]
+----
+
+[listing]
+----
+include::{examples}/async_cobalt.expected[]
+----
 
 [#crypto-async-heavy]
 === The heavy functions on another thread

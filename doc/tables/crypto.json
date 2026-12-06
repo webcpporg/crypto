@@ -464,7 +464,7 @@
             "backends": {
                 "sodium": {"tests": ["ed25519_sodium", "oracle_25519"]},
                 "bearssl": {"refused": "ed25519_on_bearssl"},
-                "browser": {"tests": ["browser_ed25519", "browser_capabilities"], "refuses": [{"what": "`secret()`", "test": "browser_secret_ed25519"}], "needs": {"alias": "ed25519-default", "for": "`from_secret`"}}
+                "browser": {"tests": ["browser_ed25519", "browser_capabilities"], "refuses": [{"what": "`secret()`", "test": "browser_secret_ed25519"}, {"what": "`to_x25519()`", "test": "browser_to_x25519"}], "needs": {"alias": "ed25519-default", "for": "`from_secret`"}}
             }
         },
         {
@@ -480,7 +480,7 @@
             "backends": {
                 "sodium": {"tests": ["ed25519_sodium", "oracle_25519"]},
                 "bearssl": {"refused": "ed25519_on_bearssl"},
-                "browser": {"tests": ["browser_ed25519"]}
+                "browser": {"tests": ["browser_ed25519"], "refuses": [{"what": "`to_x25519()`", "test": "browser_to_x25519"}]}
             }
         },
         {
@@ -1866,6 +1866,7 @@
         "browser_not_linked": "Add `/webcpp/crypto//browser` to the program's Jamfile beside `/webcpp/crypto//crypto`: it links crypto's JavaScript and defines what the header checks.",
         "gcm_engine_without_capability": "Specialise AES-GCM's engine with one of its forms, the incremental members of `crypto::capabilities::gcm` or the one-shot seal and open of `crypto::capabilities::gcm_one_shot`, or name a backend that has AES-GCM.",
         "gcm_incremental_on_browser": "Seal and open the whole message with `seal` and `open`, or their `async_` forms: WebCrypto's AES-GCM is one-shot. For the incremental members, name a native backend in the type, as in `gcm<aes256<backends::bearssl>>`.",
+        "browser_to_x25519": "Make the X25519 key pair on the browser itself, `curves::x25519::basic_keypair<backends::browser>::generate()`, beside the Ed25519 one: a browser key's secret never leaves WebCrypto, and WebCrypto converts no key. Where one seed must give both, convert on a native backend, libsodium's.",
         "browser_secret_ed25519": "Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the seed, draw it, keep it, and import it with `from_secret`.",
         "browser_pkcs8_encode_ed25519": "Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`from_secret` under the format's name) and never encoded. Where the program must keep the key, keep its seed and import it.",
         "browser_secret_x25519": "Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the secret key, draw it, keep it, and import it with `from_secret`.",

@@ -158,7 +158,7 @@
 
 |`+curves::ed25519::keypair+`
 |the browser's WebCrypto
-|emscripten; refused at compile time: `+secret()+` (`+browser_secret_ed25519+`); needs `+/webcpp/crypto//ed25519-default+` linked for `+from_secret+`
+|emscripten; refused at compile time: `+secret()+` (`+browser_secret_ed25519+`), `+to_x25519()+` (`+browser_to_x25519+`); needs `+/webcpp/crypto//ed25519-default+` linked for `+from_secret+`
 |`+browser_ed25519+`, `+browser_capabilities+`
 
 |`+curves::ed25519::public_key+`
@@ -173,7 +173,7 @@
 
 |`+curves::ed25519::public_key+`
 |the browser's WebCrypto
-|emscripten
+|emscripten; refused at compile time: `+to_x25519()+` (`+browser_to_x25519+`)
 |`+browser_ed25519+`
 
 |`+crypto::verify+`

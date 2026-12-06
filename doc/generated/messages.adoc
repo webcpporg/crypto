@@ -421,6 +421,14 @@ The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`, on the browser's back
 
 The fix: Pass the message on the browser's backend, which hashes it with SHA-256 as WebCrypto's ECDSA does, in either form; or sign and verify the digest with a key pair of a native backend.
 
+|`+browser_to_x25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so an Ed25519 key pair's to_x25519(), which needs crypto::capabilities::ed25519_to_x25519, is not available on it.+`
+
+`+webcpp::crypto: this backend has Ed25519 but not crypto::capabilities::ed25519_to_x25519: a public key's to_x25519() is not available on it.+`
+
+The fix: Make the X25519 key pair on the browser itself, `+curves::x25519::basic_keypair<backends::browser>::generate()+`, beside the Ed25519 one: a browser key's secret never leaves WebCrypto, and WebCrypto converts no key. Where one seed must give both, convert on a native backend, libsodium's.
+
 |`+browser_verify_ed25519_prehashed+`
 |emscripten
 |`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer, run on a native backend.+`

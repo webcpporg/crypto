@@ -194,7 +194,7 @@
 |`+curves::ed25519::prehashed_signer+`
 |the browser's WebCrypto
 |refused at compile time
-|`+browser_sign_ed25519_prehashed+`
+|`+browser_prehashed_signer+`
 
 |`+crypto::to_x25519+`
 |libsodium

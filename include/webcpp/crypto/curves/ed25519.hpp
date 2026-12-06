@@ -1638,11 +1638,31 @@ struct ed25519_engine {
     static void reset(Arguments&&... /*arguments*/) noexcept {}
 };
 
+/**
+ * Stops the build for Ed25519ph's engine on a backend whose header does not specialise it: on a
+ * backend that completes by itself, WebCrypto's, with the refusal that says WebCrypto has no
+ * Ed25519ph (`prehashed_signer` names the engine before any member asks, and the browser has
+ * Ed25519, so the family's refusal would say its header is not included); on any other, with the
+ * family's refusal.
+ *
+ * @tparam Backend The backend.
+ * @return True, once the build has not stopped.
+ */
+template <class Backend>
+consteval bool ed25519ph_engine_refused() noexcept {
+    if constexpr (asynchronous_backend_v<Backend>) {
+        refuse_ed25519ph_on_asynchronous_backend<Backend>();
+    } else {
+        WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend);
+    }
+    return true;
+}
+
 /** Ed25519ph's engine on a backend whose header does not specialise it (see @ref ed25519_engine).
  */
 template <class Name, class Backend>
 struct ed25519ph_engine {
-    WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend);
+    static_assert(ed25519ph_engine_refused<Backend>());
 
     /** Never called; fails closed. */
     template <class... Arguments>

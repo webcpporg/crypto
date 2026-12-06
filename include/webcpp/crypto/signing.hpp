@@ -723,7 +723,8 @@ constexpr void check_input() noexcept {
  *
  * Every function of the scheme, `sign` and `verify`, member and free, and their asynchronous
  * forms, calls it first after its guard, before any engine is named, so that its text is the
- * build's one message and is written once.
+ * build's one message and is written once; `curves::ed25519::prehashed_signer`, which names its
+ * engine as a member, reaches it through that engine's primary template.
  *
  * @tparam Backend The backend that completes by itself, which makes the refusal dependent.
  */
@@ -732,7 +733,7 @@ constexpr void refuse_ed25519ph_on_asynchronous_backend() noexcept {
     static_assert(refused_v<Backend>,
                   "webcpp::crypto: WebCrypto has no Ed25519ph: "
                   "crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and "
-                  "async_verify run on a native backend.");
+                  "async_verify, and curves::ed25519::prehashed_signer, run on a native backend.");
 }
 
 /**

@@ -223,7 +223,7 @@ The fix: Give `+async_sign+` the message itself with `+crypto::signing_schemes::
 
 |`+async_sign_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer, run on a native backend.+`
 
 The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`: `+async_sign+` under `+crypto::signing_schemes::eddsa_prehashed+` runs on a native backend.
 
@@ -259,7 +259,7 @@ The fix: Give `+async_verify+` with `+crypto::signing_schemes::eddsa+` the publi
 
 |`+async_verify_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer, run on a native backend.+`
 
 The fix: As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::signing_schemes::eddsa_prehashed+`, free and member, runs on a native backend.
 
@@ -385,6 +385,12 @@ The fix: Encode the public key instead, or keep the key pair itself: a browser k
 
 The fix: Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`+from_secret+` under the format's name) and never encoded. Where the program must keep the key, keep its secret key and import it.
 
+|`+browser_prehashed_signer+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer, run on a native backend.+`
+
+The fix: Stream the message into `+curves::ed25519::prehashed_signer+` on a native backend (libsodium's), or sign the message itself with `+crypto::signing_schemes::eddsa+` on the browser's backend.
+
 |`+browser_secret_ed25519+`
 |emscripten
 |`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so Ed25519's secret(), which needs crypto::capabilities::ed25519_export, is not available on it.+`
@@ -405,7 +411,7 @@ The fix: Keep the key pair itself: a browser key pair's secret key never leaves 
 
 |`+browser_sign_ed25519_prehashed+`
 |emscripten
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer, run on a native backend.+`
 
 The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`, on the browser's backend itself: sign the message with `+crypto::signing_schemes::eddsa+`, or the digest with a key pair of a native backend.
 
@@ -1313,7 +1319,7 @@ The fix: Sign the message itself with `+crypto::signing_schemes::eddsa+`, RFC 80
 
 |`+sign_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer, run on a native backend.+`
 
 The fix: Sign under `+crypto::signing_schemes::eddsa_prehashed+` with a key pair of a native backend: WebCrypto has no Ed25519ph; on the browser's backend, sign the message with `+crypto::signing_schemes::eddsa+`.
 
@@ -1445,7 +1451,7 @@ The fix: Verify Ed25519 and Ed25519ph under `+crypto::verification_policies::can
 
 |`+verify_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer, run on a native backend.+`
 
 The fix: Verify under `+crypto::signing_schemes::eddsa_prehashed+` on a native backend, `+crypto::verify+` and the key's `+verify+` alike: WebCrypto has no Ed25519ph; on the browser's backend, verify a signature of the message with `+crypto::signing_schemes::eddsa+`.
 

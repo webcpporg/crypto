@@ -504,7 +504,7 @@
             "header": "<webcpp/crypto/curves/ed25519.hpp>",
             "what": "Ed25519ph (RFC 8032), the streaming form of the scheme `crypto::signing_schemes::eddsa_prehashed`: a message given in pieces, hashed with SHA-512, then signed with a key pair or verified with `verify(crypto::verification_policies::canonical, signature, public_key)`, the signature `sign(crypto::signing_schemes::eddsa_prehashed, crypto::signing_schemes::prehashed{digest})` gives of its SHA-512.",
             "section": "crypto-ed25519",
-            "backends": {"sodium": {"tests": ["ed25519ph_sodium"]}, "browser": {"refused": "browser_sign_ed25519_prehashed"}}
+            "backends": {"sodium": {"tests": ["ed25519ph_sodium"]}, "browser": {"refused": "browser_prehashed_signer"}}
         },
         {
             "id": "ed25519_to_x25519",
@@ -1871,6 +1871,7 @@
         "browser_pkcs8_encode_x25519": "Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`from_secret` under the format's name) and never encoded. Where the program must keep the key, keep its secret key and import it.",
         "browser_secret_p256": "Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the scalar, draw it, keep it, and import it with `from_secret`.",
         "browser_pkcs8_encode_p256": "Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`from_secret` under the format's name) and never encoded. Where the program must keep the key, keep its scalar and import it.",
+        "browser_prehashed_signer": "Stream the message into `curves::ed25519::prehashed_signer` on a native backend (libsodium's), or sign the message itself with `crypto::signing_schemes::eddsa` on the browser's backend.",
         "browser_sign_ed25519_prehashed": "As `sign_eddsa_prehashed_asynchronous_backend`, on the browser's backend itself: sign the message with `crypto::signing_schemes::eddsa`, or the digest with a key pair of a native backend.",
         "browser_sign_p256_prehashed": "Pass the message on the browser's backend, which hashes it with SHA-256 as WebCrypto's ECDSA does, in either form; or sign and verify the digest with a key pair of a native backend.",
         "browser_from_secret_without_default": "Add `/webcpp/crypto//ed25519-default` to the program's Jamfile: a browser key pair imported with `from_secret` has its public key computed by Ed25519's native default backend, libsodium, from the seed already in WebAssembly memory. `generate` needs no such line.",

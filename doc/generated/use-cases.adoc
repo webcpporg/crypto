@@ -34,7 +34,7 @@
 `+/webcpp/crypto//p256-default+` +
 `+/webcpp/cobalt//cobalt+` +
 `+/webcpp/crypto//browser+`
-|<<crypto-async,[.keep]`+async_cobalt.cpp+`>>
+|<<crypto-async-cobalt,[.keep]`+async_cobalt.cpp+`>>
 
 |Generate a session token, a password-reset link or an API key
 |`+random_device::fill+`

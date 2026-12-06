@@ -1487,13 +1487,6 @@ browser-entries-run browser_entries ;
 browser-entries-run browser_entries_threads
   : <threading>multi <define>WEBCPP_TEST_CRYPTO_BROWSER_THREADS <linkflags>-sPTHREAD_POOL_SIZE=2 ;
 
-# The lane asyncify (plan, Task 12): the browser tests' _asyncify twins,
-# which it makes explicit, so that the library's ordinary lanes never build
-# them: <webcpp-suspend>asyncify composes <exception-handling-method>js, a
-# feature only the emscripten toolset defines, which a build with no
-# emscripten configured, such as MSVC's, cannot expand, as asio's and
-# webrtc's lanes asyncify do. It stays the Jamfile's last line, after every
-# browser-run.
 # crypto's asynchronous calls with Cobalt (design D13; tasks.md 4.1): a P-256
 # key pair made, a message signed and verified in coroutines, errors as values
 # (cobalt::as_result) and, with exceptions, as exceptions (cobalt::use_op); a
@@ -1535,4 +1528,11 @@ webcpp.run async_cobalt_exceptions_off_asyncify : async_cobalt_test.cpp
   : $(cobalt-requirements) <exception-handling>off <webcpp-suspend>asyncify : emscripten ;
 .asyncify += async_cobalt_exceptions_on_asyncify async_cobalt_exceptions_off_asyncify ;
 
+# The lane asyncify (plan, Task 12): the browser tests' _asyncify twins,
+# which it makes explicit, so that the library's ordinary lanes never build
+# them: <webcpp-suspend>asyncify composes <exception-handling-method>js, a
+# feature only the emscripten toolset defines, which a build with no
+# emscripten configured, such as MSVC's, cannot expand, as asio's and
+# webrtc's lanes asyncify do. It stays the Jamfile's last line, after every
+# browser-run.
 webcpp.lane asyncify : $(.asyncify) : emscripten ;

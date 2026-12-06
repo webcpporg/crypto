@@ -38,7 +38,8 @@
 //   imported is in flight; the shared x is BearSSL's.
 // - cancelled_agree: a cancelled async_agree, for every cancellation type, its secret zeroed.
 // - refused_in_a_plain_export: generate, from_secret, sign, verify and agree in a plain export
-//   called from a JavaScript event give cannot_suspend before their inputs' own refusals.
+//   called from a JavaScript event give cannot_suspend before their inputs' own refusals, verify's
+//   the policy's of a high S.
 // Every test leaves webcrypto.js's tables empty once its key pairs are gone.
 
 #include <webcpp/crypto/backends/bearssl.hpp>
@@ -907,8 +908,8 @@ plain_export_state& plain_export() {
 extern "C" {
 /**
  A plain export, called from a JavaScript event while main waits in run: generate, from_secret of
- 31 bytes, sign and agree by a moved-from key pair, and verify, each refused with cannot_suspend
- before its own check.
+ 31 bytes, sign and agree by a moved-from key pair, and verify of a high S under low_s_only, each
+ refused with cannot_suspend before its own check.
 */
 EMSCRIPTEN_KEEPALIVE void p256_from_event() {
     auto& state = plain_export();
@@ -930,7 +931,7 @@ namespace {
 /**
  Each synchronous form in a plain export called from a JavaScript event: cannot_suspend, before
  the input's own refusal (a short scalar's invalid_key_size, a moved-from key pair's
- invalid_state), and no WebCrypto call.
+ invalid_state, the policy's invalid_signature of RFC 6979's high S), and no WebCrypto call.
 */
 void refused_in_a_plain_export() {
     auto& state = plain_export();
@@ -941,15 +942,15 @@ void refused_in_a_plain_export() {
         return;
     }
     auto const peer = made->public_key();
-    auto const signed_message = made->sign(ecdsa, text_bytes("event"));
-    if (!BOOST_TEST(peer && signed_message)) {
+    auto const high_s = signature::from_bytes(data::rfc6979_sample);
+    if (!BOOST_TEST(peer && high_s)) {
         return;
     }
     state.keyed.emplace(std::move(*made));
     // NOLINTNEXTLINE(bugprone-use-after-move): a moved-from key pair, the export's to use
     state.moved_from.emplace(std::move(*made));
     state.peer.emplace(*peer);
-    state.signed_message.emplace(*signed_message);
+    state.signed_message.emplace(*high_s);
     asio::io_context context;
     // clang-format off
     EM_ASM({ setTimeout(function() { Module['_p256_from_event'](); }, 0); });

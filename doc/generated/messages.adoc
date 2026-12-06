@@ -341,7 +341,7 @@ The fix: Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20pol
 |emscripten
 |`+webcpp::crypto: the browser's asynchronous calls need an io_context's executor: WebCrypto's promise settles on the JavaScript event loop, which an io_context run on the calling thread returns to; pass that io_context's executor, not a main_thread_context's or a thread_pool's.+`
 
-The fix: Pass the executor of the `+io_context+` run on the calling thread: WebCrypto's promise settles on the JavaScript event loop, which that `+io_context+`'s run returns to; a `+main_thread_context+`'s executor cannot await it.
+The fix: Pass the executor of the `+io_context+` run on the calling thread: WebCrypto's promise settles on the JavaScript event loop, which the run of that `+io_context+` returns to; the executor of a `+main_thread_context+` cannot await it.
 
 |`+browser_not_linked+`
 |emscripten

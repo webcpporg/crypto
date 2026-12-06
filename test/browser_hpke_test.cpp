@@ -147,10 +147,11 @@ struct scanning_allocator {
  * base: the frames of the calls the current one runs in.
  */
 inline bool on_stack(std::vector<std::uint8_t> const& bytes) {
-    auto const current = emscripten_stack_get_current();
-    auto const base = emscripten_stack_get_base();
-    auto const region = std::span<std::uint8_t const>(
-        reinterpret_cast<std::uint8_t const*>(current), base - current);
+    // This frame's own byte marks where the region begins; the stack grows down to it.
+    std::uint8_t const marker = 0;
+    auto const* const low = &marker;
+    auto const size = emscripten_stack_get_base() - reinterpret_cast<std::uintptr_t>(low);
+    auto const region = std::span<std::uint8_t const>(low, size);
     return !bytes.empty() && !std::ranges::search(region, bytes).empty();
 }
 

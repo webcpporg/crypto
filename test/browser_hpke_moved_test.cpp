@@ -86,7 +86,7 @@ std::optional<pair> paired(suite::recipient_keypair_type const& recipient_keypai
     if (!BOOST_TEST(recipient.has_value())) {
         return std::nullopt;
     }
-    return pair{std::move(sender).value(), std::move(recipient).value()};
+    return pair{.sender = std::move(sender).value(), .recipient = std::move(recipient).value()};
 }
 
 /** Whether `ciphertext` opens at `recipient` to the plaintext. */
@@ -150,13 +150,11 @@ void assertion_failed_msg(const char* /*expr*/, const char* /*msg*/, const char*
 }  // namespace boost
 #endif
 
-int main() {
-    auto const recipient = suite::derive_from_seed(std::array<std::uint8_t, 32>{});
-    if (!BOOST_TEST(recipient.has_value())) {
-        return webcpp::test::exit_status(boost::report_errors());
-    }
-    // A source in flight, moved by construction.
-    if (auto first = paired(*recipient)) {
+namespace {
+
+/** A source in flight, moved by construction. */
+void constructed_from_source_in_flight(suite::recipient_keypair_type const& recipient) {
+    if (auto first = paired(recipient)) {
         std::optional<suite::sender_context_type> constructed;
         source_in_flight(
             *first,
@@ -165,48 +163,72 @@ int main() {
             },
             [&constructed] { return empty(*constructed); });
     }
-    // A source in flight, moved by assignment over a keyed destination.
-    auto second = paired(*recipient);
-    auto third = paired(*recipient);
-    if (second && third) {
-        source_in_flight(
-            *third,
-            [&second](suite::sender_context_type& source) { second->sender = std::move(source); },
-            [&second] { return empty(second->sender); });
-    }
-    // A destination in flight, assigned over: neither side changes.
-    auto destination = paired(*recipient);
-    auto source = paired(*recipient);
+}
+
+/** A source in flight, moved by assignment over a keyed destination. */
+void assigned_from_source_in_flight(suite::recipient_keypair_type const& recipient) {
+    auto destination = paired(recipient);
+    auto source = paired(recipient);
     if (destination && source) {
-        asio::io_context context;
-        sealed_type sealed{};
-        int calls = 0;
-        std::size_t const before = assertions;
-        destination->sender.async_seal(context.get_executor(), std::span<std::uint8_t const>{},
-                                       plaintext, sealed, [&calls](boost::system::error_code code) {
-                                           BOOST_TEST(!code);
-                                           ++calls;
-                                       });
-        destination->sender = std::move(source->sender);
-        if constexpr (counting) {
-            BOOST_TEST_EQ(assertions, before + 1);
-        }
-        browser::run_until(context, [&calls] { return calls == 1; });
-        BOOST_TEST(opens(destination->recipient, sealed));
-        sealed_type next{};
-        BOOST_TEST(destination->sender.seal({}, plaintext, next).has_value());
-        BOOST_TEST(opens(destination->recipient, next));
-        BOOST_TEST(source->sender.seal({}, plaintext, next).has_value());
-        BOOST_TEST(opens(source->recipient, next));
+        source_in_flight(
+            *source,
+            [&destination](suite::sender_context_type& moved) {
+                destination->sender = std::move(moved);
+            },
+            [&destination] { return empty(destination->sender); });
     }
-    // A context moved after its message completed seals again.
-    if (auto fourth = paired(*recipient)) {
+}
+
+/** A destination in flight, assigned over: neither side changes. */
+void assigned_over_destination_in_flight(suite::recipient_keypair_type const& recipient) {
+    auto destination = paired(recipient);
+    auto source = paired(recipient);
+    if (!destination || !source) {
+        return;
+    }
+    asio::io_context context;
+    sealed_type sealed{};
+    int calls = 0;
+    std::size_t const before = assertions;
+    destination->sender.async_seal(context.get_executor(), std::span<std::uint8_t const>{},
+                                   plaintext, sealed, [&calls](boost::system::error_code code) {
+                                       BOOST_TEST(!code);
+                                       ++calls;
+                                   });
+    destination->sender = std::move(source->sender);
+    if constexpr (counting) {
+        BOOST_TEST_EQ(assertions, before + 1);
+    }
+    browser::run_until(context, [&calls] { return calls == 1; });
+    BOOST_TEST(opens(destination->recipient, sealed));
+    sealed_type next{};
+    BOOST_TEST(destination->sender.seal({}, plaintext, next).has_value());
+    BOOST_TEST(opens(destination->recipient, next));
+    BOOST_TEST(source->sender.seal({}, plaintext, next).has_value());
+    BOOST_TEST(opens(source->recipient, next));
+}
+
+/** A context moved after its message completed seals again. */
+void moved_after_completion(suite::recipient_keypair_type const& recipient) {
+    if (auto fourth = paired(recipient)) {
         sealed_type sealed{};
         BOOST_TEST(fourth->sender.seal({}, plaintext, sealed).has_value());
         BOOST_TEST(opens(fourth->recipient, sealed));
         suite::sender_context_type moved = std::move(fourth->sender);
         BOOST_TEST(moved.seal({}, plaintext, sealed).has_value());
         BOOST_TEST(opens(fourth->recipient, sealed));
+    }
+}
+
+}  // namespace
+
+int main() {
+    auto const recipient = suite::derive_from_seed(std::array<std::uint8_t, 32>{});
+    if (BOOST_TEST(recipient.has_value())) {
+        constructed_from_source_in_flight(*recipient);
+        assigned_from_source_in_flight(*recipient);
+        assigned_over_destination_in_flight(*recipient);
+        moved_after_completion(*recipient);
     }
     if constexpr (counting) {
         BOOST_TEST_EQ(assertions, 3U);

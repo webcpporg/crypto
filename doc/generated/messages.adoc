@@ -343,6 +343,12 @@ The fix: Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20pol
 
 The fix: Pass the executor of the `+io_context+` run on the calling thread: WebCrypto's promise settles on the JavaScript event loop, which the run of that `+io_context+` returns to; the executor of a `+main_thread_context+` cannot await it.
 
+|`+browser_from_secret_without_default+`
+|emscripten
+|`+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+
+The fix: Add `+/webcpp/crypto//ed25519-default+` to the program's Jamfile: a browser key pair imported with `+from_secret+` has its public key computed by Ed25519's native default backend, libsodium, from the seed already in WebAssembly memory. `+generate+` needs no such line.
+
 |`+browser_not_linked+`
 |emscripten
 |`+webcpp::crypto: the backend browser is used and not linked. In the program's Jamfile, add /webcpp/crypto//browser beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BROWSER=1 and link with --js-library src/browser/webcrypto.js, --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY)+`

@@ -51,6 +51,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -152,6 +153,20 @@ bool all_zero(std::span<std::uint8_t const> bytes) {
     return std::ranges::all_of(bytes, [](std::uint8_t byte) { return byte == 0; });
 }
 
+/** Whether a completion's value is zero: none, or every byte of the bytes it holds 0. */
+template <class Value>
+bool value_zero(std::optional<Value> const& value) {
+    if (!value) {
+        return true;
+    }
+    if constexpr (requires { value->bytes(); }) {
+        auto const bytes = value->bytes();
+        return all_zero({bytes.data(), bytes.size()});
+    } else {
+        return true;
+    }
+}
+
 std::vector<std::uint8_t> counting(std::size_t size, std::uint8_t step) {
     std::vector<std::uint8_t> bytes(size);
     std::uint8_t value = step;
@@ -188,13 +203,15 @@ struct fault_case {
 void one_fault(fault_case const& on, boost::system::error_code expected, operation const& run,
                asio::io_context& context, bool zeroes) {
     browser::forget_publics();
+    int const keys_before = browser::held(browser::table::keys);
     browser::set_fault(on.method, static_cast<fault_name>(on.name), on.kind);
     outcome const got = run(context, on.waited);
     int const calls = browser::faulted();
     browser::clear_fault();
     bool const right = got.code == expected;
     if (!BOOST_TEST(right) || !BOOST_TEST(calls >= 1) ||
-        !BOOST_TEST(!zeroes || got.outputs_zeroed) || !BOOST_TEST(settled_clean())) {
+        !BOOST_TEST(!zeroes || got.outputs_zeroed) || !BOOST_TEST(settled_clean()) ||
+        !BOOST_TEST_EQ(browser::held(browser::table::keys), keys_before)) {
         BOOST_LIGHTWEIGHT_TEST_OSTREAM
             << "  " << on.what << ", " << name_texts[on.name]
             << (on.kind == fault_kind::throws ? " thrown" : " rejected")
@@ -229,11 +246,13 @@ void without_subtle(std::string_view what, operation const& run, bool zeroes = f
     asio::io_context context;
     for (auto const waited : {wait::synchronous, wait::asynchronous}) {
         browser::forget_publics();
+        int const keys_before = browser::held(browser::table::keys);
         browser::hide_subtle(true);
         outcome const got = run(context, waited);
         browser::hide_subtle(false);
         if (!BOOST_TEST(got.code == not_supported) || !BOOST_TEST(!zeroes || got.outputs_zeroed) ||
-            !BOOST_TEST(settled_clean())) {
+            !BOOST_TEST(settled_clean()) ||
+            !BOOST_TEST_EQ(browser::held(browser::table::keys), keys_before)) {
             BOOST_LIGHTWEIGHT_TEST_OSTREAM
                 << "  " << what << " without crypto.subtle"
                 << (waited == wait::synchronous ? ", synchronous" : ", asynchronous") << ": "
@@ -249,7 +268,8 @@ operation making(Synchronous synchronous, Asynchronous asynchronous) {
         if (waited == wait::synchronous) {
             return {code_of(synchronous())};
         }
-        return {complete<Made>(context, asynchronous).code};
+        auto const done = complete<Made>(context, asynchronous);
+        return {.code = done.code, .outputs_zeroed = value_zero(done.value)};
     };
 }
 
@@ -359,12 +379,12 @@ void ed25519_errors() {
     each_fault("Ed25519 from_secret", subtle_method::import_key, import_secret_row, from_secret);
     each_fault("Ed25519 generate", subtle_method::generate_key, generate_row, generate);
     each_fault("Ed25519 generate's export", subtle_method::export_key, generate_row, generate);
-    each_fault("Ed25519 sign", subtle_method::sign, sign_row, sign);
+    each_fault("Ed25519 sign", subtle_method::sign, sign_row, sign, true);
     each_fault("Ed25519 verify", subtle_method::verify, verify_row, verify);
     each_fault("Ed25519 verify's import", subtle_method::import_key, verify_row, verify);
     without_subtle("Ed25519 from_secret", from_secret);
     without_subtle("Ed25519 generate", generate);
-    without_subtle("Ed25519 sign", sign);
+    without_subtle("Ed25519 sign", sign, true);
     without_subtle("Ed25519 verify", verify);
 }
 
@@ -459,14 +479,14 @@ void p256_errors() {
     auto const agree = agreeing(key_pair, *peer);
     each_fault("P-256 from_secret", subtle_method::import_key, import_secret_row, from_secret);
     each_fault("P-256 generate", subtle_method::import_key, import_secret_row, generate);
-    each_fault("P-256 sign", subtle_method::sign, sign_row, sign);
+    each_fault("P-256 sign", subtle_method::sign, sign_row, sign, true);
     each_fault("P-256 verify", subtle_method::verify, verify_row, verify);
     each_fault("P-256 verify's import", subtle_method::import_key, verify_row, verify);
     each_fault("P-256 agree", subtle_method::derive_bits, agree_p256_row, agree, true);
     each_fault("P-256 agree's import", subtle_method::import_key, agree_p256_row, agree, true);
     without_subtle("P-256 from_secret", from_secret);
     without_subtle("P-256 generate", generate);
-    without_subtle("P-256 sign", sign);
+    without_subtle("P-256 sign", sign, true);
     without_subtle("P-256 verify", verify);
     without_subtle("P-256 agree", agree, true);
 }

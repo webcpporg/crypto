@@ -119,7 +119,7 @@ every AEAD, and so do the raw ChaCha20 and Poly1305, which WebCrypto lacks too.
 On a backend that completes by itself, as the browser's will
 (<<crypto-async-webcrypto>>), no form of them runs, synchronous or asynchronous:
 only AES-GCM seals and opens there, and any other stops the build with a message
-that says so and names a native backend. The other algorithms of crypto that
+that says so and names the native backends that have it. The other algorithms of crypto that
 WebCrypto lacks (secp256k1) have no asynchronous function: naming one stops the
 build with a message that names the synchronous function to call. The texts and
 fixes are in <<crypto-jamfile-messages>>. The synchronous functions are as cheap
@@ -370,3 +370,26 @@ written against them today runs on it unchanged where the browser has the
 algorithm. In this version every asynchronous function runs on a synchronous
 backend, on every target, Emscripten included; naming a backend that is not
 built stops the build as it does for the synchronous functions.
+
+[#crypto-async-browser-and-native]
+==== Beside native backends
+
+A type names its backend and the browser is never a default, so one program on
+Emscripten writes the browser where it wants WebCrypto and a native backend
+everywhere else. Public keys cross as their bytes (`formats::raw`): a browser
+signature verifies on BearSSL and BearSSL's on the browser. Key pairs never
+cross, since the browser's cannot export. An algorithm WebCrypto lacks
+(secp256k1, ChaCha20-Poly1305) keeps its native backend, and naming the browser
+for it stops the build with a message naming the backends that have it. The
+program's Jamfile names `/webcpp/crypto//browser` beside the native libraries
+it uses:
+
+[source]
+----
+include::{examples}/browser_and_native.cpp[tag=program,indent=0]
+----
+
+[listing]
+----
+include::{examples}/browser_and_native.expected[]
+----

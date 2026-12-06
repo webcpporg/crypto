@@ -1,0 +1,5 @@
+P-256 signed on WebCrypto, verified on BearSSL: yes
+P-256 signed on BearSSL, verified on WebCrypto: yes
+secp256k1 signed and verified on libsecp256k1: yes
+ChaCha20-Poly1305 sealed and opened on its native default: yes
+AES-256-GCM sealed and opened on WebCrypto: yes

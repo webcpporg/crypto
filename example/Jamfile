@@ -222,6 +222,14 @@ webcpp.example async_cobalt.cpp : <library>/webcpp/cobalt//cobalt
   <library>/webcpp/crypto//p256-default <toolset>emscripten:<library>/webcpp/crypto//browser
   <conditional>@crypto-cobalt.native-upstream-diagnostic ;
 
+# The browser beside native backends (design D12), on Emscripten alone: P-256
+# on WebCrypto and on BearSSL, each signature verified on the other, the public
+# keys carried as raw bytes; secp256k1 on libsecp256k1; ChaCha20-Poly1305 on
+# its native default; AES-256-GCM on WebCrypto.
+webcpp.example browser_and_native.cpp : <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//p256-default <library>/third_party//secp256k1
+  <library>/webcpp/crypto//chacha20_poly1305-default : emscripten ;
+
 # One operation's four forms (design D9): P-256's key pair made, a message
 # signed and the signature verified by the member, its free form, the
 # asynchronous member and its free form, on the default; the four agree.

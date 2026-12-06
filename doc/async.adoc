@@ -203,7 +203,10 @@ context, and `sender.async_seal(executor, associated_data, plaintext,
 ciphertext, token)` with the seal's code (<<crypto-hpke>>). WebCrypto has no
 HPKE: on the browser's backend each is one composed operation over its steps'
 asynchronous forms, which completes once, passes a cancellation to the step in
-flight and wipes every intermediate secret when it ends.
+flight, ends with `operation_aborted` on one that arrives between steps, and
+wipes and frees its state, every intermediate secret in it, before its handler
+runs. A context must not move while its asynchronous message is in flight: a
+debug build asserts.
 
 *The completion's value on an error.* A value that is a keyed object or a
 secret has no meaning when the call failed, and the completion gives the

@@ -552,7 +552,9 @@ namespace webcpp::crypto::public_key_encryption::hpke {
 template <key_encapsulation_mechanism KeyEncapsulation, key_derivation_function KeyDerivation,
           suite_cipher Cipher, class Backend = default_backends>
 struct suite : detail::hpke_tag_size<Cipher> {
-    static_assert(!std::is_same_v<Backend, ::webcpp::crypto::backends::browser> ||
+    static_assert(!std::is_same_v<typename detail::hpke_backends_of<Backend, KeyEncapsulation,
+                                                                    Cipher>::cipher_backend,
+                                  ::webcpp::crypto::backends::browser> ||
                       !std::is_same_v<Cipher, cipher::chacha20_poly1305>,
                   "webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use "
                   "hpke::backends<backends::browser, N> with a native N for the cipher.");

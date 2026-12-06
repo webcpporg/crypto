@@ -63,8 +63,8 @@ addToLibrary({
             return key;
         },
         // The public keys verify and agree imported, by their algorithm and their bytes in hex
-        // (design R8): a key used again needs no import. At most `public_limit`, the oldest forgotten first, so that a
-        // program that verifies many keys holds a bounded table.
+        // (design R8): a key used again needs no import. At most `public_limit`, the oldest
+        // forgotten first, so that a program that verifies many keys holds a bounded table.
         publics: new Map(),
         public_limit: 64,
         // The CryptoKey of a raw public key of `algorithm`, imported once for `usages` and kept in

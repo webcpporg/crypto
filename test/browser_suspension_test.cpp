@@ -21,6 +21,10 @@
 //   and the listed export waits and returns the value, called as a promising export under JSPI
 //   and through ccall and cwrap with {async: true} under Asyncify, which cannot run one while main
 //   sleeps.
+// - under Asyncify, after another module's exports were passed through Asyncify's
+//   instrumentation, as the dynamic linker passes each side module's (-sMAIN_MODULE): main still
+//   suspends inside a try block, where JavaScript exception handling calls the program's own
+//   dynCall_* exports; and main's run and the exports keep every case above.
 // The driver ends the test with the status of both halves.
 
 #include <webcpp/crypto/detail/browser/suspension.hpp>
@@ -36,6 +40,8 @@
 
 #include <emscripten/em_asm.h>
 #include <emscripten/emscripten.h>
+
+#include <vector>
 
 namespace asio = webcpp::asio;
 namespace crypto = webcpp::crypto;
@@ -74,6 +80,45 @@ int entry(int value, bool& refusal_called_nothing_out, int milliseconds = 10) {
         crypto::detail::browser::wait(browser::timer_promise(value, milliseconds)));
 }
 
+/** Under Asyncify, passes another module's exports through its instrumentation, as a side's. */
+void instrument_another_module() {
+    // clang-format off
+    EM_ASM({
+        if (Module['webcppCryptoEntries'].jspi) {
+            return;
+        }
+        const bytes = new Uint8Array([
+            0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+            0x01, 0x07, 0x01, 0x60, 0x02, 0x7f, 0x7f, 0x01, 0x7f,
+            0x03, 0x02, 0x01, 0x00,
+            0x07, 0x0e, 0x01, 0x0a, 0x64, 0x79, 0x6e, 0x43, 0x61, 0x6c, 0x6c, 0x5f, 0x69, 0x69,
+            0x00, 0x00,
+            0x0a, 0x06, 0x01, 0x04, 0x00, 0x41, 0x00, 0x0b]);
+        const instance = new WebAssembly.Instance(new WebAssembly.Module(bytes), {});
+        Asyncify.instrumentWasmExports(instance.exports);
+    });
+    // clang-format on
+}
+
+/** A wait inside a try block (JavaScript exception handling's invoke_* imports): its value. */
+int wait_in_try() {
+#if defined(__cpp_exceptions)
+    try {
+        std::vector<int> const kept(1, 0);  // a destructor, so that the call goes through invoke_*
+        auto const allowed = crypto::detail::browser::require_suspension();
+        if (!allowed) {
+            return allowed.error().value();
+        }
+        return browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(11))) +
+               kept.front();
+    } catch (...) {
+        return -1;
+    }
+#else
+    return browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(11)));
+#endif
+}
+
 }  // namespace
 
 extern "C" {
@@ -109,7 +154,9 @@ int main(int argc, char const* const* argv) {
 #else
 int main() {
 #endif
+    instrument_another_module();
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
+    BOOST_TEST_EQ(wait_in_try(), 11);
     int const before = browser::calls();
     BOOST_TEST_EQ(
         browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(42))), 42);

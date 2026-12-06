@@ -18,6 +18,8 @@
 // - errors: a flipped tag's authentication_failed with data zeroed, in both waits; each guard's
 //   refusal (key size, nonce sizes, tag size) before any WebCrypto call, data untouched; a
 //   moved-from object's invalid_state; AES-192, available or not_supported at from_key.
+// - throwing_copy: a copy of the inputs that throws fails each form with backend_failure, the
+//   tables holding only the object's key.
 // - destroyed_in_flight: an object destroyed after async_seal and async_open were initiated,
 //   which complete with the right answer: the key lives in the operation.
 // - cancelled_seal: async_seal cancelled through its handler's slot completes at once with
@@ -502,6 +504,61 @@ void errors() {
                aes192.error() == make_error_code(boost::system::errc::not_supported));
 }
 
+/**
+ A copy of the inputs that throws, as an allocation that fails does, fails the operation's envelope
+ (ruling R2): each form of from_key, seal and open completes with backend_failure, and the tables
+ hold only the object's key.
+*/
+void throwing_copy() {
+    asio::io_context context;
+    auto const key = counting(32, 9);
+    auto const nonce = counting(12, 1);
+    auto const associated_data = counting(5, 2);
+    auto const message = counting(40, 3);
+    auto made = gcm256::from_key(key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    gcm256& keyed = *made;
+    auto data = message;
+    auto const sealed = keyed.seal(nonce, associated_data, data);
+    if (!BOOST_TEST(sealed.has_value())) {
+        return;
+    }
+    browser::fail_copies(true);
+    BOOST_TEST(gcm256::from_key(key).error() == crypto::error::backend_failure);
+    auto const imported = complete<gcm256>(context, [&](auto const& executor, auto&& token) {
+        crypto::async_from_key<gcm256>(executor, key, std::forward<decltype(token)>(token));
+    });
+    BOOST_TEST(imported.code == crypto::error::backend_failure);
+    auto plaintext = message;
+    BOOST_TEST(keyed.seal(nonce, associated_data, plaintext).error() ==
+               crypto::error::backend_failure);
+    auto const sealed_async = complete<tag_type>(context, [&](auto const& executor, auto&& token) {
+        keyed.async_seal(executor, nonce, associated_data, plaintext,
+                         std::forward<decltype(token)>(token));
+    });
+    BOOST_TEST(sealed_async.code == crypto::error::backend_failure);
+    auto ciphertext = data;
+    BOOST_TEST(keyed.open(nonce, associated_data, ciphertext, *sealed).error() ==
+               crypto::error::backend_failure);
+    auto const opened_async = complete_plain(context, [&](auto const& executor, auto&& token) {
+        keyed.async_open(executor, nonce, associated_data, ciphertext, *sealed,
+                         std::forward<decltype(token)>(token));
+    });
+    BOOST_TEST(opened_async.code == crypto::error::backend_failure);
+    browser::fail_copies(false);
+    // keyed's key is the only entry.
+    BOOST_TEST_EQ(browser::held(browser::table::keys), 1);
+    BOOST_TEST_EQ(browser::held(browser::table::pending), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::envelopes), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::abandoned), 0);
+    BOOST_TEST_EQ(browser::held(browser::table::settling), 0);
+    // The object still opens once the copies work.
+    BOOST_TEST(keyed.open(nonce, associated_data, data, *sealed).has_value());
+    BOOST_TEST(data == message);
+}
+
 /** An object destroyed once its asynchronous seal and open were initiated. */
 void destroyed_in_flight() {
     asio::io_context context;
@@ -665,6 +722,7 @@ int main() {
     wycheproof();
     beside_bearssl();
     errors();
+    throwing_copy();
     destroyed_in_flight();
     cancelled_seal();
     refused_in_a_plain_export();

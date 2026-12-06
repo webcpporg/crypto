@@ -309,31 +309,39 @@ addToLibrary({
 
     // AES-GCM (design D2): a raw key imported non-extractable for encrypt and decrypt, its copy
     // zeroed when the import settles; a seal's envelope holds the ciphertext and the tag, an
-    // open's the plaintext, from data and the tag joined.
+    // open's the plaintext, from data and the tag joined. The inputs are copied inside settle's
+    // operation, so that a copy that throws (an allocation that fails) fails the envelope instead
+    // of throwing into C++ (ruling R2); a secret's copy joins the list settle zeroes.
     webcpp_crypto_gcm_import__deps: ['$webcppCrypto'],
     webcpp_crypto_gcm_import: (key, key_size) => {
-        const key_bytes = webcppCrypto.copy(key, key_size);
-        return webcppCrypto.settle(() => webcppCrypto.subtle().importKey('raw', key_bytes,
-            { name: 'AES-GCM' }, false, ['encrypt', 'decrypt']), [key_bytes]);
+        const wipe = [];
+        return webcppCrypto.settle(() => {
+            const key_bytes = webcppCrypto.copy(key, key_size);
+            wipe.push(key_bytes);
+            return webcppCrypto.subtle().importKey('raw', key_bytes, { name: 'AES-GCM' }, false,
+                ['encrypt', 'decrypt']);
+        }, wipe);
     },
     webcpp_crypto_gcm_seal__deps: ['$webcppCrypto'],
     webcpp_crypto_gcm_seal: (key, nonce, nonce_size, associated_data, associated_data_size,
         data, data_size) => {
-        const parameters = webcppCrypto.gcm(nonce, nonce_size, associated_data,
-            associated_data_size);
-        const plaintext = webcppCrypto.copy(data, data_size);
-        return webcppCrypto.settle(() => webcppCrypto.subtle().encrypt(parameters,
-            webcppCrypto.key(key), plaintext), [plaintext]);
+        const wipe = [];
+        return webcppCrypto.settle(() => {
+            const parameters = webcppCrypto.gcm(nonce, nonce_size, associated_data,
+                associated_data_size);
+            const plaintext = webcppCrypto.copy(data, data_size);
+            wipe.push(plaintext);
+            return webcppCrypto.subtle().encrypt(parameters, webcppCrypto.key(key), plaintext);
+        }, wipe);
     },
     webcpp_crypto_gcm_open__deps: ['$webcppCrypto'],
     webcpp_crypto_gcm_open: (key, nonce, nonce_size, associated_data, associated_data_size,
-        data, data_size, tag) => {
+        data, data_size, tag) => webcppCrypto.settle(() => {
         const parameters = webcppCrypto.gcm(nonce, nonce_size, associated_data,
             associated_data_size);
         const sealed = new Uint8Array(data_size + 16);
         sealed.set(webcppCrypto.copy(data, data_size));
         sealed.set(webcppCrypto.copy(tag, 16), data_size);
-        return webcppCrypto.settle(() => webcppCrypto.subtle().decrypt(parameters,
-            webcppCrypto.key(key), sealed), []);
-    },
+        return webcppCrypto.subtle().decrypt(parameters, webcppCrypto.key(key), sealed);
+    }, []),
 });

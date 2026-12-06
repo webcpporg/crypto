@@ -7,8 +7,9 @@
 // The helpers of the browser tests, on Emscripten: the test's own operation `echo`, started through
 // webcrypto.js's settle (a promise that fulfils after a timer, rejects, throws synchronously, or
 // calls crypto.subtle), the value of a settled envelope, the sizes of webcrypto.js's tables, a
-// stand-in key, crypto.subtle hidden, and webcrypto.js's count of the operations it started, which
-// a refusal must leave unchanged (Review Focus 1).
+// stand-in key, crypto.subtle hidden, webcrypto.js's count of the operations it started, which
+// a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, and the raw key
+// and the plaintext WebCrypto took, remembered to see them zeroed.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -125,6 +126,57 @@ EM_JS(void, webcpp_crypto_test_hide_subtle, (int hidden), {
 EM_JS(int, webcpp_crypto_test_calls, (), {
     return webcppCrypto.calls;
 });
+// Has webcrypto.js's copy of WebAssembly memory throw a RangeError, as an allocation that fails
+// does (failing 1), or copy again (failing 0).
+EM_JS(void, webcpp_crypto_test_fail_copies, (int failing), {
+    if (failing) {
+        globalThis.__webcppCryptoCopy = webcppCrypto.copy;
+        webcppCrypto.copy = function() {
+            throw new RangeError("copy failed");
+        };
+    } else if (globalThis.__webcppCryptoCopy) {
+        webcppCrypto.copy = globalThis.__webcppCryptoCopy;
+    }
+});
+
+// Has webcrypto.js's subtle() give a SubtleCrypto that remembers the Uint8Array of the raw key
+// importKey took and of the plaintext encrypt took (remembering 1), or the runtime's again
+// (remembering 0).
+EM_JS(void, webcpp_crypto_test_remember_inputs, (int remembering), {
+    if (remembering) {
+        const subtle = webcppCrypto.subtle;
+        globalThis.__webcppCryptoSubtle = subtle;
+        webcppCrypto.subtle = function() {
+            const real = subtle();
+            return {
+                importKey: function(format, bytes, algorithm, extractable, usages) {
+                    globalThis.__webcppCryptoImported = bytes;
+                    return real.importKey(format, bytes, algorithm, extractable, usages);
+                },
+                encrypt: function(parameters, key, bytes) {
+                    globalThis.__webcppCryptoEncrypted = bytes;
+                    return real.encrypt(parameters, key, bytes);
+                },
+                decrypt: function(parameters, key, bytes) {
+                    return real.decrypt(parameters, key, bytes);
+                },
+            };
+        };
+    } else if (globalThis.__webcppCryptoSubtle) {
+        webcppCrypto.subtle = globalThis.__webcppCryptoSubtle;
+    }
+});
+
+// Whether every byte of the remembered input is zero: which 0 the raw key, 1 the plaintext; 1, 0
+// where one is not, -1 where none was remembered.
+EM_JS(int, webcpp_crypto_test_remembered_zeroed, (int which), {
+    const remembered = which === 0 ? globalThis.__webcppCryptoImported
+                                   : globalThis.__webcppCryptoEncrypted;
+    if (remembered === undefined) {
+        return -1;
+    }
+    return remembered.every((byte) => byte === 0) ? 1 : 0;
+});
 // clang-format on
 
 namespace webcpp::test::crypto_browser {
@@ -211,6 +263,29 @@ inline int envelope_value(std::uint32_t handle) {
 /** How many operations webcrypto.js's settle started, every WebCrypto call among them. */
 inline int calls() {
     return webcpp_crypto_test_calls();
+}
+
+/** Has webcrypto.js's copy of WebAssembly memory throw (true), or copy again (false). */
+inline void fail_copies(bool failing) {
+    webcpp_crypto_test_fail_copies(failing ? 1 : 0);
+}
+
+/** The input of WebCrypto a test remembers. */
+enum class input : unsigned char {
+    /** The raw key `importKey` took. */
+    raw_key = 0,
+    /** The plaintext `encrypt` took. */
+    plaintext = 1,
+};
+
+/** Has WebCrypto's inputs remembered (true), or no more (false). */
+inline void remember_inputs(bool remembering) {
+    webcpp_crypto_test_remember_inputs(remembering ? 1 : 0);
+}
+
+/** 1 where every byte of the remembered `which` is zero, 0 where one is not, -1 where none is. */
+inline int remembered_zeroed(input which) {
+    return webcpp_crypto_test_remembered_zeroed(static_cast<int>(which));
 }
 
 }  // namespace webcpp::test::crypto_browser

@@ -26,6 +26,7 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/detail/async_access.hpp>
+#include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/backend/x25519.hpp>
 #include <webcpp/crypto/detail/bytes.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
@@ -247,10 +248,10 @@ public:
     [[nodiscard]] static boost::system::result<basic_keypair> from_secret(
         std::span<std::uint8_t const> secret_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(!detail::asynchronous_backend_v<Backend>,
+        static_assert(detail::waits_synchronously_v<Backend>,
                       "webcpp::crypto: from_secret on this backend completes asynchronously: call "
                       "async_from_secret.");
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
+        if constexpr (!detail::waits_synchronously_v<Backend>) {
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
@@ -281,6 +282,10 @@ public:
                 // Never compiled into a program: an assertion above stopped the build.
                 return error::backend_failure;
             } else {
+                auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+                if (!wait_result) {
+                    return wait_result.error();
+                }
                 if (secret_bytes.size() != secret_key_size) {
                     return error::invalid_key_size;
                 }
@@ -310,13 +315,17 @@ public:
      */
     [[nodiscard]] static boost::system::result<basic_keypair> generate() noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(!detail::asynchronous_backend_v<Backend>,
+        static_assert(detail::waits_synchronously_v<Backend>,
                       "webcpp::crypto: generate on this backend completes asynchronously: call "
                       "async_generate.");
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
+        if constexpr (!detail::waits_synchronously_v<Backend>) {
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
+            auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+            if (!wait_result) {
+                return wait_result.error();
+            }
             return generated();
         }
     }
@@ -464,12 +473,16 @@ public:
         public_key_type const& peer_key) const noexcept {
         secure::timing_guard const timing_scope;
         static_assert(
-            !detail::asynchronous_backend_v<Backend>,
+            detail::waits_synchronously_v<Backend>,
             "webcpp::crypto: agree on this backend completes asynchronously: call async_agree.");
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
+        if constexpr (!detail::waits_synchronously_v<Backend>) {
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
+            auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+            if (!wait_result) {
+                return wait_result.error();
+            }
             return agreed(peer_key);
         }
     }

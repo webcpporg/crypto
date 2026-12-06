@@ -162,6 +162,24 @@ struct async_access {
     static void mark_keyed(Aead& aead) noexcept {
         aead.keyed_ = true;
     }
+
+    /**
+     * Marks an X25519 key pair keyed once an asynchronous engine filled its state, its public key
+     * copied from the state as the synchronous forms copy it: the key pair keeps its own.
+     *
+     * @tparam Keypair `curves::x25519::basic_keypair<Backend>`.
+     * @param key_pair The key pair, its state keyed.
+     * @return Nothing, or the engine's error, the key pair left unkeyed.
+     */
+    template <class Keypair>
+    [[nodiscard]] static boost::system::result<void> mark_keyed_with_public(
+        Keypair& key_pair) noexcept {
+        auto const copied = Keypair::engine::public_key(key_pair.state_, key_pair.public_bytes_);
+        if (copied) {
+            key_pair.keyed_ = true;
+        }
+        return copied;
+    }
 };
 
 }  // namespace webcpp::crypto::detail

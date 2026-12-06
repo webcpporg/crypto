@@ -146,6 +146,8 @@ build-project browser_not_linked ;
 build-project gcm_incremental_on_browser ;
 build-project browser_secret_ed25519 ;
 build-project browser_pkcs8_encode_ed25519 ;
+build-project browser_secret_x25519 ;
+build-project browser_pkcs8_encode_x25519 ;
 build-project browser_async_main_thread_context ;
 build-project browser_sign_ed25519_prehashed ;
 build-project browser_from_secret_without_default ;

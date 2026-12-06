@@ -1,0 +1,15 @@
+# Copyright (c) 2026 WebCpp.org
+#
+# Distributed under the Boost Software License, Version 1.0. (See
+# accompanying file LICENSE_1_0.txt or copy at
+# https://www.boost.org/LICENSE_1_0.txt)
+
+project : requirements <library>/webcpp/crypto//crypto ;
+
+import webcpp ;
+
+# alone: the refusal is the compile's only error.
+# Not on MSVC: the backend exists on Emscripten only; off it, the message is
+# browser_off_emscripten's, whose MSVC twin is test/msvc/browser_off_emscripten.
+webcpp.compile-diagnostic browser_secret_x25519 : browser_secret_x25519.cpp
+  : <library>/webcpp/crypto//browser : emscripten : alone ;

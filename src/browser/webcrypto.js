@@ -62,8 +62,8 @@ addToLibrary({
             }
             return key;
         },
-        // The public keys verify imported, by their bytes in hex (design R8): a key verified
-        // again needs no import. At most `public_limit`, the oldest forgotten first, so that a
+        // The public keys verify and agree imported, by their algorithm and their bytes in hex
+        // (design R8): a key used again needs no import. At most `public_limit`, the oldest forgotten first, so that a
         // program that verifies many keys holds a bounded table.
         publics: new Map(),
         public_limit: 64,
@@ -89,9 +89,10 @@ addToLibrary({
                 });
         },
         // The algorithm and the usages of a private key import_pkcs8 imports, by C++'s number:
-        // 1 Ed25519.
+        // 1 Ed25519, 2 X25519.
         private_kinds: {
             1: { algorithm: { name: 'Ed25519' }, usages: ['sign'] },
+            2: { algorithm: { name: 'X25519' }, usages: ['deriveBits'] },
         },
         // AES-GCM's parameters: the nonce, the associated data, and the 16-byte tag crypto uses.
         gcm(nonce, nonce_size, associated_data, associated_data_size) {
@@ -423,4 +424,25 @@ addToLibrary({
                 .then((key) => webcppCrypto.subtle().verify(algorithm, key, signature_bytes,
                     message_bytes));
         }, []),
+
+    // X25519 (design D2): a key pair WebCrypto draws, its private key non-extractable, with its
+    // public key's raw bytes read once (the envelope holds both); an agreement, deriveBits of 256
+    // bits with the peer's raw public key, imported once and cached (R8), whose envelope holds the
+    // shared secret, zeroed when it is released. The private key is taken at the call, so that a
+    // key pair destroyed while the peer's key is imported changes nothing; WebCrypto refuses an
+    // all-zero result with an OperationError.
+    webcpp_crypto_x25519_generate__deps: ['$webcppCrypto'],
+    webcpp_crypto_x25519_generate: () => webcppCrypto.settle(() => webcppCrypto.subtle()
+        .generateKey({ name: 'X25519' }, false, ['deriveBits'])
+        .then((pair) => webcppCrypto.subtle().exportKey('raw', pair.publicKey)
+            .then((public_bytes) => ({ key: pair.privateKey, bytes: public_bytes }))), []),
+    webcpp_crypto_x25519_agree__deps: ['$webcppCrypto'],
+    webcpp_crypto_x25519_agree: (key, peer_public_key) => webcppCrypto.settle(() => {
+        const algorithm = { name: 'X25519' };
+        const private_key = webcppCrypto.key(key);
+        const peer_bytes = webcppCrypto.copy(peer_public_key, 32);
+        return webcppCrypto.public_key(algorithm, peer_bytes, [])
+            .then((peer) => webcppCrypto.subtle().deriveBits({ name: 'X25519', public: peer },
+                private_key, 256));
+    }, []),
 });

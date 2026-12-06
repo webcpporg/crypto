@@ -10,10 +10,10 @@
 // stand-in key, crypto.subtle hidden, webcrypto.js's count of the operations it started, which
 // a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, the raw key
 // and the plaintext WebCrypto took, remembered to see them zeroed, Chrome's refusal of
-// 192-bit AES keys, a runtime's refusal of Ed25519, the last key's attributes, the count of the
-// public keys verification keeps imported and of the raw imports webcrypto.js makes, a runtime
-// that checks Ed25519 points at importKey, and whether the runtime is node and imports 192-bit AES
-// keys.
+// 192-bit AES keys, a runtime's refusal of Ed25519 or X25519, the last key's attributes, the
+// count of the public keys verification and agreement keep imported and of the raw imports
+// webcrypto.js makes, a runtime that checks Ed25519 points at importKey, and whether the runtime
+// is node and imports 192-bit AES keys.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -238,13 +238,25 @@ EM_JS(int, webcpp_crypto_test_last_key_locked, (int bits), {
                ? 1
                : 0;
 });
-// Has webcrypto.js's subtle() give a SubtleCrypto whose every method rejects an Ed25519 algorithm
-// with a NotSupportedError, as a runtime without Ed25519 does (refusing 1), or the runtime's again
+// The curve algorithms a test refuses or checks, by number: 0 Ed25519, 1 X25519, each with the
+// one usage of its private key.
+EM_JS(void, webcpp_crypto_test_curves, (), {
+    if (!globalThis.__webcppCryptoCurves) {
+        globalThis.__webcppCryptoCurves = [
+            { name: "Ed25519", usage: "sign" },
+            { name: "X25519", usage: "deriveBits" },
+        ];
+    }
+});
+// Has webcrypto.js's subtle() give a SubtleCrypto whose every method rejects the curve `curve`
+// names with a NotSupportedError, as a runtime without it does (refusing 1), or the runtime's again
 // (refusing 0).
-EM_JS(void, webcpp_crypto_test_refuse_ed25519, (int refusing), {
+EM_JS(void, webcpp_crypto_test_refuse_curve, (int curve, int refusing), {
+    const algorithm = globalThis.__webcppCryptoCurves[curve].name;
+    const kept = "__webcppCryptoWith" + algorithm;
     if (refusing) {
         const subtle = webcppCrypto.subtle;
-        globalThis.__webcppCryptoWithEd25519 = subtle;
+        globalThis[kept] = subtle;
         webcppCrypto.subtle = function() {
             const real = subtle();
             return new Proxy(real, {
@@ -254,11 +266,11 @@ EM_JS(void, webcpp_crypto_test_refuse_ed25519, (int refusing), {
                         return method;
                     }
                     return function(...parameters) {
-                        const named = (parameter) => parameter === "Ed25519" ||
+                        const named = (parameter) => parameter === algorithm ||
                             (parameter !== null && typeof parameter === "object" &&
-                             parameter.name === "Ed25519");
+                             parameter.name === algorithm);
                         if (parameters.some(named)) {
-                            return Promise.reject(new DOMException("no Ed25519",
+                            return Promise.reject(new DOMException("no " + algorithm,
                                                                    "NotSupportedError"));
                         }
                         return method.apply(target, parameters);
@@ -266,13 +278,15 @@ EM_JS(void, webcpp_crypto_test_refuse_ed25519, (int refusing), {
                 },
             });
         };
-    } else if (globalThis.__webcppCryptoWithEd25519) {
-        webcppCrypto.subtle = globalThis.__webcppCryptoWithEd25519;
+    } else if (globalThis[kept]) {
+        webcppCrypto.subtle = globalThis[kept];
+        delete globalThis[kept];
     }
 });
-// Whether the key the table took last is an Ed25519 private key, non-extractable, for sign alone:
-// 1, 0 where it is not, -1 where the table holds no key.
-EM_JS(int, webcpp_crypto_test_last_ed25519_locked, (), {
+// Whether the key the table took last is a private key of the curve `curve` names,
+// non-extractable, for its one usage alone: 1, 0 where it is not, -1 where the table holds no key.
+EM_JS(int, webcpp_crypto_test_last_curve_locked, (int curve), {
+    const expected = globalThis.__webcppCryptoCurves[curve];
     const keys = Array.from(webcppCrypto.keys.values());
     if (keys.length === 0) {
         return -1;
@@ -280,8 +294,8 @@ EM_JS(int, webcpp_crypto_test_last_ed25519_locked, (), {
     const key = keys[keys.length - 1];
     const usages = Array.from(key.usages);
     return key.extractable === false && key.type === "private" &&
-                   key.algorithm.name === "Ed25519" && usages.length === 1 &&
-                   usages[0] === "sign"
+                   key.algorithm.name === expected.name && usages.length === 1 &&
+                   usages[0] === expected.usage
                ? 1
                : 0;
 });
@@ -519,9 +533,33 @@ inline void reject_ed25519_points(bool rejecting) {
     webcpp_crypto_test_reject_ed25519_points(rejecting ? 1 : 0);
 }
 
+/** The curves `refuse_curve` and `last_curve_locked` name. */
+enum class curve : int {
+    /** Ed25519, whose private key signs. */
+    ed25519 = 0,
+    /** X25519, whose private key derives bits. */
+    x25519 = 1,
+};
+
+/** Has WebCrypto refuse `refused` with `NotSupportedError`, as a runtime without it does (true). */
+inline void refuse_curve(curve refused, bool refusing) {
+    webcpp_crypto_test_curves();
+    webcpp_crypto_test_refuse_curve(static_cast<int>(refused), refusing ? 1 : 0);
+}
+
 /** Has WebCrypto refuse Ed25519 with `NotSupportedError`, as a runtime without it does (true). */
 inline void refuse_ed25519(bool refusing) {
-    webcpp_crypto_test_refuse_ed25519(refusing ? 1 : 0);
+    refuse_curve(curve::ed25519, refusing);
+}
+
+/**
+ 1 where the key the table took last is a private key of `checked`, non-extractable, for its one
+ usage alone (Ed25519's sign, X25519's deriveBits); 0 where it is not; -1 where the table holds no
+ key.
+*/
+inline int last_curve_locked(curve checked) {
+    webcpp_crypto_test_curves();
+    return webcpp_crypto_test_last_curve_locked(static_cast<int>(checked));
 }
 
 /**
@@ -529,7 +567,7 @@ inline void refuse_ed25519(bool refusing) {
  where it is not; -1 where the table holds no key.
 */
 inline int last_ed25519_locked() {
-    return webcpp_crypto_test_last_ed25519_locked();
+    return last_curve_locked(curve::ed25519);
 }
 
 /** How many public keys webcrypto.js's verification keeps imported (design R8). */

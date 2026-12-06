@@ -367,11 +367,23 @@ The fix: Use `+backends::browser+` on Emscripten only; on another target name th
 
 The fix: Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`+from_secret+` under the format's name) and never encoded. Where the program must keep the key, keep its seed and import it.
 
+|`+browser_pkcs8_encode_x25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
+
+The fix: Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`+from_secret+` under the format's name) and never encoded. Where the program must keep the key, keep its secret key and import it.
+
 |`+browser_secret_ed25519+`
 |emscripten
 |`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so Ed25519's secret(), which needs crypto::capabilities::ed25519_export, is not available on it.+`
 
 The fix: Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the seed, draw it, keep it, and import it with `+from_secret+`.
+
+|`+browser_secret_x25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so X25519's secret(), which needs crypto::capabilities::x25519_export, is not available on it.+`
+
+The fix: Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the secret key, draw it, keep it, and import it with `+from_secret+`.
 
 |`+browser_sign_ed25519_prehashed+`
 |emscripten

@@ -54,7 +54,9 @@
 //   from_bytes, which enters none; the asynchronous async_from_secret, async_generate and
 //   async_agree, member and free. Its formats, the value codecs: spki's decode, the key pair's
 //   raw and pkcs8, encode and decode, codecs::encode and codecs::decode of them (spki's encode and
-//   the raw of a public key enter none, ruling R4).
+//   the raw of a public key enter none, ruling R4). The browser's public key of an imported secret
+//   key, detail::browser::x25519_public_from_secret on libsodium, which enters none: the browser's
+//   from_secret calls it inside its own guard.
 // - crypto_kx, kx_keypair: from_keypair, derive_from_seed, generate, client_session_keys,
 //   server_session_keys, each of a moved-from key pair too where it applies; keypair and
 //   public_key, which call no backend and enter none.
@@ -585,6 +587,26 @@ void cover_ed25519_browser_public() {
     auto const expected = made->public_key().value().bytes();
     webcpp::test::uncovered("ed25519 detail::browser::ed25519_public_from_seed on sodium", [&] {
         auto const computed = crypto::detail::browser::ed25519_public_from_seed(std::span(seed));
+        BOOST_TEST(computed.has_value() && *computed == expected);
+    });
+}
+
+/**
+ * The browser's public key of an imported X25519 secret key (detail/browser/public_keys.hpp),
+ * computed by libsodium beside the browser: it holds no guard of its own, as the browser's
+ * from_secret calls it inside its guard, and gives libsodium's public key of the secret key.
+ */
+void cover_x25519_browser_public() {
+    using keypair = crypto::curves::x25519::basic_keypair<sodium>;
+    auto const secret_key = webcpp::test::coverage_key<keypair::secret_key_size>();
+    auto const made = keypair::from_secret(secret_key);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    auto const expected = made->public_key().value().bytes();
+    webcpp::test::uncovered("x25519 detail::browser::x25519_public_from_secret on sodium", [&] {
+        auto const computed =
+            crypto::detail::browser::x25519_public_from_secret(std::span(secret_key));
         BOOST_TEST(computed.has_value() && *computed == expected);
     });
 }
@@ -1307,6 +1329,7 @@ void cover_curves() {
     cover_ed25519_free();
     cover_ed25519_free_forms();
     cover_ed25519_browser_public();
+    cover_x25519_browser_public();
     webcpp::test::cover_signature<crypto::curves::ed25519::signature>("ed25519::signature",
                                                                       "sodium");
     cover_ed25519_prehashed();

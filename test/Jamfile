@@ -1380,3 +1380,14 @@ browser-run browser_ed25519 : browser_ed25519_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
     <library>/third_party//ed25519-speccheck <library>/third_party//wycheproof
     <library>/webcpp//boost_json ;
+
+# X25519 on the browser (design D2, D6, D8, D10; tasks.md 2.3): RFC 7748 in the
+# four forms, libsodium's shared secrets and verdicts beside the browser's
+# (Wycheproof's file, a peer of low order weak_public_key), generated key pairs,
+# the formats, a runtime without X25519, the keys' locks, the public keys'
+# cache, the errors, a destroyed key pair, a cancelled agree and a plain
+# export's refusals. x25519-default computes an imported key pair's public key
+# (owner decision 8).
+browser-run browser_x25519 : browser_x25519_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
+    <library>/third_party//wycheproof <library>/webcpp//boost_json ;

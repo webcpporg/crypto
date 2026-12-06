@@ -2854,10 +2854,9 @@ public:
             code = webcpp::asio::error::operation_aborted;
         }
         if (code) {
-            if constexpr (std::is_same_v<std::remove_cvref_t<Value>, agreement_type>) {
-                // The agreement the step gave, consumed and wiped before the handler runs.
-                static_cast<void>(consume(std::forward<Value>(value)));
-            }
+            // The step's value (an agreement, an AEAD with the schedule's key, a key pair),
+            // consumed and destroyed, its source wiped or released, before the handler runs.
+            static_cast<void>(consume(std::forward<Value>(value)));
             fail(self, code);
             return;
         }
@@ -3061,15 +3060,17 @@ private:
         ++state.agreement_count;
     }
 
-    /** A step's value taken, its source wiped by the move where it can move. */
+    /**
+     * A step's value taken, its source wiped or released by the move: every step gives its value
+     * as an rvalue, which a step that gave a copy would defeat.
+     */
     template <class Value>
     [[nodiscard]] static std::remove_cvref_t<Value> consume(Value&& value) noexcept {
-        if constexpr (std::is_const_v<std::remove_reference_t<Value>> ||
-                      std::is_lvalue_reference_v<Value>) {
-            return value;
-        } else {
-            return std::forward<Value>(value);
-        }
+        static_assert(
+            !std::is_lvalue_reference_v<Value> && !std::is_const_v<std::remove_reference_t<Value>>,
+            "a composed step's value is consumed as an rvalue, so that its source is "
+            "wiped by the move");
+        return std::move(value);
     }
 
     /** After an agreement: the second of an auth mode, or the key schedule. */

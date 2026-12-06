@@ -427,6 +427,10 @@ class Matrix:
         # message test that refuses it, and the library it needs linked beside it (the browser's
         # secret(), its digest input, its P-256's p256-default): written on its row (note()).
         self.notes: Dict[Tuple[str, str], str] = {}
+        # The aliases a `needs` may name: build.jam's, one per family with a default
+        # (default_aliases).
+        aliases = sorted(f'{family["name"]}-default' for family in data.get('families', [])
+                         if any(default_on(family, target) for target in data['targets']))
         for operation in data['operations']:
             for backend, entry in operation['backends'].items():
                 key = (operation['id'], backend)
@@ -440,7 +444,8 @@ class Matrix:
                     self.supported[key] = [target for target in data['targets']
                                            if target in targets]
                     self.proofs[key] = list(entry['tests'])
-                    self.notes[key] = self.read_note(operation['id'], backend, entry, refusals)
+                    self.notes[key] = self.read_note(operation['id'], backend, entry, refusals,
+                                                     aliases)
                     if 'elsewhere' in entry:
                         # Only OpenSSL's cells name what stops an operation elsewhere
                         # (targets()); another backend's reason would never be shown.
@@ -461,11 +466,11 @@ class Matrix:
 
     @staticmethod
     def read_note(operation: str, backend: str, entry: Data,
-                  refusals: Dict[str, Tuple[List[str], List[str]]]) -> str:
+                  refusals: Dict[str, Tuple[List[str], List[str]]], aliases: List[str]) -> str:
         """The words a row adds for an entry's `refuses` (the parts refused at compile time, each
-        a `what` and the message `test` that refuses it) and `needs` (a crypto library `alias`
-        linked beside the backend, `for` the functions that need it when not all do), in
-        crypto.json's own form, names between backticks."""
+        a `what` and the message `test` that refuses it) and `needs` (a crypto library `alias`,
+        one of `aliases`, linked beside the backend, `for` the functions that need it when not
+        all do), in crypto.json's own form, names between backticks."""
         parts: List[str] = []
         for part in entry.get('refuses', []):
             if part['test'] not in refusals:
@@ -475,6 +480,10 @@ class Matrix:
         words = f'; refused at compile time: {", ".join(parts)}' if parts else ''
         if 'needs' in entry:
             needs = entry['needs']
+            if needs['alias'] not in aliases:
+                raise Fault(f'crypto.json: {operation} on {backend} needs '
+                            f'/webcpp/crypto//{needs["alias"]}, which is no alias of build.jam; '
+                            f'the aliases are {", ".join(aliases)}')
             which = f'{needs["for"]} ' if 'for' in needs else ''
             words += f'; {which}needs `/webcpp/crypto//{needs["alias"]}` linked'
         return words

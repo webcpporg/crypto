@@ -177,6 +177,8 @@ def test_a_backend_s_refused_parts_and_needs_are_written_on_its_row(_: Path) -> 
     # browser's P-256 needs p256-default), says so on the row the pages, the matrix and llms.txt
     # show (review 7 I3); each part names the message test that refuses it.
     data = {'targets': ['native', 'emscripten'], 'elsewhere': {'refused': 'refused'},
+            'families': [{'name': 'p256', 'default': [{'backend': 'bearssl',
+                                                         'targets': ['native', 'emscripten']}]}],
             'operations': [{'id': 'keys', 'backends': {'browser': {
                 'tests': ['k'], 'needs': {'alias': 'p256-default'},
                 'refuses': [{'what': '`secret()`', 'test': 'secret_refused'},
@@ -210,6 +212,29 @@ def test_a_backend_s_refused_parts_and_needs_are_written_on_its_row(_: Path) -> 
         assert 'keys on browser refuses the private encodes by unknown' in str(fault), fault
     else:
         raise AssertionError('a refused part whose test no message test declares was read')
+
+
+def test_a_needed_library_is_a_default_s_alias(_: Path) -> None:
+    # A backend's `needs` names an alias of build.jam's block of the defaults' aliases, one per
+    # family with a default: a name that is none (a typo) is a fault, not a page that names a
+    # target the build does not have (review 7 fix).
+    data = {'targets': ['native', 'emscripten'], 'elsewhere': {},
+            'families': [{'name': 'p256', 'default': [{'backend': 'bearssl',
+                                                         'targets': ['native', 'emscripten']}]},
+                         {'name': 'nothing', 'default': []}],
+            'operations': [{'id': 'keys', 'backends': {'browser': {
+                'tests': ['k'], 'needs': {'alias': 'p256-default'}}}}]}
+    generate.Matrix(data, {'k': ['emscripten']}, {})
+    for wrong in ('p265-default', 'nothing-default', 'p256'):
+        data['operations'][0]['backends']['browser']['needs']['alias'] = wrong
+        try:
+            generate.Matrix(data, {'k': ['emscripten']}, {})
+        except generate.Fault as fault:
+            assert f'keys on browser needs /webcpp/crypto//{wrong}, which is no alias' in str(
+                fault), fault
+            assert 'p256-default' in str(fault), fault
+        else:
+            raise AssertionError(f'a needed library {wrong} that is no alias was read')
 
 
 def test_a_reason_elsewhere_is_openssl_s_alone(_: Path) -> None:
@@ -2389,6 +2414,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_function_is_read_in_the_header_the_operation_maps_it_to,
     test_a_backend_says_why_it_is_missing_elsewhere,
     test_a_backend_s_refused_parts_and_needs_are_written_on_its_row,
+    test_a_needed_library_is_a_default_s_alias,
     test_a_reason_elsewhere_is_openssl_s_alone,
     test_an_outcome_reads_each_directive,
     test_a_brief_leaves_out_a_line_reference,

@@ -11,7 +11,8 @@
 //   open give the specification's ciphertext, tag and plaintext.
 // - wycheproof: Wycheproof's 316 AES-GCM tests, each through seal and open in both waits: the
 //   valid ones match, the invalid ones give authentication_failed with data zeroed, the empty
-//   and the 257-byte nonces give invalid_nonce_size before WebCrypto, data untouched.
+//   and the 257-byte nonces give invalid_nonce_size before WebCrypto, data untouched; where
+//   WebCrypto refuses 192-bit keys (Chrome, or node made to), those tests are not_supported.
 // - beside_bearssl: messages of every size to 600 bytes, with a 12-byte nonce and trystero's
 //   16-byte one (valid on every backend, 1 to 128 bytes), seal as BearSSL seals and open what
 //   BearSSL sealed.
@@ -351,8 +352,14 @@ void valid_case(asio::io_context& context, Gcm& keyed, webcpp::test::wycheproof_
 /** One of Wycheproof's tests through the synchronous and the asynchronous seal and open. */
 template <class Gcm>
 void wycheproof_case(asio::io_context& context, webcpp::test::wycheproof_gcm_test const& t,
-                     webcpp::test::wycheproof_gcm_counts& counts) {
+                     webcpp::test::wycheproof_gcm_counts& counts, std::size_t& not_supported) {
     auto made = Gcm::from_key(t.key);
+    if (Gcm::key_size == 24 && !made &&
+        made.error() == make_error_code(boost::system::errc::not_supported)) {
+        // A browser without 192-bit AES keys, as Chrome.
+        ++not_supported;
+        return;
+    }
     if (!BOOST_TEST(made.has_value())) {
         return;
     }
@@ -368,18 +375,39 @@ void wycheproof_case(asio::io_context& context, webcpp::test::wycheproof_gcm_tes
     }
 }
 
-/** Wycheproof's AES-GCM file on the browser. */
-void wycheproof() {
+/**
+ Wycheproof's AES-GCM file on the browser; where WebCrypto refuses 192-bit keys (Chrome, or node
+ made to refuse them with `refuse_aes192`), each 192-bit test is counted as not_supported at
+ from_key and the others pass as everywhere.
+*/
+void wycheproof(bool refusing_aes192) {
     asio::io_context context;
     webcpp::test::wycheproof_gcm_counts counts;
+    std::size_t aes192 = 0;
+    std::size_t not_supported = 0;
+    browser::refuse_aes192(refusing_aes192);
     webcpp::test::for_each_wycheproof_gcm_test([&](webcpp::test::wycheproof_gcm_test const& t) {
         switch (t.key.size()) {
-            case 16: wycheproof_case<gcm_of<16>>(context, t, counts); break;
-            case 24: wycheproof_case<gcm_of<24>>(context, t, counts); break;
-            default: wycheproof_case<gcm_of<32>>(context, t, counts); break;
+            case 16: wycheproof_case<gcm_of<16>>(context, t, counts, not_supported); break;
+            case 24:
+                ++aes192;
+                wycheproof_case<gcm_of<24>>(context, t, counts, not_supported);
+                break;
+            default: wycheproof_case<gcm_of<32>>(context, t, counts, not_supported); break;
         }
     });
-    webcpp::test::check_wycheproof_gcm_counts(counts);
+    browser::refuse_aes192(false);
+    if (refusing_aes192) {
+        BOOST_TEST_GT(aes192, 0U);
+    }
+    if (not_supported == 0 && !refusing_aes192) {
+        webcpp::test::check_wycheproof_gcm_counts(counts);
+    } else {
+        // Every 192-bit test, and no other, refused at from_key.
+        BOOST_TEST_EQ(not_supported, aes192);
+        BOOST_TEST_EQ(counts.valid + counts.invalid + counts.empty_iv + counts.over_cap + aes192,
+                      316U);
+    }
     check_tables_empty();
 }
 
@@ -789,7 +817,8 @@ void refused_in_a_plain_export() {
 
 int main() {
     four_forms();
-    wycheproof();
+    wycheproof(false);
+    wycheproof(true);
     beside_bearssl();
     errors();
     throwing_copy();

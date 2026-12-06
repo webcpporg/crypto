@@ -8,8 +8,9 @@
 // webcrypto.js's settle (a promise that fulfils after a timer, rejects, throws synchronously, or
 // calls crypto.subtle), the value of a settled envelope, the sizes of webcrypto.js's tables, a
 // stand-in key, crypto.subtle hidden, webcrypto.js's count of the operations it started, which
-// a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, and the raw
-// key and the plaintext WebCrypto took, remembered to see them zeroed.
+// a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, the raw key
+// and the plaintext WebCrypto took, remembered to see them zeroed, and Chrome's refusal of
+// 192-bit AES keys.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -177,6 +178,34 @@ EM_JS(int, webcpp_crypto_test_remembered_zeroed, (int which), {
     }
     return remembered.every((byte) => byte === 0) ? 1 : 0;
 });
+// Has webcrypto.js's subtle() give a SubtleCrypto whose importKey rejects a 24-byte raw key with a
+// NotSupportedError, as Chrome's does (refusing 1), or the runtime's again (refusing 0).
+EM_JS(void, webcpp_crypto_test_refuse_aes192, (int refusing), {
+    if (refusing) {
+        const subtle = webcppCrypto.subtle;
+        globalThis.__webcppCryptoUnrefused = subtle;
+        webcppCrypto.subtle = function() {
+            const real = subtle();
+            return {
+                importKey: function(format, bytes, algorithm, extractable, usages) {
+                    if (bytes.length === 24) {
+                        return Promise.reject(new DOMException("no 192-bit AES keys",
+                                                               "NotSupportedError"));
+                    }
+                    return real.importKey(format, bytes, algorithm, extractable, usages);
+                },
+                encrypt: function(parameters, key, bytes) {
+                    return real.encrypt(parameters, key, bytes);
+                },
+                decrypt: function(parameters, key, bytes) {
+                    return real.decrypt(parameters, key, bytes);
+                },
+            };
+        };
+    } else if (globalThis.__webcppCryptoUnrefused) {
+        webcppCrypto.subtle = globalThis.__webcppCryptoUnrefused;
+    }
+});
 // clang-format on
 
 namespace webcpp::test::crypto_browser {
@@ -286,6 +315,11 @@ inline void remember_inputs(bool remembering) {
 /** 1 where every byte of the remembered `which` is zero, 0 where one is not, -1 where none is. */
 inline int remembered_zeroed(input which) {
     return webcpp_crypto_test_remembered_zeroed(static_cast<int>(which));
+}
+
+/** Has WebCrypto refuse 192-bit AES keys with `NotSupportedError`, as Chrome does (true). */
+inline void refuse_aes192(bool refusing) {
+    webcpp_crypto_test_refuse_aes192(refusing ? 1 : 0);
 }
 
 }  // namespace webcpp::test::crypto_browser

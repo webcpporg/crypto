@@ -4,11 +4,11 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// The driver of browser_suspension_test.cpp, its post-js: the JavaScript events that call the
-// test's exports while main waits in run and after main returned, and checks that WebAssembly's
-// own functions are back after the module instantiated. It ends the test with
-// webcpp::test's status (Module.webcppTestFinished, tools/node-test/node-pre.js), 1 when main's
-// checks or its own failed.
+// The driver of browser_suspension_test.cpp and browser_entries_test.cpp, their post-js: the
+// JavaScript events that call the test's exports while main waits in run and after main returned,
+// and checks that WebAssembly's own functions are back after the module instantiated. It ends the
+// test with webcpp::test's status (Module.webcppTestFinished, tools/node-test/node-pre.js), 1 when
+// main's checks or its own failed.
 Module['webcppCryptoEntries'] = (() => {
     const cannotSuspend = 23;
     // Under JSPI the module's exports are promising (WebAssembly.Suspending exists and Asyncify's
@@ -23,13 +23,14 @@ Module['webcppCryptoEntries'] = (() => {
     return {
         jspi,
         duringRun() {
-            setTimeout(() => {
+            setTimeout(async () => {
                 expect('the plain export while main waits', Module['_refused_from_event'](),
                     cannotSuspend);
                 if (jspi) {
-                    Module['_allowed_from_event']();
+                    expect('the listed export while main waits',
+                        await Module['_allowed_from_event'](), cannotSuspend);
                 }
-            }, 20);
+            }, 0);
         },
         afterMain(mainFailures) {
             setTimeout(async () => {

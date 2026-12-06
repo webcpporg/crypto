@@ -15,7 +15,8 @@
 // - a plain export called from a JavaScript event while main waits in run, and after main
 //   returned: refused (the export returns cannot_suspend's value);
 // - the export listed for suspension (JSPI_EXPORTS under JSPI, ccall and cwrap with {async: true}
-//   under Asyncify): they work (the export returns 7), while main waits under JSPI, after main
+//   under Asyncify): refused while main waits under JSPI, since main, resumed first, would unwind
+//   over the export's frames on the one C stack; they work (the export returns 7) after main
 //   under both;
 // - with pthreads (WEBCPP_TEST_CRYPTO_BROWSER_THREADS): a main_thread_context handler, which a
 //   worker posts: refused; a worker thread: refused, and the asynchronous forms work there on an
@@ -36,7 +37,6 @@
 #include <webcpp/secure/secret.hpp>
 
 #include <webcpp/asio/io_context.hpp>
-#include <webcpp/asio/steady_timer.hpp>
 
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
 #include <webcpp/asio/browser/main_thread_context.hpp>
@@ -259,20 +259,22 @@ int main() {
     BOOST_TEST(early.seen == verdict::refused);
     BOOST_TEST(synchronous_forms() == verdict::worked);
 
-    // The driver calls the exports from a timer while main waits in run.
+    // The driver calls the exports from a JavaScript event while main waits in run, its stack
+    // suspended: main runs until each has been called.
     // clang-format off
+    bool const jspi = EM_ASM_INT({ return Module['webcppCryptoEntries'].jspi ? 1 : 0; }) != 0;
     EM_ASM({ Module['webcppCryptoEntries'].duringRun(); });
     // clang-format on
     asio::io_context context;
-    asio::steady_timer timer(context, std::chrono::milliseconds(300));
     bool handled = false;
-    timer.async_wait([&](boost::system::error_code const& code) {
-        BOOST_TEST(!code);
+    asio::post(context, [&] {
         BOOST_TEST(synchronous_forms() == verdict::worked);
         handled = true;
     });
-    context.run();  // lint-run: main waits in run while the driver calls the exports
-    BOOST_TEST(handled);
+    BOOST_TEST(browser::run_until(context, [&] {
+        return handled && observed().refused_during_run != -2 &&
+               (!jspi || observed().allowed_during_run != -2);
+    }));
     BOOST_TEST(asynchronous_forms(context));
     BOOST_TEST(synchronous_forms() == verdict::worked);
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
@@ -280,11 +282,9 @@ int main() {
 #endif
 
     BOOST_TEST_EQ(observed().refused_during_run, static_cast<int>(crypto::error::cannot_suspend));
-    // clang-format off
-    bool const jspi = EM_ASM_INT({ return Module['webcppCryptoEntries'].jspi ? 1 : 0; }) != 0;
-    // clang-format on
     if (jspi) {
-        BOOST_TEST_EQ(observed().allowed_during_run, 7);
+        BOOST_TEST_EQ(observed().allowed_during_run,
+                      static_cast<int>(crypto::error::cannot_suspend));
     }
 
     // The driver checks the exports after main returned and ends the test with both halves.

@@ -11,7 +11,9 @@
 // - while main waits in an io_context's run: a plain export, refused_from_event, called from
 //   setTimeout returns cannot_suspend without a WebCrypto call (webcrypto.js's count unchanged,
 //   which main's own wait is seen to raise); under JSPI the export listed in JSPI_EXPORTS,
-//   allowed_from_event, waits and returns the value;
+//   allowed_from_event, is refused the same way: main, suspended below it on the one C stack,
+//   resumes every millisecond and would unwind over the export's frames while its 50 ms wait
+//   lasts;
 // - inside a handler of that run, on main's stack: require_suspension succeeds and a wait returns;
 // - after main returned (the driver, browser_entries.mjs): the plain export is refused again,
 //   and the listed export waits and returns the value, called as a promising export under JSPI
@@ -23,17 +25,15 @@
 #include <webcpp/crypto/error.hpp>
 
 #include "support/browser.hpp"
+#include "support/browser_completion.hpp"
 
 #include <webcpp/asio/io_context.hpp>
-#include <webcpp/asio/steady_timer.hpp>
+#include <webcpp/asio/post.hpp>
 
 #include <boost/core/lightweight_test.hpp>
-#include <boost/system/error_code.hpp>
 
 #include <emscripten/em_asm.h>
 #include <emscripten/emscripten.h>
-
-#include <chrono>
 
 namespace asio = webcpp::asio;
 namespace crypto = webcpp::crypto;
@@ -41,12 +41,13 @@ namespace browser = webcpp::test::crypto_browser;
 
 namespace {
 
-/** What the exports saw while main waited in run: the plain export's error and the listed one's
-    value, -2 until called. */
+/** What the exports saw while main waited in run: the plain export's error and the listed one's,
+    -2 until called, and whether each refusal called nothing. */
 struct observations {
     int refused_during_run = -2;
     bool refusal_called_nothing = false;
     int allowed_during_run = -2;
+    bool allowed_refusal_called_nothing = false;
 };
 
 /** The one record of what the exports saw, which main reads after run. */
@@ -59,14 +60,15 @@ observations& observed() noexcept {
  The body of both exports: cannot_suspend's value where the stack cannot suspend, with no
  WebCrypto call, or the value of a waited promise.
 */
-int entry(int value, bool& refusal_called_nothing_out) {
+int entry(int value, bool& refusal_called_nothing_out, int milliseconds = 10) {
     int const before = browser::calls();
     auto const allowed = crypto::detail::browser::require_suspension();
     if (!allowed) {
         refusal_called_nothing_out = browser::calls() == before;
         return allowed.error().value();
     }
-    return browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(value)));
+    return browser::envelope_value(
+        crypto::detail::browser::wait(browser::timer_promise(value, milliseconds)));
 }
 
 }  // namespace
@@ -84,10 +86,11 @@ EMSCRIPTEN_KEEPALIVE int refused_from_event() {
 
 /** An export listed for suspension: JSPI_EXPORTS, or ccall's {async: true} under Asyncify. */
 EMSCRIPTEN_KEEPALIVE int allowed_from_event() {
-    bool unused = false;
-    int const result = entry(7, unused);
+    bool called_nothing = false;
+    int const result = entry(7, called_nothing, 50);
     if (observed().allowed_during_run == -2) {
         observed().allowed_during_run = result;
+        observed().allowed_refusal_called_nothing = called_nothing;
     }
     return result;
 }
@@ -109,31 +112,32 @@ int main() {
     BOOST_TEST_EQ(browser::calls(), before + 1);
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
 
-    // The driver calls the exports from a timer while main waits in run.
+    // The driver calls the exports from a JavaScript event while main waits in run, its stack
+    // suspended: main runs until each has been called.
     // clang-format off
+    bool const jspi = EM_ASM_INT({ return Module['webcppCryptoEntries'].jspi ? 1 : 0; }) != 0;
     EM_ASM({ Module['webcppCryptoEntries'].duringRun(); });
     // clang-format on
     asio::io_context context;
-    asio::steady_timer timer(context, std::chrono::milliseconds(300));
     bool handled = false;
-    timer.async_wait([&](boost::system::error_code const& code) {
-        BOOST_TEST(!code);
+    asio::post(context, [&] {
         BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
         BOOST_TEST_EQ(
             browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(9))), 9);
         handled = true;
     });
-    context.run();  // lint-run: main waits in run while the driver calls the exports
-    BOOST_TEST(handled);
+    BOOST_TEST(browser::run_until(context, [&] {
+        return handled && observed().refused_during_run != -2 &&
+               (!jspi || observed().allowed_during_run != -2);
+    }));
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
 
     BOOST_TEST_EQ(observed().refused_during_run, static_cast<int>(crypto::error::cannot_suspend));
     BOOST_TEST(observed().refusal_called_nothing);
-    // clang-format off
-    bool const jspi = EM_ASM_INT({ return Module['webcppCryptoEntries'].jspi ? 1 : 0; }) != 0;
-    // clang-format on
     if (jspi) {
-        BOOST_TEST_EQ(observed().allowed_during_run, 7);
+        BOOST_TEST_EQ(observed().allowed_during_run,
+                      static_cast<int>(crypto::error::cannot_suspend));
+        BOOST_TEST(observed().allowed_refusal_called_nothing);
     }
 
     // The driver checks the exports after main returned and ends the test with both halves.

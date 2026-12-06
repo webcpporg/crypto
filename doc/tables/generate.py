@@ -1501,13 +1501,9 @@ def capabilities_test(data: Data) -> str:
                          f'backends::{backend}>')
                 if not present or entry['name'] not in cell_algorithms(family, backend):
                     out.append(f'static_assert(!{trait});')
-                    if present and entry is family['names'][-1]:
-                        out += capability_cells(family, backend, targets)
                     continue
                 out += [opening(targets), f'static_assert({trait});', '#else',
                         f'static_assert(!{trait});', '#endif']
-                if entry is family['names'][-1]:
-                    out += capability_cells(family, backend, targets)
                 if 'type' not in entry:
                     # A family of free functions names no type a program makes.
                     continue
@@ -1517,6 +1513,9 @@ def capabilities_test(data: Data) -> str:
                          f'    BOOST_TEST((webcpp::test::made<{algorithm}, '
                          f'families::{family["name"]}, {tag}, backends::{backend}>()));',
                          '#endif']
+            # A present cell's capabilities follow all of its names, whatever their order.
+            if present:
+                out += capability_cells(family, backend, targets)
     for backend in tags:
         for trait, _ in SECRET_KEY_TRAITS:
             value = '' if trait_of(data, backend, trait) else '!'

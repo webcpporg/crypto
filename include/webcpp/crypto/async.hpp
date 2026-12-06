@@ -2161,6 +2161,7 @@ auto curves::p256::basic_keypair<Backend>::async_generate(Executor const& comple
 
 template <class Backend>
 template <class Executor, class Scheme, class Input, class CompletionToken>
+// NOLINTNEXTLINE(modernize-use-nodiscard): a callback's completion token makes it return void
 auto curves::p256::basic_keypair<Backend>::async_sign(Executor const& completion_executor,
                                                       Scheme signing_scheme,
                                                       Input const& signing_input,
@@ -2202,6 +2203,7 @@ auto curves::p256::basic_keypair<Backend>::async_agree(Executor const& completio
 template <class Backend>
 template <class Executor, class Scheme, class Policy, class Signature, class Input,
           class CompletionToken>
+// NOLINTNEXTLINE(modernize-use-nodiscard): a callback's completion token makes it return void
 auto curves::p256::basic_public_key<Backend>::async_verify(
     Executor const& completion_executor, [[maybe_unused]] Scheme signing_scheme,
     Policy verification_policy, Signature const& signature_value, Input const& signing_input,

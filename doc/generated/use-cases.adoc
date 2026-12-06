@@ -27,6 +27,18 @@
 `+/webcpp/asio//asio+`
 |<<crypto-async,[.keep]`+async_sign.cpp+`>>
 
+|Sign and verify with P-256 in Cobalt coroutines, on the browser's WebCrypto or natively
+|`+async_generate+`, `+async_sign+`, `+async_verify+` with `+cobalt::use_op+` and `+cobalt::as_result+`
+|the browser's on Emscripten, the default of P-256 elsewhere
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//p256-default+` +
+`+/webcpp/cobalt//cobalt,+` +
+`+and+` +
+`+/webcpp/crypto//browser+` +
+`+on+` +
+`+Emscripten+`
+|<<crypto-async,[.keep]`+async_cobalt.cpp+`>>
+
 |Generate a session token, a password-reset link or an API key
 |`+random_device::fill+`
 |the system's generator

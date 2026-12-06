@@ -6,7 +6,9 @@
 
 project : requirements <library>/webcpp/crypto//crypto ;
 
+import feature ;
 import webcpp ;
+import webcpp-target ;
 
 webcpp.targets native wasip2 wasip3 emscripten ;
 
@@ -207,6 +209,25 @@ webcpp.example async_seal.cpp : <library>/webcpp/asio//asio
   <library>/webcpp/crypto//gcm-default ;
 webcpp.example async_sign.cpp : <library>/webcpp/asio//asio
   <library>/webcpp/crypto//ed25519-default ;
+
+# crypto's asynchronous calls with Cobalt (design D13): a P-256 key pair made, a
+# message signed and verified in coroutines, errors as values and, with
+# exceptions, as exceptions; on Emscripten on the browser's WebCrypto, elsewhere
+# on P-256's native default.
+# Boost.Cobalt's co_main promise has no exception hook, which clang warns of
+# natively without exceptions (Cobalt's rule, copied).
+rule cobalt-native-upstream-diagnostic ( properties * )
+{
+    if [ webcpp-target.target-of $(properties) ] = native
+      && <exception-handling>off in $(properties)
+      && [ feature.get-values <toolset> : $(properties) ] = clang
+    {
+        return <cxxflags>-Wno-error=coroutine-missing-unhandled-exception ;
+    }
+}
+webcpp.example async_cobalt.cpp : <library>/webcpp/cobalt//cobalt
+  <library>/webcpp/crypto//p256-default <toolset>emscripten:<library>/webcpp/crypto//browser
+  <conditional>@cobalt-native-upstream-diagnostic ;
 
 # One operation's four forms (design D9): P-256's key pair made, a message
 # signed and the signature verified by the member, its free form, the

@@ -67,7 +67,9 @@ addToLibrary({
         '$addOnPostCtor',
 #if ASYNCIFY == 1
         '$Asyncify',
-        '$dynCalls',
+        // dynCalls, Emscripten's table of the dynCall_* exports, through the public symbol that
+        // needs it: a library that names the internal one itself is warned of.
+        '$dynCallLegacy',
 #endif
     ],
     $webcppCryptoSuspension__postset: 'webcppCryptoSuspension.install();',
@@ -314,7 +316,9 @@ addToLibrary({
         '$webcppCryptoSuspension',
 #if ASYNCIFY == 1
         '$Asyncify',
-        '$dynCalls',
+        // dynCalls, Emscripten's table of the dynCall_* exports, through the public symbol that
+        // needs it: a library that names the internal one itself is warned of.
+        '$dynCallLegacy',
 #endif
     ],
     webcpp_crypto_can_suspend: () => {

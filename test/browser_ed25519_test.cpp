@@ -25,11 +25,18 @@
 //   and a key evicted is imported again.
 // - errors: a moved-from key pair's invalid_state, before any WebCrypto call; an empty seed's
 //   invalid_key_size.
+// - wycheproof: Wycheproof's ed25519_test.json through the four forms of verify, each verdict
+//   libsodium's.
 // - off_curve_public_key: A = 02 00 .. 00, canonical and off the curve: invalid_signature in the
 //   four forms, as libsodium gives, whether the runtime imports the point (node) or refuses it at
 //   importKey with a DataError.
 // - deferred_from_secret: async_from_secret with a deferred token, the seed refilled before the
 //   launch, gives the seed's key pair at the call, its public and private keys alike.
+// - destroyed_in_flight: a key pair destroyed while its async_sign is in flight; the signature is
+//   libsodium's.
+// - cancelled_sign: a cancelled async_sign, for every cancellation type.
+// - refused_in_a_plain_export: generate, from_secret, sign and verify in a plain export called
+//   from a JavaScript event give cannot_suspend before their inputs' own refusals.
 // Every test leaves webcrypto.js's tables empty once its key pairs are gone.
 
 #include <webcpp/crypto/backends/browser.hpp>
@@ -45,8 +52,13 @@
 #include <webcpp/crypto/keypair.hpp>
 #include <webcpp/crypto/signing.hpp>
 
+#include <webcpp/asio/bind_cancellation_slot.hpp>
+#include <webcpp/asio/cancellation_signal.hpp>
+#include <webcpp/asio/cancellation_type.hpp>
 #include <webcpp/asio/deferred.hpp>
+#include <webcpp/asio/error.hpp>
 #include <webcpp/asio/io_context.hpp>
+#include <webcpp/asio/steady_timer.hpp>
 
 #include <boost/core/lightweight_test.hpp>
 #include <boost/json.hpp>
@@ -60,10 +72,15 @@
 #include "support/hex.hpp"
 #include "support/test_data.hpp"
 
+#include <emscripten/em_asm.h>
+#include <emscripten/emscripten.h>
+
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -464,6 +481,46 @@ void public_keys_cached() {
 }
 
 /**
+ Wycheproof's ed25519_test.json through the four forms of verify on the browser: each verdict, a
+ success or its error, is libsodium's.
+*/
+void wycheproof(asio::io_context& context) {
+    boost::system::error_code parse_error;
+    auto const document = json::parse(
+        webcpp::test::read_file(WEBCPP_TEST_WYCHEPROOF "/testvectors_v1/ed25519_test.json"),
+        parse_error);
+    if (!BOOST_TEST(!parse_error)) {
+        return;
+    }
+    int total = 0;
+    int accepted = 0;
+    for (auto const& group : document.at("testGroups").as_array()) {
+        auto const key_bytes = from_hex(text_of(group.at("publicKey").at("pk")));
+        auto const public_key = ed25519::public_key::from_bytes(key_bytes);
+        if (!BOOST_TEST(public_key.has_value())) {
+            continue;
+        }
+        for (auto const& tested : group.at("tests").as_array()) {
+            auto const message = from_hex(text_of(tested.at("msg")));
+            auto const signature =
+                ed25519::signature::from_bytes(from_hex(text_of(tested.at("sig"))));
+            if (!signature) {
+                continue;  // A size signature::from_bytes refuses, on every backend.
+            }
+            ++total;
+            auto const native = public_key->verify<sodium>(eddsa, canonical, *signature, message);
+            auto const expected = native ? boost::system::error_code{} : native.error();
+            accepted += native ? 1 : 0;
+            for (auto const code : verify_four(context, *public_key, *signature, message)) {
+                BOOST_TEST(code == expected);
+            }
+        }
+    }
+    BOOST_TEST_GT(total, 100);
+    BOOST_TEST_GT(accepted, 0);
+}
+
+/**
  A public key off the curve, canonical and not of small order (A = 02 00 .. 00, y = 2): every form
  of verify gives libsodium's answer, invalid_signature, whatever the runtime's importKey does with
  the point (design D8 as ruled: one program, one answer on every target).
@@ -537,6 +594,182 @@ void deferred_from_secret() {
     check_tables_empty();
 }
 
+/**
+ A key pair destroyed while its async_sign is in flight (the spec's scenario): the signature
+ completes, libsodium's, and the key is released once it settles.
+*/
+void destroyed_in_flight() {
+    asio::io_context context;
+    std::array<std::uint8_t, 32> seed{};
+    seed.fill(0x31);
+    std::array<std::uint8_t, 7> const message{'i', 'n', ' ', 'f', 'l', 'i', 'g'};
+    auto const native = sodium_keypair::from_secret(seed);
+    if (!BOOST_TEST(native.has_value())) {
+        return;
+    }
+    auto const expected = native->sign(eddsa, message);
+    std::optional<browser_keypair> made;
+    {
+        auto imported = browser_keypair::from_secret(seed);
+        if (!BOOST_TEST(imported.has_value() && expected.has_value())) {
+            return;
+        }
+        made.emplace(std::move(*imported));
+    }
+    browser::completion<ed25519::signature> signed_once;
+    made->async_sign(context.get_executor(), eddsa, message,
+                     [&signed_once](boost::system::error_code code, ed25519::signature value) {
+                         ++signed_once.calls;
+                         signed_once.code = code;
+                         signed_once.value = value;
+                     });
+    made.reset();
+    context.run();  // lint-run: the test's event loop
+    BOOST_TEST_EQ(signed_once.calls, 1);
+    BOOST_TEST(!signed_once.code);
+    BOOST_TEST(signed_once.value.has_value() &&
+               same_bytes(signed_once.value->bytes(), expected->bytes()));
+    check_tables_empty();
+}
+
+/**
+ A cancelled async_sign, for every cancellation type: operation_aborted once, the late settlement
+ inert, the tables empty once it has settled.
+*/
+void cancelled_sign() {
+    std::array<std::uint8_t, 32> seed{};
+    seed.fill(0x41);
+    std::array<std::uint8_t, 4> const message{4, 3, 2, 1};
+    for (auto const type : {
+             asio::cancellation_type::terminal,
+             asio::cancellation_type::partial,
+             asio::cancellation_type::total,
+         }) {
+        asio::io_context context;
+        std::optional<browser_keypair> made;
+        {
+            auto imported = browser_keypair::from_secret(seed);
+            if (!BOOST_TEST(imported.has_value())) {
+                return;
+            }
+            made.emplace(std::move(*imported));
+        }
+        asio::cancellation_signal signal;
+        browser::completion<ed25519::signature> aborted;
+        made->async_sign(
+            context.get_executor(), eddsa, message,
+            asio::bind_cancellation_slot(signal.slot(), [&aborted](boost::system::error_code code,
+                                                                   ed25519::signature value) {
+                ++aborted.calls;
+                aborted.code = code;
+                aborted.value = value;
+            }));
+        signal.emit(type);
+        // The promise settles later; a timer keeps the loop until it has, so that its abandoned
+        // envelope is dropped before the tables are read.
+        asio::steady_timer after(context, std::chrono::milliseconds(60));
+        after.async_wait([](boost::system::error_code const&) {});
+        context.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(aborted.calls, 1);
+        BOOST_TEST(aborted.code == asio::error::operation_aborted);
+        made.reset();
+        check_tables_empty();
+    }
+}
+
+/** What the plain export saw: each call's error, and webcrypto.js's count around them. */
+struct plain_export_state {
+    std::optional<browser_keypair> keyed;
+    std::optional<browser_keypair> moved_from;
+    std::optional<ed25519::public_key> public_key;
+    std::optional<ed25519::signature> not_canonical;
+    std::array<boost::system::error_code, 4> codes{};
+    int calls_before = 0;
+    int calls_after = 0;
+    int called = 0;
+};
+
+plain_export_state& plain_export() {
+    static plain_export_state state;
+    return state;
+}
+
+boost::system::error_code code_of(boost::system::result<void> const& done) {
+    return done ? boost::system::error_code{} : done.error();
+}
+
+template <class Value>
+boost::system::error_code code_of(boost::system::result<Value> const& done) {
+    return done ? boost::system::error_code{} : done.error();
+}
+
+}  // namespace
+
+extern "C" {
+/**
+ A plain export, called from a JavaScript event while main waits in run: generate, from_secret of
+ 31 bytes, sign by a moved-from key pair and verify of a non-canonical signature, each refused
+ with cannot_suspend before its own check.
+*/
+EMSCRIPTEN_KEEPALIVE void ed25519_from_event() {
+    auto& state = plain_export();
+    ++state.called;
+    state.calls_before = browser::calls();
+    std::array<std::uint8_t, 31> const short_seed{};
+    std::array<std::uint8_t, 1> const message{7};
+    state.codes[0] = code_of(browser_keypair::generate());
+    state.codes[1] = code_of(browser_keypair::from_secret(short_seed));
+    state.codes[2] = code_of(state.moved_from->sign(eddsa, message));
+    state.codes[3] = code_of(state.public_key->verify<crypto::backends::browser>(
+        eddsa, canonical, *state.not_canonical, message));
+    state.calls_after = browser::calls();
+}
+}
+
+namespace {
+
+/**
+ Each synchronous form in a plain export called from a JavaScript event: cannot_suspend, before
+ the input's own refusal (a short seed's invalid_key_size, a moved-from key pair's invalid_state,
+ a non-canonical signature's invalid_signature), and no WebCrypto call.
+*/
+void refused_in_a_plain_export() {
+    auto& state = plain_export();
+    std::array<std::uint8_t, 32> seed{};
+    seed.fill(0x51);
+    auto made = browser_keypair::from_secret(seed);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    auto const public_key = made->public_key();
+    std::array<std::uint8_t, 64> signature_bytes{};
+    signature_bytes.fill(0xff);  // S = 2^256 - 1, not below L.
+    auto const not_canonical = ed25519::signature::from_bytes(signature_bytes);
+    if (!BOOST_TEST(public_key && not_canonical)) {
+        return;
+    }
+    state.keyed.emplace(std::move(*made));
+    // NOLINTNEXTLINE(bugprone-use-after-move): a moved-from key pair, the export's to sign with
+    state.moved_from.emplace(std::move(*made));
+    state.public_key.emplace(*public_key);
+    state.not_canonical.emplace(*not_canonical);
+    asio::io_context context;
+    asio::steady_timer wait(context, std::chrono::milliseconds(60));
+    wait.async_wait([](boost::system::error_code const&) {});
+    // clang-format off
+    EM_ASM({ setTimeout(function() { Module['_ed25519_from_event'](); }, 10); });
+    // clang-format on
+    context.run();  // lint-run: main waits while the event calls the export
+    BOOST_TEST_EQ(state.called, 1);
+    for (auto const& code : state.codes) {
+        BOOST_TEST(code == crypto::error::cannot_suspend);
+    }
+    BOOST_TEST_EQ(state.calls_after, state.calls_before);
+    state.keyed.reset();
+    state.moved_from.reset();
+    check_tables_empty();
+}
+
 void errors(asio::io_context& context) {
     std::array<std::uint8_t, 32> seed{};
     seed.fill(0x66);
@@ -584,8 +817,13 @@ int main() {
     check_tables_empty();
     errors(context);
     check_tables_empty();
+    wycheproof(context);
+    check_tables_empty();
     off_curve_public_key(context);
     check_tables_empty();
     deferred_from_secret();
+    destroyed_in_flight();
+    cancelled_sign();
+    refused_in_a_plain_export();
     return webcpp::test::exit_status(boost::report_errors());
 }

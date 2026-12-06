@@ -7,7 +7,8 @@
 // The faults of the browser's error tests, on Emscripten (design D8): webcrypto.js's subtle()
 // made to give a SubtleCrypto one of whose methods fails, by a rejection or a synchronous throw,
 // with an error of a name the table maps, counting that method's calls; and webcrypto.js's cache
-// of imported public keys emptied, so that a verification's or an agreement's import runs again.
+// of imported public keys emptied, so that a verification's or an agreement's import runs again;
+// and every settlement held back by a macrotask, so that a cancellation test reads its state first.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_FAULTS_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_FAULTS_HPP
@@ -92,6 +93,36 @@ EM_JS(void, webcpp_crypto_test_fault, (int method, int name, int kind), {
         });
     };
 });
+// Has webcrypto.js's subtle() give a SubtleCrypto every method of which settles its promise
+// `milliseconds` after the runtime's own did, through a setTimeout, with the same value or reason,
+// so that a test reads a state before the settlement whatever microtasks the runtime runs in
+// between; webcpp_crypto_test_fault(-1, ...) restores the runtime's.
+EM_JS(void, webcpp_crypto_test_hold, (int milliseconds), {
+    if (globalThis.__webcppCryptoUnfaulted) {
+        webcppCrypto.subtle = globalThis.__webcppCryptoUnfaulted;
+    }
+    const subtle = webcppCrypto.subtle;
+    globalThis.__webcppCryptoUnfaulted = subtle;
+    const later = (settle) => new Promise((resolve, reject) => {
+        setTimeout(() => settle(resolve, reject), milliseconds);
+    });
+    webcppCrypto.subtle = function() {
+        const real = subtle();
+        return new Proxy(real, {
+            get(target, property) {
+                const original = target[property];
+                if (typeof original !== "function") {
+                    return original;
+                }
+                return function(...parameters) {
+                    return original.apply(target, parameters).then(
+                        value => later(resolve => resolve(value)),
+                        reason => later((resolve, reject) => reject(reason)));
+                };
+            },
+        });
+    };
+});
 // How many calls the failing method of webcpp_crypto_test_fault took since it was set.
 EM_JS(int, webcpp_crypto_test_faulted, (), { return globalThis.__webcppCryptoFaulted | 0; });
 // Empties webcrypto.js's cache of the public keys verification and agreement imported.
@@ -114,6 +145,11 @@ inline void clear_fault() {
 /** The failing method's calls since the fault was set. */
 inline int faulted() {
     return webcpp_crypto_test_faulted();
+}
+
+/** Each promise of the runtime's SubtleCrypto settled `milliseconds` late, until `clear_fault`. */
+inline void hold_settlements(int milliseconds) {
+    webcpp_crypto_test_hold(milliseconds);
 }
 
 /** The cache of imported public keys emptied. */

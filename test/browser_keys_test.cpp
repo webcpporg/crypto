@@ -47,6 +47,7 @@
 
 #include "support/browser.hpp"
 #include "support/browser_completion.hpp"
+#include "support/browser_faults.hpp"
 
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
 #include <atomic>
@@ -151,13 +152,16 @@ struct aborted_completion {
 /**
  `start(executor, handler)`, its handler bound to a cancellation slot, cancelled at once by
  `type`; `after_cancel` runs right after the emit (a key's object destroyed). Runs the loop until
- nothing is in flight.
+ nothing is in flight. WebCrypto's promises settle 20 ms late meanwhile, so that whether the
+ completion came before the settlement does not hang on how many microtasks the runtime runs
+ when the loop's first wait suspends.
 */
 template <class Value, class Start, class AfterCancel>
 aborted_completion cancel_one(asio::cancellation_type type, Start start, AfterCancel after_cancel) {
     asio::io_context context;
     asio::cancellation_signal signal;
     aborted_completion seen;
+    browser::hold_settlements(20);
     if constexpr (std::is_void_v<Value>) {
         start(context.get_executor(),
               asio::bind_cancellation_slot(signal.slot(), [&seen](boost::system::error_code code) {
@@ -180,6 +184,7 @@ aborted_completion cancel_one(asio::cancellation_type type, Start start, AfterCa
     // The promise settles later: the loop runs until it has, so that its abandoned envelope is
     // dropped before the tables are read.
     browser::run_until(context, [] { return browser::nothing_in_flight(); });
+    browser::clear_fault();
     return seen;
 }
 

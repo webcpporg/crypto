@@ -18,7 +18,7 @@
 //   completes with operation_aborted (checked where the build has exceptions, the sign in a
 //   promise); and in every build a sign whose handler's slot is emitted, the settlement held back,
 //   completes once with operation_aborted. Nothing is left in flight once the settlements go
-//   through.
+//   through, and no key or envelope once the key is gone.
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
@@ -164,42 +164,47 @@ cobalt::promise<void> settled(cobalt::executor executor, Done done) {
  timer of no duration. With exceptions the racing sign runs in a promise that records its
  error; without them the race takes the sign's operation itself, since Cobalt's pinned race makes an
  exception_ptr of an interrupted promise even then (see Cobalt's core_contracts test), and the
- slotted sign alone shows its operation_aborted.
+ slotted sign alone shows its operation_aborted. Every key and envelope is dropped at the end.
 */
 cobalt::promise<void> cancelled(cobalt::executor executor) {
     namespace browser = webcpp::test::crypto_browser;
-    auto key =
-        co_await cobalt::as_result(crypto::async_generate<keypair>(executor, cobalt::use_op));
-    if (!BOOST_TEST(key.has_value())) {
-        co_return;
-    }
-    std::size_t calls = 0;
-    boost::system::error_code slotted = crypto::error::invalid_state;
-    slotted_sign(executor, *key, calls, slotted);
-    co_await settled(executor, [&calls] { return calls != 0; });
-    BOOST_TEST_EQ(calls, 1U);
-    BOOST_TEST(slotted == asio::error::operation_aborted);
-    BOOST_TEST(browser::nothing_in_flight());
-    browser::hold_settlements();
-    asio::steady_timer timer(executor, std::chrono::milliseconds(0));
+    {
+        auto key =
+            co_await cobalt::as_result(crypto::async_generate<keypair>(executor, cobalt::use_op));
+        if (!BOOST_TEST(key.has_value())) {
+            co_return;
+        }
+        std::size_t calls = 0;
+        boost::system::error_code slotted = crypto::error::invalid_state;
+        slotted_sign(executor, *key, calls, slotted);
+        co_await settled(executor, [&calls] { return calls != 0; });
+        BOOST_TEST_EQ(calls, 1U);
+        BOOST_TEST(slotted == asio::error::operation_aborted);
+        BOOST_TEST(browser::nothing_in_flight());
+        browser::hold_settlements();
+        asio::steady_timer timer(executor, std::chrono::milliseconds(0));
 #ifdef __cpp_exceptions
-    boost::system::error_code seen = crypto::error::invalid_state;
-    auto const winner = co_await cobalt::race(recorded_sign(executor, *key, seen),
-                                              timer.async_wait(cobalt::use_op));
-    BOOST_TEST_EQ(winner, 1U);
+        boost::system::error_code seen = crypto::error::invalid_state;
+        auto const winner = co_await cobalt::race(recorded_sign(executor, *key, seen),
+                                                  timer.async_wait(cobalt::use_op));
+        BOOST_TEST_EQ(winner, 1U);
 #else
-    auto const winner = co_await cobalt::race(
-        key->async_sign(executor, crypto::signing_schemes::ecdsa_sha256, message, cobalt::use_op),
-        timer.async_wait(cobalt::use_op));
-    BOOST_TEST_EQ(winner.index(), 1U);
+        auto const winner =
+            co_await cobalt::race(key->async_sign(executor, crypto::signing_schemes::ecdsa_sha256,
+                                                  message, cobalt::use_op),
+                                  timer.async_wait(cobalt::use_op));
+        BOOST_TEST_EQ(winner.index(), 1U);
 #endif
-    browser::release_settlements();
-    // The abandoned promise settles and is dropped; the loop turns until it has.
-    co_await settled(executor, [] { return true; });
-    BOOST_TEST(browser::nothing_in_flight());
+        browser::release_settlements();
+        // The abandoned promise settles and is dropped; the loop turns until it has.
+        co_await settled(executor, [] { return true; });
+        BOOST_TEST(browser::nothing_in_flight());
 #ifdef __cpp_exceptions
-    BOOST_TEST(seen == asio::error::operation_aborted);
+        BOOST_TEST(seen == asio::error::operation_aborted);
 #endif
+    }
+
+    browser::check_tables_empty();
     browser::clear_fault();
 }
 #endif

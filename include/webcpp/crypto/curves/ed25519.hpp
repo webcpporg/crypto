@@ -840,34 +840,41 @@ public:
         secure::timing_guard const timing_scope;
         if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t> &&
                       detail::asynchronous_backend_v<Backend>) {
+            // The build's one error: nothing after it is compiled, so neither the input's check,
+            // which refuses a digest on such a backend, nor the engine speaks beside it.
             detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
-        }
-        constexpr bool known_scheme = std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
-                                      std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>;
-        static_assert(known_scheme,
-                      "webcpp::crypto: an Ed25519 key signs with crypto::signing_schemes::eddsa or "
-                      "crypto::signing_schemes::eddsa_prehashed.");
-        static_assert(detail::waits_synchronously_v<Backend> ||
-                          std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>,
-                      "webcpp::crypto: sign on this backend completes asynchronously: call "
-                      "async_sign.");
-        if constexpr (known_scheme && detail::waits_synchronously_v<Backend>) {
-            detail::check_input<Scheme, Input, Backend>();
-            auto const wait_result = detail::synchronous_wait<Backend>::allowed();
-            if (!wait_result) {
-                return wait_result.error();
-            }
-            if constexpr (!detail::input_valid_v<Scheme, Input, Backend>) {
-                // Never compiled into a program: check_input stopped the build.
-                return error::backend_failure;
-            } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
-                return signed_digest(signing_input.digest);
-            } else {
-                return signed_message(detail::message_bytes(signing_input));
-            }
-        } else {
-            // Never compiled into a program: an assertion above stopped the build.
+            // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
+        } else {
+            constexpr bool known_scheme =
+                std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
+                std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>;
+            static_assert(
+                known_scheme,
+                "webcpp::crypto: an Ed25519 key signs with crypto::signing_schemes::eddsa or "
+                "crypto::signing_schemes::eddsa_prehashed.");
+            static_assert(detail::waits_synchronously_v<Backend> ||
+                              std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>,
+                          "webcpp::crypto: sign on this backend completes asynchronously: call "
+                          "async_sign.");
+            if constexpr (known_scheme && detail::waits_synchronously_v<Backend>) {
+                detail::check_input<Scheme, Input, Backend>();
+                auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+                if (!wait_result) {
+                    return wait_result.error();
+                }
+                if constexpr (!detail::input_valid_v<Scheme, Input, Backend>) {
+                    // Never compiled into a program: check_input stopped the build.
+                    return error::backend_failure;
+                } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
+                    return signed_digest(signing_input.digest);
+                } else {
+                    return signed_message(detail::message_bytes(signing_input));
+                }
+            } else {
+                // Never compiled into a program: an assertion above stopped the build.
+                return error::backend_failure;
+            }
         }
     }
 

@@ -367,6 +367,12 @@ The fix: Encode the public key instead, or keep the key pair itself: a browser k
 
 The fix: Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the seed, draw it, keep it, and import it with `+from_secret+`.
 
+|`+browser_sign_ed25519_prehashed+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+
+The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`, on the browser's backend itself: sign the message with `+crypto::signing_schemes::eddsa+`, or the digest with a key pair of a native backend.
+
 |`+chacha20_capability_missing+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: this backend has ChaCha20 but not crypto::capabilities::chacha20: the stream cipher is not available on it.+`

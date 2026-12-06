@@ -22,6 +22,8 @@
 //   tables holding only the object's key.
 // - inputs_zeroed: WebCrypto's copies of the raw key and of the plaintext are zeroed once their
 //   operation settles, in both waits, and whole while the asynchronous one is in flight.
+// - too_long_for_int: a message whose size with the tag passes INT_MAX is message_too_long
+//   before WebCrypto, where the sum wraps a 32-bit size_t too.
 // - destroyed_in_flight: an object destroyed after async_seal and async_open were initiated,
 //   which complete with the right answer: the key lives in the operation.
 // - cancelled_seal: async_seal cancelled through its handler's slot completes at once with
@@ -63,6 +65,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -599,6 +602,33 @@ void inputs_zeroed() {
     browser::remember_inputs(false);
 }
 
+/**
+ A message whose size with the tag passes the int webcrypto.js's functions take is
+ message_too_long before WebCrypto, also where the sum would wrap a 32-bit size_t: the engine is
+ asked directly, the bytes behind the span never read.
+*/
+void too_long_for_int() {
+    using engine = crypto::detail::browser_gcm_engine<32>;
+    engine::state keyed{};
+    if (!BOOST_TEST(engine::init(keyed, counting(32, 9)).has_value())) {
+        return;
+    }
+    std::array<std::uint8_t, engine::tag_size> const bytes{};
+    auto const nonce = counting(12, 1);
+    int const calls_before = browser::calls();
+    for (std::size_t const size : {static_cast<std::size_t>(INT_MAX) - engine::tag_size + 1,
+                                   SIZE_MAX - engine::tag_size + 1}) {
+        // NOLINTNEXTLINE(bugprone-dangling-handle): never read, the check comes first
+        std::span<std::uint8_t const> const data(bytes.data(), size);
+        BOOST_TEST(engine::start_seal(keyed, nonce, {}, data).error() ==
+                   crypto::error::message_too_long);
+        BOOST_TEST(engine::start_open(keyed, nonce, {}, data, bytes).error() ==
+                   crypto::error::message_too_long);
+    }
+    BOOST_TEST_EQ(browser::calls(), calls_before);
+    engine::reset(keyed);
+}
+
 /** An object destroyed once its asynchronous seal and open were initiated. */
 void destroyed_in_flight() {
     asio::io_context context;
@@ -764,6 +794,7 @@ int main() {
     errors();
     throwing_copy();
     inputs_zeroed();
+    too_long_for_int();
     destroyed_in_flight();
     cancelled_seal();
     refused_in_a_plain_export();

@@ -202,6 +202,16 @@ struct gcm_engine<backends::browser, KeySize> {
     static constexpr std::size_t tag_size = 16;
 
     /**
+     Whether a message of `size` bytes and its tag fit the `int` WebCrypto's input is measured in,
+     without the sum, which wraps a 32-bit `size_t`.
+
+     @param size The message's size. @return Whether it is at most `INT_MAX - tag_size`.
+    */
+    [[nodiscard]] static constexpr bool fits_int_with_tag(std::size_t size) noexcept {
+        return size <= static_cast<std::size_t>(INT_MAX) - tag_size;
+    }
+
+    /**
      Starts the import of a raw key.
 
      @param key_bytes `KeySize` bytes. @return The promise's handle; `invalid_key_size`.
@@ -270,8 +280,8 @@ struct gcm_engine<backends::browser, KeySize> {
         if (!usable) {
             return usable.error();
         }
-        if (!browser::fits_int(nonce_bytes.size(), associated_data_bytes.size(),
-                               data_bytes.size() + tag_size)) {
+        if (!browser::fits_int(nonce_bytes.size(), associated_data_bytes.size()) ||
+            !fits_int_with_tag(data_bytes.size())) {
             return error::message_too_long;
         }
         return static_cast<std::uint32_t>(webcpp_crypto_gcm_seal(
@@ -344,8 +354,8 @@ struct gcm_engine<backends::browser, KeySize> {
         if (!usable) {
             return usable.error();
         }
-        if (!browser::fits_int(nonce_bytes.size(), associated_data_bytes.size(),
-                               data_bytes.size() + tag_size)) {
+        if (!browser::fits_int(nonce_bytes.size(), associated_data_bytes.size()) ||
+            !fits_int_with_tag(data_bytes.size())) {
             return error::message_too_long;
         }
         return static_cast<std::uint32_t>(webcpp_crypto_gcm_open(

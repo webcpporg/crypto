@@ -1147,13 +1147,14 @@ struct p_curve_state<families::p256, backends::browser> {
  P-256 on WebCrypto (design D2, D6, D7, D8, D10, R8, R9, owner decision 10): `from_secret`
  imports the scalar's PKCS#8, written into secure memory with the public point BearSSL computed
  (owner decision 8), twice, as `ECDSA` and as `ECDH`; no generation of its own, so that
- `generate()` draws the scalar with `random_device` and imports it (backend-concepts' path); the
- message forms of ECDSA with SHA-256, as WebCrypto hashes inside (`sign_message`,
- `verify_message`), the signature made low S by the key pair; `verify_message` on a public point
- imported at its first use and cached by its bytes (R8); ECDH's x by `deriveBits` of 256 bits. A
- public point is checked and decompressed by BearSSL, on public data. Each operation is `start_*`
- and `finish_*`, as the other engines'; the synchronous functions wait by suspension,
- `async_engine<backends::browser>` through `async_settle`.
+ `generate()` draws the scalar as the key pair does on every backend (its `drawn_scalar`) and
+ imports it (backend-concepts' path); the message forms of ECDSA with SHA-256, as WebCrypto
+ hashes inside (`sign_message`, `verify_message`), the signature made low S by the key pair;
+ `verify_message` on a public point imported at its first use and cached by its bytes (R8);
+ ECDH's x by `deriveBits` of 256 bits. A public point is checked and decompressed by BearSSL,
+ on public data. Each operation is `start_*` and `finish_*`, as the other engines'; the
+ synchronous functions wait by suspension, `async_engine<backends::browser>` through
+ `async_settle`.
 */
 template <>
 struct p_curve_engine<families::p256, backends::browser> {
@@ -1803,9 +1804,9 @@ struct async_engine<backends::browser> {
     }
 
     /**
-     P-256's key pair of a fresh scalar (owner decision 10): at the call, the scalar drawn with
-     `random_device` as the synchronous `generate` draws it, then imported as `from_secret`
-     imports it; the scalar's copy is wiped once its PKCS#8 is written.
+     P-256's key pair of a fresh scalar (owner decision 10): at the call, the scalar drawn by the
+     key pair's own draw (`drawn_scalar`), as the synchronous `generate` draws it, then imported
+     as `from_secret` imports it; the scalar's copy is wiped once its PKCS#8 is written.
 
      @tparam Keypair `curves::p256::basic_keypair<backends::browser>`.
      @param completion_executor An io_context's executor. @param completion_token The completion

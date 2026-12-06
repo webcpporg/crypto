@@ -171,6 +171,47 @@ def test_a_backend_says_why_it_is_missing_elsewhere(_: Path) -> None:
                                                                                    'openssl')
 
 
+def test_a_backend_s_refused_parts_and_needs_are_written_on_its_row(_: Path) -> None:
+    # A backend that runs an operation but refuses some of its parts at compile time (the
+    # browser's secret(), its digest input), or needs another library linked beside it (the
+    # browser's P-256 needs p256-default), says so on the row the pages, the matrix and llms.txt
+    # show (review 7 I3); each part names the message test that refuses it.
+    data = {'targets': ['native', 'emscripten'], 'elsewhere': {'refused': 'refused'},
+            'operations': [{'id': 'keys', 'backends': {'browser': {
+                'tests': ['k'], 'needs': {'alias': 'p256-default'},
+                'refuses': [{'what': '`secret()`', 'test': 'secret_refused'},
+                            {'what': 'the private encodes', 'test': 'encode_refused'}]}}}]}
+    refusals = {'secret_refused': (['no'], ['emscripten']),
+                'encode_refused': (['no'], ['emscripten'])}
+    matrix = generate.Matrix(data, {'k': ['emscripten']}, refusals)
+    words = ('; refused at compile time: `+secret()+` (`+secret_refused+`), the private encodes '
+             '(`+encode_refused+`); needs `+/webcpp/crypto//p256-default+` linked')
+    assert matrix.note('keys', 'browser') == words, matrix.note('keys', 'browser')
+    assert matrix.targets('keys', 'browser') == 'emscripten' + words, matrix.targets('keys',
+                                                                                     'browser')
+    assert matrix.describe('keys', 'browser') == (
+        'emscripten (tested by `+k+`)' + words), matrix.describe('keys', 'browser')
+    # llms.txt says it with the names between backticks.
+    assert matrix.plain_note('keys', 'browser') == (
+        '; refused at compile time: `secret()` (`secret_refused`), the private encodes '
+        '(`encode_refused`); needs `/webcpp/crypto//p256-default` linked'), matrix.plain_note(
+            'keys', 'browser')
+    assert matrix.note('keys', 'native') == ''
+    # A library that some functions alone need names them.
+    data['operations'][0]['backends']['browser']['needs']['for'] = '`from_secret`'
+    matrix = generate.Matrix(data, {'k': ['emscripten']}, refusals)
+    assert matrix.plain_note('keys', 'browser').endswith(
+        '; `from_secret` needs `/webcpp/crypto//p256-default` linked'), matrix.plain_note(
+            'keys', 'browser')
+    data['operations'][0]['backends']['browser']['refuses'][1]['test'] = 'unknown'
+    try:
+        generate.Matrix(data, {'k': ['emscripten']}, refusals)
+    except generate.Fault as fault:
+        assert 'keys on browser refuses the private encodes by unknown' in str(fault), fault
+    else:
+        raise AssertionError('a refused part whose test no message test declares was read')
+
+
 def test_a_reason_elsewhere_is_openssl_s_alone(_: Path) -> None:
     # Only OpenSSL's cells say why an operation is missing on a target; a reason on another
     # backend's entry would be read and never shown, so it is a fault.
@@ -2347,6 +2388,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_test_of_several_removed_names_lists_each,
     test_a_function_is_read_in_the_header_the_operation_maps_it_to,
     test_a_backend_says_why_it_is_missing_elsewhere,
+    test_a_backend_s_refused_parts_and_needs_are_written_on_its_row,
     test_a_reason_elsewhere_is_openssl_s_alone,
     test_an_outcome_reads_each_directive,
     test_a_brief_leaves_out_a_line_reference,

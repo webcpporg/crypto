@@ -21,7 +21,7 @@ The backends of `+curves::x25519::keypair+`, from the test programs that run it:
 |the browser's WebCrypto
 |`+/webcpp/crypto//browser+`
 |`+<webcpp/crypto/backends/browser.hpp>+`
-|emscripten (tested by `+browser_x25519+`, `+browser_capabilities+`)
+|emscripten (tested by `+browser_x25519+`, `+browser_capabilities+`); refused at compile time: `+secret()+` (`+browser_secret_x25519+`); `+from_secret+` needs `+/webcpp/crypto//x25519-default+` linked
 |===
 
 A call that names no backend takes the family's default on each target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

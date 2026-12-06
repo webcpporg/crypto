@@ -21,5 +21,5 @@ The backends of `+async_from_secret+`, `+async_generate+`, `+async_agree+`, from
 |the browser's WebCrypto
 |`+/webcpp/crypto//browser+`
 |`+<webcpp/crypto/backends/browser.hpp>+`
-|emscripten (tested by `+browser_x25519+`)
+|emscripten (tested by `+browser_x25519+`); `+async_from_secret+` needs `+/webcpp/crypto//x25519-default+` linked
 |===

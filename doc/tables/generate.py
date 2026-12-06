@@ -423,6 +423,10 @@ class Matrix:
         # Why an operation is missing on the targets its tests leave out, when it is not the
         # backend's own reason: a key of crypto.json's elsewhere.
         self.elsewhere: Dict[Tuple[str, str], str] = {}
+        # What a backend that runs an operation refuses of it at compile time, each part with the
+        # message test that refuses it, and the library it needs linked beside it (the browser's
+        # secret(), its digest input, its P-256's p256-default): written on its row (note()).
+        self.notes: Dict[Tuple[str, str], str] = {}
         for operation in data['operations']:
             for backend, entry in operation['backends'].items():
                 key = (operation['id'], backend)
@@ -436,6 +440,7 @@ class Matrix:
                     self.supported[key] = [target for target in data['targets']
                                            if target in targets]
                     self.proofs[key] = list(entry['tests'])
+                    self.notes[key] = self.read_note(operation['id'], backend, entry, refusals)
                     if 'elsewhere' in entry:
                         # Only OpenSSL's cells name what stops an operation elsewhere
                         # (targets()); another backend's reason would never be shown.
@@ -453,6 +458,35 @@ class Matrix:
                         raise Fault(f'crypto.json: {operation["id"]} on {backend} is refused by '
                                     f'{entry["refused"]}, which no message test declares')
                     self.refused[key] = entry['refused']
+
+    @staticmethod
+    def read_note(operation: str, backend: str, entry: Data,
+                  refusals: Dict[str, Tuple[List[str], List[str]]]) -> str:
+        """The words a row adds for an entry's `refuses` (the parts refused at compile time, each
+        a `what` and the message `test` that refuses it) and `needs` (a crypto library `alias`
+        linked beside the backend, `for` the functions that need it when not all do), in
+        crypto.json's own form, names between backticks."""
+        parts: List[str] = []
+        for part in entry.get('refuses', []):
+            if part['test'] not in refusals:
+                raise Fault(f'crypto.json: {operation} on {backend} refuses {part["what"]} by '
+                            f'{part["test"]}, which no message test declares')
+            parts.append(f'{part["what"]} (`{part["test"]}`)')
+        words = f'; refused at compile time: {", ".join(parts)}' if parts else ''
+        if 'needs' in entry:
+            needs = entry['needs']
+            which = f'{needs["for"]} ' if 'for' in needs else ''
+            words += f'; {which}needs `/webcpp/crypto//{needs["alias"]}` linked'
+        return words
+
+    def note(self, operation: str, backend: str) -> str:
+        """What a backend refuses of an operation it runs, and what it needs linked, as a page's
+        row says it after its targets; empty for most."""
+        return marked(self.notes.get((operation, backend), ''))
+
+    def plain_note(self, operation: str, backend: str) -> str:
+        """note() as llms.txt says it, names between backticks."""
+        return self.notes.get((operation, backend), '')
 
     def backends_of(self, operation: str) -> List[str]:
         """The backends that implement or refuse an operation, in the page's order."""
@@ -476,7 +510,7 @@ class Matrix:
         if missing and backend == 'openssl':
             reason = self.elsewhere.get(key, 'openssl')
             text += f'; not on {", ".join(missing)}: {marked(self.data["elsewhere"][reason])}'
-        return text
+        return text + self.note(operation, backend)
 
     def tests(self, operation: str, backend: str) -> str:
         """A cell: the tests that run an operation on a backend, or the message test that
@@ -2715,6 +2749,7 @@ def llms(data: Data, matrix: Matrix, library: Path) -> str:
             backends = '; '.join(
                 f'{data["backends"][backend]["title"]} ({data["backends"][backend]["jamfile"]}) '
                 f'on {", ".join(matrix.supported[(operation["id"], backend)])}'
+                f'{matrix.plain_note(operation["id"], backend)}'
                 for backend in matrix.backends_of(operation['id'])
                 if (operation['id'], backend) in matrix.supported)
             out.append(f'- [{operation["api"]}]({page}#{operation["section"]}): '

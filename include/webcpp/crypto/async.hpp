@@ -3070,7 +3070,7 @@ private:
             !std::is_lvalue_reference_v<Value> && !std::is_const_v<std::remove_reference_t<Value>>,
             "a composed step's value is consumed as an rvalue, so that its source is "
             "wiped by the move");
-        return std::move(value);
+        return std::forward<Value>(value);
     }
 
     /** After an agreement: the second of an auth mode, or the key schedule. */

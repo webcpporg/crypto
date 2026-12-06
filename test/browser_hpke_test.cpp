@@ -640,6 +640,11 @@ struct turn_completion {
     bool encapsulated_key_matches = false;
 };
 
+/** A handler bound to the scanning allocator. */
+inline constexpr auto allocated_by_scanner = [](auto handler) {
+    return asio::bind_allocator(scanning_allocator<void>{}, std::move(handler));
+};
+
 /**
  * Starts the seam's composed setup on `chacha_suite` for `entry` toward `peer`, its handler
  * `bind(handler)`, recording into `seen`; the freed-state scan set to the entry's secrets and its
@@ -675,6 +680,79 @@ void start_seam(asio::io_context& context, boost::json::object const& entry,
         }));
 }
 
+/** The turns of the event loop of an uncancelled seam setup; its handler's checks. */
+std::size_t uncancelled_turns(boost::json::object const& entry,
+                              chacha_suite::public_key_type const& recipient_public_key,
+                              std::vector<std::vector<std::uint8_t>> const& on_stack_secrets) {
+    std::size_t turns = 0;
+    asio::io_context context;
+    turn_completion seen;
+    start_seam(context, entry, recipient_public_key, allocated_by_scanner, seen, on_stack_secrets);
+    context.restart();
+    while (seen.calls == 0 && turns < 100000) {
+        if (context.run_one() == 0) {  // lint-run: one turn of the setup at a time, counted
+            break;
+        }
+        ++turns;
+    }
+    BOOST_TEST_EQ(seen.calls, 1);
+    BOOST_TEST(!seen.code);
+    BOOST_TEST(seen.encapsulated_key_matches);
+    BOOST_TEST_GE(turns, 2U);
+    return turns;
+}
+
+/** A seam setup cancelled after `after` of its `turns` turns: aborted, nothing left behind. */
+void cancelled_after(boost::json::object const& entry,
+                     chacha_suite::public_key_type const& recipient_public_key,
+                     std::vector<std::vector<std::uint8_t>> const& on_stack_secrets,
+                     std::size_t after, std::size_t turns) {
+    asio::io_context context;
+    asio::cancellation_signal signal;
+    turn_completion seen;
+    start_seam(
+        context, entry, recipient_public_key,
+        [&signal](auto handler) {
+            return asio::bind_cancellation_slot(signal.slot(),
+                                                allocated_by_scanner(std::move(handler)));
+        },
+        seen, on_stack_secrets);
+    context.restart();
+    for (std::size_t turn = 0; turn < after && seen.calls == 0; ++turn) {
+        context.run_one();  // lint-run: one turn of the setup
+    }
+    signal.emit(asio::cancellation_type::terminal);
+    browser::run_until(context,
+                       [&seen] { return seen.calls == 1 && browser::nothing_in_flight(); });
+    BOOST_TEST_EQ(seen.calls, 1);
+    bool const right = seen.code == asio::error::operation_aborted && seen.stack_clean;
+    if (!BOOST_TEST(right)) {
+        BOOST_LIGHTWEIGHT_TEST_OSTREAM << "  cancelled after " << after << " of " << turns
+                                       << " turns: " << seen.code.message() << ", stack clean "
+                                       << seen.stack_clean << "\n";
+    }
+    BOOST_TEST_EQ(seen.live, 0U);
+    BOOST_TEST_EQ(scan_counts().found, 0U);
+}
+
+/** A seam setup on a peer of low order, which the agreement refuses: nothing left behind. */
+void failed_on_low_order(boost::json::object const& entry,
+                         std::vector<std::vector<std::uint8_t>> const& on_stack_secrets) {
+    auto const low_order =
+        chacha_suite::public_key_type::from_bytes(std::array<std::uint8_t, 32>{});
+    if (!BOOST_TEST(low_order.has_value())) {
+        return;
+    }
+    asio::io_context context;
+    turn_completion seen;
+    start_seam(context, entry, *low_order, allocated_by_scanner, seen, on_stack_secrets);
+    browser::run_until(context, [&seen] { return seen.calls == 1; });
+    BOOST_TEST(seen.code);
+    BOOST_TEST(seen.stack_clean);
+    BOOST_TEST_EQ(seen.live, 0U);
+    BOOST_TEST_EQ(scan_counts().found, 0U);
+}
+
 /**
  * The seam's composed setup on the ChaCha20-Poly1305 suite of the file's base-mode entry,
  * cancelled after each of its turns of the event loop (libsodium's `async_from_key` ignores the
@@ -702,66 +780,11 @@ void cancelled_at_each_turn() {
         vectors::field(entry, "key"),
         diffie_hellman<chacha_suite>(vectors::field(entry, "skEm"), vectors::field(entry, "pkRm")),
     };
-    auto const allocated = [](auto handler) {
-        return asio::bind_allocator(scanning_allocator<void>{}, std::move(handler));
-    };
-    // The turns of an uncancelled setup.
-    std::size_t turns = 0;
-    {
-        asio::io_context context;
-        turn_completion seen;
-        start_seam(context, entry, *recipient_public_key, allocated, seen, on_stack_secrets);
-        context.restart();
-        while (seen.calls == 0 && turns < 100000) {
-            if (context.run_one() == 0) {  // lint-run: one turn of the setup at a time, counted
-                break;
-            }
-            ++turns;
-        }
-        BOOST_TEST_EQ(seen.calls, 1);
-        BOOST_TEST(!seen.code);
-        BOOST_TEST(seen.encapsulated_key_matches);
-        BOOST_TEST_GE(turns, 2U);
-    }
+    std::size_t const turns = uncancelled_turns(entry, *recipient_public_key, on_stack_secrets);
     for (std::size_t after = 0; after < turns; ++after) {
-        asio::io_context context;
-        asio::cancellation_signal signal;
-        turn_completion seen;
-        start_seam(
-            context, entry, *recipient_public_key,
-            [&signal, &allocated](auto handler) {
-                return asio::bind_cancellation_slot(signal.slot(), allocated(std::move(handler)));
-            },
-            seen, on_stack_secrets);
-        context.restart();
-        for (std::size_t turn = 0; turn < after && seen.calls == 0; ++turn) {
-            context.run_one();  // lint-run: one turn of the setup
-        }
-        signal.emit(asio::cancellation_type::terminal);
-        browser::run_until(context,
-                           [&seen] { return seen.calls == 1 && browser::nothing_in_flight(); });
-        BOOST_TEST_EQ(seen.calls, 1);
-        if (!BOOST_TEST(seen.code == asio::error::operation_aborted) ||
-            !BOOST_TEST(seen.stack_clean)) {
-            BOOST_LIGHTWEIGHT_TEST_OSTREAM << "  cancelled after " << after << " of " << turns
-                                           << " turns: " << seen.code.message() << "\n";
-        }
-        BOOST_TEST_EQ(seen.live, 0U);
-        BOOST_TEST_EQ(scan_counts().found, 0U);
+        cancelled_after(entry, *recipient_public_key, on_stack_secrets, after, turns);
     }
-    // A failure: a peer of low order, which the agreement refuses.
-    auto const low_order =
-        chacha_suite::public_key_type::from_bytes(std::array<std::uint8_t, 32>{});
-    if (BOOST_TEST(low_order.has_value())) {
-        asio::io_context context;
-        turn_completion seen;
-        start_seam(context, entry, *low_order, allocated, seen, on_stack_secrets);
-        browser::run_until(context, [&seen] { return seen.calls == 1; });
-        BOOST_TEST(seen.code);
-        BOOST_TEST(seen.stack_clean);
-        BOOST_TEST_EQ(seen.live, 0U);
-        BOOST_TEST_EQ(scan_counts().found, 0U);
-    }
+    failed_on_low_order(entry, on_stack_secrets);
 }
 
 /** What the static initializer's seal gave: its error, and whether its ciphertext was untouched. */

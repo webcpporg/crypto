@@ -16,7 +16,9 @@
 // - cancellation (the browser): cobalt::race of an async_sign against a timer of no duration,
 //   WebCrypto's settlements held back until the race ended: the timer wins and the sign, cancelled,
 //   completes with operation_aborted (checked where the build has exceptions, the sign in a
-//   promise); nothing is left in flight once the settlements go through.
+//   promise); and in every build a sign whose handler's slot is emitted, the settlement held back,
+//   completes once with operation_aborted. Nothing is left in flight once the settlements go
+//   through.
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
@@ -31,6 +33,9 @@
 #include "support/browser_faults.hpp"
 #endif
 
+#include <webcpp/asio/bind_cancellation_slot.hpp>
+#include <webcpp/asio/cancellation_signal.hpp>
+#include <webcpp/asio/cancellation_type.hpp>
 #include <webcpp/asio/error.hpp>
 #include <webcpp/asio/steady_timer.hpp>
 #include <webcpp/cobalt/main.hpp>
@@ -127,11 +132,39 @@ cobalt::promise<void> recorded_sign(cobalt::executor executor, keypair const& ke
 }
 #endif
 
+/** A sign whose handler's slot is emitted while WebCrypto's settlement is held back. */
+void slotted_sign(cobalt::executor const& executor, keypair const& key, std::size_t& calls,
+                  boost::system::error_code& seen) {
+    namespace browser = webcpp::test::crypto_browser;
+    asio::cancellation_signal signal;
+    browser::hold_settlements();
+    key.async_sign(
+        executor, crypto::signing_schemes::ecdsa_sha256, message,
+        asio::bind_cancellation_slot(signal.slot(), [&calls, &seen](boost::system::error_code code,
+                                                                    auto const& /*signature*/) {
+            ++calls;
+            seen = code;
+        }));
+    signal.emit(asio::cancellation_type::terminal);
+    browser::release_settlements();
+}
+
+/** Turns the loop until nothing is in flight and `done` holds. */
+template <class Done>
+cobalt::promise<void> settled(cobalt::executor executor, Done done) {
+    namespace browser = webcpp::test::crypto_browser;
+    for (int turn = 0; turn < 10000 && !(done() && browser::nothing_in_flight()); ++turn) {
+        asio::steady_timer tick(executor, std::chrono::milliseconds(1));
+        co_await tick.async_wait(cobalt::use_op);
+    }
+}
+
 /**
- The cancellation: a sign that loses a race to a timer of no duration. With exceptions the sign
- runs in a promise that records its error; without them the race takes the sign's operation itself,
- since Cobalt's pinned race makes an exception_ptr of an interrupted promise even then (see Cobalt's
- core_contracts test).
+ The cancellation: a sign cancelled through its handler's slot, and a sign that loses a race to a
+ timer of no duration. With exceptions the racing sign runs in a promise that records its
+ error; without them the race takes the sign's operation itself, since Cobalt's pinned race makes an
+ exception_ptr of an interrupted promise even then (see Cobalt's core_contracts test), and the
+ slotted sign alone shows its operation_aborted.
 */
 cobalt::promise<void> cancelled(cobalt::executor executor) {
     namespace browser = webcpp::test::crypto_browser;
@@ -140,6 +173,13 @@ cobalt::promise<void> cancelled(cobalt::executor executor) {
     if (!BOOST_TEST(key.has_value())) {
         co_return;
     }
+    std::size_t calls = 0;
+    boost::system::error_code slotted = crypto::error::invalid_state;
+    slotted_sign(executor, *key, calls, slotted);
+    co_await settled(executor, [&calls] { return calls != 0; });
+    BOOST_TEST_EQ(calls, 1U);
+    BOOST_TEST(slotted == asio::error::operation_aborted);
+    BOOST_TEST(browser::nothing_in_flight());
     browser::hold_settlements();
     asio::steady_timer timer(executor, std::chrono::milliseconds(0));
 #ifdef __cpp_exceptions
@@ -155,10 +195,7 @@ cobalt::promise<void> cancelled(cobalt::executor executor) {
 #endif
     browser::release_settlements();
     // The abandoned promise settles and is dropped; the loop turns until it has.
-    for (int turn = 0; turn < 10000 && !browser::nothing_in_flight(); ++turn) {
-        asio::steady_timer tick(executor, std::chrono::milliseconds(1));
-        co_await tick.async_wait(cobalt::use_op);
-    }
+    co_await settled(executor, [] { return true; });
     BOOST_TEST(browser::nothing_in_flight());
 #ifdef __cpp_exceptions
     BOOST_TEST(seen == asio::error::operation_aborted);

@@ -12,8 +12,9 @@
 // and the plaintext WebCrypto took, remembered to see them zeroed, Chrome's refusal of
 // 192-bit AES keys, a runtime's refusal of Ed25519 or X25519, the last key's attributes, the
 // count of the public keys verification and agreement keep imported and of the raw imports
-// webcrypto.js makes, a runtime that checks Ed25519 points at importKey, and whether the runtime
-// is node and imports 192-bit AES keys.
+// webcrypto.js makes, a runtime that checks Ed25519 points at importKey, a runtime whose
+// deriveBits gives zeros without refusing, and whether the runtime is node and imports 192-bit AES
+// keys.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -361,6 +362,35 @@ EM_JS(void, webcpp_crypto_test_reject_ed25519_points, (int rejecting), {
         webcppCrypto.subtle = globalThis.__webcppCryptoPointsAccepted;
     }
 });
+// Has webcrypto.js's subtle() give a SubtleCrypto whose deriveBits resolves to as many zero bytes
+// as it was asked for, never refusing, as a runtime that does not check an agreement's result
+// would (zeroing 1), or the runtime's again (zeroing 0).
+EM_JS(void, webcpp_crypto_test_zero_derived_bits, (int zeroing), {
+    if (zeroing) {
+        const subtle = webcppCrypto.subtle;
+        globalThis.__webcppCryptoDerivedBits = subtle;
+        webcppCrypto.subtle = function() {
+            const real = subtle();
+            return new Proxy(real, {
+                get(target, name) {
+                    const method = target[name];
+                    if (typeof method !== "function") {
+                        return method;
+                    }
+                    if (name === "deriveBits") {
+                        return function(algorithm, key, length) {
+                            return Promise.resolve(new ArrayBuffer(length / 8));
+                        };
+                    }
+                    return method.bind(target);
+                },
+            });
+        };
+    } else if (globalThis.__webcppCryptoDerivedBits) {
+        webcppCrypto.subtle = globalThis.__webcppCryptoDerivedBits;
+        delete globalThis.__webcppCryptoDerivedBits;
+    }
+});
 // Whether the program runs on node (1) rather than in a browser (0).
 EM_JS(int, webcpp_crypto_test_on_node, (), {
     return typeof process === "object" && process.versions !== undefined &&
@@ -531,6 +561,14 @@ inline int raw_imports() {
  */
 inline void reject_ed25519_points(bool rejecting) {
     webcpp_crypto_test_reject_ed25519_points(rejecting ? 1 : 0);
+}
+
+/**
+ Has WebCrypto's deriveBits resolve to zero bytes without refusing (true), as a runtime that does
+ not check an agreement's result would, or the runtime's again (false).
+*/
+inline void zero_derived_bits(bool zeroing) {
+    webcpp_crypto_test_zero_derived_bits(zeroing ? 1 : 0);
 }
 
 /** The curves `refuse_curve` and `last_curve_locked` name. */

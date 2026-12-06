@@ -24,6 +24,8 @@
 //   key's invalid_key_size.
 // - wycheproof: Wycheproof's x25519_test.json through the four forms of agree, each verdict
 //   libsodium's: a peer of low order is weak_public_key, from WebCrypto's OperationError.
+// - all_zero_result: an all-zero shared secret a runtime returns without refusing is
+//   weak_public_key in the four forms, from the library's own check.
 // - deferred_from_secret: async_from_secret with a deferred token, the secret key refilled before
 //   the launch, gives the key pair of the secret key at the call, its public and private keys
 //   alike.
@@ -435,6 +437,31 @@ void errors(asio::io_context& context) {
     }
 }
 
+/**
+ An all-zero shared secret a runtime returns without refusing (a deriveBits that does not check
+ its result): weak_public_key in the four forms, from the library's own check, as libsodium gives
+ for a peer of low order.
+*/
+void all_zero_result(asio::io_context& context) {
+    std::array<std::uint8_t, 32> secret_key{};
+    secret_key.fill(0x71);
+    auto const key_pair = browser_keypair::from_secret(secret_key);
+    secret_key.fill(0x72);
+    auto const peer_pair = sodium_keypair::from_secret(secret_key);
+    auto const peer =
+        peer_pair ? peer_pair->public_key()
+                  : boost::system::result<x25519::public_key>(crypto::error::backend_failure);
+    if (!BOOST_TEST(key_pair && peer)) {
+        return;
+    }
+    browser::zero_derived_bits(true);
+    for (auto const& shared : agree_four(context, *key_pair, *peer)) {
+        BOOST_TEST(shared.error() == crypto::error::weak_public_key);
+    }
+    browser::zero_derived_bits(false);
+    BOOST_TEST(key_pair->agree(*peer).has_value());
+}
+
 std::string text_of(json::value const& value) {
     return std::string(std::string_view(value.as_string()));
 }
@@ -728,6 +755,8 @@ int main() {
     errors(context);
     check_tables_empty();
     wycheproof(context);
+    check_tables_empty();
+    all_zero_result(context);
     check_tables_empty();
     deferred_from_secret();
     destroyed_in_flight();

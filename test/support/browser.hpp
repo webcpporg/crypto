@@ -19,6 +19,8 @@
 #error "support/browser.hpp is for the browser tests, on Emscripten only"
 #endif
 
+#include <webcpp/crypto/detail/browser/suspension.hpp>
+
 #include <emscripten/em_js.h>
 
 #include <cstdint>
@@ -37,7 +39,8 @@ EM_JS_DEPS(webcpp_crypto_test_browser, "$webcppCrypto");
 // after milliseconds in the pending table, bypassing settle; 5 fulfils with a value the envelope
 // cannot convert (bytes a BigInt), so that settle's own promise rejects; 6 returns a handle the
 // pending table does not hold; 7 fulfils as 0 does, the value given as {bytes}, an operation's
-// object result.
+// object result; 8 fulfils with 1 where the runtime's own crypto.subtle (never webcrypto.js's
+// subtle(), which a test may wrap) imports a 24-byte AES-GCM key, 0 where it refuses.
 EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
     if (mode === 4) {
         const handle = webcppCrypto.handle();
@@ -50,6 +53,12 @@ EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
         return webcppCrypto.handle();
     }
     return webcppCrypto.settle(() => {
+        if (mode === 8) {
+            const four = (value) => new Uint8Array(new Uint32Array([value]).buffer);
+            return globalThis.crypto.subtle
+                .importKey("raw", new Uint8Array(24), {name: "AES-GCM"}, false, ["encrypt"])
+                .then(() => four(1), () => four(0));
+        }
         if (mode === 5) {
             return new Promise((resolve) => setTimeout(() => resolve({bytes: 1n}), milliseconds));
         }
@@ -221,6 +230,13 @@ EM_JS(int, webcpp_crypto_test_last_key_locked, (int bits), {
                ? 1
                : 0;
 });
+// Whether the program runs on node (1) rather than in a browser (0).
+EM_JS(int, webcpp_crypto_test_on_node, (), {
+    return typeof process === "object" && process.versions !== undefined &&
+                   process.versions.node !== undefined
+               ? 1
+               : 0;
+});
 // clang-format on
 
 namespace webcpp::test::crypto_browser {
@@ -243,6 +259,8 @@ enum class echo_mode : unsigned char {
     unknown = 6,
     /** Fulfils as `fulfil` does, the value given as an object's bytes, {bytes}. */
     object_bytes = 7,
+    /** Fulfils with 1 where the runtime's own WebCrypto imports a 192-bit AES key, else 0. */
+    aes192_probe = 8,
 };
 
 /** The test's operation, started by webcrypto.js's settle, by its pending promise's handle. */
@@ -302,6 +320,22 @@ inline void hide_subtle(bool hidden) {
 /** The value of the settled envelope `handle`, or -1. */
 inline int envelope_value(std::uint32_t handle) {
     return webcpp_crypto_test_envelope_value(static_cast<int>(handle));
+}
+
+/**
+ Whether this runtime's own WebCrypto imports 192-bit AES keys (node does, Chrome does not), asked
+ of `crypto.subtle` itself, never through crypto's code or a test's refusal: where it does, every
+ 192-bit test must pass, and only where it does not may one be `not_supported`. One operation of
+ webcrypto.js's settle, counted by `calls()`.
+*/
+inline bool runtime_imports_aes192() {
+    return envelope_value(
+               webcpp::crypto::detail::browser::wait(echo(0, echo_mode::aes192_probe))) == 1;
+}
+
+/** Whether the program runs on node, whose WebCrypto has 192-bit AES keys, not in a browser. */
+inline bool on_node() {
+    return webcpp_crypto_test_on_node() == 1;
 }
 
 /** How many operations webcrypto.js's settle started, every WebCrypto call among them. */

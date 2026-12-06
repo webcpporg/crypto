@@ -8,17 +8,21 @@
 // each operation, the member and the free, synchronous (waiting by suspension on main's stack)
 // and asynchronous (through async_await on an io_context):
 // - four_forms: the 18 cases of the GCM specification through each form of from_key, seal and
-//   open give the specification's ciphertext, tag and plaintext.
+//   open give the specification's ciphertext, tag and plaintext. Its six AES-192 cases pass
+//   wherever the runtime's own WebCrypto imports 192-bit keys (node: runtime_imports_aes192),
+//   and give not_supported at each form of from_key only where it does not (Chrome, or node made
+//   to refuse them, which the test runs too).
 // - wycheproof: Wycheproof's 316 AES-GCM tests, each through seal and open in both waits: the
 //   valid ones match, the invalid ones give authentication_failed with data zeroed, the empty
-//   and the 257-byte nonces give invalid_nonce_size before WebCrypto, data untouched; where
+//   and the 257-byte nonces give invalid_nonce_size before WebCrypto, data untouched; only where
 //   WebCrypto refuses 192-bit keys (Chrome, or node made to), those tests are not_supported.
 // - beside_bearssl: messages of every size to 600 bytes, with a 12-byte nonce and trystero's
 //   16-byte one (valid on every backend, 1 to 128 bytes), seal as BearSSL seals and open what
 //   BearSSL sealed.
 // - errors: a flipped tag's authentication_failed with data zeroed, in both waits; each guard's
 //   refusal (key size, nonce sizes, tag size) before any WebCrypto call, data untouched; a
-//   moved-from object's invalid_state; AES-192, available or not_supported at from_key.
+//   moved-from object's invalid_state; AES-192 at from_key, available where the runtime imports
+//   192-bit keys and not_supported where it does not.
 // - throwing_copy: a copy of the inputs that throws fails each form with backend_failure, the
 //   tables holding only the object's key.
 // - inputs_zeroed: WebCrypto's copies of the raw key and of the plaintext are zeroed once their
@@ -264,16 +268,47 @@ void four_forms_case(asio::io_context& context, webcpp::test::gcm_case const& sp
     }
 }
 
-/** The specification's 18 cases, in the four forms. */
-void four_forms() {
+/** Each form of from_key of an AES-192 key refused: not_supported, as where WebCrypto has none. */
+void four_forms_refused(asio::io_context& context, webcpp::test::gcm_case const& spec) {
+    using gcm192 = gcm_of<24>;
+    auto const key = from_hex(spec.key);
+    auto const not_supported = make_error_code(boost::system::errc::not_supported);
+    auto const member = gcm192::from_key(key);
+    auto const free = crypto::from_key<gcm192>(key);
+    auto const member_async = complete<gcm192>(context, [&](auto const& executor, auto&& token) {
+        gcm192::async_from_key(executor, key, std::forward<decltype(token)>(token));
+    });
+    auto const free_async = complete<gcm192>(context, [&](auto const& executor, auto&& token) {
+        crypto::async_from_key<gcm192>(executor, key, std::forward<decltype(token)>(token));
+    });
+    BOOST_TEST(!member.has_value() && member.error() == not_supported);
+    BOOST_TEST(!free.has_value() && free.error() == not_supported);
+    BOOST_TEST(member_async.code == not_supported);
+    BOOST_TEST(free_async.code == not_supported);
+}
+
+/**
+ The specification's 18 cases, in the four forms: the AES-192 ones pass where `aes192_imported`
+ (the runtime, or node not made to refuse them, imports 192-bit keys) and are refused where not.
+*/
+void four_forms(bool aes192_imported) {
     asio::io_context context;
+    std::size_t aes192 = 0;
     for (auto const& spec : webcpp::test::gcm_spec_cases) {
         switch (from_hex(spec.key).size()) {
             case 16: four_forms_case<gcm_of<16>>(context, spec); break;
-            case 24: four_forms_case<gcm_of<24>>(context, spec); break;
+            case 24:
+                ++aes192;
+                if (aes192_imported) {
+                    four_forms_case<gcm_of<24>>(context, spec);
+                } else {
+                    four_forms_refused(context, spec);
+                }
+                break;
             default: four_forms_case<gcm_of<32>>(context, spec); break;
         }
     }
+    BOOST_TEST_EQ(aes192, 6U);
     check_tables_empty();
 }
 
@@ -358,11 +393,13 @@ void valid_case(asio::io_context& context, Gcm& keyed, webcpp::test::wycheproof_
 /** One of Wycheproof's tests through the synchronous and the asynchronous seal and open. */
 template <class Gcm>
 void wycheproof_case(asio::io_context& context, webcpp::test::wycheproof_gcm_test const& t,
-                     webcpp::test::wycheproof_gcm_counts& counts, std::size_t& not_supported) {
+                     webcpp::test::wycheproof_gcm_counts& counts, std::size_t& not_supported,
+                     bool aes192_imported) {
     auto made = Gcm::from_key(t.key);
-    if (Gcm::key_size == 24 && !made &&
-        made.error() == make_error_code(boost::system::errc::not_supported)) {
-        // A browser without 192-bit AES keys, as Chrome.
+    if (Gcm::key_size == 24 && !aes192_imported) {
+        // A browser without 192-bit AES keys, as Chrome: refused at from_key, and only so.
+        BOOST_TEST(!made.has_value() &&
+                   made.error() == make_error_code(boost::system::errc::not_supported));
         ++not_supported;
         return;
     }
@@ -382,11 +419,13 @@ void wycheproof_case(asio::io_context& context, webcpp::test::wycheproof_gcm_tes
 }
 
 /**
- Wycheproof's AES-GCM file on the browser; where WebCrypto refuses 192-bit keys (Chrome, or node
- made to refuse them with `refuse_aes192`), each 192-bit test is counted as not_supported at
- from_key and the others pass as everywhere.
+ Wycheproof's AES-GCM file on the browser; only where WebCrypto refuses 192-bit keys (the runtime
+ does not import them, `runtime_imports`, as Chrome; or node made to refuse them with
+ `refuse_aes192`), each 192-bit test is not_supported at from_key, and the others pass as
+ everywhere; where it imports them every test passes.
 */
-void wycheproof(bool refusing_aes192) {
+void wycheproof(bool runtime_imports, bool refusing_aes192) {
+    bool const aes192_imported = runtime_imports && !refusing_aes192;
     asio::io_context context;
     webcpp::test::wycheproof_gcm_counts counts;
     std::size_t aes192 = 0;
@@ -394,19 +433,22 @@ void wycheproof(bool refusing_aes192) {
     browser::refuse_aes192(refusing_aes192);
     webcpp::test::for_each_wycheproof_gcm_test([&](webcpp::test::wycheproof_gcm_test const& t) {
         switch (t.key.size()) {
-            case 16: wycheproof_case<gcm_of<16>>(context, t, counts, not_supported); break;
+            case 16:
+                wycheproof_case<gcm_of<16>>(context, t, counts, not_supported, aes192_imported);
+                break;
             case 24:
                 ++aes192;
-                wycheproof_case<gcm_of<24>>(context, t, counts, not_supported);
+                wycheproof_case<gcm_of<24>>(context, t, counts, not_supported, aes192_imported);
                 break;
-            default: wycheproof_case<gcm_of<32>>(context, t, counts, not_supported); break;
+            default:
+                wycheproof_case<gcm_of<32>>(context, t, counts, not_supported, aes192_imported);
+                break;
         }
     });
     browser::refuse_aes192(false);
-    if (refusing_aes192) {
-        BOOST_TEST_GT(aes192, 0U);
-    }
-    if (not_supported == 0 && !refusing_aes192) {
+    BOOST_TEST_GT(aes192, 0U);
+    if (aes192_imported) {
+        BOOST_TEST_EQ(not_supported, 0U);
         webcpp::test::check_wycheproof_gcm_counts(counts);
     } else {
         // Every 192-bit test, and no other, refused at from_key.
@@ -462,8 +504,11 @@ void beside_bearssl() {
     check_tables_empty();
 }
 
-/** A flipped tag, the guards, a moved-from object, and AES-192 at from_key. */
-void errors() {
+/**
+ A flipped tag, the guards, a moved-from object, and AES-192 at from_key, which `aes192_imported`
+ says the runtime has.
+*/
+void errors(bool aes192_imported) {
     asio::io_context context;
     auto const key = counting(32, 9);
     auto const nonce = counting(12, 1);
@@ -538,8 +583,12 @@ void errors() {
     // AES-192: a run-time cell, available where WebCrypto has 192-bit keys (node), not_supported
     // where it has not (Chrome).
     auto const aes192 = gcm_of<24>::from_key(counting(24, 1));
-    BOOST_TEST(aes192.has_value() ||
-               aes192.error() == make_error_code(boost::system::errc::not_supported));
+    if (aes192_imported) {
+        BOOST_TEST(aes192.has_value());
+    } else {
+        BOOST_TEST(!aes192.has_value() &&
+                   aes192.error() == make_error_code(boost::system::errc::not_supported));
+    }
 }
 
 /**
@@ -932,11 +981,17 @@ void refused_in_a_plain_export() {
 }  // namespace
 
 int main() {
-    four_forms();
-    wycheproof(false);
-    wycheproof(true);
+    bool const aes192_imported = browser::runtime_imports_aes192();
+    // node's WebCrypto has 192-bit keys: there the AES-192 cases are held to pass.
+    BOOST_TEST(!browser::on_node() || aes192_imported);
+    four_forms(aes192_imported);
+    browser::refuse_aes192(true);
+    four_forms(false);
+    browser::refuse_aes192(false);
+    wycheproof(aes192_imported, false);
+    wycheproof(aes192_imported, true);
     beside_bearssl();
-    errors();
+    errors(aes192_imported);
     throwing_copy();
     inputs_zeroed();
     too_long_for_int();

@@ -6,10 +6,14 @@
 
 project : requirements <library>/webcpp/crypto//crypto ;
 
-import feature ;
 import regex ;
 import webcpp ;
-import webcpp-target ;
+
+# Cobalt's rules for co_main, in the module crypto-cobalt (test/cobalt.jam).
+import modules ;
+path-constant CRYPTO_COBALT_DIRECTORY : . ;
+modules.load crypto-cobalt : cobalt.jam : $(CRYPTO_COBALT_DIRECTORY) ;
+import crypto-cobalt ;
 
 webcpp.targets native wasip2 wasip3 emscripten ;
 
@@ -1490,37 +1494,21 @@ browser-entries-run browser_entries_threads
 # crypto's asynchronous calls with Cobalt (design D13; tasks.md 4.1): a P-256
 # key pair made, a message signed and verified in coroutines, errors as values
 # (cobalt::as_result) and, with exceptions, as exceptions (cobalt::use_op); a
-# verification of a changed message; on the browser a sign that loses a
-# cobalt::race to a timer. The browser's backend on Emscripten, P-256's native
-# default elsewhere; with exceptions on and off, as Cobalt's own tests run.
-# MSVC rejects Boost's co_main promise without its exception hook, and clang
-# warns of it natively (Cobalt's rules, copied).
-rule cobalt-native-main-supported ( properties * )
-{
-    if [ webcpp-target.target-of $(properties) ] = native
-      && <exception-handling>off in $(properties)
-      && [ feature.get-values <toolset> : $(properties) ] = msvc
-    {
-        return <build>no ;
-    }
-}
-rule cobalt-native-upstream-diagnostic ( properties * )
-{
-    if [ webcpp-target.target-of $(properties) ] = native
-      && <exception-handling>off in $(properties)
-      && [ feature.get-values <toolset> : $(properties) ] = clang
-    {
-        return <cxxflags>-Wno-error=coroutine-missing-unhandled-exception ;
-    }
-}
+# verification of a changed message; on the browser a sign cancelled through
+# its handler's slot and one that loses a cobalt::race to a timer. The
+# browser's backend on Emscripten, P-256's native default elsewhere; with
+# exceptions on and off, as Cobalt's own tests run.
+# Cobalt's rules for co_main: test/cobalt.jam.
 local cobalt-requirements = <library>/webcpp/cobalt//cobalt
   <library>/webcpp/crypto//p256-default <toolset>emscripten:<library>/webcpp/crypto//browser
-  <conditional>@cobalt-native-upstream-diagnostic ;
+  <conditional>@crypto-cobalt.native-upstream-diagnostic ;
 webcpp.run async_cobalt_exceptions_on : async_cobalt_test.cpp
-  : $(cobalt-requirements) <exception-handling>on <conditional>@cobalt-native-main-supported
+  : $(cobalt-requirements) <exception-handling>on
+    <conditional>@crypto-cobalt.native-main-supported
   : native wasip2 wasip3 emscripten ;
 webcpp.run async_cobalt_exceptions_off : async_cobalt_test.cpp
-  : $(cobalt-requirements) <exception-handling>off <conditional>@cobalt-native-main-supported
+  : $(cobalt-requirements) <exception-handling>off
+    <conditional>@crypto-cobalt.native-main-supported
   : native wasip2 wasip3 emscripten ;
 webcpp.run async_cobalt_exceptions_on_asyncify : async_cobalt_test.cpp
   : $(cobalt-requirements) <exception-handling>on <webcpp-suspend>asyncify : emscripten ;

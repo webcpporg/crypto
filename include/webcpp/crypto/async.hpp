@@ -2850,7 +2850,6 @@ public:
     template <class Self, class Value>
     void operator()(Self& self, boost::system::error_code code, Value&& value) {
         secure::timing_guard const timing_scope;
-        using step_value = std::remove_cvref_t<Value>;
         if (!code && self.cancelled() != webcpp::asio::cancellation_type::none) {
             code = webcpp::asio::error::operation_aborted;
         }
@@ -2858,14 +2857,23 @@ public:
             fail(self, code);
             return;
         }
-        auto& state = *storage_;
+        if constexpr (std::is_same_v<Operation, hpke_operations::derive_from_seed>) {
+            // The derived key pair is the operation's value.
+            finish(self, code, std::forward<Value>(value));
+        } else {
+            on_step(self, *storage_, std::forward<Value>(value));
+        }
+    }
+
+private:
+    /** A step's value, on the operations other than `derive_from_seed`: the next step or the end.
+     */
+    template <class Self, class Value>
+    void on_step(Self& self, state_type& state, Value&& value) {
+        using step_value = std::remove_cvref_t<Value>;
         if constexpr (std::is_same_v<step_value, keypair_type>) {
-            if constexpr (std::is_same_v<Operation, hpke_operations::derive_from_seed>) {
-                finish(self, code, std::forward<Value>(value));
-            } else {
-                state.keypair.emplace(std::forward<Value>(value));
-                on_ephemeral(self, state);
-            }
+            state.keypair.emplace(std::forward<Value>(value));
+            on_ephemeral(self, state);
         } else if constexpr (std::is_same_v<step_value, agreement_type>) {
             on_agreement(self, state, value);
         } else if constexpr (std::is_same_v<step_value, aead_type>) {
@@ -2875,14 +2883,14 @@ public:
         } else {
             // The single-shot seal's tag.
             state.core.end_async_seal(
-                code, std::span<std::uint8_t const>(value.data(), aead_type::tag_size),
+                boost::system::error_code{},
+                std::span<std::uint8_t const>(value.data(), aead_type::tag_size),
                 state.inputs.message_output);
             auto encapsulated_key = state.encapsulated_key;
-            finish(self, code, std::move(encapsulated_key));
+            finish(self, boost::system::error_code{}, std::move(encapsulated_key));
         }
     }
 
-private:
     enum class step : std::uint8_t {
         start,
         keypair,

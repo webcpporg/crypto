@@ -315,7 +315,7 @@ struct counting_allocator {
     counting_allocator() noexcept = default;
 
     template <class U>
-    // NOLINTNEXTLINE(google-explicit-constructor): an allocator converts implicitly
+    // NOLINTNEXTLINE(google-explicit-constructor,misc-explicit-constructor): an allocator converts
     counting_allocator(counting_allocator<U> const& /*other*/) noexcept {}
 
     T* allocate(std::size_t count) {
@@ -364,7 +364,10 @@ void cancelled_between_steps(asio::io_context& context, Start start) {
             },
             seen);
         context.restart();
-        while (seen.calls == 0 && context.run_one() != 0) {
+        while (seen.calls == 0) {
+            if (context.run_one() == 0) {  // lint-run: one step of the call at a time, counted
+                break;
+            }
             ++steps;
         }
         BOOST_TEST_EQ(seen.calls, 1);
@@ -489,7 +492,12 @@ void composed_between_steps(asio::io_context& context) {
                 executor, recipient_public_key, std::span(test_info), mode...,
                 bind([&seen, &context_empty](boost::system::error_code code,
                                              Suite::sender_context_type made) {
-                    seen = seen_completion{1, code, context_empty(made), live_allocations};
+                    seen = seen_completion{
+                        1,
+                        code,
+                        context_empty(made),
+                        live_allocations,
+                    };
                 }));
         };
     };
@@ -501,7 +509,12 @@ void composed_between_steps(asio::io_context& context) {
                 executor, key, *recipient, std::span(test_info), mode...,
                 bind([&seen, &receiver_empty](boost::system::error_code code,
                                               Suite::recipient_context_type made) {
-                    seen = seen_completion{1, code, receiver_empty(made), live_allocations};
+                    seen = seen_completion{
+                        1,
+                        code,
+                        receiver_empty(made),
+                        live_allocations,
+                    };
                 }));
         };
     };
@@ -516,8 +529,12 @@ void composed_between_steps(asio::io_context& context) {
                 mode...,
                 bind([&seen, &output_unwritten](boost::system::error_code code,
                                                 Suite::encapsulated_key_type /*key*/) {
-                    seen = seen_completion{1, code, code ? output_unwritten() : false,
-                                           live_allocations};
+                    seen = seen_completion{
+                        1,
+                        code,
+                        code ? output_unwritten() : false,
+                        live_allocations,
+                    };
                 }));
         };
     };
@@ -530,8 +547,12 @@ void composed_between_steps(asio::io_context& context) {
                 executor, key, *recipient, std::span(test_info), std::span(test_associated_data),
                 std::span(ciphertext), std::span(plaintext_output), mode...,
                 bind([&seen, &plaintext_unwritten](boost::system::error_code code) {
-                    seen = seen_completion{1, code, code ? plaintext_unwritten() : false,
-                                           live_allocations};
+                    seen = seen_completion{
+                        1,
+                        code,
+                        code ? plaintext_unwritten() : false,
+                        live_allocations,
+                    };
                 }));
         };
     };

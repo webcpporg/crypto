@@ -113,7 +113,7 @@ struct scanning_allocator {
     scanning_allocator() noexcept = default;
 
     template <class U>
-    // NOLINTNEXTLINE(google-explicit-constructor): an allocator converts implicitly
+    // NOLINTNEXTLINE(google-explicit-constructor,misc-explicit-constructor): an allocator converts
     scanning_allocator(scanning_allocator<U> const& /*other*/) noexcept {}
 
     T* allocate(std::size_t count) {
@@ -341,10 +341,11 @@ struct browser_checker {
         hpke::pre_shared_key const pre_shared_key{.key = psk, .id = psk_id};
         auto const ephemeral_seed = vectors::field(entry, "ikmE");
         auto const info = vectors::field(entry, "info");
-        scanned_secrets() = {vectors::field(entry, "skEm"), vectors::field(entry, "key"),
-                             vectors::field(entry, "base_nonce"),
-                             vectors::field(entry, "exporter_secret"),
-                             vectors::field(entry, "shared_secret")};
+        scanned_secrets() = {
+            vectors::field(entry, "skEm"),          vectors::field(entry, "key"),
+            vectors::field(entry, "base_nonce"),    vectors::field(entry, "exporter_secret"),
+            vectors::field(entry, "shared_secret"),
+        };
         scan_counts() = {};
         std::optional<typename Suite::sender_context_type> sender;
         access::async_begin_sending_with_ephemeral_seed<Suite>(
@@ -391,7 +392,7 @@ struct browser_checker {
         auto const expected = vectors::field(entry, "pkRm");
         int done = 0;
         auto const check = [&done, &expected](boost::system::error_code code,
-                                              typename Suite::recipient_keypair_type made) {
+                                              Suite::recipient_keypair_type made) {
             BOOST_TEST(!code);
             BOOST_TEST(vectors::same_bytes(vectors::public_bytes(made), expected));
             ++done;
@@ -400,7 +401,7 @@ struct browser_checker {
         hpke::async_derive_from_seed<Suite>(context.get_executor(), seed, check);
         hpke::async_derive_from_seed<Suite>(
             context.get_executor(), std::span<std::uint8_t const>(seed).first(16),
-            [&done](boost::system::error_code code, typename Suite::recipient_keypair_type made) {
+            [&done](boost::system::error_code code, Suite::recipient_keypair_type made) {
                 BOOST_TEST(code == crypto::error::invalid_input_size);
                 BOOST_TEST(!made.public_key().has_value());
                 ++done;

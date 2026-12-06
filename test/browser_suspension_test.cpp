@@ -14,7 +14,8 @@
 //   allowed_from_event, is refused the same way: main, suspended below it on the one C stack,
 //   resumes every millisecond and would unwind over the export's frames while its 50 ms wait
 //   lasts; and so is that export called synchronously from JavaScript that main calls, since its
-//   suspension would let main go on over its frames;
+//   suspension would let main go on over its frames, under JSPI and, through ccall with
+//   {async: true}, under Asyncify, which cannot unwind through that JavaScript;
 // - inside a handler of that run, on main's stack: require_suspension succeeds and a wait returns;
 // - after main returned (the driver, browser_entries.mjs): the plain export is refused again,
 //   and the listed export waits and returns the value, called as a promising export under JSPI
@@ -141,15 +142,24 @@ int main() {
         BOOST_TEST_EQ(observed().allowed_during_run,
                       static_cast<int>(crypto::error::cannot_suspend));
         BOOST_TEST(observed().allowed_refusal_called_nothing);
-        // The listed export, promising, called synchronously from JavaScript that main calls: its
-        // suspension would return its promise to that JavaScript and let main go on over its
-        // frames, so it is refused, and returns before its promise does.
-        observed().last_allowed = -2;
-        // clang-format off
-        EM_ASM({ Module['_allowed_from_event'](); });
-        // clang-format on
-        BOOST_TEST_EQ(observed().last_allowed, static_cast<int>(crypto::error::cannot_suspend));
     }
+    // The listed export called synchronously from JavaScript that main calls: under JSPI, its
+    // suspension would return its promise to that JavaScript and let main go on over its frames;
+    // under Asyncify, called through ccall with {async: true}, it would unwind through that
+    // JavaScript into main. It is refused, and returns before its promise does.
+    observed().last_allowed = -2;
+    int const before_nested = browser::calls();
+    // clang-format off
+    EM_ASM({
+        if (Module['webcppCryptoEntries'].jspi) {
+            Module['_allowed_from_event']();
+        } else {
+            Module['ccall']('allowed_from_event', 'number', [], [], {async: true});
+        }
+    });
+    // clang-format on
+    BOOST_TEST_EQ(observed().last_allowed, static_cast<int>(crypto::error::cannot_suspend));
+    BOOST_TEST_EQ(browser::calls(), before_nested);
 
     // The driver checks the exports after main returned and ends the test with both halves.
     // clang-format off

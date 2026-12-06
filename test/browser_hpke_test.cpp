@@ -22,6 +22,10 @@
 //   first plaintext and the composed single-shot seal opens again to it; and
 //   async_derive_from_seed, member and free, gives pkRm from ikmR, a short seed
 //   invalid_input_size.
+// - cancelled_at_each_turn: the seam's setup on the ChaCha20-Poly1305 suite (the AEAD on
+//   libsodium, whose async_from_key ignores a cancellation) cancelled after each turn of the
+//   event loop, and failing on a peer of low order, its state and the stack below its handler
+//   scanned for the entry's secrets, the DH half and the AEAD's key.
 // - cancelled: an asynchronous sending setup cancelled at once, while its first step (the
 //   ephemeral key's generation) is in flight, WebCrypto's settlements held back until the
 //   completion ran, completes once with operation_aborted, before the settlement, with an empty
@@ -31,6 +35,8 @@
 
 #include <webcpp/crypto/backends/browser.hpp>
 #include <webcpp/crypto/backends/sodium.hpp>
+#include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/x25519.hpp>
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -53,6 +59,7 @@
 #include "support/browser_completion.hpp"
 #include "support/browser_faults.hpp"
 #include "support/hpke_vectors.hpp"
+#include "support/test_data.hpp"
 
 #include <algorithm>
 #include <array>
@@ -159,6 +166,35 @@ inline bool on_stack(std::vector<std::uint8_t> const& bytes) {
 inline std::size_t& other_programs_entries() {
     static std::size_t entries = 0;
     return entries;
+}
+
+/**
+ * A DH half of the KEM, the Diffie-Hellman agreement of a secret key with a public key, on the
+ * native default backend of the curve of `Suite` (the test links both); empty where it fails.
+ */
+template <class Suite>
+std::vector<std::uint8_t> diffie_hellman(std::vector<std::uint8_t> const& secret_key,
+                                         std::vector<std::uint8_t> const& public_key) {
+    auto const agree = [&]<class Keypair, class PublicKey>() -> std::vector<std::uint8_t> {
+        auto const key_pair = Keypair::from_secret(secret_key);
+        auto const peer = PublicKey::from_bytes(public_key);
+        if (!key_pair || !peer) {
+            return {};
+        }
+        auto const shared = key_pair->agree(*peer);
+        if (!shared) {
+            return {};
+        }
+        auto const bytes = shared->bytes();
+        return {bytes.begin(), bytes.end()};
+    };
+    if constexpr (Suite::key_encapsulation_type::id == 0x0020) {
+        return agree.template
+        operator()<crypto::curves::x25519::keypair, crypto::curves::x25519::public_key>();
+    } else {
+        return agree
+            .template operator()<crypto::curves::p256::keypair, crypto::curves::p256::public_key>();
+    }
 }
 
 /** One entry through the browser's paths: the synchronous ones, then the seam's composed one. */
@@ -364,6 +400,16 @@ struct browser_checker {
         };
         auto const shared_secret = vectors::field(entry, "shared_secret");
         auto const schedule_secret = vectors::field(entry, "secret");
+        // The DH halves: DH(skE, pkR), and in the auth modes DH(skS, pkR).
+        auto const ephemeral_half =
+            diffie_hellman<Suite>(vectors::field(entry, "skEm"), vectors::field(entry, "pkRm"));
+        auto const sender_half = (mode & 2U) != 0
+                                     ? diffie_hellman<Suite>(vectors::field(entry, "skSm"),
+                                                             vectors::field(entry, "pkRm"))
+                                     : std::vector<std::uint8_t>{};
+        BOOST_TEST(!ephemeral_half.empty());
+        scanned_secrets().push_back(ephemeral_half);
+        scanned_secrets().push_back(sender_half);
         scan_counts() = {};
         std::optional<typename Suite::sender_context_type> sender;
         access::async_begin_sending_with_ephemeral_seed<Suite>(
@@ -377,6 +423,8 @@ struct browser_checker {
                 // below the handler: the KEM's shared secret and the schedule's secret.
                 BOOST_TEST(!on_stack(shared_secret));
                 BOOST_TEST(!on_stack(schedule_secret));
+                BOOST_TEST(!on_stack(ephemeral_half));
+                BOOST_TEST(!on_stack(sender_half));
                 sender.emplace(std::move(made));
             }));
         browser::run_until(context, [&sender] { return sender.has_value(); });
@@ -563,6 +611,159 @@ void cancelled() {
     }
 }
 
+/** X25519 with ChaCha20-Poly1305: the keys on the browser, the AEAD on libsodium (design D11). */
+using chacha_suite =
+    hpke::suite<hpke::key_encapsulation::x25519_hkdf_sha256, hpke::key_derivation::hkdf_sha256,
+                hpke::cipher::chacha20_poly1305,
+                hpke::backends<crypto::backends::browser, crypto::backends::sodium>>;
+
+/** The file's base-mode entry of X25519, HKDF-SHA256 and ChaCha20-Poly1305. */
+boost::json::object chacha_entry() {
+    auto const text = webcpp::test::read_file(std::string(WEBCPP_TEST_HPKE) + "/test-vectors.json");
+    auto const document = boost::json::parse(text);
+    for (auto const& entry_value : document.as_array()) {
+        auto const& entry = entry_value.as_object();
+        if (entry.at("kem_id").as_int64() == 0x0020 && entry.at("kdf_id").as_int64() == 0x0001 &&
+            entry.at("aead_id").as_int64() == 0x0003 && entry.at("mode").as_int64() == 0) {
+            return entry;
+        }
+    }
+    return {};
+}
+
+/** What one seam setup's handler saw. */
+struct turn_completion {
+    int calls = 0;
+    boost::system::error_code code;
+    std::size_t live = 0;
+    bool stack_clean = false;
+    bool encapsulated_key_matches = false;
+};
+
+/**
+ * Starts the seam's composed setup on `chacha_suite` for `entry` toward `peer`, its handler
+ * `bind(handler)`, recording into `seen`; the freed-state scan set to the entry's secrets and its
+ * DH half, and the stack scan in the handler to `on_stack_secrets`.
+ */
+template <class Bind>
+void start_seam(asio::io_context& context, boost::json::object const& entry,
+                chacha_suite::public_key_type const& peer, Bind bind, turn_completion& seen,
+                std::vector<std::vector<std::uint8_t>> const& on_stack_secrets) {
+    // ikmE, the caller's until the completion: kept as long as the program runs.
+    static std::vector<std::uint8_t> ephemeral_seed;
+    static std::vector<std::uint8_t> info;
+    ephemeral_seed = vectors::field(entry, "ikmE");
+    info = vectors::field(entry, "info");
+    using access = crypto::detail::hpke_access;
+    scanned_secrets() = {
+        vectors::field(entry, "skEm"),       vectors::field(entry, "key"),
+        vectors::field(entry, "base_nonce"), vectors::field(entry, "exporter_secret"),
+        vectors::field(entry, "secret"),     on_stack_secrets.back(),
+    };
+    scan_counts() = {};
+    access::async_begin_sending_with_ephemeral_seed<chacha_suite>(
+        context.get_executor(), ephemeral_seed, peer, info, nullptr, nullptr,
+        bind([&seen, &on_stack_secrets, &entry](boost::system::error_code code,
+                                                chacha_suite::sender_context_type made) {
+            seen.encapsulated_key_matches =
+                vectors::same_bytes(made.encapsulated_key().bytes(), vectors::field(entry, "enc"));
+            ++seen.calls;
+            seen.code = code;
+            seen.live = scan_counts().live;
+            seen.stack_clean = std::ranges::none_of(
+                on_stack_secrets, [](auto const& secret) { return on_stack(secret); });
+        }));
+}
+
+/**
+ * The seam's composed setup on the ChaCha20-Poly1305 suite of the file's base-mode entry,
+ * cancelled after each of its turns of the event loop (libsodium's `async_from_key` ignores the
+ * cancellation: the operation's own check ends it), and failing on a peer of low order: each
+ * completes once with an error, its state freed before the handler and holding none of the
+ * entry's secrets, and nothing of the key schedule, the DH half or the AEAD's key on the stack
+ * below the handler.
+ */
+void cancelled_at_each_turn() {
+    auto const entry = chacha_entry();
+    if (!BOOST_TEST(!entry.empty())) {
+        return;
+    }
+    auto const recipient = chacha_suite::derive_from_seed(vectors::field(entry, "ikmR"));
+    if (!BOOST_TEST(recipient.has_value())) {
+        return;
+    }
+    auto const recipient_public_key = recipient->public_key();
+    if (!BOOST_TEST(recipient_public_key.has_value())) {
+        return;
+    }
+    std::vector<std::vector<std::uint8_t>> const on_stack_secrets{
+        vectors::field(entry, "shared_secret"),
+        vectors::field(entry, "secret"),
+        vectors::field(entry, "key"),
+        diffie_hellman<chacha_suite>(vectors::field(entry, "skEm"), vectors::field(entry, "pkRm")),
+    };
+    auto const allocated = [](auto handler) {
+        return asio::bind_allocator(scanning_allocator<void>{}, std::move(handler));
+    };
+    // The turns of an uncancelled setup.
+    std::size_t turns = 0;
+    {
+        asio::io_context context;
+        turn_completion seen;
+        start_seam(context, entry, *recipient_public_key, allocated, seen, on_stack_secrets);
+        context.restart();
+        while (seen.calls == 0 && turns < 100000) {
+            if (context.run_one() == 0) {  // lint-run: one turn of the setup at a time, counted
+                break;
+            }
+            ++turns;
+        }
+        BOOST_TEST_EQ(seen.calls, 1);
+        BOOST_TEST(!seen.code);
+        BOOST_TEST(seen.encapsulated_key_matches);
+        BOOST_TEST_GE(turns, 2U);
+    }
+    for (std::size_t after = 0; after < turns; ++after) {
+        asio::io_context context;
+        asio::cancellation_signal signal;
+        turn_completion seen;
+        start_seam(
+            context, entry, *recipient_public_key,
+            [&signal, &allocated](auto handler) {
+                return asio::bind_cancellation_slot(signal.slot(), allocated(std::move(handler)));
+            },
+            seen, on_stack_secrets);
+        context.restart();
+        for (std::size_t turn = 0; turn < after && seen.calls == 0; ++turn) {
+            context.run_one();  // lint-run: one turn of the setup
+        }
+        signal.emit(asio::cancellation_type::terminal);
+        browser::run_until(context,
+                           [&seen] { return seen.calls == 1 && browser::nothing_in_flight(); });
+        BOOST_TEST_EQ(seen.calls, 1);
+        if (!BOOST_TEST(seen.code == asio::error::operation_aborted) ||
+            !BOOST_TEST(seen.stack_clean)) {
+            BOOST_LIGHTWEIGHT_TEST_OSTREAM << "  cancelled after " << after << " of " << turns
+                                           << " turns: " << seen.code.message() << "\n";
+        }
+        BOOST_TEST_EQ(seen.live, 0U);
+        BOOST_TEST_EQ(scan_counts().found, 0U);
+    }
+    // A failure: a peer of low order, which the agreement refuses.
+    auto const low_order =
+        chacha_suite::public_key_type::from_bytes(std::array<std::uint8_t, 32>{});
+    if (BOOST_TEST(low_order.has_value())) {
+        asio::io_context context;
+        turn_completion seen;
+        start_seam(context, entry, *low_order, allocated, seen, on_stack_secrets);
+        browser::run_until(context, [&seen] { return seen.calls == 1; });
+        BOOST_TEST(seen.code);
+        BOOST_TEST(seen.stack_clean);
+        BOOST_TEST_EQ(seen.live, 0U);
+        BOOST_TEST_EQ(scan_counts().found, 0U);
+    }
+}
+
 /** What the static initializer's seal gave: its error, and whether its ciphertext was untouched. */
 struct early_result {
     boost::system::error_code code;
@@ -612,6 +813,7 @@ int main() {
     BOOST_TEST(static_seal.code == crypto::error::cannot_suspend);
     BOOST_TEST(static_seal.untouched);
     cancelled();
+    cancelled_at_each_turn();
 #endif
     return webcpp::test::exit_status(boost::report_errors());
 }

@@ -470,7 +470,8 @@ class Matrix:
         """The words a row adds for an entry's `refuses` (the parts refused at compile time, each
         a `what` and the message `test` that refuses it) and `needs` (a crypto library `alias`,
         one of `aliases`, linked beside the backend, `for` the functions that need it when not
-        all do), in crypto.json's own form, names between backticks."""
+        all do, named after it so that no verb agrees with them), in crypto.json's own form,
+        names between backticks."""
         parts: List[str] = []
         for part in entry.get('refuses', []):
             if part['test'] not in refusals:
@@ -484,8 +485,8 @@ class Matrix:
                 raise Fault(f'crypto.json: {operation} on {backend} needs '
                             f'/webcpp/crypto//{needs["alias"]}, which is no alias of build.jam; '
                             f'the aliases are {", ".join(aliases)}')
-            which = f'{needs["for"]} ' if 'for' in needs else ''
-            words += f'; {which}needs `/webcpp/crypto//{needs["alias"]}` linked'
+            which = f' for {needs["for"]}' if 'for' in needs else ''
+            words += f'; needs `/webcpp/crypto//{needs["alias"]}` linked{which}'
         return words
 
     def note(self, operation: str, backend: str) -> str:

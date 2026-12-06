@@ -199,12 +199,14 @@ def test_a_backend_s_refused_parts_and_needs_are_written_on_its_row(_: Path) -> 
         '(`encode_refused`); needs `/webcpp/crypto//p256-default` linked'), matrix.plain_note(
             'keys', 'browser')
     assert matrix.note('keys', 'native') == ''
-    # A library that some functions alone need names them.
-    data['operations'][0]['backends']['browser']['needs']['for'] = '`from_secret`'
-    matrix = generate.Matrix(data, {'k': ['emscripten']}, refusals)
-    assert matrix.plain_note('keys', 'browser').endswith(
-        '; `from_secret` needs `/webcpp/crypto//p256-default` linked'), matrix.plain_note(
-            'keys', 'browser')
+    # A library that some functions alone need names them after it, whatever their number (review
+    # 7 fix n1: "the secret decodes needs" read wrong).
+    for which in ('`from_secret`', 'the secret decodes'):
+        data['operations'][0]['backends']['browser']['needs']['for'] = which
+        matrix = generate.Matrix(data, {'k': ['emscripten']}, refusals)
+        assert matrix.plain_note('keys', 'browser').endswith(
+            f'; needs `/webcpp/crypto//p256-default` linked for {which}'), matrix.plain_note(
+                'keys', 'browser')
     data['operations'][0]['backends']['browser']['refuses'][1]['test'] = 'unknown'
     try:
         generate.Matrix(data, {'k': ['emscripten']}, refusals)

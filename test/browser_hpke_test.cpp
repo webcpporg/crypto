@@ -4,7 +4,9 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// HPKE (RFC 9180) on backends::browser (design D11; tasks.md 3): the key pairs on WebCrypto, the
+// HPKE (RFC 9180) on backends::browser (design D11; tasks.md 3), one program per key encapsulation
+// and key derivation (WEBCPP_TEST_HPKE_KEM_ID, WEBCPP_TEST_HPKE_KDF_ID: one program of every
+// suite would exceed WebAssembly's 1 GiB module in a debug build): the key pairs on WebCrypto, the
 // AEAD on WebCrypto's AES-GCM, or on libsodium for ChaCha20-Poly1305, which WebCrypto lacks
 // (hpke::backends<backends::browser, backends::sodium>):
 // - vectors: every entry of the CFRG file of crypto's suites, synchronously (waiting by suspension
@@ -137,6 +139,12 @@ struct scanning_allocator {
         return true;
     }
 };
+
+/** The entries of the file another program of this test checks (another suite's). */
+inline std::size_t& other_programs_entries() {
+    static std::size_t entries = 0;
+    return entries;
+}
 
 /** One entry through the browser's paths: the synchronous ones, then the seam's composed one. */
 template <class Suite>
@@ -415,7 +423,22 @@ struct browser_checker {
     }
 
     /** Checks one entry. */
+    /**
+     * Checks one entry of this program's key encapsulation and key derivation
+     * (`WEBCPP_TEST_HPKE_KEM_ID`, `WEBCPP_TEST_HPKE_KDF_ID`); counts the others as another
+     * program's.
+     */
     static void check(boost::json::object const& entry, vectors::counts& counted) {
+        if constexpr (Suite::key_encapsulation_type::id == WEBCPP_TEST_HPKE_KEM_ID &&
+                      Suite::key_derivation_type::id == WEBCPP_TEST_HPKE_KDF_ID) {
+            check_selected(entry, counted);
+        } else {
+            ++other_programs_entries();
+        }
+    }
+
+    /** Checks one entry. */
+    static void check_selected(boost::json::object const& entry, vectors::counts& counted) {
         using access = crypto::detail::hpke_access;
         auto const mode = static_cast<std::uint8_t>(entry.at("mode").as_int64());
         bool const with_key = (mode & 1U) != 0;
@@ -460,6 +483,8 @@ struct browser_checker {
     }
 };
 
+// The cases of one suite, run by one program alone.
+#if WEBCPP_TEST_HPKE_KEM_ID == 0x0020 && WEBCPP_TEST_HPKE_KDF_ID == 0x0001
 /** X25519 with AES-128-GCM, wholly on the browser. */
 using x25519_suite = browser_suite<hpke::key_encapsulation::x25519_hkdf_sha256,
                                    hpke::key_derivation::hkdf_sha256, hpke::cipher::aes128_gcm>;
@@ -544,13 +569,21 @@ early_result seal_early() noexcept {
 
 /** The seal a static initializer ran, before main. */
 early_result const static_seal = seal_early();
+#endif
 
 }  // namespace
 
 int main() {
+    // The file's 64 entries of crypto's suites, this program's in every mode.
+    auto const counted = vectors::check_file<browser_suite, browser_checker>();
+    BOOST_TEST_EQ(counted.entries + other_programs_entries(), 64U);
+    for (std::size_t const per_mode : counted.modes) {
+        BOOST_TEST_GE(per_mode, 1U);
+    }
+#if WEBCPP_TEST_HPKE_KEM_ID == 0x0020 && WEBCPP_TEST_HPKE_KDF_ID == 0x0001
     BOOST_TEST(static_seal.code == crypto::error::cannot_suspend);
     BOOST_TEST(static_seal.untouched);
-    vectors::check_counts(vectors::check_file<browser_suite, browser_checker>());
     cancelled();
+#endif
     return webcpp::test::exit_status(boost::report_errors());
 }

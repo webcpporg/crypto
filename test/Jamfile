@@ -1398,10 +1398,23 @@ browser-run browser_x25519 : browser_x25519_test.cpp
 # asynchronous setup (ChaCha20-Poly1305 on libsodium beside the browser's
 # keys), a cancelled setup, and a static initializer's cannot_suspend.
 # x25519-default and p256-default compute an imported key pair's public key.
-browser-run browser_hpke : browser_hpke_test.cpp
-  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
-    <library>/webcpp/crypto//p256-default <library>/third_party//sodium
-    <library>/third_party//hpke <library>/webcpp//boost_json ;
+# One program per key encapsulation and key derivation: one of every suite
+# would exceed WebAssembly's 1 GiB module in a debug build.
+local hpke-browser = <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+  <library>/third_party//sodium <library>/third_party//hpke <library>/webcpp//boost_json ;
+browser-run browser_hpke_x25519_sha256 : browser_hpke_test.cpp
+  : $(hpke-browser) <define>WEBCPP_TEST_HPKE_KEM_ID=0x0020
+    <define>WEBCPP_TEST_HPKE_KDF_ID=0x0001 ;
+browser-run browser_hpke_x25519_sha512 : browser_hpke_test.cpp
+  : $(hpke-browser) <define>WEBCPP_TEST_HPKE_KEM_ID=0x0020
+    <define>WEBCPP_TEST_HPKE_KDF_ID=0x0003 ;
+browser-run browser_hpke_p256_sha256 : browser_hpke_test.cpp
+  : $(hpke-browser) <define>WEBCPP_TEST_HPKE_KEM_ID=0x0010
+    <define>WEBCPP_TEST_HPKE_KDF_ID=0x0001 ;
+browser-run browser_hpke_p256_sha512 : browser_hpke_test.cpp
+  : $(hpke-browser) <define>WEBCPP_TEST_HPKE_KEM_ID=0x0010
+    <define>WEBCPP_TEST_HPKE_KDF_ID=0x0003 ;
 
 # An HPKE context moved while its asynchronous message is in flight asserts
 # (ruling on review 9 M4), the program's assertion handler counting it.

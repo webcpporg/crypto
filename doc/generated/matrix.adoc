@@ -394,12 +394,12 @@
 |`+public_key_encryption::hpke::suite+`
 |libsodium
 |native, wasip2, wasip3, emscripten
-|`+hpke_vectors_default+`, `+hpke+`, `+hpke_async+`, `+hpke_allocation+`, `+timing_coverage_sodium+`, `+browser_hpke+`
+|`+hpke_vectors_default+`, `+hpke+`, `+hpke_async+`, `+hpke_allocation+`, `+timing_coverage_sodium+`, `+browser_hpke_x25519_sha256+`
 
 |`+public_key_encryption::hpke::suite+`
 |the browser's WebCrypto
 |emscripten; needs `+/webcpp/crypto//x25519-default+` linked for `+derive_from_seed+` on an X25519 suite, as `+p256-default+` on a P-256 suite
-|`+browser_hpke+`
+|`+browser_hpke_x25519_sha256+`, `+browser_hpke_x25519_sha512+`, `+browser_hpke_p256_sha256+`, `+browser_hpke_p256_sha512+`
 
 |`+curves::secp256k1::recover+`
 |libsecp256k1

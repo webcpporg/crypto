@@ -153,6 +153,7 @@ build-project browser_pkcs8_encode_p256 ;
 build-project browser_async_main_thread_context ;
 build-project browser_sign_ed25519_prehashed ;
 build-project browser_from_secret_without_default ;
+build-project browser_p256_without_default ;
 build-project p256_prehashed_message_only ;
 build-project p256_operation_named ;
 build-project secp256k1_other_backend_first ;

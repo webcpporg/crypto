@@ -11,8 +11,9 @@
 // a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, the raw key
 // and the plaintext WebCrypto took, remembered to see them zeroed, Chrome's refusal of
 // 192-bit AES keys, a runtime's refusal of Ed25519, the last key's attributes, the count of the
-// public keys verification keeps imported, a runtime that checks Ed25519 points at importKey, and
-// whether the runtime is node and imports 192-bit AES keys.
+// public keys verification keeps imported and of the raw imports webcrypto.js makes, a runtime
+// that checks Ed25519 points at importKey, and whether the runtime is node and imports 192-bit AES
+// keys.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -279,6 +280,36 @@ EM_JS(int, webcpp_crypto_test_last_ed25519_locked, (), {
                ? 1
                : 0;
 });
+// Counts webcrypto.js's raw imports (importKey with format "raw": a cipher's key, a verification's
+// public key) from now on (counting 1), through a Proxy over its subtle(), or stops counting and
+// restores the runtime's (counting 0); webcpp_crypto_test_raw_imports reads the count.
+EM_JS(void, webcpp_crypto_test_count_raw_imports, (int counting), {
+    if (counting) {
+        const subtle = webcppCrypto.subtle;
+        globalThis.__webcppCryptoUncounted = subtle;
+        globalThis.__webcppCryptoRawImports = 0;
+        webcppCrypto.subtle = function() {
+            const real = subtle();
+            return new Proxy(real, {
+                get(target, name) {
+                    const method = target[name];
+                    if (typeof method !== "function") {
+                        return method;
+                    }
+                    return function(...parameters) {
+                        if (name === "importKey" && parameters[0] === "raw") {
+                            ++globalThis.__webcppCryptoRawImports;
+                        }
+                        return method.apply(target, parameters);
+                    };
+                },
+            });
+        };
+    } else if (globalThis.__webcppCryptoUncounted) {
+        webcppCrypto.subtle = globalThis.__webcppCryptoUncounted;
+    }
+});
+EM_JS(int, webcpp_crypto_test_raw_imports, (), { return globalThis.__webcppCryptoRawImports | 0; });
 // Has webcrypto.js's subtle() reject every raw Ed25519 import with a DataError, as a runtime that
 // checks the point at importKey would for one off the curve (rejecting 1), or the runtime's again
 // (rejecting 0).
@@ -460,6 +491,16 @@ inline void refuse_aes192(bool refusing) {
 */
 inline int last_key_locked(int bits) {
     return webcpp_crypto_test_last_key_locked(bits);
+}
+
+/** Counts webcrypto.js's raw imports from zero (true), or stops counting (false). */
+inline void count_raw_imports(bool counting) {
+    webcpp_crypto_test_count_raw_imports(counting ? 1 : 0);
+}
+
+/** How many raw imports webcrypto.js made since `count_raw_imports(true)`. */
+inline int raw_imports() {
+    return webcpp_crypto_test_raw_imports();
 }
 
 /** Has WebCrypto reject raw Ed25519 public keys with `DataError`, as a validating runtime (true).

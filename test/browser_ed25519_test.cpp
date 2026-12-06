@@ -21,7 +21,8 @@
 //   and verify, in both waits.
 // - keys_locked: the private key of from_secret and of generate is non-extractable, for sign alone;
 //   the PKCS#8's copy WebCrypto took is zeroed once the import settled.
-// - public_keys_cached: a key verified twice is imported once; many keys keep the cache bounded.
+// - public_keys_cached: a key verified twice is imported once; many keys keep the cache bounded,
+//   and a key evicted is imported again.
 // - errors: a moved-from key pair's invalid_state, before any WebCrypto call; an empty seed's
 //   invalid_key_size.
 // - off_curve_public_key: A = 02 00 .. 00, canonical and off the curve: invalid_signature in the
@@ -427,13 +428,16 @@ void public_keys_cached() {
     if (!BOOST_TEST(signature && public_key)) {
         return;
     }
+    browser::count_raw_imports(true);
     BOOST_TEST(
         public_key->verify<crypto::backends::browser>(eddsa, canonical, *signature, message));
     int const cached_once = browser::publics();
     BOOST_TEST(
         public_key->verify<crypto::backends::browser>(eddsa, canonical, *signature, message));
+    // Two verifications, one import: the second found the key in the cache.
+    BOOST_TEST_EQ(browser::raw_imports(), 1);
     BOOST_TEST_EQ(browser::publics(), cached_once);
-    BOOST_TEST_LE(cached_once, cached_before + 1);
+    BOOST_TEST_EQ(cached_once, cached_before + 1);
     for (std::uint8_t index = 0; index < 80; ++index) {
         seed.fill(index);
         auto const native = sodium_keypair::from_secret(seed);
@@ -448,6 +452,12 @@ void public_keys_cached() {
         }
     }
     BOOST_TEST_EQ(browser::publics(), 64);
+    // The first key was evicted by the 80 after it: verifying it again imports it again.
+    int const imports_before = browser::raw_imports();
+    BOOST_TEST(
+        public_key->verify<crypto::backends::browser>(eddsa, canonical, *signature, message));
+    BOOST_TEST_EQ(browser::raw_imports(), imports_before + 1);
+    browser::count_raw_imports(false);
 }
 
 /**

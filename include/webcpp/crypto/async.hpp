@@ -2854,6 +2854,10 @@ public:
             code = webcpp::asio::error::operation_aborted;
         }
         if (code) {
+            if constexpr (std::is_same_v<std::remove_cvref_t<Value>, agreement_type>) {
+                // The agreement the step gave, consumed and wiped before the handler runs.
+                static_cast<void>(consume(std::forward<Value>(value)));
+            }
             fail(self, code);
             return;
         }
@@ -2875,7 +2879,8 @@ private:
             state.keypair.emplace(std::forward<Value>(value));
             on_ephemeral(self, state);
         } else if constexpr (std::is_same_v<step_value, agreement_type>) {
-            on_agreement(self, state, value);
+            record_agreement(state, std::forward<Value>(value));
+            on_agreement(self, state);
         } else if constexpr (std::is_same_v<step_value, aead_type>) {
             state.core = hpke_context_core<Suite>::from_schedule(*state.schedule,
                                                                  std::forward<Value>(value));
@@ -3043,14 +3048,33 @@ private:
         return {};
     }
 
-    /** An agreement: the second of an auth mode, or the key schedule. */
-    template <class Self>
-    void on_agreement(Self& self, state_type& state, agreement_type const& agreement) {
-        std::ranges::copy(
-            agreement.bytes(),
-            state.agreements.writable().begin() +
-                static_cast<std::ptrdiff_t>(state.agreement_count * dhkem::agreement_size));
+    /**
+     * Records a step's agreement in the state; the step's value, consumed, is wiped when this
+     * returns.
+     */
+    template <class Agreement>
+    static void record_agreement(state_type& state, Agreement&& agreement) noexcept {
+        agreement_type const consumed = consume(std::forward<Agreement>(agreement));
+        std::ranges::copy(consumed.bytes(), state.agreements.writable().begin() +
+                                                static_cast<std::ptrdiff_t>(state.agreement_count *
+                                                                            dhkem::agreement_size));
         ++state.agreement_count;
+    }
+
+    /** A step's value taken, its source wiped by the move where it can move. */
+    template <class Value>
+    [[nodiscard]] static std::remove_cvref_t<Value> consume(Value&& value) noexcept {
+        if constexpr (std::is_const_v<std::remove_reference_t<Value>> ||
+                      std::is_lvalue_reference_v<Value>) {
+            return value;
+        } else {
+            return std::forward<Value>(value);
+        }
+    }
+
+    /** After an agreement: the second of an auth mode, or the key schedule. */
+    template <class Self>
+    void on_agreement(Self& self, state_type& state) {
         if (state.agreement_count == 1 && state.inputs.authenticated()) {
             step_ = step::second_agreement;
             Executor const completion_executor = executor_;
@@ -3072,15 +3096,16 @@ private:
         on_agreed(self, state);
     }
 
-    /** `ExtractAndExpand` and the key schedule inline, then the AEAD's `async_from_key`. */
-    template <class Self>
-    void on_agreed(Self& self, state_type& state) {
+    /**
+     * `ExtractAndExpand` of the agreements and the key schedule, into `state.schedule`: the shared
+     * secret and the schedule's result are this frame's alone, wiped when it returns.
+     */
+    [[nodiscard]] static boost::system::result<void> key_schedule(state_type& state) noexcept {
         auto const shared_secret = dhkem::extract_and_expand(
             state.agreements.bytes().first(state.agreement_count * dhkem::agreement_size),
             std::span<std::uint8_t const>(state.kem_context).first(state.kem_context_size));
         if (!shared_secret) {
-            fail(self, shared_secret.error());
-            return;
+            return shared_secret.error();
         }
         auto const& shared = state.inputs.pre_shared_key;
         auto schedule = hpke_key_schedule<Suite>(
@@ -3089,10 +3114,22 @@ private:
             shared.has_value() ? shared->key : std::span<std::uint8_t const>{},
             shared.has_value() ? shared->id : std::span<std::uint8_t const>{});
         if (!schedule) {
-            fail(self, schedule.error());
-            return;
+            return schedule.error();
         }
         state.schedule.emplace(std::move(schedule).unsafe_value());
+        return {};
+    }
+
+    /** `ExtractAndExpand` and the key schedule inline, then the AEAD's `async_from_key`. */
+    template <class Self>
+    void on_agreed(Self& self, state_type& state) {
+        // The shared secret and the schedule's result live in key_schedule's frame alone, wiped
+        // when it returns: nothing of them is alive when the handler runs.
+        auto const scheduled = key_schedule(state);
+        if (!scheduled) {
+            fail(self, scheduled.error());
+            return;
+        }
         if constexpr (sealing) {
             step_ = step::aead;
             Executor const completion_executor = executor_;

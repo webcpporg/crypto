@@ -132,11 +132,15 @@ cobalt::promise<void> recorded_sign(cobalt::executor executor, keypair const& ke
 }
 #endif
 
-/** A sign whose handler's slot is emitted while WebCrypto's settlement is held back. */
-void slotted_sign(cobalt::executor const& executor, keypair const& key, std::size_t& calls,
+/**
+ A sign whose handler's slot, `signal`'s, is emitted while WebCrypto's settlement is held back. The
+ operation keeps its state in the signal's slot until it completes: the caller keeps `signal` until
+ the completion has run.
+*/
+void slotted_sign(cobalt::executor const& executor, keypair const& key,
+                  asio::cancellation_signal& signal, std::size_t& calls,
                   boost::system::error_code& seen) {
     namespace browser = webcpp::test::crypto_browser;
-    asio::cancellation_signal signal;
     browser::hold_settlements();
     key.async_sign(
         executor, crypto::signing_schemes::ecdsa_sha256, message,
@@ -176,8 +180,12 @@ cobalt::promise<void> cancelled(cobalt::executor executor) {
         }
         std::size_t calls = 0;
         boost::system::error_code slotted = crypto::error::invalid_state;
-        slotted_sign(executor, *key, calls, slotted);
-        co_await settled(executor, [&calls] { return calls != 0; });
+        {
+            // The signal outlives the operation: its scope ends once the completion has run.
+            asio::cancellation_signal signal;
+            slotted_sign(executor, *key, signal, calls, slotted);
+            co_await settled(executor, [&calls] { return calls != 0; });
+        }
         BOOST_TEST_EQ(calls, 1U);
         BOOST_TEST(slotted == asio::error::operation_aborted);
         BOOST_TEST(browser::nothing_in_flight());

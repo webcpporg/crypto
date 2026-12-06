@@ -94,6 +94,9 @@ addToLibrary({
             1: { algorithm: { name: 'Ed25519' }, usages: ['sign'] },
             2: { algorithm: { name: 'X25519' }, usages: ['deriveBits'] },
         },
+        // P-256's algorithms: ECDSA with SHA-256, and ECDH.
+        p256_ecdsa: { name: 'ECDSA', namedCurve: 'P-256' },
+        p256_ecdh: { name: 'ECDH', namedCurve: 'P-256' },
         // AES-GCM's parameters: the nonce, the associated data, and the 16-byte tag crypto uses.
         gcm(nonce, nonce_size, associated_data, associated_data_size) {
             return {
@@ -443,6 +446,51 @@ addToLibrary({
         const peer_bytes = webcppCrypto.copy(peer_public_key, 32);
         return webcppCrypto.public_key(algorithm, peer_bytes, [])
             .then((peer) => webcppCrypto.subtle().deriveBits({ name: 'X25519', public: peer },
+                private_key, 256));
+    }, []),
+
+    // P-256 (design D2, R9): a scalar's PKCS#8 imported twice, non-extractable, as an ECDSA key
+    // for sign and as an ECDH key for deriveBits, since WebCrypto binds a key to one algorithm;
+    // the table keeps both under one handle, {ecdsa, ecdh}, which one deletion empties, and the
+    // DER's copy is zeroed when both imports settled. A signature of the message with SHA-256, r
+    // then s; a verification of a raw public point, imported once and cached (R8), whose
+    // envelope holds one byte, 1 for a signature that verifies; an agreement, deriveBits of 256
+    // bits, the shared point's x, with the peer's raw point, imported once and cached, the
+    // private key taken at the call.
+    webcpp_crypto_p256_import__deps: ['$webcppCrypto'],
+    webcpp_crypto_p256_import: (der, der_size) => {
+        const wipe = [];
+        return webcppCrypto.settle(() => {
+            const der_bytes = webcppCrypto.copy(der, der_size);
+            wipe.push(der_bytes);
+            const subtle = webcppCrypto.subtle();
+            return Promise.all([
+                subtle.importKey('pkcs8', der_bytes, webcppCrypto.p256_ecdsa, false, ['sign']),
+                subtle.importKey('pkcs8', der_bytes, webcppCrypto.p256_ecdh, false,
+                    ['deriveBits']),
+            ]).then(([ecdsa, ecdh]) => ({ key: { ecdsa, ecdh } }));
+        }, wipe);
+    },
+    webcpp_crypto_p256_sign__deps: ['$webcppCrypto'],
+    webcpp_crypto_p256_sign: (key, message, message_size) => webcppCrypto.settle(() =>
+        webcppCrypto.subtle().sign({ name: 'ECDSA', hash: 'SHA-256' },
+            webcppCrypto.key(key).ecdsa, webcppCrypto.copy(message, message_size)), []),
+    webcpp_crypto_p256_verify__deps: ['$webcppCrypto'],
+    webcpp_crypto_p256_verify: (public_key, message, message_size, signature) =>
+        webcppCrypto.settle(() => {
+            const public_bytes = webcppCrypto.copy(public_key, 65);
+            const message_bytes = webcppCrypto.copy(message, message_size);
+            const signature_bytes = webcppCrypto.copy(signature, 64);
+            return webcppCrypto.public_key(webcppCrypto.p256_ecdsa, public_bytes, ['verify'])
+                .then((key) => webcppCrypto.subtle().verify({ name: 'ECDSA', hash: 'SHA-256' },
+                    key, signature_bytes, message_bytes));
+        }, []),
+    webcpp_crypto_p256_agree__deps: ['$webcppCrypto'],
+    webcpp_crypto_p256_agree: (key, peer_public_key) => webcppCrypto.settle(() => {
+        const private_key = webcppCrypto.key(key).ecdh;
+        const peer_bytes = webcppCrypto.copy(peer_public_key, 65);
+        return webcppCrypto.public_key(webcppCrypto.p256_ecdh, peer_bytes, [])
+            .then((peer) => webcppCrypto.subtle().deriveBits({ name: 'ECDH', public: peer },
                 private_key, 256));
     }, []),
 });

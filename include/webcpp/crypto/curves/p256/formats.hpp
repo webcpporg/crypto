@@ -22,10 +22,11 @@
  internal big integers compute y, a square root modulo p on public data, and the point is then
  checked as every point is (design R16, as the owner amended it on 2026-12-01).
 
- The key pair's private formats exist on a backend whose secret is in the program; on a backend
- whose key pairs live in WebCrypto (`detail::asynchronous_backend_v`), codecs' verbs refuse
- them, naming WebCrypto's `exportKey` (design D7). A signature, which names no backend, is
- converted to and from DER on the family's default, BearSSL on every target.
+ The key pair's private formats exist on a backend whose secret is in the program. On a backend
+ that imports secret keys and lets none leave, the browser's, they decode, `from_secret` under the
+ format's name, and codecs' verbs refuse to encode them with the text of the backend's trait,
+ `exports_secret_keys_v` (design D10, D16 of browser-backend). A signature, which names no
+ backend, is converted to and from DER on the family's default, BearSSL on every target.
 
  @see "Keys in files: SPKI, PKCS#8 and PEM", in the guide's P-256 chapter.
 */
@@ -42,6 +43,7 @@
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/detail/p_curves.hpp>
+#include <webcpp/crypto/detail/rfc5915.hpp>
 #include <webcpp/crypto/detail/secret_keys.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/crypto/error.hpp>
@@ -87,20 +89,6 @@ inline constexpr std::array<std::uint8_t, 26> p256_spki_compressed_prefix{
     0x03, 0x22, 0x00,  // BIT STRING, 34 bytes, no unused bits
 };
 
-/**
- * PKCS#8 before the scalar: version 0, the AlgorithmIdentifier as the SPKI's, and an OCTET STRING
- * holding RFC 5915's ECPrivateKey (version 1, then its 32-byte OCTET STRING), with no [0]
- * parameters.
- */
-inline constexpr std::array<std::uint8_t, 36> p256_pkcs8_prefix{
-    0x30, 0x81, 0x87, 0x02, 0x01, 0x00, 0x30, 0x13, 0x06, 0x07, 0x2a, 0x86,
-    0x48, 0xce, 0x3d, 0x02, 0x01, 0x06, 0x08, 0x2a, 0x86, 0x48, 0xce, 0x3d,
-    0x03, 0x01, 0x07, 0x04, 0x6d, 0x30, 0x6b, 0x02, 0x01, 0x01, 0x04, 0x20,
-};
-
-/** PKCS#8 between the scalar and the uncompressed public point: ECPrivateKey's [1] BIT STRING. */
-inline constexpr std::array<std::uint8_t, 5> p256_pkcs8_infix{0xa1, 0x44, 0x03, 0x42, 0x00};
-
 /** The size of P-256's SPKI around the uncompressed point. */
 inline constexpr std::size_t p256_spki_size =
     p256_spki_prefix.size() + curves::p256::public_key_size;
@@ -109,50 +97,65 @@ inline constexpr std::size_t p256_spki_size =
 inline constexpr std::size_t p256_spki_compressed_size =
     p256_spki_compressed_prefix.size() + 1 + curves::p256::coordinate_size;
 
-/** The size of P-256's PKCS#8: the prefix, the scalar, the infix and the public point. */
-inline constexpr std::size_t p256_pkcs8_size =
-    p256_pkcs8_prefix.size() + curves::p256::secret_key_size + p256_pkcs8_infix.size() +
-    curves::p256::public_key_size;
-
 static_assert(p256_spki_size == 91 && p256_spki_compressed_size == 59 && p256_pkcs8_size == 138);
 
 /** The longest strict DER of a P-256 signature: 2 + 2 * (2 + 33). */
 inline constexpr std::size_t p256_der_size = p_curve_traits<families::p256>::max_der_size;
 
 /**
- * Whether a key pair of `Backend` lets its secret key leave and enter its backend, as its private
- * formats do: the backend's secret-key traits, for an engine its header specialises (design D3's
- * amendment).
+ * Whether a secret key enters `Backend`'s P-256 key pairs, as a private format's decode does: the
+ * backend's `imports_secret_keys_v`, for an engine its header specialises (design D3's amendment).
  *
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
-inline constexpr bool p256_secret_passes_v =
-    secret_keys_leave_v<p_curve_engine<families::p256, Backend>, Backend> &&
+inline constexpr bool p256_secret_enters_v =
     secret_keys_enter_v<p_curve_engine<families::p256, Backend>, Backend>;
 
 /**
- * Whether a key pair of `Backend` has P-256's private formats: its secret is in the program, on
- * every backend but one that keeps its keys (design D3's amendment) or whose key pairs live in
- * WebCrypto (design D7).
+ * Whether a secret key leaves `Backend`'s P-256 key pairs, as a private format's encode does: the
+ * backend's `exports_secret_keys_v`, for an engine its header specialises.
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool p256_secret_leaves_v =
+    secret_keys_leave_v<p_curve_engine<families::p256, Backend>, Backend>;
+
+/**
+ * Whether a key pair of `Backend` has P-256's private formats, decoded at least: a secret key
+ * enters its backend, and its synchronous forms run there (the browser's wait by suspension,
+ * design D4 of browser-backend). Whether they encode too is `p256_secret_leaves_v`: on a backend
+ * that imports its keys and lets none leave, the browser's, the decode is `from_secret` under the
+ * format's name and the encode is refused (design D10, D16 of browser-backend).
  *
  * @tparam Backend The key pair's backend.
  */
 template <class Backend>
 inline constexpr bool p256_private_formats_v =
-    p256_secret_passes_v<Backend> && !asynchronous_backend_v<Backend>;
+    p256_secret_enters_v<Backend> && waits_synchronously_v<Backend>;
 
 /**
  * Why a key pair of `Backend` has no private format: its backend keeps its keys, which is said
- * first, for `raw` apart from `pkcs8` and `pem(pkcs8)`, or its secret lives in WebCrypto.
+ * first, for `raw` apart from `pkcs8` and `pem(pkcs8)`, or its synchronous forms do not run there.
  *
  * @tparam Backend The key pair's backend, one without P-256's private formats.
  * @tparam Raw Whether the format is `raw`.
  */
 template <class Backend, bool Raw>
 inline constexpr refusal_reason p256_private_refusal_v =
-    p256_secret_passes_v<Backend> ? refusal_reason::private_on_asynchronous
+    p256_secret_enters_v<Backend> ? refusal_reason::private_on_asynchronous
                                   : private_kept_reason_v<Raw>;
+
+/**
+ * Whether a key pair of `Backend` decodes its private formats and refuses to encode them: its
+ * backend imports secret keys and lets none leave (design D16 of browser-backend).
+ *
+ * @tparam Backend The key pair's backend.
+ */
+template <class Backend>
+inline constexpr bool p256_private_decode_only_v =
+    p256_private_formats_v<Backend> && !p256_secret_leaves_v<Backend>;
 
 /**
  * Whether the P-256 engine `Engine` converts a signature to and from DER (design D9): true for the
@@ -308,6 +311,40 @@ template <class Backend>
 inline constexpr refusal_reason
     refusal_reason_v<formats::pem_t<formats::pkcs8_t>, curves::p256::basic_keypair<Backend>> =
         p256_private_refusal_v<Backend, false>;
+
+/**
+ * A key pair whose backend imports its secret keys and lets none leave encodes no `raw`,
+ * `pkcs8` or `pem(pkcs8)`, which it decodes (design D10, D16 of browser-backend).
+ *
+ * @tparam Backend The key pair's backend, the browser's.
+ */
+template <class Backend>
+    requires(p256_private_decode_only_v<Backend>)
+inline constexpr refusal_reason
+    encode_refusal_reason_v<formats::raw_t<>, curves::p256::basic_keypair<Backend>> =
+        refusal_reason::private_export_kept;
+
+/**
+ * As `raw`'s, for `pkcs8`.
+ *
+ * @tparam Backend The key pair's backend, the browser's.
+ */
+template <class Backend>
+    requires(p256_private_decode_only_v<Backend>)
+inline constexpr refusal_reason
+    encode_refusal_reason_v<formats::pkcs8_t, curves::p256::basic_keypair<Backend>> =
+        refusal_reason::private_export_kept;
+
+/**
+ * As `raw`'s, for `pem(pkcs8)`.
+ *
+ * @tparam Backend The key pair's backend, the browser's.
+ */
+template <class Backend>
+    requires(p256_private_decode_only_v<Backend>)
+inline constexpr refusal_reason encode_refusal_reason_v<formats::pem_t<formats::pkcs8_t>,
+                                                        curves::p256::basic_keypair<Backend>> =
+    refusal_reason::private_export_kept;
 
 }  // namespace webcpp::crypto::detail
 
@@ -501,7 +538,7 @@ struct value_codec<crypto::formats::spki_t<Form>, crypto::curves::p256::basic_pu
  * `from_secret`'s (`invalid_key_size` for another size than 32 bytes, `invalid_secret_key` for a
  * scalar 0 or not below n).
  *
- * @tparam Backend The key pair's backend, one whose secret is in the program.
+ * @tparam Backend The key pair's backend, one whose private formats decode.
  */
 template <class Backend>
     requires(crypto::detail::p256_private_formats_v<Backend>)
@@ -575,7 +612,7 @@ struct value_codec<crypto::formats::raw_t<>, crypto::curves::p256::basic_keypair
  * parameters inside the ECPrivateKey, a scalar 0 or not below n, a public key that is not the
  * scalar's) and wipes the scalar it read.
  *
- * @tparam Backend The key pair's backend, one whose secret is in the program.
+ * @tparam Backend The key pair's backend, one whose private formats decode.
  */
 template <class Backend>
     requires(crypto::detail::p256_private_formats_v<Backend>)
@@ -626,11 +663,9 @@ struct value_codec<crypto::formats::pkcs8_t, crypto::curves::p256::basic_keypair
             return error::output_too_small;
         }
         // Read unchecked: the errors were returned above.
-        auto write_cursor =
-            std::ranges::copy(crypto::detail::p256_pkcs8_prefix, output_bytes.begin()).out;
-        write_cursor = std::ranges::copy(scalar_bytes.unsafe_value().bytes(), write_cursor).out;
-        write_cursor = std::ranges::copy(crypto::detail::p256_pkcs8_infix, write_cursor).out;
-        std::ranges::copy(public_point.unsafe_value().uncompressed(), write_cursor);
+        crypto::detail::write_p256_pkcs8(scalar_bytes.unsafe_value().bytes(),
+                                         public_point.unsafe_value().uncompressed(),
+                                         output_bytes.first<max_encoded_size>());
         return max_encoded_size;
     }
 

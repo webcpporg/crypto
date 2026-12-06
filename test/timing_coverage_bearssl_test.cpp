@@ -38,6 +38,9 @@
 //   of a digest) and async_agree, all but async_generate (which takes no input) also refused once
 //   before BearSSL, both free and as the members basic_keypair::async_from_secret, async_generate,
 //   async_sign, async_agree and basic_public_key::async_verify, which the free ones call.
+//   The browser's helpers of an imported P-256 key (detail/browser/public_keys.hpp),
+//   p256_public_from_scalar, p256_valid_point and p256_decompress on BearSSL, which enter none:
+//   the browser's from_secret and from_bytes call them inside their own guards.
 // - HPKE wholly on BearSSL (P-256, HKDF-SHA512, AES-128-GCM, support/hpke_coverage.hpp): the
 //   suite's begin_sending, begin_receiving, seal and open in every mode, derive_from_seed, the key
 //   encapsulation's derive_from_seed, the contexts' seal, open and export_secret, the free forms,
@@ -54,6 +57,7 @@
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/p256/formats.hpp>
+#include <webcpp/crypto/detail/browser/public_keys.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/formats.hpp>
 #include <webcpp/crypto/keypair.hpp>
@@ -629,6 +633,34 @@ void cover_p256_formats() {
     p256_formats::cover_verbs(values);
 }
 
+// The browser's helpers of an imported P-256 key (detail/browser/public_keys.hpp), computed by
+// BearSSL beside the browser: none holds a guard of its own, as the browser's from_secret and
+// from_bytes call them inside theirs. The public point of a scalar is BearSSL's key pair's, the
+// point is valid, and the compressed point's y is the point's.
+void cover_p256_browser_public() {
+    namespace browser = crypto::detail::browser;
+    using keypair = crypto::curves::p256::basic_keypair<bearssl>;
+    auto const scalar = webcpp::test::p256::rfc6979_scalar;
+    auto const made = keypair::from_secret(scalar);
+    if (!BOOST_TEST(made.has_value())) {
+        return;
+    }
+    auto const expected = made->public_key().value().uncompressed();
+    webcpp::test::uncovered("p256 detail::browser::p256_public_from_scalar on bearssl", [&] {
+        auto const computed = browser::p256_public_from_scalar(std::span(scalar));
+        BOOST_TEST(computed.has_value() && *computed == expected);
+    });
+    webcpp::test::uncovered("p256 detail::browser::p256_valid_point on bearssl",
+                            [&] { BOOST_TEST(browser::p256_valid_point(std::span(expected))); });
+    webcpp::test::uncovered("p256 detail::browser::p256_decompress on bearssl", [&] {
+        std::array<std::uint8_t, 32> y_bytes{};
+        auto const parity = static_cast<std::uint8_t>(0x02U | (expected[64] & 1U));
+        BOOST_TEST(browser::p256_decompress(parity, std::span(expected).subspan<1, 32>(),
+                                            std::span(y_bytes)));
+        BOOST_TEST(std::ranges::equal(y_bytes, std::span(expected).subspan<33, 32>()));
+    });
+}
+
 // P-256's asynchronous functions, each with valid input and with input refused before BearSSL (a
 // scalar of 31 bytes, a signature whose r is 0, a moved-from key pair), an io_context run after
 // each call so that its completion is delivered. The first guard each enters is its own (the
@@ -790,6 +822,7 @@ int main() {
     cover_p256_ecdsa();
     cover_p256_ecdh();
     cover_p256_formats();
+    cover_p256_browser_public();
     cover_async_p256();
     namespace hpke = crypto::public_key_encryption::hpke;
     webcpp::test::cover_hpke<

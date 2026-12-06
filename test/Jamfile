@@ -40,7 +40,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/detail/backend/asynchronous.hpp crypto/detail/backend/concepts.hpp
   crypto/detail/backend/secp256k1.hpp
   crypto/detail/windows.hpp crypto/detail/families.hpp crypto/detail/rfc8410.hpp
-  crypto/detail/ed25519_canonical.hpp
+  crypto/detail/rfc5915.hpp crypto/detail/ed25519_canonical.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
   crypto/ciphers/chacha20_poly1305.hpp
@@ -1347,10 +1347,10 @@ browser-two-modules-run browser_two_modules ;
 browser-two-modules-run browser_two_modules_reversed
   : <linkflags>"--pre-js \"$(CRYPTO_TEST_DIRECTORY)/browser_two_modules_reversed.mjs\""
     <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_two_modules_reversed.mjs ;
-# The static initializer's message (owner decision 2): the pinned line in all
-# four builds.
+# The static initializer's message (owner decision 2): P-256's generate() before
+# main gives the pinned line in all four builds.
 browser-run browser_static_initializer : browser_static_initializer_test.cpp
-  : <library>/webcpp/crypto//browser ;
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default ;
 
 # The backend before any algorithm (design D1, D3, D6, D8, D9): its tag, the
 # test's own operation through both waits, the cancellations, the key table,
@@ -1390,4 +1390,15 @@ browser-run browser_ed25519 : browser_ed25519_test.cpp
 # (owner decision 8).
 browser-run browser_x25519 : browser_x25519_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
+    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+
+# P-256 on the browser (design D2, D6, D7, D8, D10, R8; tasks.md 2.4): RFC 6979
+# in the four forms, low S beside BearSSL's verdicts and signatures, the RFC's
+# high S under each policy, Wycheproof's ECDSA and ECDH files, generated key
+# pairs, the formats, the public key imported when first used, a runtime
+# without ECDSA and ECDH, the keys' locks, the errors, a destroyed key pair, a
+# cancelled agree and a plain export's refusals. p256-default computes an
+# imported scalar's public point (owner decision 8).
+browser-run browser_p256 : browser_p256_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;

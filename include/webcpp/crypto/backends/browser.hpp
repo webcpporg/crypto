@@ -31,10 +31,12 @@
 #include <webcpp/crypto/ciphers/gcm.hpp>
 #include <webcpp/crypto/config.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>
+#include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/detail/async_access.hpp>
 #include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/backend/ed25519.hpp>
+#include <webcpp/crypto/detail/backend/p256.hpp>
 #include <webcpp/crypto/detail/backend/symmetric.hpp>
 #include <webcpp/crypto/detail/backend/x25519.hpp>
 #include <webcpp/crypto/detail/browser/envelope.hpp>
@@ -44,6 +46,8 @@
 #include <webcpp/crypto/detail/defaults.hpp>
 #include <webcpp/crypto/detail/ed25519_canonical.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
+#include <webcpp/crypto/detail/p_curves.hpp>
+#include <webcpp/crypto/detail/rfc5915.hpp>
 #include <webcpp/crypto/detail/rfc8410.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/declassify.hpp>
@@ -90,6 +94,16 @@ int webcpp_crypto_ed25519_verify(std::uint8_t const* public_key, std::uint8_t co
 int webcpp_crypto_x25519_generate() noexcept;
 /** Starts X25519's agreement with a peer's 32-byte public key; its envelope holds the secret. */
 int webcpp_crypto_x25519_agree(int key_handle, std::uint8_t const* peer_public_key) noexcept;
+/** Starts P-256's import of a scalar's PKCS#8 twice, ECDSA and ECDH; its envelope holds the key. */
+int webcpp_crypto_p256_import(std::uint8_t const* der, int der_size) noexcept;
+/** Starts P-256's ECDSA signature of a message with SHA-256; its envelope holds r then s. */
+int webcpp_crypto_p256_sign(int key_handle, std::uint8_t const* message, int message_size) noexcept;
+/** Starts P-256's ECDSA verification; its envelope holds one byte, 1 for a signature that verifies.
+ */
+int webcpp_crypto_p256_verify(std::uint8_t const* public_key, std::uint8_t const* message,
+                              int message_size, std::uint8_t const* signature) noexcept;
+/** Starts P-256's ECDH with a peer's 65-byte point; its envelope holds the shared point's x. */
+int webcpp_crypto_p256_agree(int key_handle, std::uint8_t const* peer_public_key) noexcept;
 }
 
 namespace webcpp::crypto::backends {
@@ -1116,9 +1130,374 @@ template <>
 inline constexpr bool specialized_engine_v<browser_x25519_engine> = true;
 
 /**
+ What a P-256 key pair stores on the browser (design D6, R9): its private key, imported twice from
+ one scalar, as an ECDSA key and as an ECDH key, both non-extractable `CryptoKey`s that
+ webcrypto.js's table keeps under one handle; and its public point, which `public_key()` and every
+ public format read with no WebCrypto call.
+*/
+template <>
+struct p_curve_state<families::p256, backends::browser> {
+    /** The handle of the private key's two `CryptoKey`s and the thread that made them. */
+    browser_key_state key;
+    /** The public point d * G, SEC 1's uncompressed form, computed by BearSSL. */
+    std::array<std::uint8_t, 65> point{};
+};
+
+/**
+ P-256 on WebCrypto (design D2, D6, D7, D8, D10, R8, R9, owner decision 10): `from_secret`
+ imports the scalar's PKCS#8, written into secure memory with the public point BearSSL computed
+ (owner decision 8), twice, as `ECDSA` and as `ECDH`; no generation of its own, so that
+ `generate()` draws the scalar with `random_device` and imports it (backend-concepts' path); the
+ message forms of ECDSA with SHA-256, as WebCrypto hashes inside (`sign_message`,
+ `verify_message`), the signature made low S by the key pair; `verify_message` on a public point
+ imported at its first use and cached by its bytes (R8); ECDH's x by `deriveBits` of 256 bits. A
+ public point is checked and decompressed by BearSSL, on public data. Each operation is `start_*`
+ and `finish_*`, as the other engines'; the synchronous functions wait by suspension,
+ `async_engine<backends::browser>` through `async_settle`.
+*/
+template <>
+struct p_curve_engine<families::p256, backends::browser> {
+    /** The state it works on. */
+    using state = p_curve_state<families::p256, backends::browser>;
+
+    /**
+     The public point of a scalar, which an import keeps.
+
+     @tparam Default The family's native default backend (design D6): a parameter, so that its
+     refusal speaks only where a key pair is imported.
+     @param scalar_bytes The scalar, 0 < d < n. @return The point; `backend_failure`.
+    */
+    template <class Default = default_backend_t<families::p256>>
+    [[nodiscard]] static boost::system::result<std::array<std::uint8_t, 65>> public_of_scalar(
+        std::span<std::uint8_t const, 32> scalar_bytes) noexcept {
+        return browser::p256_public_from_scalar<Default>(scalar_bytes);
+    }
+
+    /**
+     Starts the import of a scalar's PKCS#8 with its point (webcrypto.js copies it, and zeroes its
+     copy when both imports settle).
+
+     @param der_secret The PKCS#8. @return The promise's handle.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_import_pkcs8(
+        secure::secret<p256_pkcs8_size> const& der_secret) noexcept {
+        auto const der_bytes = der_secret.bytes();
+        return static_cast<std::uint32_t>(
+            webcpp_crypto_p256_import(der_bytes.data(), static_cast<int>(der_bytes.size())));
+    }
+
+    /**
+     The imported keys and the public point, kept in `engine_state`.
+
+     @param settled The import's envelope. @param engine_state An empty state, keyed after.
+     @param point_bytes The point `public_of_scalar` gave.
+     @return Nothing; `errc::not_supported`, `invalid_secret_key`, `backend_failure`.
+    */
+    [[nodiscard]] static boost::system::result<void> finish_import(
+        browser::envelope const& settled, state& engine_state,
+        std::array<std::uint8_t, 65> const& point_bytes) noexcept {
+        if (!settled.ok()) {
+            return browser::map_error(browser::operation_kind::import_secret, settled.error_name());
+        }
+        std::uint32_t const key_handle = settled.key_handle();
+        if (key_handle == 0) {
+            return error::backend_failure;
+        }
+        engine_state.key = browser::adopt_key(key_handle);
+        engine_state.point = point_bytes;
+        return {};
+    }
+
+    /**
+     Imports a scalar, waiting by suspension (`p256_import`): its point computed, then its PKCS#8
+     written once into secure memory and imported twice.
+
+     @tparam Default The family's native default backend, which computes the point.
+     @param engine_state An empty state. @param scalar_bytes The scalar, 0 < d < n (the family's
+     header has checked it).
+     @return Nothing; `cannot_suspend`, BearSSL's `backend_failure`, or `finish_import`'s errors.
+    */
+    template <class Default = default_backend_t<families::p256>>
+    [[nodiscard]] static boost::system::result<void> import_secret(
+        state& engine_state, std::span<std::uint8_t const, 32> scalar_bytes) noexcept {
+        auto const allowed = browser::require_suspension();
+        if (!allowed) {
+            return allowed.error();
+        }
+        auto const point_bytes = public_of_scalar<Default>(scalar_bytes);
+        if (!point_bytes) {
+            return point_bytes.error();
+        }
+        secure::secret<p256_pkcs8_size> der_secret;
+        write_p256_pkcs8(scalar_bytes, point_bytes.unsafe_value(), der_secret.writable());
+        auto const started = start_import_pkcs8(der_secret);
+        if (!started) {
+            return started.error();
+        }
+        browser::envelope const settled(browser::wait(started.unsafe_value()));
+        return finish_import(settled, engine_state, point_bytes.unsafe_value());
+    }
+
+    /**
+     Whether an uncompressed point is on the curve (`p256_point`), by BearSSL, on public data.
+
+     @tparam Default The family's native default backend.
+     @param point_bytes 65 bytes whose first is 04. @return Whether the point is valid.
+    */
+    template <class Default = default_backend_t<families::p256>>
+    [[nodiscard]] static bool valid_point(std::span<std::uint8_t const, 65> point_bytes) noexcept {
+        return browser::p256_valid_point<Default>(point_bytes);
+    }
+
+    /**
+     The y of a compressed point (`p256_point`), by BearSSL, on public data.
+
+     @tparam Default The family's native default backend.
+     @param parity_prefix 02 or 03. @param x_bytes x. @param y_output y, written on success.
+     @return Whether x is a point's of that parity.
+    */
+    template <class Default = default_backend_t<families::p256>>
+    [[nodiscard]] static bool decompress(std::uint8_t parity_prefix,
+                                         std::span<std::uint8_t const, 32> x_bytes,
+                                         std::span<std::uint8_t, 32> y_output) noexcept {
+        return browser::p256_decompress<Default>(parity_prefix, x_bytes, y_output);
+    }
+
+    /**
+     The public point (`p256_public`), kept in C++: no WebCrypto call.
+
+     @param engine_state A keyed state. @param output_bytes 65 bytes. @return Nothing.
+    */
+    [[nodiscard]] static boost::system::result<void> public_key(
+        state const& engine_state, std::span<std::uint8_t, 65> output_bytes) noexcept {
+        std::ranges::copy(engine_state.point, output_bytes.begin());
+        return {};
+    }
+
+    /**
+     Starts an ECDSA signature of the whole message with SHA-256, its bytes copied at the call.
+
+     @param engine_state A keyed state. @param message_bytes The message.
+     @return The promise's handle; `invalid_state`, `key_on_another_thread`, `message_too_long`.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_sign(
+        state const& engine_state, std::span<std::uint8_t const> message_bytes) noexcept {
+        auto const usable = browser::require_key(engine_state.key);
+        if (!usable) {
+            return usable.error();
+        }
+        if (!browser::fits_int(message_bytes.size())) {
+            return error::message_too_long;
+        }
+        return static_cast<std::uint32_t>(
+            webcpp_crypto_p256_sign(static_cast<int>(engine_state.key.handle), message_bytes.data(),
+                                    static_cast<int>(message_bytes.size())));
+    }
+
+    /**
+     WebCrypto's signature, r then s (IEEE P1363), into `signature_output`, as it gave it: the key
+     pair makes S low.
+
+     @param settled The signature's envelope. @param signature_output 64 bytes.
+     @return Nothing; the mapped error, `backend_failure`.
+    */
+    [[nodiscard]] static boost::system::result<void> finish_sign(
+        browser::envelope const& settled, std::span<std::uint8_t, 64> signature_output) noexcept {
+        if (!settled.ok()) {
+            return browser::map_error(browser::operation_kind::sign, settled.error_name());
+        }
+        if (settled.size() != signature_output.size() ||
+            settled.copy_bytes(signature_output) != signature_output.size()) {
+            return error::backend_failure;
+        }
+        return {};
+    }
+
+    /**
+     Signs the whole message with SHA-256, waiting by suspension (`p256_ecdsa_message_signing`).
+
+     @param engine_state A keyed state. @param message_bytes The message.
+     @param signature_output 64 bytes, r then s. @return Nothing, or the error.
+    */
+    [[nodiscard]] static boost::system::result<void> sign_message(
+        state const& engine_state, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t, 64> signature_output) noexcept {
+        auto const allowed = browser::require_suspension();
+        if (!allowed) {
+            return allowed.error();
+        }
+        auto const started = start_sign(engine_state, message_bytes);
+        if (!started) {
+            return started.error();
+        }
+        browser::envelope const settled(browser::wait(started.unsafe_value()));
+        return finish_sign(settled, signature_output);
+    }
+
+    /**
+     Starts an ECDSA verification of the whole message with SHA-256, the bytes copied at the
+     call; the policy's checks are the family's, made before (design D7).
+
+     @param point_bytes The public point, valid. @param message_bytes The message.
+     @param signature_bytes r then s, each in range.
+     @return The promise's handle; `message_too_long`.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_verify(
+        std::span<std::uint8_t const, 65> point_bytes, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t const, 64> signature_bytes) noexcept {
+        if (!browser::fits_int(message_bytes.size())) {
+            return error::message_too_long;
+        }
+        return static_cast<std::uint32_t>(webcpp_crypto_p256_verify(
+            point_bytes.data(), message_bytes.data(), static_cast<int>(message_bytes.size()),
+            signature_bytes.data()));
+    }
+
+    /**
+     WebCrypto's verdict.
+
+     @param settled The verification's envelope.
+     @return Nothing for a signature that verifies; `invalid_signature`, the mapped error.
+    */
+    [[nodiscard]] static boost::system::result<void> finish_verify(
+        browser::envelope const& settled) noexcept {
+        if (!settled.ok()) {
+            return browser::map_error(browser::operation_kind::verify, settled.error_name());
+        }
+        std::array<std::uint8_t, 1> verdict{};
+        if (settled.size() != verdict.size() || settled.copy_bytes(verdict) != verdict.size()) {
+            return error::backend_failure;
+        }
+        if (verdict[0] != 1) {
+            return error::invalid_signature;
+        }
+        return {};
+    }
+
+    /**
+     Verifies a signature of the whole message, waiting by suspension
+     (`p256_ecdsa_message_verifying`).
+
+     @param point_bytes The public point. @param message_bytes The message.
+     @param signature_bytes r then s.
+     @return Nothing; `cannot_suspend`, `invalid_signature`, or the mapped error.
+    */
+    [[nodiscard]] static boost::system::result<void> verify_message(
+        std::span<std::uint8_t const, 65> point_bytes, std::span<std::uint8_t const> message_bytes,
+        std::span<std::uint8_t const, 64> signature_bytes) noexcept {
+        auto const allowed = browser::require_suspension();
+        if (!allowed) {
+            return allowed.error();
+        }
+        auto const started = start_verify(point_bytes, message_bytes, signature_bytes);
+        if (!started) {
+            return started.error();
+        }
+        browser::envelope const settled(browser::wait(started.unsafe_value()));
+        return finish_verify(settled);
+    }
+
+    /**
+     Starts ECDH with a peer's point, its bytes copied at the call; webcrypto.js takes the private
+     key at the call, so that the key pair's destruction before the agreement settles changes
+     nothing.
+
+     @param engine_state A keyed state. @param peer_point The peer's valid point.
+     @return The promise's handle; `invalid_state`, `key_on_another_thread`.
+    */
+    [[nodiscard]] static boost::system::result<std::uint32_t> start_agree(
+        state const& engine_state, std::span<std::uint8_t const, 65> peer_point) noexcept {
+        auto const usable = browser::require_key(engine_state.key);
+        if (!usable) {
+            return usable.error();
+        }
+        return static_cast<std::uint32_t>(
+            webcpp_crypto_p256_agree(static_cast<int>(engine_state.key.handle), peer_point.data()));
+    }
+
+    /**
+     The shared point's x into `shared_output`, written only on success.
+
+     @param settled The agreement's envelope. @param shared_output 32 bytes.
+     @return Nothing; the mapped error (`invalid_public_key`, `backend_failure`).
+    */
+    [[nodiscard]] static boost::system::result<void> finish_agree(
+        browser::envelope const& settled, std::span<std::uint8_t, 32> shared_output) noexcept {
+        if (!settled.ok()) {
+            return browser::map_error(browser::operation_kind::agree_p256, settled.error_name());
+        }
+        secure::secret<32> shared_bytes;
+        if (settled.size() != shared_output.size() ||
+            settled.copy_bytes(shared_bytes.writable()) != shared_output.size()) {
+            return error::backend_failure;
+        }
+        std::ranges::copy(shared_bytes.bytes(), shared_output.begin());
+        return {};
+    }
+
+    /**
+     ECDH's x with a peer's point, waiting by suspension (`p256_ecdh`).
+
+     @param engine_state A keyed state. @param peer_point The peer's valid point.
+     @param shared_output 32 bytes. @return Nothing, or the error.
+    */
+    [[nodiscard]] static boost::system::result<void> ecdh_x(
+        state const& engine_state, std::span<std::uint8_t const, 65> peer_point,
+        std::span<std::uint8_t, 32> shared_output) noexcept {
+        auto const allowed = browser::require_suspension();
+        if (!allowed) {
+            return allowed.error();
+        }
+        auto const started = start_agree(engine_state, peer_point);
+        if (!started) {
+            return started.error();
+        }
+        browser::envelope const settled(browser::wait(started.unsafe_value()));
+        return finish_agree(settled, shared_output);
+    }
+
+    /**
+     Moves the keys and the point into an empty state; the source is empty.
+
+     @param target_state An empty state. @param source_state A keyed state, emptied.
+    */
+    static void move(state& target_state, state& source_state) noexcept {
+        target_state.key = std::exchange(source_state.key, browser_key_state{});
+        target_state.point = std::exchange(source_state.point, {});
+    }
+
+    /**
+     Deletes the keys from the table; the state is empty.
+
+     @param engine_state Any state.
+    */
+    static void reset(state& engine_state) noexcept {
+        browser::reset_key(engine_state.key);
+        engine_state.point = {};
+    }
+};
+
+/** The browser's P-256 engine by the name design D3 gives it. */
+using browser_p256_engine = p_curve_engine<families::p256, backends::browser>;
+
+static_assert(backend::p256_import<browser_p256_engine>);
+static_assert(!backend::p256_generate<browser_p256_engine>);
+static_assert(backend::p256_public<browser_p256_engine>);
+static_assert(backend::p256_point<browser_p256_engine>);
+static_assert(backend::p256_ecdsa_message_signing<browser_p256_engine>);
+static_assert(backend::p256_ecdsa_message_verifying<browser_p256_engine>);
+static_assert(!backend::p256_ecdsa_signing<browser_p256_engine>);
+static_assert(!backend::p256_ecdsa_verifying<browser_p256_engine>);
+static_assert(backend::p256_ecdh<browser_p256_engine>);
+static_assert(!backend::p256_export<browser_p256_engine>);
+// The specialisation marker (design D5, R7): a capability of the table.
+template <>
+inline constexpr bool specialized_engine_v<browser_p256_engine> = true;
+
+/**
  The operations of the browser backend that complete by themselves (`async.hpp`'s shapes), each
  `browser::async_settle` over its engine's `start_*` and `finish_*` (design D3, D9): AES-GCM's,
- Ed25519's and X25519's here; P-256 adds its own.
+ Ed25519's, X25519's and P-256's.
 */
 template <>
 struct async_engine<backends::browser> {
@@ -1404,6 +1783,142 @@ struct async_engine<backends::browser> {
     }
 
     /**
+     P-256's key pair of a scalar, imported twice (design R9): at the call, under the public
+     function's guard, the scalar's size and range, its point, computed by the family's native
+     default backend (owner decision 8), and its PKCS#8, written into secure memory the operation
+     owns; the PKCS#8's imports at the initiation. The scalar is read once, at the call.
+
+     @tparam Keypair `curves::p256::basic_keypair<backends::browser>`.
+     @param completion_executor An io_context's executor. @param secret_bytes The scalar, read at
+     the call. @param completion_token The completion token, `void(error_code, Keypair)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Keypair, class Executor, class CompletionToken>
+        requires is_p256_keypair_v<Keypair>
+    static auto from_secret(Executor const& completion_executor,
+                            std::span<std::uint8_t const> secret_bytes,
+                            CompletionToken&& completion_token) {
+        return import_p256<Keypair>(completion_executor, prepared_p256<Keypair>(secret_bytes),
+                                    std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
+     P-256's key pair of a fresh scalar (owner decision 10): at the call, the scalar drawn with
+     `random_device` as the synchronous `generate` draws it, then imported as `from_secret`
+     imports it; the scalar's copy is wiped once its PKCS#8 is written.
+
+     @tparam Keypair `curves::p256::basic_keypair<backends::browser>`.
+     @param completion_executor An io_context's executor. @param completion_token The completion
+     token, `void(error_code, Keypair)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Keypair, class Executor, class CompletionToken>
+        requires is_p256_keypair_v<Keypair>
+    static auto generate(Executor const& completion_executor, CompletionToken&& completion_token) {
+        secure::secret<Keypair::secret_key_size> scalar_bytes;
+        auto const drawn = async_access::drawn_scalar<Keypair>(scalar_bytes);
+        return import_p256<Keypair>(
+            completion_executor,
+            drawn ? prepared_p256<Keypair>(scalar_bytes.bytes()) : refused_p256(drawn.error()),
+            std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
+     P-256's ECDSA signature of the whole message with SHA-256: the key and its thread at the
+     initiation; the signature made low S at the completion, as the synchronous form makes it.
+
+     @param completion_executor An io_context's executor. @param key_pair The key pair, the
+     caller's until the completion. @param message_bytes The message, read at the initiation.
+     @param completion_token The completion token, `void(error_code, ecdsa_signature)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Executor, class CompletionToken>
+    static auto sign(Executor const& completion_executor,
+                     curves::p256::basic_keypair<backends::browser> const& key_pair,
+                     signing_schemes::ecdsa_sha256_t /*signing_scheme*/,
+                     std::span<std::uint8_t const> message_bytes,
+                     CompletionToken&& completion_token) {
+        using engine = browser_p256_engine;
+        using keypair_type = curves::p256::basic_keypair<backends::browser>;
+        using signature_type = curves::p256::ecdsa_signature;
+        return browser::async_settle<signature_type>(
+            completion_executor,
+            [&key_pair, message_bytes]() noexcept {
+                return engine::start_sign(async_access::engine_state(key_pair), message_bytes);
+            },
+            [](browser::envelope const& settled, signature_type& signature_output) noexcept {
+                std::array<std::uint8_t, 64> signature_bytes{};
+                auto const signed_bytes = engine::finish_sign(settled, signature_bytes);
+                if (signed_bytes) {
+                    signature_output = async_access::low_s_signature<keypair_type>(signature_bytes);
+                }
+                return signed_bytes;
+            },
+            std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
+     P-256's ECDSA verification of the whole message with SHA-256, the policy applied before by
+     `async.hpp` (`p256_engine_verify_initiation`, design D7): the bytes copied at the
+     initiation, then WebCrypto's verification of the public point, imported once and cached (R8).
+
+     @tparam Policy `verification_policies::low_s_only_t` or `any_s_t`.
+     @param completion_executor An io_context's executor. @param signature_value The signature,
+     copied. @param message_bytes The message, read at the initiation. @param public_key The
+     public key, copied. @param completion_token The completion token, `void(error_code)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Executor, class Policy, class CompletionToken>
+    static auto verify(Executor const& completion_executor,
+                       signing_schemes::ecdsa_sha256_t /*signing_scheme*/,
+                       Policy /*verification_policy*/,
+                       curves::p256::ecdsa_signature const& signature_value,
+                       std::span<std::uint8_t const> message_bytes,
+                       curves::p256::basic_public_key<backends::browser> const& public_key,
+                       CompletionToken&& completion_token) {
+        using engine = browser_p256_engine;
+        return browser::async_settle<void>(
+            completion_executor,
+            [signature_value, message_bytes, public_key]() noexcept {
+                return engine::start_verify(p_curve_access::point(public_key), message_bytes,
+                                            signature_value.bytes());
+            },
+            [](browser::envelope const& settled) noexcept {
+                return engine::finish_verify(settled);
+            },
+            std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
+     P-256's ECDH x with a peer's public key: the key and its thread at the initiation, the
+     peer's point copied there.
+
+     @param completion_executor An io_context's executor. @param key_pair The key pair, the
+     caller's until the completion. @param peer_key The peer's public key, read at the
+     initiation. @param completion_token The completion token, `void(error_code,
+     secure::secret<32>)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Executor, class CompletionToken>
+    static auto agree(Executor const& completion_executor,
+                      curves::p256::basic_keypair<backends::browser> const& key_pair,
+                      curves::p256::basic_public_key<backends::browser> const& peer_key,
+                      CompletionToken&& completion_token) {
+        using engine = browser_p256_engine;
+        using shared_type = secure::secret<32>;
+        return browser::async_settle<shared_type>(
+            completion_executor,
+            [&key_pair, &peer_key]() noexcept {
+                return engine::start_agree(async_access::engine_state(key_pair),
+                                           p_curve_access::point(peer_key));
+            },
+            [](browser::envelope const& settled, shared_type& shared_output) noexcept {
+                return engine::finish_agree(settled, shared_output.writable());
+            },
+            std::forward<CompletionToken>(completion_token));
+    }
+
+    /**
      Ed25519's signature of the whole message: the key and its thread at the initiation.
 
      @param completion_executor An io_context's executor. @param key_pair The key pair, the
@@ -1461,6 +1976,94 @@ struct async_engine<backends::browser> {
             },
             [](browser::envelope const& settled) noexcept {
                 return engine::finish_verify(settled);
+            },
+            std::forward<CompletionToken>(completion_token));
+    }
+
+private:
+    /** What an asynchronous P-256 import owns from the call: the point, or the refusal, and the
+     * DER. */
+    struct p256_import_material {
+        /** The public point, or the error that refuses the import before WebCrypto. */
+        boost::system::result<std::array<std::uint8_t, 65>> point = error::backend_failure;
+        /** The PKCS#8, written when `point` holds a value. */
+        secure::secret<p256_pkcs8_size> der;
+    };
+
+    /**
+     The material of an import refused before WebCrypto.
+
+     @param refusal The error. @return The material, which holds no PKCS#8.
+    */
+    [[nodiscard]] static p256_import_material refused_p256(
+        boost::system::error_code refusal) noexcept {
+        p256_import_material refused;
+        refused.point = refusal;
+        return refused;
+    }
+
+    /**
+     The material of a P-256 import of `secret_bytes`, under the public function's guard: the
+     size (`invalid_key_size`) and the range (`invalid_secret_key`) as `from_secret` checks them,
+     the point computed and the PKCS#8 written.
+
+     @tparam Keypair `curves::p256::basic_keypair<backends::browser>`: a parameter, so that the
+     native default's refusal speaks only where a key pair is imported.
+     @param secret_bytes The scalar. @return The material, or its refusal.
+    */
+    template <class Keypair>
+    [[nodiscard]] static p256_import_material prepared_p256(
+        std::span<std::uint8_t const> secret_bytes) noexcept {
+        using engine = browser_p256_engine;
+        if (secret_bytes.size() != Keypair::secret_key_size) {
+            return refused_p256(error::invalid_key_size);
+        }
+        auto const scalar_bytes = secret_bytes.first<Keypair::secret_key_size>();
+        if (!p_curve_scalar_valid(scalar_bytes, p_curve_traits<families::p256>::order)) {
+            return refused_p256(error::invalid_secret_key);
+        }
+        p256_import_material prepared;
+        prepared.point = engine::public_of_scalar(scalar_bytes);
+        if (prepared.point) {
+            write_p256_pkcs8(scalar_bytes, prepared.point.unsafe_value(), prepared.der.writable());
+        }
+        return prepared;
+    }
+
+    /**
+     The import of prepared material at the initiation: its refusal posted, before any WebCrypto
+     call, or the PKCS#8's two imports, the key pair keyed when they settle.
+
+     @tparam Keypair `curves::p256::basic_keypair<backends::browser>`.
+     @param completion_executor An io_context's executor. @param prepared The material, which the
+     operation owns. @param completion_token The completion token, `void(error_code, Keypair)`.
+     @return What the completion token's `async_result` gives.
+    */
+    template <class Keypair, class Executor, class CompletionToken>
+    static auto import_p256(Executor const& completion_executor, p256_import_material prepared,
+                            CompletionToken&& completion_token) {
+        using engine = browser_p256_engine;
+        auto const point_bytes = prepared.point;
+        return browser::async_settle<Keypair>(
+            completion_executor,
+            [der = std::move(prepared.der),
+             point_bytes]() noexcept -> boost::system::result<std::uint32_t> {
+                if (!point_bytes) {
+                    return point_bytes.error();
+                }
+                return engine::start_import_pkcs8(der);
+            },
+            [point_bytes](browser::envelope const& settled, Keypair& made) noexcept {
+                if (!point_bytes) {
+                    // Never reached: start refused, and no envelope settled.
+                    return boost::system::result<void>(point_bytes.error());
+                }
+                auto const imported = engine::finish_import(
+                    settled, async_access::engine_state(made), point_bytes.unsafe_value());
+                if (imported) {
+                    async_access::mark_keyed(made);
+                }
+                return imported;
             },
             std::forward<CompletionToken>(completion_token));
     }

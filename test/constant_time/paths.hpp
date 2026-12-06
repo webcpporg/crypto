@@ -371,6 +371,25 @@ int browser_x25519_public_helper() {
 }
 
 /**
+ * The browser's public point of an imported P-256 key pair (crypto/browser-backend's design D6),
+ * computed in WebAssembly memory from the secret scalar by the family's native default backend,
+ * BearSSL, the helper built natively here so that the checkers reach the code the browser runs:
+ * with the scalar secret, the helper must not branch on it or index with it, and the point it
+ * returns is traced where the checker's shadow follows the arithmetic.
+ */
+template <class Checker>
+int browser_p256_public_helper() {
+    std::array<std::uint8_t, 32> scalar{};
+    scalar.fill(0x42);
+    Checker::mark_secret(scalar);
+    auto const point_bytes =
+        crypto::detail::browser::p256_public_from_scalar(std::span<std::uint8_t const, 32>(scalar));
+    bool const traced = point_bytes.has_value() &&
+                        (!Checker::exact_subtraction || carries_mark<Checker>(*point_bytes));
+    return check(traced, "the browser's P-256 public point of a scalar");
+}
+
+/**
  * A curve's private formats, its value codecs (design R35): `pair`, made of a marked secret,
  * encoded in `formats::pkcs8`, `formats::raw` and `formats::pem(formats::pkcs8)`, each encoding
  * traced; then each read back, the PKCS#8 and the raw secret with their secret bytes still secret,
@@ -1317,8 +1336,8 @@ int common_paths() {
            keystream<Checker, ciphers::chacha20<crypto::backends::bearssl>>("BearSSL ChaCha20") +
            sodium_ed25519<Checker>() + sodium_ed25519_formats<Checker>() +
            browser_ed25519_public_helper<Checker>() + browser_x25519_public_helper<Checker>() +
-           sodium_x25519<Checker>() + sodium_x25519_formats<Checker>() +
-           sodium_x25519_keypair_wipe<Checker>() +
+           browser_p256_public_helper<Checker>() + sodium_x25519<Checker>() +
+           sodium_x25519_formats<Checker>() + sodium_x25519_keypair_wipe<Checker>() +
            seal_and_open<Checker, ciphers::chacha20_poly1305<sodium>>(
                "ChaCha20-Poly1305 on libsodium") +
            keystream<Checker, ciphers::chacha20<sodium>>("ChaCha20 on libsodium") +

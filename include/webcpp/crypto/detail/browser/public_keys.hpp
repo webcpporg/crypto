@@ -7,11 +7,13 @@
 /**
  The public keys of the browser's imported key pairs, computed by the family's native default
  backend from the secret already in WebAssembly memory (owner decision 8, design D6), never by a
- JavaScript round trip: libsodium for Ed25519 and X25519. A program that imports a browser key pair
- links that backend's line (`/webcpp/crypto//ed25519-default`, `/webcpp/crypto//x25519-default`),
- which the generated refusal names when it does not. Target-independent: each helper builds
- wherever its backend does, so that the native lanes test it. No helper holds a timing guard: the
- engine calls it inside the public function's.
+ JavaScript round trip: libsodium for Ed25519 and X25519, BearSSL for P-256, whose public points a
+ browser public key checks and decompresses with it too (design D10), on public data. A program
+ that imports a browser key pair, or makes a browser P-256 public key, links that backend's line
+ (`/webcpp/crypto//ed25519-default`, `/webcpp/crypto//x25519-default`,
+ `/webcpp/crypto//p256-default`), which the generated refusal names when it does not.
+ Target-independent: each helper builds wherever its backend does, so that the native lanes test
+ it. No helper holds a timing guard: the engine calls it inside the public function's.
 */
 #ifndef WEBCPP_CRYPTO_DETAIL_BROWSER_PUBLIC_KEYS_HPP
 #define WEBCPP_CRYPTO_DETAIL_BROWSER_PUBLIC_KEYS_HPP
@@ -19,8 +21,13 @@
 #include <webcpp/crypto/config.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
+#include <webcpp/crypto/detail/p_curves.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/secure/secret.hpp>
+
+#ifdef WEBCPP_CRYPTO_HAS_BEARSSL
+#include <webcpp/crypto/backends/bearssl.hpp>
+#endif
 
 #ifdef WEBCPP_CRYPTO_HAS_SODIUM
 #include <webcpp/crypto/backends/sodium.hpp>
@@ -115,6 +122,102 @@ template <class Default = default_backend_t<families::x25519>>
     // Never compiled into a program: the refusal above stopped the build.
     static_cast<void>(secret_bytes);
     return error::backend_failure;
+#endif
+}
+
+/**
+ Stops the build, naming the line to link, where P-256's native default backend, which a browser
+ P-256 key's helpers call as BearSSL, is not linked or is not BearSSL.
+
+ @tparam Default The family's native default backend (`default_backend_t<families::p256>`).
+*/
+template <class Default>
+constexpr void require_p256_default() noexcept {
+    static_assert(std::is_same_v<Default, backends::bearssl>,
+                  "webcpp::crypto: the browser computes and checks a P-256 key's public point with "
+                  "the family's native default backend, which this helper calls as BearSSL: a "
+                  "change of P-256's default in crypto.json changes this helper with it.");
+    if constexpr (!linked<Default>) {
+        // The generated refusal of the family's primary engine, whose one failing assertion here
+        // names the line to link.
+        WEBCPP_CRYPTO_DETAIL_REFUSE_P256(Default);
+    }
+}
+
+/**
+ P-256's public point of a scalar, d * G, uncompressed, by BearSSL's `mulgen`; the scalar's copy
+ in BearSSL's state is wiped.
+
+ @tparam Default The family's native default backend (`default_backend_t<families::p256>`,
+ BearSSL on every target): a parameter so that the generated refusal speaks only where the helper
+ is called.
+ @param scalar_bytes The scalar, secret, 0 < d < n (the family's header has checked it).
+ @return The point; `backend_failure`, which a valid scalar cannot cause.
+*/
+template <class Default = default_backend_t<families::p256>>
+[[nodiscard]] boost::system::result<std::array<std::uint8_t, 65>> p256_public_from_scalar(
+    std::span<std::uint8_t const, 32> scalar_bytes) noexcept {
+    require_p256_default<Default>();
+#ifdef WEBCPP_CRYPTO_HAS_BEARSSL
+    using engine = p_curve_engine<families::p256, backends::bearssl>;
+    engine::state scalar_state;
+    auto const imported = engine::import_secret(scalar_state, scalar_bytes);
+    if (!imported) {
+        return imported.error();
+    }
+    std::array<std::uint8_t, 65> const point_bytes = scalar_state.point;
+    engine::reset(scalar_state);
+    return point_bytes;
+#else
+    // Never compiled into a program: the refusal above stopped the build.
+    static_cast<void>(scalar_bytes);
+    return error::backend_failure;
+#endif
+}
+
+/**
+ Whether an uncompressed point is on P-256, its coordinates below p, by BearSSL's decoding: the
+ check of every P-256 public key, on public data.
+
+ @tparam Default The family's native default backend (`default_backend_t<families::p256>`).
+ @param point_bytes 65 bytes whose first is 04 (the family's header has checked it).
+ @return Whether the point is valid.
+*/
+template <class Default = default_backend_t<families::p256>>
+[[nodiscard]] bool p256_valid_point(std::span<std::uint8_t const, 65> point_bytes) noexcept {
+    require_p256_default<Default>();
+#ifdef WEBCPP_CRYPTO_HAS_BEARSSL
+    return p_curve_engine<families::p256, backends::bearssl>::valid_point(point_bytes);
+#else
+    // Never compiled into a program: the refusal above stopped the build.
+    static_cast<void>(point_bytes);
+    return false;
+#endif
+}
+
+/**
+ The y of a compressed P-256 point, by BearSSL's square root (its engine's `decompress`), on
+ public data.
+
+ @tparam Default The family's native default backend (`default_backend_t<families::p256>`).
+ @param parity_prefix 02 or 03. @param x_bytes x, big-endian. @param y_output y, written on
+ success.
+ @return False, with nothing written, for another prefix or an x that is no point's.
+*/
+template <class Default = default_backend_t<families::p256>>
+[[nodiscard]] bool p256_decompress(std::uint8_t parity_prefix,
+                                   std::span<std::uint8_t const, 32> x_bytes,
+                                   std::span<std::uint8_t, 32> y_output) noexcept {
+    require_p256_default<Default>();
+#ifdef WEBCPP_CRYPTO_HAS_BEARSSL
+    return p_curve_engine<families::p256, backends::bearssl>::decompress(parity_prefix, x_bytes,
+                                                                         y_output);
+#else
+    // Never compiled into a program: the refusal above stopped the build.
+    static_cast<void>(parity_prefix);
+    static_cast<void>(x_bytes);
+    static_cast<void>(y_output);
+    return false;
 #endif
 }
 

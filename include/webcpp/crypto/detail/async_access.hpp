@@ -119,6 +119,36 @@ struct async_access {
     }
 
     /**
+     * A P-256 key pair's fresh scalar, drawn from the system's generator until it is below the
+     * group order, as `generate` draws it: the work an asynchronous engine runs for
+     * `generate<Keypair>` on a backend that imports the scalar it draws (design R9 of
+     * browser-backend).
+     *
+     * @tparam Keypair A P-256 key pair.
+     * @tparam Scalar `secure::secret<32>`.
+     * @param scalar_bytes The scalar, written.
+     * @return Nothing; `entropy_unavailable`.
+     */
+    template <class Keypair, class Scalar>
+    [[nodiscard]] static boost::system::result<void> drawn_scalar(Scalar& scalar_bytes) noexcept {
+        return Keypair::drawn_scalar(scalar_bytes);
+    }
+
+    /**
+     * A P-256 key pair's signature made low S, in constant time, as `sign` makes the engine's: the
+     * work an asynchronous engine runs on the signature its backend gave.
+     *
+     * @tparam Keypair A P-256 key pair.
+     * @tparam Bytes The signature's 64 bytes, `std::array`, normalized in place.
+     * @param signature_bytes r then s.
+     * @return The signature, S low.
+     */
+    template <class Keypair, class Bytes>
+    [[nodiscard]] static auto low_s_signature(Bytes& signature_bytes) noexcept {
+        return Keypair::low_s_signature(signature_bytes);
+    }
+
+    /**
      * An AEAD's guards of a message, in the documented order (the state, the nonce, the tag, the
      * lengths), none reading a byte of the spans: what an asynchronous engine checks before it
      * starts the backend's operation, so that a refusal leaves the data untouched.

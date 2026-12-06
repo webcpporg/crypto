@@ -7,14 +7,14 @@
 // The helpers of the browser tests, on Emscripten: the test's own operation `echo`, started through
 // webcrypto.js's settle (a promise that fulfils after a timer, rejects, throws synchronously, or
 // calls crypto.subtle), the value of a settled envelope, the sizes of webcrypto.js's tables, a
-// stand-in key, crypto.subtle hidden, webcrypto.js's count of the operations it started, which
-// a refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, the raw key
-// and the plaintext WebCrypto took, remembered to see them zeroed, Chrome's refusal of
-// 192-bit AES keys, a runtime's refusal of Ed25519 or X25519, the last key's attributes, the
-// count of the public keys verification and agreement keep imported and of the raw imports
-// webcrypto.js makes, a runtime that checks Ed25519 points at importKey, a runtime whose
-// deriveBits gives zeros without refusing, and whether the runtime is node and imports 192-bit AES
-// keys.
+// stand-in key, crypto.subtle hidden, webcrypto.js's count of the operations it started, which a
+// refusal must leave unchanged (Review Focus 1), its copy of memory made to throw, the key and the
+// plaintext WebCrypto took, remembered to see them zeroed, Chrome's refusal of 192-bit AES keys, a
+// runtime's refusal of Ed25519, X25519, ECDSA or ECDH, the last key's attributes (a P-256 key
+// pair's two keys among them), the count of the public keys verification and agreement keep
+// imported and of the raw imports webcrypto.js makes, a runtime that checks Ed25519 points at
+// importKey, a runtime whose deriveBits gives zeros without refusing, and whether the runtime is
+// node and imports 192-bit AES keys.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -158,9 +158,9 @@ EM_JS(void, webcpp_crypto_test_fail_copies, (int failing), {
     }
 });
 
-// Has webcrypto.js's subtle() give a SubtleCrypto that remembers the Uint8Array of the raw key
-// importKey took and of the plaintext encrypt took (remembering 1), or the runtime's again
-// (remembering 0).
+// Has webcrypto.js's subtle() give a SubtleCrypto that remembers the Uint8Array of the key
+// importKey took (raw, or a P-256 key pair's PKCS#8) and of the plaintext encrypt took
+// (remembering 1), or the runtime's again (remembering 0).
 EM_JS(void, webcpp_crypto_test_remember_inputs, (int remembering), {
     if (remembering) {
         const subtle = webcppCrypto.subtle;
@@ -239,13 +239,15 @@ EM_JS(int, webcpp_crypto_test_last_key_locked, (int bits), {
                ? 1
                : 0;
 });
-// The curve algorithms a test refuses or checks, by number: 0 Ed25519, 1 X25519, each with the
-// one usage of its private key.
+// The curve algorithms a test refuses or checks, by number: 0 Ed25519, 1 X25519, 2 ECDSA, 3 ECDH,
+// each with the one usage of its private key.
 EM_JS(void, webcpp_crypto_test_curves, (), {
     if (!globalThis.__webcppCryptoCurves) {
         globalThis.__webcppCryptoCurves = [
             { name: "Ed25519", usage: "sign" },
             { name: "X25519", usage: "deriveBits" },
+            { name: "ECDSA", usage: "sign" },
+            { name: "ECDH", usage: "deriveBits" },
         ];
     }
 });
@@ -299,6 +301,21 @@ EM_JS(int, webcpp_crypto_test_last_curve_locked, (int curve), {
                    usages[0] === expected.usage
                ? 1
                : 0;
+});
+// Whether the entry the key table took last is a P-256 key pair's, {ecdsa, ecdh} (design R9): two
+// private keys of P-256, non-extractable, ECDSA for sign alone and ECDH for deriveBits alone: 1, 0
+// where it is not, -1 where the table holds no key.
+EM_JS(int, webcpp_crypto_test_last_p256_locked, (), {
+    const keys = Array.from(webcppCrypto.keys.values());
+    if (keys.length === 0) {
+        return -1;
+    }
+    const pair = keys[keys.length - 1];
+    const locked = (key, name, usage) => key !== undefined && key.extractable === false &&
+        key.type === "private" && key.algorithm.name === name &&
+        key.algorithm.namedCurve === "P-256" && key.usages.length === 1 &&
+        key.usages[0] === usage;
+    return locked(pair.ecdsa, "ECDSA", "sign") && locked(pair.ecdh, "ECDH", "deriveBits") ? 1 : 0;
 });
 // Counts webcrypto.js's raw imports (importKey with format "raw": a cipher's key, a verification's
 // public key) from now on (counting 1), through a Proxy over its subtle(), or stops counting and
@@ -518,7 +535,7 @@ inline void fail_copies(bool failing) {
 
 /** The input of WebCrypto a test remembers. */
 enum class input : unsigned char {
-    /** The raw key `importKey` took. */
+    /** The key `importKey` took: raw, or a P-256 key pair's PKCS#8. */
     raw_key = 0,
     /** The plaintext `encrypt` took. */
     plaintext = 1,
@@ -577,6 +594,10 @@ enum class curve : int {
     ed25519 = 0,
     /** X25519, whose private key derives bits. */
     x25519 = 1,
+    /** P-256's ECDSA, whose private key signs. */
+    ecdsa = 2,
+    /** P-256's ECDH, whose private key derives bits. */
+    ecdh = 3,
 };
 
 /** Has WebCrypto refuse `refused` with `NotSupportedError`, as a runtime without it does (true). */
@@ -606,6 +627,15 @@ inline int last_curve_locked(curve checked) {
 */
 inline int last_ed25519_locked() {
     return last_curve_locked(curve::ed25519);
+}
+
+/**
+ 1 where the entry the table took last is a P-256 key pair's two private keys, non-extractable,
+ ECDSA for sign alone and ECDH for deriveBits alone (design R9); 0 where it is not; -1 where the
+ table holds no key.
+*/
+inline int last_p256_locked() {
+    return webcpp_crypto_test_last_p256_locked();
 }
 
 /** How many public keys webcrypto.js's verification keeps imported (design R8). */

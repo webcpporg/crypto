@@ -7,9 +7,10 @@
 // The audio worklet (the foundation's task 4.4; the lane browser): run inside an
 // AudioWorkletGlobalScope, which has no WebCrypto, every form of each algorithm of the browser's
 // backend reports not_supported as a value: the synchronous and the asynchronous forms of
-// from_key, from_secret and generate, with no crash, no hang and no exception escaping into the
-// WebAssembly. run.mjs loads it into Chromium's audio worklet through page_worklet.html, and the
-// program prints "browser worklet: ok".
+// from_key for AES-128, AES-192 and AES-256-GCM, of from_secret and generate for Ed25519, X25519
+// and P-256, and random_device's fill, its output zeroed, with no crash, no hang and no exception
+// escaping into the WebAssembly. run.mjs loads it into Chromium's audio worklet through
+// page_worklet.html, and the program prints "browser worklet: ok".
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/browser.hpp>
@@ -18,6 +19,7 @@
 #include <webcpp/crypto/curves/ed25519.hpp>
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/random_device.hpp>
 #include <webcpp/test/exit_status.hpp>
 
 #include <webcpp/asio/io_context.hpp>
@@ -25,7 +27,9 @@
 #include <boost/system/errc.hpp>
 #include <boost/system/error_code.hpp>
 
+#include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <cstdio>
 #include <utility>
@@ -71,6 +75,33 @@ boost::system::error_code completed(int& failures, asio::io_context& context, St
     return seen;
 }
 
+/** AES-GCM of one key size: from_key, in both forms. */
+template <std::size_t KeySize, class Cipher>
+void cipher_forms(int& failures, asio::io_context& context) {
+    std::array<std::uint8_t, KeySize> const key{};
+    std::array<char, 96> form{};
+    static_cast<void>(std::snprintf(form.data(), form.size(), "AES-%zu-GCM from_key", KeySize * 8));
+    not_supported(failures, form.data(), error_of(Cipher::from_key(key)));
+    static_cast<void>(
+        std::snprintf(form.data(), form.size(), "AES-%zu-GCM async_from_key", KeySize * 8));
+    not_supported(failures, form.data(),
+                  completed<Cipher>(failures, context, [&key](auto const& executor, auto handler) {
+                      crypto::async_from_key<Cipher>(executor, key, std::move(handler));
+                  }));
+}
+
+/** random_device's fill: not_supported, the output zeroed. */
+void fill_form(int& failures) {
+    std::array<std::uint8_t, 64> buffer{};
+    buffer.fill(0xa5);
+    auto const filled = crypto::random_device{}.fill(buffer);
+    not_supported(failures, "random_device fill", error_of(filled));
+    if (!std::ranges::all_of(buffer, [](std::uint8_t byte) { return byte == 0; })) {
+        ++failures;
+        std::printf("browser worklet: random_device fill left its output unzeroed\n");
+    }
+}
+
 /** A key pair family's from_secret and generate, in both forms. */
 template <class Keypair>
 void key_pair_forms(int& failures, asio::io_context& context, char const* family) {
@@ -99,13 +130,11 @@ void key_pair_forms(int& failures, asio::io_context& context, char const* family
 int main() {
     int failures = 0;
     asio::io_context context;
-    using cipher = crypto::ciphers::gcm<crypto::ciphers::aes256<browser>>;
-    std::array<std::uint8_t, 32> const key{};
-    not_supported(failures, "AES-256-GCM from_key", error_of(cipher::from_key(key)));
-    not_supported(failures, "AES-256-GCM async_from_key",
-                  completed<cipher>(failures, context, [&key](auto const& executor, auto handler) {
-                      crypto::async_from_key<cipher>(executor, key, std::move(handler));
-                  }));
+    using crypto::ciphers::gcm;
+    cipher_forms<16, gcm<crypto::ciphers::aes128<browser>>>(failures, context);
+    cipher_forms<24, gcm<crypto::ciphers::aes192<browser>>>(failures, context);
+    cipher_forms<32, gcm<crypto::ciphers::aes256<browser>>>(failures, context);
+    fill_form(failures);
     key_pair_forms<crypto::curves::ed25519::basic_keypair<browser>>(failures, context, "Ed25519");
     key_pair_forms<crypto::curves::x25519::basic_keypair<browser>>(failures, context, "X25519");
     key_pair_forms<crypto::curves::p256::basic_keypair<browser>>(failures, context, "P-256");

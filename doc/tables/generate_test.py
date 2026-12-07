@@ -1462,6 +1462,31 @@ def test_a_cell_the_backend_does_not_have_says_so(_: Path) -> None:
             '|not on this target\n') in page, page
 
 
+def test_a_cell_s_own_measured_operation_replaces_the_family_s(_: Path) -> None:
+    # A backend that refuses the family's fixed operation measures another, which its cell names:
+    # the browser's P-256 signs a message, since WebCrypto has no prehashed form, where BearSSL's
+    # signs a digest. A cell's own text replaces the family's, for its fixed operation and for
+    # each of its sized operations; another cell keeps the family's. A cell's text that is not a
+    # string, or that names an operation the family does not size, is a fault.
+    data = sized_table()
+    family = data['families'][0]
+    family['sized_operations'] = {'verify': 'verification of a 32-byte message'}
+    family['backends']['sodium']['measured'] = 'signature of a 64-byte message'
+    family['backends']['sodium']['sized_operations'] = {
+        'verify': 'verification of a 64-byte message'}
+    rows = generate.size_rows(data)
+    assert ('ed25519_sodium', family, 'sodium', 'signature of a 64-byte message') in rows, rows
+    assert ('ed25519_sodium_verify', family, 'sodium',
+            'verification of a 64-byte message') in rows, rows
+    family['backends']['sodium']['sized_operations'] = {'other': 'what no program measures'}
+    a_sizes_fault('crypto.json: the cell ed25519 on sodium names the sized operation other, '
+                  'which the family does not size', [lane_table('native', {'baseline': 0})], data)
+    family['backends']['sodium']['sized_operations'] = {}
+    family['backends']['sodium']['measured'] = 7
+    a_sizes_fault('crypto.json: the cell ed25519 on sodium has a measured that is no text',
+                  [lane_table('native', {'baseline': 0})], data)
+
+
 def a_sizes_fault(wanted: str, tables: list[generate.Data],
                   data: Optional[generate.Data] = None) -> None:
     """Checks that importing tables, or rendering them on data, is refused saying wanted."""
@@ -2585,6 +2610,7 @@ CASES: list[Callable[[Path], None]] = [
     test_sizes_edited_by_hand_are_a_fault,
     test_a_named_operation_is_a_row_under_its_cell,
     test_what_the_size_matrix_cannot_read_is_a_fault,
+    test_a_cell_s_own_measured_operation_replaces_the_family_s,
     test_a_backend_s_size_note_is_written_under_the_table,
     test_a_family_s_measured_constant_time_is_written_per_target,
     test_the_ciphers_table_has_the_columns_of_d19,

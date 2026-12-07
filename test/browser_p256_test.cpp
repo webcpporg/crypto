@@ -8,9 +8,10 @@
 // operation in its four forms, the member and the free, synchronous (waiting by suspension on
 // main's stack) and asynchronous (through async_await on an io_context):
 // - rfc6979: RFC 6979 section A.2.5's key by from_secret has the RFC's public key; its browser
-//   signatures of "sample", each low S, verify on BearSSL under both policies, and BearSSL's on the
-//   browser; the RFC's own signature, whose S is high, verifies under any_s and is
-//   invalid_signature under low_s_only with no WebCrypto call; another message is refused.
+//   signatures of "sample", each low S, verify on BearSSL under both policies and differ from
+//   BearSSL's deterministic one and from each other, and BearSSL's verify on the browser; the RFC's
+//   own signature, whose S is high, verifies under any_s and is invalid_signature under low_s_only
+//   with no WebCrypto call; another message is refused.
 // - random_messages: 200 messages of every length up to 199 bytes, each browser signature low S
 //   and verifying on BearSSL.
 // - wycheproof_ecdsa: Wycheproof's ecdsa_secp256r1_sha256_p1363_test.json, every case's verdict in
@@ -259,9 +260,13 @@ void expect_four(std::array<boost::system::error_code, 4> const& codes,
 
 /**
  RFC 6979 section A.2.5's key on the browser: from_secret's four forms give the RFC's public key,
- and each key pair's four signatures of "sample" are low S and verify on BearSSL.
+ and each key pair's four signatures of "sample" are low S, verify on BearSSL and differ from
+ BearSSL's, RFC 6979's deterministic one, and from each other: WebCrypto draws a random nonce
+ (final review B, m3).
 */
-void rfc6979_signing(asio::io_context& context, native_public const& native_key) {
+void rfc6979_signing(asio::io_context& context, native_public const& native_key,
+                     signature const& bearssl_signed) {
+    std::vector<std::array<std::uint8_t, 64>> seen;
     for (auto const& key_pair : from_secret_four(context, data::rfc6979_scalar)) {
         if (!BOOST_TEST(key_pair.has_value())) {
             continue;
@@ -270,10 +275,18 @@ void rfc6979_signing(asio::io_context& context, native_public const& native_key)
         BOOST_TEST(public_key &&
                    std::ranges::equal(public_key->uncompressed(), data::rfc6979_public));
         for (auto const& signed_sample : sign_four(context, *key_pair, text_bytes("sample"))) {
-            BOOST_TEST(signed_sample && signed_sample->is_low_s() &&
-                       bearssl_verifies(native_key, *signed_sample, text_bytes("sample")));
+            if (!BOOST_TEST(signed_sample && signed_sample->is_low_s() &&
+                            bearssl_verifies(native_key, *signed_sample, text_bytes("sample")))) {
+                continue;
+            }
+            BOOST_TEST(!std::ranges::equal(signed_sample->bytes(), bearssl_signed.bytes()));
+            std::array<std::uint8_t, 64> made{};
+            std::ranges::copy(signed_sample->bytes(), made.begin());
+            BOOST_TEST(std::ranges::find(seen, made) == seen.end());
+            seen.push_back(made);
         }
     }
+    BOOST_TEST_EQ(seen.size(), 16U);
 }
 
 /**
@@ -288,12 +301,12 @@ void rfc6979(asio::io_context& context) {
     if (!BOOST_TEST(native && native_key && section)) {
         return;
     }
-    rfc6979_signing(context, *native_key);
-    auto const browser_key = on_browser(*native_key);
     auto const native_signed = native->sign(ecdsa, text_bytes("sample"));
     if (!BOOST_TEST(native_signed.has_value())) {
         return;
     }
+    rfc6979_signing(context, *native_key, *native_signed);
+    auto const browser_key = on_browser(*native_key);
     expect_four(verify_four(context, browser_key, any_s, *native_signed, text_bytes("sample")), {});
     expect_four(verify_four(context, browser_key, low_s_only, *native_signed, text_bytes("sample")),
                 {});

@@ -295,3 +295,6 @@ build-project poly1305_async_on_browser ;
 build-project ellswift_on_browser ;
 build-project musig_on_browser ;
 build-project silent_payments_on_browser ;
+build-project kx_async_generate_other_backend ;
+build-project kx_async_from_secret_other_backend ;
+build-project secp256k1_async_generate_other_backend ;

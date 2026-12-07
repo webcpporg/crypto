@@ -268,3 +268,6 @@ build-project hpke_seal_export_only ;
 build-project hpke_sending_sender_public_key ;
 build-project hpke_span_as_pre_shared_key ;
 build-project browser_off_emscripten ;
+build-project kx_async_generate_other_backend ;
+build-project kx_async_from_secret_other_backend ;
+build-project secp256k1_async_generate_other_backend ;

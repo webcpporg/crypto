@@ -2486,21 +2486,37 @@ def test_what_webcrypto_lacks_within_an_algorithm_names_the_backends_that_have_i
 
 
 def test_each_key_pair_family_webcrypto_lacks_defers_to_its_refusal(_: Path) -> None:
-    # Review 11 fix N3: family_refuses_backend_v is generated for every key-pair family without
-    # the browser in crypto.json, true for a backend the family has not; a family added without
-    # the browser gets its specialisation with no hand-written line.
+    # Review 11 fixes N3 and 3 (C1): family_refuses_backend_v is generated for every key-pair
+    # family without the browser in crypto.json, from family_lacks_backend_v, the one predicate
+    # its key pair's class refuses on, so that the trait is true only where naming the key pair
+    # gives the family's refusal: never a silent asynchronous call on a backend without it.
     data = json.loads((HERE / 'crypto.json').read_text(encoding='utf-8'))
     header = generate.capabilities_header(data)
-    assert ('inline constexpr bool family_refuses_backend_v<curves::secp256k1::basic_keypair<'
-            'Backend>> =\n    !(std::is_same_v<Backend, backends::secp256k1>);') in header
-    assert ('inline constexpr bool family_refuses_backend_v<key_exchange::kx_keypair<Backend>> '
-            '=\n    !(std::is_same_v<Backend, backends::sodium>);') in header
+    assert ('inline constexpr bool family_lacks_backend_v = !supported<Family, Family, Backend>;'
+            in header), 'no family_lacks_backend_v'
+    for family, namespace, name in generate.refused_keypair_families(data):
+        family_name = family['name']
+        assert (f'inline constexpr bool family_refuses_backend_v<{namespace}::{name}<Backend>> =\n'
+                f'    family_lacks_backend_v<families::{family_name}, Backend>;') in header
+        # The class refuses where it is named on every backend the predicate marks: kx_keypair
+        # on the predicate itself, secp256k1's key pair on every backend but libsecp256k1, its
+        # one, which the predicate marks the same.
+        declaring = (HERE.parent.parent / 'include' / family['header'].strip('<>')).read_text(
+            encoding='utf-8')
+        assert (f'family_lacks_backend_v<families::{family_name}, Backend>' in declaring
+                or f'secp256k1_refuses_others<families::{family_name}, Backend>' in declaring), (
+            family_name)
+    assert [entry[0]['name'] for entry in generate.refused_keypair_families(data)] == [
+        'secp256k1', 'kx'], generate.refused_keypair_families(data)
     data['families'].append({'name': 'ed448', 'title': 'Ed448', 'backends': {'openssl': {}},
                              'names': [{'name': 'ed448', 'title': 'Ed448',
+                                        'type': 'curves::ed448::basic_keypair<{backend}>'},
+                                       {'name': 'ed448', 'title': 'Ed448 again',
                                         'type': 'curves::ed448::basic_keypair<{backend}>'}]})
     found = [(family['name'], namespace, name)
              for family, namespace, name in generate.refused_keypair_families(data)]
-    assert ('ed448', 'curves::ed448', 'basic_keypair') in found, found
+    # A family that names one template twice gets one specialisation (review 11 fix 3, m1).
+    assert found.count(('ed448', 'curves::ed448', 'basic_keypair')) == 1, found
     assert not any(name in ('ed25519', 'x25519', 'p256') for name, _, _ in found), found
 
 

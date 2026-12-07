@@ -228,9 +228,9 @@ webcpp.example async_cobalt.cpp : $(async-cobalt) ;
 webcpp.example-named async_cobalt_no_exceptions : async_cobalt.cpp : $(async-cobalt)
   <exception-handling>off <conditional>@crypto-cobalt.native-main-supported ;
 webcpp.example-named async_cobalt_asyncify : async_cobalt.cpp : $(async-cobalt)
-  <webcpp-suspend>asyncify : emscripten ;
+  <toolset>emscripten:<webcpp-suspend>asyncify : emscripten ;
 webcpp.example-named async_cobalt_asyncify_no_exceptions : async_cobalt.cpp : $(async-cobalt)
-  <webcpp-suspend>asyncify <exception-handling>off : emscripten ;
+  <toolset>emscripten:<webcpp-suspend>asyncify <exception-handling>off : emscripten ;
 
 # The browser beside native backends (design D12), on Emscripten alone: P-256
 # on WebCrypto and on BearSSL, each signature verified on the other, the public
@@ -247,9 +247,9 @@ webcpp.example browser_and_native.cpp : $(browser-and-native) : emscripten ;
 webcpp.example-named browser_and_native_no_exceptions : browser_and_native.cpp
   : $(browser-and-native) <exception-handling>off : emscripten ;
 webcpp.example-named browser_and_native_asyncify : browser_and_native.cpp
-  : $(browser-and-native) <webcpp-suspend>asyncify : emscripten ;
+  : $(browser-and-native) <toolset>emscripten:<webcpp-suspend>asyncify : emscripten ;
 webcpp.example-named browser_and_native_asyncify_no_exceptions : browser_and_native.cpp
-  : $(browser-and-native) <webcpp-suspend>asyncify <exception-handling>off : emscripten ;
+  : $(browser-and-native) <toolset>emscripten:<webcpp-suspend>asyncify <exception-handling>off : emscripten ;
 
 # One operation's four forms (design D9): P-256's key pair made, a message
 # signed and the signature verified by the member, its free form, the

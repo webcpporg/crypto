@@ -13,12 +13,16 @@
 //   which main's own wait is seen to raise); under JSPI the export listed in JSPI_EXPORTS,
 //   allowed_from_event, is refused the same way: main, suspended below it on the one C stack,
 //   resumes every millisecond and would unwind over the export's frames while its 50 ms wait
-//   lasts; and so is that export called synchronously from JavaScript that main calls, since its
+//   lasts, as under Asyncify through ccall with {async: true}; and so is that export called
+//   synchronously from JavaScript that main calls, since its
 //   suspension would let main go on over its frames, under JSPI and, through ccall with
 //   {async: true}, under Asyncify, which cannot unwind through that JavaScript;
 // - inside a handler of that run, on main's stack: require_suspension succeeds and a wait returns;
-// - after main returned (the driver, browser_entries.mjs): the plain export is refused again,
-//   and the listed export waits and returns the value, called as a promising export under JSPI
+// - under Asyncify, the plain export called synchronously from JavaScript that main calls is
+//   refused;
+// - after main returned (the driver, browser_entries.mjs): the plain export is refused again, a
+//   listed export called while another is suspended is refused, and the listed export waits and
+//   returns the value, called as a promising export under JSPI
 //   and through ccall and cwrap with {async: true} under Asyncify, which cannot run one while main
 //   sleeps.
 // - under Asyncify, after another module's exports were passed through Asyncify's
@@ -242,17 +246,14 @@ int main() {
     });
     BOOST_TEST(browser::run_until(context, [&] {
         return handled && observed().refused_during_run != -2 &&
-               (!jspi || observed().allowed_during_run != -2);
+               observed().allowed_during_run != -2;
     }));
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
 
     BOOST_TEST_EQ(observed().refused_during_run, static_cast<int>(crypto::error::cannot_suspend));
     BOOST_TEST(observed().refusal_called_nothing);
-    if (jspi) {
-        BOOST_TEST_EQ(observed().allowed_during_run,
-                      static_cast<int>(crypto::error::cannot_suspend));
-        BOOST_TEST(observed().allowed_refusal_called_nothing);
-    }
+    BOOST_TEST_EQ(observed().allowed_during_run, static_cast<int>(crypto::error::cannot_suspend));
+    BOOST_TEST(observed().allowed_refusal_called_nothing);
     // The listed export called synchronously from JavaScript that main calls: under JSPI, its
     // suspension would return its promise to that JavaScript and let main go on over its frames;
     // under Asyncify, called through ccall with {async: true}, it would unwind through that
@@ -270,6 +271,16 @@ int main() {
     // clang-format on
     BOOST_TEST_EQ(observed().last_allowed, static_cast<int>(crypto::error::cannot_suspend));
     BOOST_TEST_EQ(browser::calls(), before_nested);
+    // Under Asyncify, the plain export called synchronously from JavaScript that main calls is
+    // refused too: Asyncify's stack of exports holds two calls (final review B, m1). Under JSPI
+    // that call is out of the detector's sight (detail/browser/suspension.hpp).
+    if (!jspi) {
+        // clang-format off
+        int const plain = EM_ASM_INT({ return Module['_refused_from_event'](); });
+        // clang-format on
+        BOOST_TEST_EQ(plain, static_cast<int>(crypto::error::cannot_suspend));
+        BOOST_TEST_EQ(browser::calls(), before_nested);
+    }
 
     // The driver checks the exports after main returned and ends the test with both halves.
     // clang-format off

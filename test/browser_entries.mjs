@@ -26,16 +26,29 @@ Module['webcppCryptoEntries'] = (() => {
             setTimeout(async () => {
                 expect('the plain export while main waits', Module['_refused_from_event'](),
                     cannotSuspend);
-                if (jspi) {
-                    expect('the listed export while main waits',
-                        await Module['_allowed_from_event'](), cannotSuspend);
-                }
+                // The listed export while main waits: a promising export under JSPI, ccall's
+                // {async: true} under Asyncify, which runs no export while main sleeps (final
+                // review B, m1).
+                expect('the listed export while main waits', jspi
+                    ? await Module['_allowed_from_event']()
+                    : await Module['ccall']('allowed_from_event', 'number', [], [],
+                        { async: true }), cannotSuspend);
             }, 0);
         },
         afterMain(mainFailures) {
             setTimeout(async () => {
                 expect('the plain export after main', Module['_refused_from_event'](),
                     cannotSuspend);
+                // A listed export called while another is suspended, under both variants (final
+                // review B, m1): the one C stack holds the suspended export's frames, so the
+                // second is refused, and the first still completes.
+                const listed = () => (jspi
+                    ? Module['_allowed_from_event']()
+                    : Module['ccall']('allowed_from_event', 'number', [], [], { async: true }));
+                const suspended = listed();
+                expect('a listed export while another is suspended', await listed(),
+                    cannotSuspend);
+                expect('the suspended listed export', await suspended, 7);
                 const value = jspi
                     ? await Module['_allowed_from_event']()
                     : await Module['ccall']('allowed_from_event', 'number', [], [],

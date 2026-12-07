@@ -1,0 +1,91 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+// A program that links dynamically (-sMAIN_MODULE, design D5, T37): AES-256-GCM on the browser,
+// from main's stack. Under JSPI the synchronous from_key and seal suspend and complete, as in a
+// program linked statically. Under Asyncify the runtime finds main by name, not as the export the
+// detector knows, so a synchronous form refuses with cannot_suspend, its output untouched, while
+// the async_ forms still complete.
+
+#include <webcpp/crypto/async.hpp>
+#include <webcpp/crypto/backends/browser.hpp>
+#include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/gcm.hpp>
+#include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/secret_key_encryption/aead.hpp>
+
+#include <webcpp/asio/io_context.hpp>
+
+#include <boost/core/lightweight_test.hpp>
+
+#include <webcpp/test/exit_status.hpp>
+
+#include "support/browser_completion.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstdint>
+#include <cstdio>
+#include <vector>
+
+namespace {
+
+namespace asio = webcpp::asio;
+namespace crypto = webcpp::crypto;
+namespace browser = webcpp::test::crypto_browser;
+using gcm = crypto::ciphers::gcm<crypto::ciphers::aes256<crypto::backends::browser>>;
+
+/** Whether the program runs under JSPI, the Jamfile defining WEBCPP_TEST_CRYPTO_ASYNCIFY else. */
+constexpr bool jspi() {
+#ifdef WEBCPP_TEST_CRYPTO_ASYNCIFY
+    return false;
+#else
+    return true;
+#endif
+}
+
+}  // namespace
+
+int main() {
+    std::array<std::uint8_t, 32> key{};
+    key.fill(7);
+    std::array<std::uint8_t, 12> const nonce{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+    std::vector<std::uint8_t> data(40, 3);
+    constexpr bool suspends = jspi();
+
+    auto made = gcm::from_key(key);
+    if (suspends) {
+        // JSPI: main's stack suspends, the key is imported and the seal completes.
+        if (BOOST_TEST(made.has_value())) {
+            auto const tag = made->seal(nonce, {}, data);
+            BOOST_TEST(tag.has_value());
+            BOOST_TEST(!std::ranges::all_of(data, [](std::uint8_t byte) { return byte == 3; }));
+        }
+    } else {
+        // Asyncify: refused before anything happens.
+        BOOST_TEST(!made.has_value() && made.error() == crypto::error::cannot_suspend);
+    }
+
+    // The asynchronous forms complete in both variants.
+    asio::io_context context;
+    auto imported = browser::complete<gcm>(context, [&key](auto const& executor, auto handler) {
+        crypto::async_from_key<gcm>(executor, key, std::move(handler));
+    });
+    if (BOOST_TEST(!imported.code && imported.value.has_value())) {
+        std::vector<std::uint8_t> sealed(40, 3);
+        auto const done =
+            browser::complete<gcm::result_type>(context, [&](auto const& executor, auto handler) {
+                crypto::secret_key_encryption::aead::async_seal(executor, *imported.value, nonce,
+                                                                {}, sealed, std::move(handler));
+            });
+        BOOST_TEST(!done.code);
+        if (suspends && made) {
+            BOOST_TEST(sealed == data);
+        }
+    }
+    std::printf("browser main module: %s\n", suspends ? "JSPI suspends" : "Asyncify refuses");
+    return webcpp::test::exit_status(boost::report_errors());
+}

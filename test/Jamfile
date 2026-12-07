@@ -1460,6 +1460,14 @@ browser-run browser_capabilities : browser_capabilities_test.cpp
 # without ECDSA and ECDH, the keys' locks, the errors, a destroyed key pair, a
 # cancelled agree and a plain export's refusals. p256-default computes an
 # imported scalar's public point (owner decision 8).
+# A program that links dynamically (-sMAIN_MODULE, design D5, T37), every
+# object position-independent (<webcpp-position-independent>on): AES-256-GCM from main's stack, which suspends
+# under JSPI and refuses (cannot_suspend) under Asyncify, the async_ forms
+# completing in both.
+browser-run browser_main_module : browser_main_module_test.cpp
+  : <library>/webcpp/crypto//browser <webcpp-position-independent>on
+    <linkflags>-sMAIN_MODULE=2 <webcpp-suspend>asyncify:<define>WEBCPP_TEST_CRYPTO_ASYNCIFY ;
+
 # The operations the lane sizes builds on the browser (bench/operations.hpp),
 # each checked once.
 browser-run browser_bench_operations : browser_bench_operations_test.cpp

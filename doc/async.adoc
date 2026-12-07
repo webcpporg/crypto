@@ -102,8 +102,9 @@ with SHA-256, as WebCrypto's `+sign({name: "ECDSA", hash: "SHA-256"}, ...)+`
 hashes and signs in one call
 (link:https://www.w3.org/TR/WebCryptoAPI/#ecdsa-operations[W3C, ECDSA's
 operations]), or `+crypto::signing_schemes::prehashed{digest}+`, signed as given. WebCrypto has no
-prehash mode, so a backend that completes by itself, as the browser's will
-(<<crypto-async-webcrypto>>), refuses the marker at compile time. The signature
+prehash mode, so the browser's backend (<<crypto-async-webcrypto>>), as any
+backend that completes by itself, refuses the marker at compile time, naming the
+backends that have it. The signature
 is r then s, 64 bytes, WebCrypto's form, low S as `sign` gives it, verified
 under `crypto::verification_policies::low_s_only` or `any_s` as the synchronous
 call is (<<crypto-p256-ecdsa>>); one of another size completes `async_verify`
@@ -116,12 +117,14 @@ The AEADs and boxes WebCrypto lacks (ChaCha20-Poly1305 and its forms, the secret
 boxes, crypto_box) have their asynchronous seal, open and from_key on a native
 backend alone, so that a program sealing in an event loop writes one shape for
 every AEAD, and so do the raw ChaCha20 and Poly1305, which WebCrypto lacks too.
-On a backend that completes by itself, as the browser's will
-(<<crypto-async-webcrypto>>), no form of them runs, synchronous or asynchronous:
-only AES-GCM seals and opens there, and any other stops the build with a message
-that says so and names the native backends that have it. The other algorithms of crypto that
-WebCrypto lacks (secp256k1) have no asynchronous function: naming one stops the
-build with a message that names the synchronous function to call. The texts and
+On the browser's backend (<<crypto-async-webcrypto>>), as on any backend that
+completes by itself, no form of them runs, synchronous or asynchronous: only
+AES-GCM seals and opens there, and any other stops the build with a message that
+says so and names the native backends that have it. The other algorithms of
+crypto that WebCrypto lacks (secp256k1, crypto_kx) have no asynchronous
+function: on a native backend, naming one stops the build with a message that
+names the synchronous function to call; with the browser named, the family's
+own refusal, which names the backends that have it, is the one message. The texts and
 fixes are in <<crypto-jamfile-messages>>. The synchronous functions are as cheap
 as these, and are called inside a handler.
 

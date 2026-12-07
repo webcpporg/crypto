@@ -216,6 +216,11 @@
 |native, wasip2, wasip3, emscripten
 |`+ed25519_sodium+`, `+x25519_sodium+`
 
+|`+crypto::to_x25519+`
+|the browser's WebCrypto
+|refused at compile time
+|`+browser_public_key_to_x25519+`
+
 |`+curves::x25519::keypair+`
 |libsodium
 |native, wasip2, wasip3, emscripten

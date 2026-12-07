@@ -164,15 +164,6 @@
 #include <type_traits>
 #include <utility>
 
-namespace webcpp::crypto::curves::secp256k1 {
-
-// Declared for detail::family_refuses_backend_v alone: the header, which needs libsecp256k1, is
-// not included.
-template <class Backend>
-class basic_keypair;
-
-}  // namespace webcpp::crypto::curves::secp256k1
-
 namespace webcpp::crypto {
 
 namespace detail {
@@ -462,25 +453,11 @@ inline constexpr bool is_webcrypto_keypair_v =
     is_ed25519_keypair_v<Type> || is_x25519_keypair_v<Type> || is_p256_keypair_v<Type>;
 
 /**
- * Whether `Type` is a key pair whose family refuses its backend: a secp256k1 key pair on any
- * backend but libsecp256k1, the browser's among them. Its class's own refusal, the family's
- * generated one that names the backends that have it, is then the build's one message, and an
- * asynchronous function adds none of its own (T108).
- *
- * @tparam Type Any type.
- */
-template <class Type>
-inline constexpr bool family_refuses_backend_v = false;
-
-template <class Backend>
-inline constexpr bool family_refuses_backend_v<curves::secp256k1::basic_keypair<Backend>> =
-    !std::is_same_v<Backend, backends::secp256k1>;
-
-/**
  * Stops the build through the key pair's family: instantiates `Keypair`, whose class asserts its
  * family's refusal of its backend, the one message; nothing of its own is said.
  *
- * @tparam Keypair A key pair whose `family_refuses_backend_v` is true.
+ * @tparam Keypair A key pair whose `family_refuses_backend_v` is true (detail/capabilities.hpp,
+ * generated for every key-pair family WebCrypto lacks).
  */
 template <class Keypair>
 constexpr void refuse_through_family() noexcept {

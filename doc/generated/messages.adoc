@@ -409,6 +409,12 @@ The fix: Encode the public key instead, or keep the key pair itself: a browser k
 
 The fix: Stream the message into `+curves::ed25519::prehashed_signer+` on a native backend (libsodium's), or sign the message itself with `+crypto::signing_schemes::eddsa+` on the browser's backend.
 
+|`+browser_public_key_to_x25519+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no map from Ed25519 to X25519: a public key's to_x25519<Backend>() runs on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Convert the public key on a backend that has the map, `+public_key.to_x25519<backends::sodium>()+` or the default, `+to_x25519()+`, and link libsodium beside /webcpp/crypto//browser.
+
 |`+browser_secret_ed25519+`
 |emscripten
 |`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so Ed25519's secret(), which needs crypto::capabilities::ed25519_export, is not available on it.+`
@@ -442,8 +448,6 @@ The fix: Pass the message on the browser's backend, which hashes it with SHA-256
 |`+browser_to_x25519+`
 |emscripten
 |`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so an Ed25519 key pair's to_x25519(), which needs crypto::capabilities::ed25519_to_x25519, is not available on it.+`
-
-`+webcpp::crypto: this backend has Ed25519 but not crypto::capabilities::ed25519_to_x25519: a public key's to_x25519() is not available on it.+`
 
 The fix: Make the X25519 key pair on the browser itself, `+curves::x25519::basic_keypair<backends::browser>::generate()+`, beside the Ed25519 one: a browser key's secret never leaves WebCrypto, and WebCrypto converts no key. Where one seed must give both, convert on a native backend, libsodium's.
 
@@ -930,6 +934,12 @@ The fix: Give the key pair's decode with a memory resource a text for `+crypto::
 |`+webcpp::codecs::format_list<webcpp::crypto::formats::raw_t<webcpp::crypto::formats::default_form_t>, webcpp::crypto::formats::pkcs8_t, webcpp::codecs::over<webcpp::codecs::formats::basic_armor<webcpp::crypto::detail::pem_label<webcpp::crypto::formats::pkcs8_t>>, webcpp::crypto::formats::pkcs8_t, std::allocator<unsigned char>>>>': webcpp::codecs: this type has no such format; the formats it has are the format_list named in this assertion+`
 
 The fix: Decode a secp256k1 key pair, with or without a memory resource, from one of its formats: `+crypto::formats::raw+`, its secret key, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; an SPKI holds a public key, which `+crypto::curves::secp256k1::public_key::decode(crypto::formats::spki, bytes)+` gives.
+
+|`+kx_async_generate_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Call the synchronous generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`: kx has no asynchronous form, and WebCrypto has no crypto_kx.
 
 |`+kx_default_not_linked+`
 |native, wasip2, wasip3

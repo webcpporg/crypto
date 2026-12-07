@@ -1279,6 +1279,12 @@ def capabilities_header(data: Data) -> str:
                     f'#define WEBCPP_CRYPTO_DETAIL_REFUSE_{family["name"].upper()}(Backend) \\']
             out += [f'    {line}; \\' for line in lines[:-1]] + [f'    {lines[-1]}']
         out.append('#endif')
+    for _, namespace, name in refused_keypair_families(data):
+        out += ['', f'namespace webcpp::crypto::{namespace} {{', '',
+                '// Declared for detail::family_refuses_backend_v alone: its header is not '
+                'included.',
+                'template <class Backend>', f'class {name};', '',
+                f'}}  // namespace webcpp::crypto::{namespace}']
     out += ['', 'namespace webcpp::crypto::detail {', '']
     out += doc_comment('The refusal of the family `Family` on `Backend`, a backend that completes '
                        'by itself (design D6): instantiated by '
@@ -1306,6 +1312,19 @@ def capabilities_header(data: Data) -> str:
             f'    static_assert(!asynchronous_backend_v<Backend> || '
             f'std::is_same_v<Backend, {browser}>, "{other_text}");',
             '};']
+    out += [''] + doc_comment(
+        'Whether `Type` is a key pair whose family refuses its backend: a key pair of a family '
+        'WebCrypto lacks, named with a backend the family has not. Its class\'s own refusal, the '
+        'family\'s generated one, which names the backends that have it, is then the build\'s one '
+        'message, and an asynchronous function adds none of its own (T108); generated for every '
+        'key-pair family without the browser in crypto.json (review 11 fix N3).') + [
+        'template <class Type>', 'inline constexpr bool family_refuses_backend_v = false;']
+    for family, namespace, name in refused_keypair_families(data):
+        accepted = ' || '.join(f'std::is_same_v<Backend, backends::{backend}>'
+                               for backend in family['backends'])
+        out += ['', 'template <class Backend>',
+                f'inline constexpr bool family_refuses_backend_v<{namespace}::{name}<Backend>> =',
+                f'    !({accepted});']
     out += ['', '}  // namespace webcpp::crypto::detail', '',
             '// The refusals of what WebCrypto lacks within an algorithm it has (T108): each names',
             '// the backends that have it, from crypto.json; WebCrypto\'s words for the browser\'s',
@@ -1341,15 +1360,17 @@ def operation_have_list(data: Data, operation_id: str) -> str:
 def browser_lacks(data: Data) -> List[Tuple[str, str]]:
     """The texts of what WebCrypto lacks within an algorithm it has (T108), each naming the
     backends that have it: Ed25519ph and the prehashed input of P-256's ECDSA, refused on any
-    backend that completes by itself (WebCrypto's words for the browser's), AES-GCM's incremental
+    backend that completes by itself (WebCrypto's words for the browser's), an Ed25519 public key's
+    conversion to X25519 (the key pair's is the secret-key policy's), AES-GCM's incremental
     open (the `gcm` capability's backends), and ChaCha20-Poly1305 as an HPKE suite's cipher on the
     browser's backend, among the backends that run HPKE."""
     operations = {entry['id'] for entry in data['operations']}
     families = {entry['name'] for entry in data.get('families', [])}
-    if not ({'ed25519ph', 'p256_ecdsa', 'hpke'} <= operations
+    if not ({'ed25519ph', 'ed25519_to_x25519', 'p256_ecdsa', 'hpke'} <= operations
             and {'gcm', 'chacha20_poly1305'} <= families):
         return []  # a table of a few families, as generate_test's fixtures are
     ed25519ph = operation_have_list(data, 'ed25519ph')
+    to_x25519 = operation_have_list(data, 'ed25519_to_x25519')
     prehashed = operation_have_list(data, 'p256_ecdsa')
     hpke = next(entry for entry in data['operations'] if entry['id'] == 'hpke')
     chacha = next(entry for entry in data['families'] if entry['name'] == 'chacha20_poly1305')
@@ -1378,6 +1399,10 @@ def browser_lacks(data: Data) -> List[Tuple[str, str]]:
          f'webcpp::crypto: a backend that completes by itself has no prehash mode: {prehash} run '
          f'on a backend that has it; on this one pass the message. The backends that have it: '
          f'{prehashed}.'),
+        ('BROWSER_LACKS_ED25519_PUBLIC_KEY_TO_X25519',
+         'webcpp::crypto: WebCrypto has no map from Ed25519 to X25519: a public key\'s '
+         'to_x25519<Backend>() runs on a backend that has it. The backends that have it: '
+         f'{to_x25519}.'),
         ('BROWSER_LACKS_GCM_INCREMENTAL',
          'webcpp::crypto: WebCrypto\'s AES-GCM is one-shot: seal and open the whole message, or '
          f'use a backend that has the incremental open. The backends that have it: {incremental}.'),
@@ -1386,6 +1411,24 @@ def browser_lacks(data: Data) -> List[Tuple[str, str]]:
          'hpke::backends<backends::browser, N> with N a backend that has it for the cipher. The '
          f'backends that have it: {cipher}.'),
     ]
+
+
+KEYPAIR_TYPE = re.compile(r'^([a-z0-9_:]+)::([a-z0-9_]*keypair)<\{backend\}>$')
+
+
+def refused_keypair_families(data: Data) -> List[Tuple[Data, str, str]]:
+    """The key-pair families WebCrypto lacks: each family without the browser among its backends
+    whose type is a key pair's template of its backend, with the template's namespace under
+    webcpp::crypto and its name, for detail::family_refuses_backend_v (review 11 fix N3)."""
+    found: List[Tuple[Data, str, str]] = []
+    for family in data['families']:
+        if 'browser' in family['backends']:
+            continue
+        for entry in family['names']:
+            matched = KEYPAIR_TYPE.match(entry.get('type') or '')
+            if matched:
+                found.append((family, matched.group(1), matched.group(2)))
+    return found
 
 
 def asynchronous_refusals(data: Data) -> List[str]:

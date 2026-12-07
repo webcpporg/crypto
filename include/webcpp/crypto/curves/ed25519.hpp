@@ -486,7 +486,11 @@ public:
     [[nodiscard]] boost::system::result<x25519::public_key> to_x25519() const noexcept {
         secure::timing_guard const timing_scope;
         using engine = detail::ed25519_engine<families::ed25519, Backend>;
-        if constexpr (detail::specialized_engine_v<engine>) {
+        if constexpr (std::is_same_v<Backend, backends::browser>) {
+            // An algorithm WebCrypto lacks: the text names the backends that have it (T108).
+            static_assert(detail::backend::ed25519_to_x25519<engine>,
+                          WEBCPP_CRYPTO_DETAIL_BROWSER_LACKS_ED25519_PUBLIC_KEY_TO_X25519);
+        } else if constexpr (detail::specialized_engine_v<engine>) {
             static_assert(detail::backend::ed25519_to_x25519<engine>,
                           "webcpp::crypto: this backend has Ed25519 but not "
                           "crypto::capabilities::ed25519_to_x25519: a public key's to_x25519() is "

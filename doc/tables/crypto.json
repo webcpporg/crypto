@@ -519,7 +519,8 @@
             "header": "<webcpp/crypto/curves/ed25519.hpp>",
             "what": "Converts an Ed25519 key pair to an X25519 key pair of its backend, and an Ed25519 public key to an X25519 public key (the birational map), refusing a key of small order or not canonical with `invalid_public_key`: the free form of both members, `to_x25519()`, synchronous on every backend.",
             "section": "crypto-x25519",
-            "backends": {"sodium": {"tests": ["ed25519_sodium", "x25519_sodium"]}}
+            "backends": {"sodium": {"tests": ["ed25519_sodium", "x25519_sodium"]},
+                         "browser": {"refused": "browser_public_key_to_x25519"}}
         },
         {
             "id": "x25519_keypair",
@@ -2017,6 +2018,8 @@
         "ellswift_on_browser": "Leave the backend out: ElligatorSwift is libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
         "musig_on_browser": "Leave the backend out: MuSig2 is libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
         "silent_payments_on_browser": "Leave the backend out: silent payments are libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
+        "browser_public_key_to_x25519": "Convert the public key on a backend that has the map, `public_key.to_x25519<backends::sodium>()` or the default, `to_x25519()`, and link libsodium beside /webcpp/crypto//browser.",
+        "kx_async_generate_on_browser": "Call the synchronous generate of a kx key pair on libsodium, `kx_keypair<backends::sodium>` or the default, `kx_keypair<>`: kx has no asynchronous form, and WebCrypto has no crypto_kx.",
         "chacha_on_browser": "Name a native backend that has ChaCha20-Poly1305, as in `chacha20_poly1305<backends::sodium>`, or its default, `chacha20_poly1305<>`, and link its library beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
         "chacha20_on_browser": "Name a native backend that has ChaCha20, as in `chacha20<backends::sodium>`, or its default, `chacha20<>`, and link its library beside /webcpp/crypto//browser.",
         "secp256k1_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, which is libsecp256k1's, and link /third_party//secp256k1 beside /webcpp/crypto//browser.",

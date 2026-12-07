@@ -114,7 +114,7 @@ webcpp.program-sizes crypto_browser_cells : baseline : gcm_browser ed25519_brows
 # builds alone, as every size table. The guide shows them (doc/browser.adoc).
 webcpp.variants browser-async_cobalt : ../../example/async_cobalt.cpp
   : <library>/webcpp/cobalt//cobalt <library>/webcpp/crypto//p256-default
-    <library>/webcpp/crypto//browser ;
+    <library>/webcpp/crypto//browser <include>../../../../tools/node-test/include ;
 webcpp.variants browser-browser_and_native : ../../example/browser_and_native.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
     <library>/third_party//secp256k1 <library>/webcpp/crypto//chacha20_poly1305-default

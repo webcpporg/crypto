@@ -271,3 +271,5 @@ build-project browser_off_emscripten ;
 build-project kx_async_generate_other_backend ;
 build-project kx_async_from_secret_other_backend ;
 build-project secp256k1_async_generate_other_backend ;
+build-project kx_async_two_forms_other_backend ;
+build-project secp256k1_async_two_forms_other_backend ;

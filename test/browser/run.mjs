@@ -56,21 +56,11 @@ const variants = ['jspi', 'asyncify']
 const bound = Math.floor(Number(options.timeout) * 1000 * 0.9 / variants.length)
 assert.ok(bound > 0, `--timeout ${options.timeout} is no number of seconds`)
 
-// On macOS, Firefox's drive runs this script again in the Playwright image (container.mjs).
-const container = {name: `webcpp-run-${process.pid}-${Date.now()}`}
-container.command = containerCommand({platform: process.platform, browser: options.browser,
-    env: process.env, root, cwd: process.cwd(), script: fileURLToPath(import.meta.url),
-    args: process.argv.slice(2), name: container.name})
-
 const left = {browser: null, server: null}
 const cleanUp = async () => {
     await left.browser?.close().catch(() => {})
     left.server?.closeAllConnections()
     left.server?.close()
-}
-const signals = [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]
-for (const [signal, number] of container.command ? [] : signals) {
-    process.on(signal, () => cleanUp().finally(() => process.exit(128 + number)))
 }
 
 const findFirefox = () => process.env.FIREFOX || undefined
@@ -124,6 +114,18 @@ const manifest = (() => {
         `the manifests that name ${program} name different artifacts: ${found.join(', ')}`)
     return found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]
 })()
+// On macOS, Firefox's drive runs this script again in the Playwright image (container.mjs), the
+// manifest's directory, where the table is written, its one writable place.
+const container = {name: `webcpp-run-${process.pid}-${Date.now()}`}
+container.command = containerCommand({platform: process.platform, browser: options.browser,
+    env: process.env, root, cwd: process.cwd(), writable: dirname(manifest),
+    script: fileURLToPath(import.meta.url), args: process.argv.slice(2), name: container.name})
+// Outside the container, a stop closes the browser and the server first.
+const signals = [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]
+for (const [signal, number] of container.command ? [] : signals) {
+    process.on(signal, () => cleanUp().finally(() => process.exit(128 + number)))
+}
+
 const builds = () => {
     const artifacts = Object.values(JSON.parse(readFileSync(manifest, 'utf8')))
         .map(artifact => resolve(dirname(manifest), artifact.script))

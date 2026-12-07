@@ -57,6 +57,19 @@ path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
 # each variant's page so that every page together has at most nine tenths of it.
 .timeout = 240 ;
 
+# The lane's preparation (firefox-image): on macOS, the Playwright image the
+# _firefox drives run in (container.mjs), pulled by digest outside any drive's
+# bound, so that the lane is one green b2 command on a fresh Mac; elsewhere
+# nothing. It runs on every build, to check the image is here; a drive never
+# pulls it.
+make firefox-image.prepared : prepare_image.mjs container.mjs : @prepare-image ;
+always firefox-image.prepared ;
+alias firefox-image : firefox-image.prepared ;
+actions prepare-image
+{
+    node "$(>[1])" && echo prepared > "$(<)"
+}
+
 # The drives of `target`, one per browser, which open `page` and expect the line
 # `expected`; `arguments` go to run.mjs too, and `requirements` to the drives.
 rule drives ( name : target : page : expected : arguments * : requirements * )
@@ -64,12 +77,14 @@ rule drives ( name : target : page : expected : arguments * : requirements * )
     for local browser in chrome firefox
     {
         local engine = chromium ;
+        local prepared ;
         if $(browser) = firefox
         {
             engine = firefox ;
+            prepared = <dependency>firefox-image.prepared ;
         }
         webcpp.drive $(name)_$(browser) : .//$(target)
-          : <dependency>$(target).variants.json <dependency>$(page)
+          : <dependency>$(target).variants.json <dependency>$(page) $(prepared)
             <webcpp-drive-timeout>$(.timeout) $(requirements)
           : run.mjs : --browser $(engine) --timeout $(.timeout)
             --manifest $(target).variants.json --page $(page) --expected $(expected)

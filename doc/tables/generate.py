@@ -621,6 +621,21 @@ def declared_twins(library: Path) -> Dict[str, str]:
     return found
 
 
+def check_projects_built(library: Path) -> None:
+    """Checks that each directory of test/messages and test/msvc that holds a Jamfile is named by a
+    `build-project` of its parent's Jamfile: a directory the parent does not name is never built,
+    and its test never runs."""
+    for parent in ('messages', 'msvc'):
+        root = library / 'test' / parent
+        listed = set(re.findall(r'^build-project ([A-Za-z0-9_]+) ;$',
+                                (root / 'Jamfile').read_text(encoding='utf-8'), re.MULTILINE))
+        for jamfile in sorted(root.glob('*/Jamfile')):
+            name = jamfile.parent.name
+            if name not in listed:
+                raise Fault(f'test/{parent}/{name}: no build-project {name} in '
+                            f'test/{parent}/Jamfile, so it is never built')
+
+
 def check_msvc_twins(library: Path) -> None:
     """Checks that each message test of test/messages (a program its Jamfile declares with a
     diagnostic rule) has its MSVC twin, a case of test/msvc of its name, of its name and
@@ -2901,6 +2916,7 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
     matrix = Matrix(data, declared, refusals)
     check_families(data, declared)
     check_backend_sources(data, sorted(path.name for path in (library / 'src').glob('*.c')))
+    check_projects_built(library)
     check_msvc_twins(library)
     check_user_globals(library)
     check_header_free(data, library)

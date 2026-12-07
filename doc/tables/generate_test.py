@@ -540,6 +540,22 @@ def a_library_fault(check, library: Path, wanted: str) -> None:
         raise AssertionError(f'no fault: {wanted}')
 
 
+def test_a_test_directory_its_parent_never_builds_is_refused(scratch: Path) -> None:
+    # A directory of test/messages or test/msvc whose parent Jamfile names no build-project of
+    # it is never built, its test never run: six message tests went unbuilt that way.
+    written(scratch, 'test/messages/Jamfile', 'build-project a ;\n')
+    written(scratch, 'test/messages/a/Jamfile', 'webcpp.compile a : a.cpp : : native ;\n')
+    written(scratch, 'test/messages/b/Jamfile', 'webcpp.compile b : b.cpp : : native ;\n')
+    written(scratch, 'test/msvc/Jamfile', '')
+    a_library_fault(generate.check_projects_built, scratch,
+                    'test/messages/b: no build-project b in test/messages/Jamfile')
+    written(scratch, 'test/messages/Jamfile', 'build-project a ;\nbuild-project b ;\n')
+    generate.check_projects_built(scratch)
+    written(scratch, 'test/msvc/c/Jamfile', 'webcpp.compile-fail c : app.cpp : : native ;\n')
+    a_library_fault(generate.check_projects_built, scratch,
+                    'test/msvc/c: no build-project c in test/msvc/Jamfile')
+
+
 def test_a_message_test_without_its_msvc_twin_is_refused(scratch: Path) -> None:
     diagnostic = 'import webcpp ;\nwebcpp.compile-diagnostic {0} : {0}.cpp : : native ;\n'
     written(scratch, 'test/messages/a/Jamfile', diagnostic.format('a'))
@@ -2535,6 +2551,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it,
     test_a_namespace_table_is_split_into_its_parts,
     test_a_without_b2_text_names_every_c_file_of_the_backend,
+    test_a_test_directory_its_parent_never_builds_is_refused,
     test_a_message_test_without_its_msvc_twin_is_refused,
     test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts,
     test_user_globals_includes_the_umbrella_but_its_formats_headers,

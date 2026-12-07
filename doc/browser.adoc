@@ -370,11 +370,13 @@ Two errors belong to the browser alone: `cannot_suspend`
 (<<crypto-browser-keys>>). A runtime without `crypto.subtle` gives
 `errc::not_supported` from every form, before anything is drawn or copied: an
 insecure context, whose `crypto` has `getRandomValues` alone, or an audio
-worklet, whose scope has no `crypto` at all. There the `fill` of `random_device`
-gives `errc::not_supported` too, its output zeroed (<<crypto-entropy>>). A page
-whose own code replaced `globalThis.crypto` by a getter that throws gets
-`not_supported` as well: no JavaScript exception ever crosses crypto's {cpp}
-frames.
+worklet, whose scope has no `crypto` at all. In an audio worklet the `fill` of
+`random_device` gives `errc::not_supported` too, its output zeroed
+(<<crypto-entropy>>); in an insecure context it draws from `getRandomValues`
+and succeeds. A page whose own code replaced `globalThis.crypto` by a getter
+that throws gets `not_supported` from every form as well, and
+`error::entropy_unavailable` from `fill`: no JavaScript exception ever crosses
+crypto's {cpp} frames.
 
 [#crypto-browser-hpke]
 === HPKE on the browser

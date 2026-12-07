@@ -7,8 +7,9 @@
 // On Emscripten under node, as a page meets it: with crypto.getRandomValues (and node's
 // randomFillSync) throwing, random_device's fill returns entropy_unavailable with its output
 // zeroed, and P-256's generate entropy_unavailable, the program running on; with the originals
-// back, fill succeeds, from this translation unit and from a second one; with a globalThis.crypto
-// whose getter throws, entropy_unavailable; with no globalThis.crypto (node 18's case), fill
+// back, fill succeeds, from this translation unit and from a second one; in an insecure context,
+// getRandomValues alone, it succeeds; with a globalThis.crypto whose getter throws,
+// entropy_unavailable; with no globalThis.crypto (node 18's case), fill
 // draws from require('node:crypto').webcrypto; with neither (an audio worklet's case), fill
 // returns errc::not_supported; the array the draw filled is zeroed once fill returns, when it
 // succeeds and when a step throws after the draw. The test runs as a CommonJS program under
@@ -83,6 +84,36 @@ bool kept_arrays_zeroed() {
     }) == 1;
 }
 
+// An insecure context's crypto, getRandomValues alone and no subtle, node's own source throwing,
+// so that a draw can reach the browser's getRandomValues only (final review B, m13).
+void plant_insecure_context() {
+    EM_ASM({
+        const original = globalThis.crypto;
+        globalThis.webcppSavedCrypto = original;
+        Object.defineProperty(globalThis, 'crypto', {
+            value: {getRandomValues: (array) => original.getRandomValues(array)},
+            configurable: true
+        });
+        if (typeof require === 'function') {
+            const nodeCrypto = require('node:crypto');
+            globalThis.webcppSavedRandomFillSync = nodeCrypto.randomFillSync;
+            nodeCrypto.randomFillSync = () => { throw new Error('planted'); };
+        }
+    });
+}
+
+void restore_secure_context() {
+    EM_ASM({
+        Object.defineProperty(globalThis, 'crypto', {
+            value: globalThis.webcppSavedCrypto,
+            configurable: true
+        });
+        if (typeof require === 'function') {
+            require('node:crypto').randomFillSync = globalThis.webcppSavedRandomFillSync;
+        }
+    });
+}
+
 // A getter of globalThis.crypto that throws.
 void plant_throwing_crypto_getter() {
     EM_ASM({
@@ -154,6 +185,15 @@ int main() {
     BOOST_TEST(all_zero(buffer));
     BOOST_TEST(kept_arrays_zeroed());
     restore_sources();
+
+    // An insecure context has getRandomValues: fill succeeds there, not_supported being the
+    // asynchronous and WebCrypto-backed forms' answer alone.
+    plant_insecure_context();
+    std::ranges::fill(buffer, 0);
+    filled = crypto::random_device{}.fill(buffer);
+    BOOST_TEST(filled.has_value());
+    BOOST_TEST(!all_zero(buffer));
+    restore_secure_context();
 
     plant_throwing_crypto_getter();
     std::ranges::fill(buffer, 0xa5);

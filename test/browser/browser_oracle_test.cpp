@@ -69,12 +69,6 @@
 #include <utility>
 #include <vector>
 
-// speccheck's cases, which the Jamfile embeds at /speccheck and names with this macro; the same
-// directory where a build (a compilation database's, an analysis's) leaves the macro out.
-#ifndef WEBCPP_TEST_ORACLE_SPECCHECK
-#define WEBCPP_TEST_ORACLE_SPECCHECK "/speccheck"
-#endif
-
 namespace {
 
 namespace asio = webcpp::asio;
@@ -441,7 +435,7 @@ std::array<std::optional<std::vector<std::uint8_t>>, 4> agree_four(
 void ed25519_speccheck() {
     boost::system::error_code parse_error;
     auto const document = json::parse(
-        webcpp::test::read_file(WEBCPP_TEST_ORACLE_SPECCHECK "/cases.json"), parse_error);
+        webcpp::test::read_file(WEBCPP_TEST_ED25519_SPECCHECK "/cases.json"), parse_error);
     if (!BOOST_TEST(!parse_error) || !BOOST_TEST(document.is_array())) {
         return;
     }

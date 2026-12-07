@@ -1391,7 +1391,8 @@ browser-run browser_oracle : browser/browser_oracle_test.cpp
   : <library>/webcpp/crypto//browser <library>/third_party//bearssl
     <library>/third_party//sodium <library>/webcpp/crypto//p256-default
     <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
-    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+    <library>/third_party//wycheproof <library>/third_party//ed25519-speccheck
+    <library>/webcpp//boost_json ;
 
 browser-run browser_gcm : browser_gcm_test.cpp
   : <library>/webcpp/crypto//browser <library>/third_party//bearssl

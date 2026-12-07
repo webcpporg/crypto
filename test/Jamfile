@@ -1496,6 +1496,15 @@ browser-run browser_p256 : browser_p256_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;
 
+# Under JSPI a suspending import that returns a thenable which is no Promise
+# does not suspend, and main stays the running activation (final review A,
+# N2): suspension.js hands such a result back as JSPI does.
+crypto-run browser_thenable : browser_thenable_test.cpp
+  : <library>/webcpp/crypto//browser
+    <linkflags>"--js-library \"$(CRYPTO_TEST_DIRECTORY)/browser_thenable.js\""
+    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_thenable.js
+  : emscripten ;
+
 # Design D8's table on every operation (tasks.md 3.1): each WebCrypto call
 # made to fail with each name the table maps and another, rejected and
 # thrown, in both waits; and a runtime without crypto.subtle

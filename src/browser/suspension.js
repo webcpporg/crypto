@@ -21,9 +21,10 @@
 // a wrapper another module's wrapper has since replaced is retired, and the restore of the wrapper
 // above it skips every retired wrapper below, so that WebAssembly's own functions come back
 // whatever order the modules instantiate in. A promising call pushes its activation and pops it
-// when it returns without suspending; a suspending import that returns a promise pops the
-// activation that suspends and pushes it back when the promise settles, before WebAssembly
-// resumes; a promising call's promise removes its activation when it settles. It also counts this
+// when it returns without suspending; a suspending import pops the activation that suspends,
+// whatever it returns (JSPI waits for any result as a promise), and pushes it back when that
+// settles, before WebAssembly resumes; a promising call's promise removes its activation when it
+// settles. It also counts this
 // module's suspended activations. The stack can suspend only in the one running activation while
 // none is suspended (ruling R16): the module's activations share one C stack in linear memory,
 // which JSPI does not switch, so an export that suspended above a suspended main would have its
@@ -150,17 +151,18 @@ addToLibrary({
                 }
                 return new OriginalSuspending((...parameters) => {
                     const result = imported(...parameters);
-                    if (result && typeof result.then === 'function') {
-                        const activation = state.running.pop();
-                        state.suspended += 1;
-                        return result.finally(() => {
-                            state.suspended -= 1;
-                            if (activation) {
-                                state.running.push(activation);
-                            }
-                        });
-                    }
-                    return result;
+                    // JSPI suspends on every result of a suspending import, waiting for it as a
+                    // promise, a Promise or not (a thenable, a plain value): each one pops the
+                    // activation that suspends and gives it back when it settles, and the value
+                    // reaches WebAssembly through a real Promise (final review A, N2).
+                    const activation = state.running.pop();
+                    state.suspended += 1;
+                    return Promise.resolve(result).finally(() => {
+                        state.suspended -= 1;
+                        if (activation) {
+                            state.running.push(activation);
+                        }
+                    });
                 });
             };
             promising[mark] = { wrapped: originalPromising, retired: false };

@@ -72,6 +72,8 @@ void webcpp_crypto_envelope_release(int envelope_handle) noexcept;
  handle, a promise that stores its envelope under the same handle and fulfils with it.
 */
 emscripten::EM_VAL webcpp_crypto_promise_value(int promise_handle) noexcept;
+/** 1 when the runtime has `crypto.subtle`, else 0 (webcrypto.js). */
+int webcpp_crypto_has_subtle() noexcept;
 }
 
 namespace webcpp::crypto::detail::browser {
@@ -392,6 +394,19 @@ public:
                 completion_executor,
                 webcpp::asio::append(std::move(self),
                                      make_error_code(boost::system::errc::invalid_argument),
+                                     emscripten::val::undefined()));
+            return;
+        }
+        if (webcpp_crypto_has_subtle() == 0) {
+            // A runtime without WebCrypto (an AudioWorkletGlobalScope, which has no timers
+            // either): refused at the initiation and posted, with no promise to wait for, so that
+            // the loop needs no wait to deliver it (the foundation's task 4.4); the outputs are
+            // failed as a rejected operation fails them.
+            fail_();
+            webcpp::asio::post(
+                completion_executor,
+                webcpp::asio::append(std::move(self),
+                                     make_error_code(boost::system::errc::not_supported),
                                      emscripten::val::undefined()));
             return;
         }

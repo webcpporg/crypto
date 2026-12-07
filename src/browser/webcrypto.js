@@ -257,6 +257,11 @@ addToLibrary({
         return promise_handle;
     },
 
+    // 1 when the runtime has crypto.subtle, else 0: an asynchronous form asks before it starts,
+    // so that a runtime without WebCrypto (an AudioWorkletGlobalScope) gets not_supported
+    // posted at the initiation, with no wait to begin (the foundation's task 4.4).
+    webcpp_crypto_has_subtle: () => (globalThis.crypto && globalThis.crypto.subtle ? 1 : 0),
+
     // The asynchronous wait's promise (design D9): takes the pending promise promise_handle out
     // of the table and returns, as an embind handle for browser::async_await, a promise that
     // stores its envelope under the same handle and fulfils with the handle; it never rejects,

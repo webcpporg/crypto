@@ -12,7 +12,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so the
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/ciphers/gcm.hpp:* {{webcpp::crypto: WebCrypto's AES-GCM is one-shot: seal and open the whole message, or use a native backend for the incremental open.}}
+// expected-error@webcpp/crypto/ciphers/gcm.hpp:* {{webcpp::crypto: WebCrypto's AES-GCM is one-shot: seal and open the whole message, or use a backend that has the incremental open. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).}}
 // clang-format on
 #include <webcpp/crypto/backends/browser.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>

@@ -5,15 +5,16 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // A P-256 public key's verify of crypto::signing_schemes::prehashed on the browser's backend, in
-// both forms, crypto::verify and crypto::async_verify, the twin of browser_sign_p256_prehashed:
-// the build stops with the one refusal that says WebCrypto has no prehash mode and names both forms
-// and a native backend, written once and alone, never with the digest-form capability's assertion
-// beside it (review 7 m1). The public key and the signature are parameters of their callers.
+// both forms, crypto::verify and crypto::async_verify, the twin of browser_sign_p256_prehashed: the
+// build stops with the one refusal that says WebCrypto has no prehash mode and names both forms and
+// the backends that have it, written once and alone, never with the digest-form capability's
+// assertion beside it (review 7 m1). The public key and the signature are parameters of their
+// callers.
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so the
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: WebCrypto has no prehash mode: crypto::signing_schemes::prehashed's sign, verify, async_sign and async_verify run on a native backend; on this one pass the message.}}
+// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: WebCrypto has no prehash mode: crypto::signing_schemes::prehashed's sign, verify, async_sign and async_verify of P-256's ECDSA run on a backend that has it; on this one pass the message. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).}}
 // clang-format on
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/browser.hpp>

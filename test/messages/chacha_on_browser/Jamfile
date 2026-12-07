@@ -12,4 +12,4 @@ import webcpp ;
 # another error before or after it fails the test.
 # Not on MSVC: the browser's backend is Emscripten's alone.
 webcpp.compile-diagnostic chacha_on_browser : chacha_on_browser.cpp
-  : <library>/webcpp/crypto//browser <library>/webcpp/asio//asio : emscripten : alone ;
+  : <library>/webcpp/crypto//browser : emscripten : alone ;

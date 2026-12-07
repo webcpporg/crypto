@@ -6,9 +6,9 @@
 
 // Poly1305's async_authenticate, the static member and the free
 // single_use_key_authentication::async_authenticate, on a backend that completes by itself (a
-// stand-in whose detail::asynchronous_backend_v is true) stops with the refusal that sends it to a
-// native backend (design D15), and with that error alone: the free form meets the refusal through
-// the member it calls, and no engine is named (ruling P12).
+// stand-in whose detail::asynchronous_backend_v is true) stops with the refusal naming the backends
+// that have it (design D15), and with that error alone: the free form meets the refusal through the
+// member it calls, and no engine is named (ruling P12).
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.

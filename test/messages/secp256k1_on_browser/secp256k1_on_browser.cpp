@@ -6,7 +6,8 @@
 
 // A secp256k1 key pair on the browser's backend, which WebCrypto lacks (design D12): the family's
 // generated refusal names libsecp256k1, the backend that has it, and is the build's one error.
-// secp256k1 has no asynchronous form on any backend (async_from_secret_secp256k1).
+// The asynchronous functions given such a key pair have their own tests
+// (secp256k1_async_*_on_browser).
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so the
 // whole text stays on one line.

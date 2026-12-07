@@ -2431,20 +2431,54 @@ def test_an_asynchronous_refusal_names_the_list_the_browser_s_refusal_names(_: P
     header = generate.capabilities_header(data)
     families = generate.asynchronous_refusals(data)
     assert {'chacha20_poly1305', 'chacha20', 'poly1305', 'secretbox_xsalsa20poly1305',
-            'box_xsalsa20poly1305', 'sealed_box'} <= set(families), families
+            'box_xsalsa20poly1305'} <= set(families), families
+    # The sealed box has no asynchronous form: its primary engine's refusal speaks (review 11 M2).
+    assert 'sealed_box' not in families, families
     browser = '::webcpp::crypto::backends::browser'
     for name in families:
         start = header.index(f'struct asynchronous_refusal<families::{name}, Backend> {{')
         body = header[start:header.index('};', start)]
         texts = re.findall(r'"(webcpp::crypto: [^"]*)"', body)
         assert len(texts) == 2, (name, texts)
+        # The family's primary macro alone: from its #define to its first line that does not
+        # continue, so that no other family's macro or this family's asynchronous refusal, further
+        # down, is ever read in its place.
         primary = header.index(f'#define WEBCPP_CRYPTO_DETAIL_REFUSE_{name.upper()}(Backend)')
+        lines = header[primary:].split('\n')
+        macro = '\n'.join(lines[:next(index for index, line in enumerate(lines)
+                                      if not line.endswith('\\')) + 1])
         refusal = re.search(rf'static_assert\(!std::is_same_v<Backend, {re.escape(browser)}>, '
-                            r'"(webcpp::crypto: [^"]*)"\)', header[primary:])
-        assert refusal, name
+                            r'"(webcpp::crypto: [^"]*)"\)', macro)
+        assert refusal, (name, macro)
         listed = refusal.group(1).split('The backends that have it: ')[1]
         for text in texts:
             assert text.split('The backends that have it: ')[1] == listed, (name, text, listed)
+
+
+def test_what_webcrypto_lacks_within_an_algorithm_names_the_backends_that_have_it(_: Path) -> None:
+    # T108: Ed25519ph, P-256's prehashed input, AES-GCM's incremental open and ChaCha20-Poly1305
+    # as an HPKE suite's cipher, each refused on the browser's backend with the backends that have
+    # it, read from crypto.json, never the browser itself.
+    data = json.loads((HERE / 'crypto.json').read_text(encoding='utf-8'))
+    header = generate.capabilities_header(data)
+    texts = dict(re.findall(r'#define WEBCPP_CRYPTO_DETAIL_([A-Z0-9_]+) "([^"]*)"', header))
+    expected = {
+        'BROWSER_LACKS_ED25519PH': generate.operation_have_list(data, 'ed25519ph'),
+        'ASYNCHRONOUS_LACKS_ED25519PH': generate.operation_have_list(data, 'ed25519ph'),
+        'BROWSER_LACKS_PREHASHED_ECDSA': generate.operation_have_list(data, 'p256_ecdsa'),
+        'ASYNCHRONOUS_LACKS_PREHASHED_ECDSA': generate.operation_have_list(data, 'p256_ecdsa'),
+    }
+    for name, listed in expected.items():
+        assert texts[name].endswith(f'The backends that have it: {listed}.'), (name, texts[name])
+        assert 'browser (' not in listed, (name, listed)
+    assert expected['BROWSER_LACKS_ED25519PH'].startswith('sodium ('), expected
+    assert expected['BROWSER_LACKS_PREHASHED_ECDSA'].startswith('bearssl ('), expected
+    # AES-GCM's incremental open: the gcm capability's backends, BearSSL and OpenSSL.
+    incremental = texts['BROWSER_LACKS_GCM_INCREMENTAL'].split('The backends that have it: ')[1]
+    assert re.findall(r'(\w+) \(', incremental) == ['bearssl', 'openssl'], incremental
+    # The cipher's backends: those of ChaCha20-Poly1305 that run HPKE, libsodium and BearSSL.
+    cipher = texts['BROWSER_LACKS_HPKE_CHACHA20_POLY1305'].split('The backends that have it: ')[1]
+    assert re.findall(r'(\w+) \(', cipher) == ['sodium', 'bearssl'], cipher
 
 
 CASES: list[Callable[[Path], None]] = [
@@ -2458,6 +2492,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_function_is_read_in_the_header_the_operation_maps_it_to,
     test_a_backend_says_why_it_is_missing_elsewhere,
     test_an_asynchronous_refusal_names_the_list_the_browser_s_refusal_names,
+    test_what_webcrypto_lacks_within_an_algorithm_names_the_backends_that_have_it,
     test_a_backend_s_refused_parts_and_needs_are_written_on_its_row,
     test_a_needed_library_is_a_default_s_alias,
     test_a_reason_elsewhere_is_openssl_s_alone,

@@ -6,8 +6,8 @@
 
 // curves::ed25519::prehashed_signer, Ed25519ph's streaming form, on the browser's backend: begun,
 // then signing with a key pair and verifying with a public key. WebCrypto has no Ed25519ph, so the
-// build stops with the refusal that says so and names both forms and a native backend, the same
-// text as an Ed25519 key pair's sign under crypto::signing_schemes::eddsa_prehashed
+// build stops with the refusal that says so and names both forms and the backends that have it, the
+// same text as an Ed25519 key pair's sign under crypto::signing_schemes::eddsa_prehashed
 // (browser_sign_ed25519_prehashed), written once and alone: never the family's refusal that says
 // the program does not include <webcpp/crypto/backends/browser.hpp>, which it includes (review 7
 // I1). The key pair and the public key are parameters of their caller.
@@ -15,7 +15,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so the
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer, run on a native backend.}}
+// expected-error@webcpp/crypto/signing.hpp:* {{webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer run on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).}}
 // clang-format on
 #include <webcpp/crypto/backends/browser.hpp>
 #include <webcpp/crypto/curves/ed25519.hpp>

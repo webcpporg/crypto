@@ -11,7 +11,7 @@
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/public_key_encryption/hpke.hpp:* {{webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use hpke::backends<backends::browser, N> with a native N for the cipher.}}
+// expected-error@webcpp/crypto/public_key_encryption/hpke.hpp:* {{webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use hpke::backends<backends::browser, N> with N a backend that has it for the cipher. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten).}}
 // clang-format on
 #include <webcpp/crypto/backends/browser.hpp>
 #include <webcpp/crypto/public_key_encryption/hpke.hpp>

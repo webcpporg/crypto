@@ -5,8 +5,8 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // Poly1305's authenticate, the static member and the free form, on a backend that completes by
-// itself (a stand-in whose detail::asynchronous_backend_v is true) stops with the refusal that
-// sends it to a native backend (design D15): WebCrypto has no Poly1305. That error alone: the free
+// itself (a stand-in whose detail::asynchronous_backend_v is true) stops with the refusal naming
+// the backends that have it (design D15): WebCrypto has no Poly1305. That error alone: the free
 // form meets the refusal through the member it calls, and no engine is named (ruling P12).
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each

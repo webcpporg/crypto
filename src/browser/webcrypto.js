@@ -30,9 +30,15 @@ addToLibrary({
         settling: new Set(),
         envelopes: new Map(),
         abandoned: new Set(),
-        // The runtime's SubtleCrypto, or a throw whose name the envelope maps to no_subtle.
+        // The runtime's SubtleCrypto, or a throw whose name the envelope maps to no_subtle: where
+        // there is none, and where reading globalThis.crypto throws (a page's own getter).
         subtle() {
-            const subtle = globalThis.crypto && globalThis.crypto.subtle;
+            let subtle;
+            try {
+                subtle = globalThis.crypto && globalThis.crypto.subtle;
+            } catch {
+                subtle = undefined;
+            }
             if (!subtle) {
                 const missing = new Error('this runtime has no crypto.subtle');
                 missing.name = 'webcpp.NoSubtle';
@@ -260,7 +266,15 @@ addToLibrary({
     // 1 when the runtime has crypto.subtle, else 0: an asynchronous form asks before it starts,
     // so that a runtime without WebCrypto (an AudioWorkletGlobalScope) gets not_supported
     // posted at the initiation, with no wait to begin (the foundation's task 4.4).
-    webcpp_crypto_has_subtle: () => (globalThis.crypto && globalThis.crypto.subtle ? 1 : 0),
+    // Reading globalThis.crypto may throw (a page's own getter): 0 then, never a throw into C++
+    // (ruling R2).
+    webcpp_crypto_has_subtle: () => {
+        try {
+            return globalThis.crypto && globalThis.crypto.subtle ? 1 : 0;
+        } catch {
+            return 0;
+        }
+    },
 
     // The asynchronous wait's promise (design D9): takes the pending promise promise_handle out
     // of the table and returns, as an embind handle for browser::async_await, a promise that

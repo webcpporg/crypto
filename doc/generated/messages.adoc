@@ -367,6 +367,18 @@ The fix: Pass the executor of the `+io_context+` run on the calling thread: WebC
 
 The fix: Add `+/webcpp/crypto//ed25519-default+` to the program's Jamfile: a browser key pair imported with `+from_secret+` has its public key computed by Ed25519's native default backend, libsodium, from the seed already in WebAssembly memory. `+generate+` needs no such line.
 
+|`+browser_from_secret_without_default_x25519+`
+|emscripten
+|`+webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+
+The fix: Add `+/webcpp/crypto//x25519-default+` to the program's Jamfile: a browser X25519 key pair imported with `+from_secret+` has its public key computed by X25519's native default backend, libsodium. `+generate+` needs no such line.
+
+|`+browser_generate_without_default_p256+`
+|emscripten
+|`+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+
+The fix: Add `+/webcpp/crypto//p256-default+` to the program's Jamfile: a browser P-256 key pair's `+generate+` draws its scalar and computes its public key on P-256's native default backend, BearSSL, before WebCrypto imports it.
+
 |`+browser_not_linked+`
 |emscripten
 |`+webcpp::crypto: the backend browser is used and not linked. In the program's Jamfile, add /webcpp/crypto//browser beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BROWSER=1 and link with --js-library src/browser/webcrypto.js, --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY)+`

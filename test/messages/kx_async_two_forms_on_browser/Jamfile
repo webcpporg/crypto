@@ -8,7 +8,7 @@ project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp ;
 
-# alone: the two refusals are the compile's only errors.
+# alone: the refusal is the compile's only error.
 # Not on MSVC: the backend exists on Emscripten only; off it, the message is
 # browser_off_emscripten's, whose MSVC twin is test/msvc/browser_off_emscripten.
 webcpp.compile-diagnostic kx_async_two_forms_on_browser : kx_async_two_forms_on_browser.cpp

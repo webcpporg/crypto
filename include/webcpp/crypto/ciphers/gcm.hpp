@@ -852,6 +852,18 @@ private:
         result_type tag_bytes{};
         boost::system::result<void> sealed;
         if constexpr (detail::gcm_one_shot_engine_v<engine>) {
+            // The engine's refusals before its call (the browser's key and int sizes) leave data
+            // untouched, as the guards' do (final review A, M2).
+            if constexpr (requires {
+                              engine::refusal(state_, nonce_bytes, associated_data_bytes,
+                                              data_bytes.size());
+                          }) {
+                auto const refused =
+                    engine::refusal(state_, nonce_bytes, associated_data_bytes, data_bytes.size());
+                if (!refused) {
+                    return refused.error();
+                }
+            }
             sealed =
                 engine::seal(state_, nonce_bytes, associated_data_bytes, data_bytes, tag_bytes);
         } else {
@@ -876,6 +888,18 @@ private:
         std::array<std::uint8_t, tag_size> const& expected_tag) noexcept {
         boost::system::result<void> opened;
         if constexpr (detail::gcm_one_shot_engine_v<engine>) {
+            // The engine's refusals before its call (the browser's key and int sizes) leave data
+            // untouched, as the guards' do (final review A, M2).
+            if constexpr (requires {
+                              engine::refusal(state_, nonce_bytes, associated_data_bytes,
+                                              data_bytes.size());
+                          }) {
+                auto const refused =
+                    engine::refusal(state_, nonce_bytes, associated_data_bytes, data_bytes.size());
+                if (!refused) {
+                    return refused.error();
+                }
+            }
             opened =
                 engine::open(state_, nonce_bytes, associated_data_bytes, data_bytes, expected_tag);
         } else {

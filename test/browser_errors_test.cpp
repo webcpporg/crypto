@@ -19,7 +19,8 @@
 //   (verify, importKey), agree (deriveBits, importKey).
 // Each failure made its WebCrypto call, left nothing in flight, and the operation works again
 // once the runtime's own SubtleCrypto is back. A runtime without crypto.subtle gives
-// errc::not_supported for every operation in both waits, the data of seal and open zeroed.
+// errc::not_supported for every operation in both waits, the data of seal and open zeroed; a
+// refusal of seal's and open's inputs or key there comes first, the data untouched.
 
 #include <webcpp/crypto/backends/browser.hpp>
 
@@ -48,6 +49,7 @@
 
 #include <algorithm>
 #include <array>
+#include <climits>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -336,6 +338,87 @@ operation checking(Synchronous synchronous, Asynchronous asynchronous) {
     };
 }
 
+/**
+ A refusal of the inputs or of the key comes before the check of crypto.subtle, in both waits,
+ with crypto.subtle hidden and with a getter that throws: a 0-byte nonce is invalid_nonce_size and
+ a moved-from object invalid_state, the data untouched; a message whose size with the tag passes
+ INT_MAX is message_too_long, its bytes never read nor zeroed (final review A, M2). Without the
+ order, the asynchronous forms gave not_supported and zeroed the caller's data.
+*/
+void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& nonce,
+                             std::vector<std::uint8_t> const& message, tag_type const& tag) {
+    asio::io_context context;
+    auto spare = gcm256::from_key(counting(32, 8));
+    if (!BOOST_TEST(spare.has_value())) {
+        return;
+    }
+    gcm256 unkeyed = std::move(*spare);
+    gcm256 const kept = std::move(unkeyed);
+    static_cast<void>(kept);
+    std::vector<std::uint8_t> const no_nonce;
+    std::array<std::uint8_t, gcm256::tag_size> few{};
+    std::size_t const past_int = static_cast<std::size_t>(INT_MAX) - gcm256::tag_size + 1;
+
+    struct refusal {
+        char const* what;
+        gcm256* aead;
+        std::vector<std::uint8_t> const* nonce_bytes;
+        bool too_long;
+        boost::system::error_code expected;
+    };
+
+    std::array<refusal, 3> const refusals{{
+        {"a 0-byte nonce", &keyed, &no_nonce, false, crypto::error::invalid_nonce_size},
+        {"a moved-from object", &unkeyed, &nonce, false, crypto::error::invalid_state},
+        {"a message past INT_MAX", &keyed, &nonce, true, crypto::error::message_too_long},
+    }};
+    for (auto const throwing : {false, true}) {
+        for (auto const waited : {wait::synchronous, wait::asynchronous}) {
+            for (refusal const& refused : refusals) {
+                for (bool const sealing : {true, false}) {
+                    auto data = message;
+                    // NOLINTNEXTLINE(bugprone-dangling-handle): never read, the check comes first
+                    std::span<std::uint8_t> const bytes(refused.too_long ? few.data() : data.data(),
+                                                        refused.too_long ? past_int : data.size());
+                    if (throwing) {
+                        browser::throw_at_crypto();
+                    } else {
+                        browser::hide_subtle(true);
+                    }
+                    boost::system::error_code code;
+                    if (waited == wait::synchronous) {
+                        code =
+                            sealing
+                                ? code_of(refused.aead->seal(*refused.nonce_bytes, {}, bytes))
+                                : code_of(refused.aead->open(*refused.nonce_bytes, {}, bytes, tag));
+                    } else if (sealing) {
+                        code = complete<tag_type>(context, [&](auto const& executor, auto handler) {
+                                   refused.aead->async_seal(executor, *refused.nonce_bytes, {},
+                                                            bytes, std::move(handler));
+                               }).code;
+                    } else {
+                        code = complete_plain(context, [&](auto const& executor, auto handler) {
+                                   refused.aead->async_open(executor, *refused.nonce_bytes, {},
+                                                            bytes, tag, std::move(handler));
+                               }).code;
+                    }
+                    browser::hide_subtle(false);
+                    bool const untouched = refused.too_long || data == message;
+                    if (!BOOST_TEST(code == refused.expected && untouched)) {
+                        BOOST_LIGHTWEIGHT_TEST_OSTREAM
+                            << "  AES-GCM " << (sealing ? "seal" : "open") << " with "
+                            << refused.what << " without crypto.subtle"
+                            << (throwing ? " (a throwing getter)" : "")
+                            << (waited == wait::synchronous ? ", synchronous" : ", asynchronous")
+                            << ": " << code.message() << (untouched ? "" : ", data changed")
+                            << "\n";
+                    }
+                }
+            }
+        }
+    }
+}
+
 void gcm_errors() {
     auto const key = counting(32, 7);
     auto const nonce = counting(12, 1);
@@ -384,6 +467,7 @@ void gcm_errors() {
     without_subtle("AES-GCM from_key", from_key);
     without_subtle("AES-GCM seal", seal, true);
     without_subtle("AES-GCM open", open, true);
+    refusals_without_subtle(keyed, nonce, message, *sealed);
     // The free form of seal, through the same engine, zeroes the data too.
     browser::set_fault(subtle_method::encrypt, fault_name::operation, fault_kind::rejects);
     auto data = message;

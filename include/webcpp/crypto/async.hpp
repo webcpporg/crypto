@@ -1022,9 +1022,10 @@ namespace secret_key_encryption::aead {
  *
  * `aead_cipher` and the spans are the caller's until the completion: a synchronous backend reads
  * and writes them before the call returns, the browser's later. `data_bytes` holds the ciphertext
- * at the completion. A guard's refusal (`invalid_nonce_size`, `message_too_long`, `invalid_state`)
- * leaves it untouched, a backend's failure zeroes it, as `seal` does. On a backend that completes
- * by itself only AES-GCM is offered: any other AEAD stops the build (design D6).
+ * at the completion. A refusal before the backend (`invalid_nonce_size`, `message_too_long`,
+ * `invalid_state`, the browser's `key_on_another_thread`) leaves it untouched, also where the
+ * runtime has no WebCrypto; a backend's failure zeroes it, as `seal` does. On a backend that
+ * completes by itself only AES-GCM is offered: any other AEAD stops the build (design D6).
  *
  * @tparam Cipher A `cipher`: AES-GCM, ChaCha20-Poly1305 or one of its forms.
  * @tparam Executor The executor's type, an Asio executor (an `io_context`'s or a strand's).

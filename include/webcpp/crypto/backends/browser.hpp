@@ -187,6 +187,18 @@ namespace browser {
 }
 
 /**
+ Whether the runtime has no `crypto.subtle` (an insecure context, an audio worklet, a page that
+ replaced `globalThis.crypto`): asked by every start right before its WebCrypto call, after each of
+ its refusals of the inputs and of the key, so that a refusal is the same with WebCrypto and
+ without, and leaves the caller's data untouched (final review A, M2).
+
+ @return Whether WebCrypto is missing.
+*/
+[[nodiscard]] inline bool subtle_missing() noexcept {
+    return webcpp_crypto_has_subtle() == 0;
+}
+
+/**
  Empties `key`, deleting its entry from the table when the calling thread made it; on another
  thread the entry, in another realm, cannot be reached, and stays there until its realm ends.
 
@@ -275,6 +287,9 @@ struct gcm_engine<backends::browser, KeySize> {
         if (key_bytes.size() != KeySize) {
             return error::invalid_key_size;
         }
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(
             webcpp_crypto_gcm_import(key_bytes.data(), static_cast<int>(key_bytes.size())));
     }
@@ -320,6 +335,30 @@ struct gcm_engine<backends::browser, KeySize> {
     }
 
     /**
+     The refusals of a seal or an open before any WebCrypto call, the data neither read nor
+     written: the key's (`invalid_state`, `key_on_another_thread`), then a size the int of
+     webcrypto.js's functions cannot hold (`message_too_long`). `ciphers::gcm` asks it before the
+     engine, so that its refusal leaves the caller's data untouched as a guard's does.
+
+     @param engine_state The state. @param nonce_bytes The nonce.
+     @param associated_data_bytes The associated data. @param data_size The message's size.
+     @return Nothing, or the refusal.
+    */
+    [[nodiscard]] static boost::system::result<void> refusal(
+        state const& engine_state, std::span<std::uint8_t const> nonce_bytes,
+        std::span<std::uint8_t const> associated_data_bytes, std::size_t data_size) noexcept {
+        auto const usable = browser::require_key(engine_state.key);
+        if (!usable) {
+            return usable.error();
+        }
+        if (!browser::fits_int(nonce_bytes.size(), associated_data_bytes.size()) ||
+            !fits_int_with_tag(data_size)) {
+            return error::message_too_long;
+        }
+        return {};
+    }
+
+    /**
      Starts a seal of the whole message, its bytes copied at the call.
 
      @param engine_state A keyed state. @param nonce_bytes The nonce.
@@ -330,13 +369,13 @@ struct gcm_engine<backends::browser, KeySize> {
         state const& engine_state, std::span<std::uint8_t const> nonce_bytes,
         std::span<std::uint8_t const> associated_data_bytes,
         std::span<std::uint8_t const> data_bytes) noexcept {
-        auto const usable = browser::require_key(engine_state.key);
-        if (!usable) {
-            return usable.error();
+        auto const refused =
+            refusal(engine_state, nonce_bytes, associated_data_bytes, data_bytes.size());
+        if (!refused) {
+            return refused.error();
         }
-        if (!browser::fits_int(nonce_bytes.size(), associated_data_bytes.size()) ||
-            !fits_int_with_tag(data_bytes.size())) {
-            return error::message_too_long;
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
         }
         return static_cast<std::uint32_t>(webcpp_crypto_gcm_seal(
             static_cast<int>(engine_state.key.handle), nonce_bytes.data(),
@@ -404,13 +443,13 @@ struct gcm_engine<backends::browser, KeySize> {
         std::span<std::uint8_t const> associated_data_bytes,
         std::span<std::uint8_t const> data_bytes,
         std::span<std::uint8_t const, tag_size> tag_bytes) noexcept {
-        auto const usable = browser::require_key(engine_state.key);
-        if (!usable) {
-            return usable.error();
+        auto const refused =
+            refusal(engine_state, nonce_bytes, associated_data_bytes, data_bytes.size());
+        if (!refused) {
+            return refused.error();
         }
-        if (!browser::fits_int(nonce_bytes.size(), associated_data_bytes.size()) ||
-            !fits_int_with_tag(data_bytes.size())) {
-            return error::message_too_long;
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
         }
         return static_cast<std::uint32_t>(webcpp_crypto_gcm_open(
             static_cast<int>(engine_state.key.handle), nonce_bytes.data(),
@@ -566,6 +605,9 @@ struct ed25519_engine<families::ed25519, backends::browser> {
     [[nodiscard]] static boost::system::result<std::uint32_t> start_import_pkcs8(
         secure::secret<pkcs8_size> const& der_secret) noexcept {
         auto const der_bytes = der_secret.bytes();
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(webcpp_crypto_import_pkcs8(
             pkcs8_kind, der_bytes.data(), static_cast<int>(der_bytes.size())));
     }
@@ -637,6 +679,9 @@ struct ed25519_engine<families::ed25519, backends::browser> {
      @return The promise's handle.
     */
     [[nodiscard]] static boost::system::result<std::uint32_t> start_generate() noexcept {
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(webcpp_crypto_ed25519_generate());
     }
 
@@ -711,6 +756,9 @@ struct ed25519_engine<families::ed25519, backends::browser> {
         if (!browser::fits_int(message_bytes.size())) {
             return error::message_too_long;
         }
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(webcpp_crypto_ed25519_sign(
             static_cast<int>(engine_state.key.handle), message_bytes.data(),
             static_cast<int>(message_bytes.size())));
@@ -770,6 +818,9 @@ struct ed25519_engine<families::ed25519, backends::browser> {
         }
         if (!browser::fits_int(message_bytes.size())) {
             return error::message_too_long;
+        }
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
         }
         return static_cast<std::uint32_t>(webcpp_crypto_ed25519_verify(
             public_key.data(), message_bytes.data(), static_cast<int>(message_bytes.size()),
@@ -926,6 +977,9 @@ struct x25519_engine<families::x25519, backends::browser> {
     [[nodiscard]] static boost::system::result<std::uint32_t> start_import_pkcs8(
         secure::secret<pkcs8_size> const& der_secret) noexcept {
         auto const der_bytes = der_secret.bytes();
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(webcpp_crypto_import_pkcs8(
             pkcs8_kind, der_bytes.data(), static_cast<int>(der_bytes.size())));
     }
@@ -987,6 +1041,9 @@ struct x25519_engine<families::x25519, backends::browser> {
      @return The promise's handle.
     */
     [[nodiscard]] static boost::system::result<std::uint32_t> start_generate() noexcept {
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(webcpp_crypto_x25519_generate());
     }
 
@@ -1086,6 +1143,9 @@ struct x25519_engine<families::x25519, backends::browser> {
             return usable.error();
         }
         auto const canonical = canonical_peer(peer_public_key);
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(webcpp_crypto_x25519_agree(
             static_cast<int>(engine_state.key.handle), canonical.data()));
     }
@@ -1226,6 +1286,9 @@ struct p_curve_engine<families::p256, backends::browser> {
     [[nodiscard]] static boost::system::result<std::uint32_t> start_import_pkcs8(
         secure::secret<p256_pkcs8_size> const& der_secret) noexcept {
         auto const der_bytes = der_secret.bytes();
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(
             webcpp_crypto_p256_import(der_bytes.data(), static_cast<int>(der_bytes.size())));
     }
@@ -1333,6 +1396,9 @@ struct p_curve_engine<families::p256, backends::browser> {
         if (!browser::fits_int(message_bytes.size())) {
             return error::message_too_long;
         }
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
         return static_cast<std::uint32_t>(
             webcpp_crypto_p256_sign(static_cast<int>(engine_state.key.handle), message_bytes.data(),
                                     static_cast<int>(message_bytes.size())));
@@ -1391,6 +1457,9 @@ struct p_curve_engine<families::p256, backends::browser> {
         std::span<std::uint8_t const, 64> signature_bytes) noexcept {
         if (!browser::fits_int(message_bytes.size())) {
             return error::message_too_long;
+        }
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
         }
         return static_cast<std::uint32_t>(webcpp_crypto_p256_verify(
             point_bytes.data(), message_bytes.data(), static_cast<int>(message_bytes.size()),
@@ -1454,6 +1523,9 @@ struct p_curve_engine<families::p256, backends::browser> {
         auto const usable = browser::require_key(engine_state.key);
         if (!usable) {
             return usable.error();
+        }
+        if (browser::subtle_missing()) {
+            return make_error_code(boost::system::errc::not_supported);
         }
         return static_cast<std::uint32_t>(
             webcpp_crypto_p256_agree(static_cast<int>(engine_state.key.handle), peer_point.data()));

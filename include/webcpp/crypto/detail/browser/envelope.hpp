@@ -335,11 +335,12 @@ constexpr void require_io_context_executor() noexcept {
 /**
  The composed operation of `async_settle`: starts the promise, awaits it through
  `browser::async_await`, and completes with `finish`'s result. A refusal of `start` completes,
- posted, with its error and the empty value, before any WebCrypto call. Every cancellation type the
- handler's slot emits completes at once with `operation_aborted` and the empty value; the promise's
- envelope is then abandoned, dropped when it settles. Once the promise started, every completion
- with an error that `finish` did not give (a cancellation, a defect of the promise) calls `fail`,
- which zeroes the caller's outputs.
+ posted, with its error and the empty value, before any WebCrypto call, the outputs untouched; its
+ last refusal, a runtime without WebCrypto, fails them as a rejected operation does. Every
+ cancellation type the handler's slot emits completes at once with `operation_aborted` and the empty
+ value; the promise's envelope is then abandoned, dropped when it settles. Once the promise started,
+ every completion with an error that `finish` did not give (a cancellation, a defect of the promise)
+ calls `fail`, which zeroes the caller's outputs.
 
  @tparam Value The completion's value, `void` for none.
 */
@@ -397,21 +398,17 @@ public:
                                      emscripten::val::undefined()));
             return;
         }
-        if (webcpp_crypto_has_subtle() == 0) {
-            // A runtime without WebCrypto (an AudioWorkletGlobalScope, which has no timers
-            // either): refused at the initiation and posted, with no promise to wait for, so that
-            // the loop needs no wait to deliver it (the foundation's task 4.4); the outputs are
-            // failed as a rejected operation fails them.
-            fail_();
-            webcpp::asio::post(
-                completion_executor,
-                webcpp::asio::append(std::move(self),
-                                     make_error_code(boost::system::errc::not_supported),
-                                     emscripten::val::undefined()));
-            return;
-        }
         boost::system::result<std::uint32_t> const started = start_();
         if (!started) {
+            // A runtime without WebCrypto (an AudioWorkletGlobalScope, which has no timers
+            // either): the start's last refusal, after each refusal of the inputs and of the key,
+            // which leave the outputs untouched (final review A, M2); posted, with no promise to
+            // wait for, so that the loop needs no wait to deliver it (the foundation's task 4.4),
+            // the outputs failed as a rejected operation fails them.
+            if (started.error() == boost::system::errc::not_supported &&
+                webcpp_crypto_has_subtle() == 0) {
+                fail_();
+            }
             webcpp::asio::post(completion_executor,
                                webcpp::asio::append(std::move(self), started.error(),
                                                     emscripten::val::undefined()));

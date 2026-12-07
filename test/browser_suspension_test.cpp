@@ -42,6 +42,7 @@
 #include <emscripten/em_asm.h>
 #include <emscripten/emscripten.h>
 
+#include <cstdio>
 #include <stdexcept>
 #include <string_view>
 #include <vector>
@@ -137,8 +138,10 @@ int wait_in_catch() {
         if (!allowed) {
             return allowed.error().value();
         }
-        return browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(6))) +
-               static_cast<int>(std::string_view(caught.what()).size());
+        int const waited =
+            browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(6)));
+        std::printf("a wait inside a catch block: %d\n", waited);
+        return waited + static_cast<int>(std::string_view(caught.what()).size());
     }
 #else
     return 12;

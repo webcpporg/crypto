@@ -154,9 +154,10 @@ struct scanning_allocator {
 
 /**
  * Whether `bytes` are anywhere on the WebAssembly stack between the current frame and the stack's
- * base: the frames of the calls the current one runs in.
+ * base: the frames of the calls the current one runs in. Unused in an optimized build of a program
+ * whose every scan stack_scan_holds discards, ChaCha20-Poly1305's seam aside.
  */
-inline bool on_stack(std::vector<std::uint8_t> const& bytes) {
+[[maybe_unused]] inline bool on_stack(std::vector<std::uint8_t> const& bytes) {
     // This frame's own byte marks where the region begins; the stack grows down to it.
     std::uint8_t const marker = 0;
     auto const* const low = &marker;

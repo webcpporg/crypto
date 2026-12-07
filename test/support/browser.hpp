@@ -312,6 +312,47 @@ EM_JS(void, webcpp_crypto_test_refuse_curve, (int curve, int refusing), {
         delete globalThis[kept];
     }
 });
+// Has webcrypto.js's subtle() give a SubtleCrypto whose importKey refuses, with a DataError, a raw
+// X25519 public key that is not canonical, its most significant bit set or its u at least
+// 2^255 - 19, as Firefox refuses some (strict 1), or the runtime's again (strict 0).
+EM_JS(void, webcpp_crypto_test_strict_x25519_import, (int strict), {
+    if (strict) {
+        const subtle = webcppCrypto.subtle;
+        globalThis.__webcppCryptoLenient = subtle;
+        webcppCrypto.subtle = function() {
+            const real = subtle();
+            return new Proxy(real, {
+                get(target, name) {
+                    const method = target[name];
+                    if (typeof method !== "function") {
+                        return method;
+                    }
+                    if (name !== "importKey") {
+                        return method.bind(target);
+                    }
+                    return function(format, data, algorithm, ...rest) {
+                        const bytes = new Uint8Array(data.buffer || data, data.byteOffset || 0,
+                                                     data.byteLength);
+                        const x25519 = algorithm === "X25519" ||
+                                       (algorithm !== null && typeof algorithm === "object" &&
+                                        algorithm.name === "X25519");
+                        // u >= 2^255 - 19: bytes 1 to 30 all 0xff, byte 31 0x7f, byte 0 >= 0xed.
+                        const top = bytes[31] === 0x7f && bytes.slice(1, 31).every(
+                            (byte) => byte === 0xff) && bytes[0] >= 0xed;
+                        if (format === "raw" && x25519 && ((bytes[31] & 0x80) !== 0 || top)) {
+                            return Promise.reject(new DOMException("not canonical", "DataError"));
+                        }
+                        return method.call(target, format, data, algorithm, ...rest);
+                    };
+                },
+            });
+        };
+    } else if (globalThis.__webcppCryptoLenient) {
+        webcppCrypto.subtle = globalThis.__webcppCryptoLenient;
+        delete globalThis.__webcppCryptoLenient;
+    }
+});
+
 // Whether the key the table took last is a private key of the curve `curve` names,
 // non-extractable, for its one usage alone: 1, 0 where it is not, -1 where the table holds no key.
 EM_JS(int, webcpp_crypto_test_last_curve_locked, (int curve), {
@@ -543,6 +584,12 @@ inline void insecure_context() {
 /** How many times the insecure context's getRandomValues drew. */
 inline int draws() {
     return webcpp_crypto_test_draws();
+}
+
+/** Has WebCrypto refuse a non-canonical raw X25519 public key at import, as Firefox refuses
+ * some (true), or import it again (false). */
+inline void strict_x25519_import(bool strict) {
+    webcpp_crypto_test_strict_x25519_import(strict ? 1 : 0);
 }
 
 /** The value of the settled envelope `handle`, or -1. */

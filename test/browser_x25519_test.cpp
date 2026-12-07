@@ -66,6 +66,7 @@
 
 #include "support/browser.hpp"
 #include "support/browser_completion.hpp"
+#include "support/browser_faults.hpp"
 #include "support/hex.hpp"
 #include "support/test_data.hpp"
 
@@ -520,6 +521,20 @@ void wycheproof(asio::io_context& context) {
 }
 
 /**
+ Wycheproof's file again under a WebCrypto that refuses a non-canonical raw public key at import,
+ as Firefox refuses two of the file's (tcId 94 and 95, found by the lane browser): RFC 7748's
+ X25519 masks the most significant bit and works modulo 2^255 - 19, so every verdict is still
+ libsodium's.
+*/
+void wycheproof_strict_import(asio::io_context& context) {
+    browser::forget_publics();
+    browser::strict_x25519_import(true);
+    wycheproof(context);
+    browser::strict_x25519_import(false);
+    browser::forget_publics();
+}
+
+/**
  async_from_secret with a deferred token, the secret key's buffer refilled before the operation is
  launched: the key pair is the secret key's at the call, its public key and its private key alike,
  so that it agrees as libsodium's of that secret key does.
@@ -755,6 +770,8 @@ int main() {
     errors(context);
     check_tables_empty();
     wycheproof(context);
+    check_tables_empty();
+    wycheproof_strict_import(context);
     check_tables_empty();
     all_zero_result(context);
     check_tables_empty();

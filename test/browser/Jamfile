@@ -50,6 +50,10 @@ path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
 
 .drives = ;
 
+# A drive's timeout, in seconds, which run.mjs also takes (--timeout): it bounds
+# each variant's page so that every page together has at most nine tenths of it.
+.timeout = 240 ;
+
 # A program of the lane and its drive, for each of the two twins, exceptions
 # on and off: the program in both variants and the drive that opens `page` and
 # expects the line `expected`.
@@ -66,9 +70,9 @@ rule program ( name : source : expected : page : requirements * )
           : $(requirements) <exception-handling>$(handling) ;
         webcpp.drive $(name)$(twin)_chrome : .//$(name)$(twin)
           : <dependency>$(name)$(twin).variants.json <dependency>$(page)
-            <webcpp-drive-timeout>240
-          : run.mjs : --manifest $(name)$(twin).variants.json --page $(page)
-            --expected $(expected) --program : emscripten ;
+            <webcpp-drive-timeout>$(.timeout)
+          : run.mjs : --timeout $(.timeout) --manifest $(name)$(twin).variants.json
+            --page $(page) --expected $(expected) --program : emscripten ;
         .drives += $(name)$(twin)_chrome ;
     }
 }
@@ -89,8 +93,8 @@ program browser_oracle : browser_oracle_test.cpp : "browser oracle: ok" : page.h
 webcpp.variants browser_throughput : browser_throughput.cpp : $(.throughput) ;
 webcpp.drive browser_throughput_chrome : .//browser_throughput
   : <dependency>browser_throughput.variants.json <dependency>page.html
-    <webcpp-drive-timeout>240 <variant>release
-  : run.mjs : --manifest browser_throughput.variants.json
+    <webcpp-drive-timeout>$(.timeout) <variant>release
+  : run.mjs : --timeout $(.timeout) --manifest browser_throughput.variants.json
     --expected "browser throughput: ok" --table browser_throughput.md --program
   : emscripten ;
 .drives += browser_throughput_chrome ;

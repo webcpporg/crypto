@@ -13,8 +13,12 @@
 // the program's table, written once per variant, the variant's name in its title, to that file
 // beside the program's manifest.
 //
-//   node run.mjs --program <program.js> --expected <line> [--page <page.html>] [--table <file>]
+//   node run.mjs --timeout <seconds> --manifest <name>.variants.json --expected <line>
+//       [--page <page.html>] [--table <file>] --program <program.js>
 //
+// --timeout is the drive's own (<webcpp-drive-timeout>): every variant's page together has at
+// most nine tenths of it, so that a page that hangs fails here, with its lines, before the drive
+// kills the driver.
 // The browser is the Chrome that CHROME names, else, on macOS, the newest Chromium in
 // Playwright's cache. Playwright is pinned by package.json and package-lock.json (npm ci).
 
@@ -33,13 +37,16 @@ const root = resolve(here, '../../../..')
 const {values: options} = parseArgs({options: {
     program: {type: 'string'}, manifest: {type: 'string'}, expected: {type: 'string'},
     page: {type: 'string', default: 'page.html'}, table: {type: 'string'},
+    timeout: {type: 'string'},
 }})
-assert.ok(options.program && options.manifest && options.expected,
-    'usage: node run.mjs --manifest <name>.variants.json --expected <line> [--page <page.html>]'
-    + ' [--table <file>] --program <program.js>')
-
-// How long one variant's page may take to print its verdict.
-const bound = 200_000
+assert.ok(options.program && options.manifest && options.expected && options.timeout,
+    'usage: node run.mjs --timeout <seconds> --manifest <name>.variants.json --expected <line>'
+    + ' [--page <page.html>] [--table <file>] --program <program.js>')
+const variants = ['jspi', 'asyncify']
+// How long one variant's page may take to print its verdict: every page together, at most nine
+// tenths of the drive's timeout, never more than half of it each.
+const bound = Math.floor(Number(options.timeout) * 1000 * 0.9 / variants.length)
+assert.ok(bound > 0, `--timeout ${options.timeout} is no number of seconds`)
 
 const left = {browser: null, server: null}
 const cleanUp = async () => {
@@ -173,10 +180,12 @@ const visit = async (base, variant) => {
         const query = new URLSearchParams({variant,
             manifest: `/build/${relative(builds(), manifest).split(sep).join('/')}`})
         await page.goto(`${base}/${options.page}?${query}`)
-        await page.waitForFunction(() => window.report.error || window.report.status !== null,
-            null, {timeout: bound, polling: 100}).catch(() => {})
+        const ended = await page.waitForFunction(
+            () => window.report.error || window.report.status !== null, null,
+            {timeout: bound, polling: 100}).then(() => true, () => false)
         const report = await page.evaluate(() => window.report)
         for (const line of report.lines) console.log(line)
+        assert.ok(ended, `the page gave no verdict within ${bound} ms`)
         assert.ok(!report.error, `the page failed: ${report.error}`)
         assert.deepEqual(problems, [], 'Chromium reported an exception or a console.error')
         assert.equal(report.variant, variant, `the page loaded ${report.variant}, not ${variant}`)
@@ -202,7 +211,7 @@ try {
     })
     console.log(`${basename(program)}: ${executable}, version ${left.browser.version()}`)
     const tables = []
-    for (const variant of ['jspi', 'asyncify']) {
+    for (const variant of variants) {
         const lines = await visit(base, variant)
         const table = lines.filter(line => line.startsWith('|'))
         if (options.table) {

@@ -366,7 +366,10 @@ allocator when it has one.
 
 On Emscripten, the browser's WebCrypto is a backend of its own,
 `backends::browser`, which a program names in the type where it wants it: every
-function of this page runs on it, with the same names, completions and
-errors, the completion arriving when the browser's promise settles. Its
+function of this page whose algorithm the browser has (AES-GCM, Ed25519,
+X25519, P-256 and HPKE over them) runs on it, with the same names, completions
+and errors, the completion arriving when the browser's promise settles; the
+others (ChaCha20-Poly1305, secretbox, box, kx, secp256k1) refuse it at compile
+time. Its
 chapter, <<crypto-browser>>, says what it has, how its synchronous forms wait,
 where they cannot, and how it sits beside native backends in one program.

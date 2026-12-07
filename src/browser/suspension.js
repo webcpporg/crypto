@@ -89,6 +89,8 @@ addToLibrary({
         rawExports: [],
         // The dynCall_* exports among them, once known since the last module (Asyncify).
         dynCallExports: null,
+        // Whether can_suspend said once that this Emscripten lacks dynCalls.
+        toldUnsupported: false,
         install() {
 #if PTHREADS
             // A worker thread never suspends for WebCrypto (webcpp_crypto_can_suspend), and its
@@ -340,8 +342,22 @@ addToLibrary({
         }
 #endif
 #if ASYNCIFY == 1
-        if (Asyncify.currData !== null || Asyncify.state !== Asyncify.State.Normal ||
-            webcppCryptoSuspension.exportCalls() > 1) {
+        if (Asyncify.currData !== null || Asyncify.state !== Asyncify.State.Normal) {
+            return 0;
+        }
+        // exportCalls throws where Emscripten lacks the internal table it relies on: said once on
+        // the console and refused, never a throw into C++ (ruling R2).
+        let calls;
+        try {
+            calls = webcppCryptoSuspension.exportCalls();
+        } catch (error) {
+            if (!webcppCryptoSuspension.toldUnsupported) {
+                webcppCryptoSuspension.toldUnsupported = true;
+                err(String(error && error.message || error));
+            }
+            return 0;
+        }
+        if (calls > 1) {
             return 0;
         }
         const outermost = Asyncify.exportCallStack[0];

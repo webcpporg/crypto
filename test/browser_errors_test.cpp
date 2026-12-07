@@ -632,10 +632,73 @@ void p256_errors() {
 
 }  // namespace
 
+/** Counts its destruction: a frame of the caller's, which an exception crossing it would skip. */
+struct counted {
+    int* destroyed;
+
+    explicit counted(int* count) : destroyed(count) {}
+
+    counted(counted const&) = delete;
+    counted& operator=(counted const&) = delete;
+    counted(counted&&) = delete;
+    counted& operator=(counted&&) = delete;
+
+    ~counted() { ++*destroyed; }
+};
+
+/** `run` in a frame of its own, with `method` made to throw before it returns a promise. */
+template <class Run>
+boost::system::error_code thrown_in_frame(subtle_method method, int& destroyed, Run run) {
+    browser::set_fault(method, fault_name::operation, fault_kind::throws);
+    boost::system::error_code code;
+    {
+        counted const guard(&destroyed);
+        code = code_of(run());
+    }
+    browser::clear_fault();
+    return code;
+}
+
+/**
+ Review Focus 2 on real operations (final review B, m7): AES-GCM's seal, Ed25519's sign, X25519's
+ agree and P-256's sign, each with its WebCrypto call throwing synchronously an OperationError,
+ return their row's error (design D8) through the caller's frames, every destructor of those frames
+ run (a counting guard), nothing left in flight.
+*/
+void destructors_on_a_throw() {
+    int destroyed = 0;
+    auto aead = gcm256::from_key(counting(32, 7));
+    auto ed_pair = ed25519_keypair::from_secret(counting(32, 5));
+    auto x_pair = x25519_keypair::from_secret(counting(32, 11));
+    auto x_peer_pair = x25519_keypair::from_secret(counting(32, 13));
+    auto p_pair = p256_keypair::from_secret(counting(32, 17));
+    if (!BOOST_TEST(aead && ed_pair && x_pair && x_peer_pair && p_pair)) {
+        return;
+    }
+    auto const x_peer = x_peer_pair->public_key();
+    if (!BOOST_TEST(x_peer.has_value())) {
+        return;
+    }
+    auto const nonce = counting(12, 1);
+    auto const message = counting(29, 2);
+    auto data = counting(40, 3);
+    BOOST_TEST(thrown_in_frame(subtle_method::encrypt, destroyed,
+                               [&] { return aead->seal(nonce, {}, data); }) == seal_row[0]);
+    BOOST_TEST(thrown_in_frame(subtle_method::sign, destroyed,
+                               [&] { return ed_pair->sign(eddsa, message); }) == sign_row[0]);
+    BOOST_TEST(thrown_in_frame(subtle_method::derive_bits, destroyed,
+                               [&] { return x_pair->agree(*x_peer); }) == agree_x25519_row[0]);
+    BOOST_TEST(thrown_in_frame(subtle_method::sign, destroyed,
+                               [&] { return p_pair->sign(ecdsa, message); }) == sign_row[0]);
+    BOOST_TEST_EQ(destroyed, 4);
+    BOOST_TEST(settled_clean());
+}
+
 int main() {
     gcm_errors();
     ed25519_errors();
     x25519_errors();
     p256_errors();
+    destructors_on_a_throw();
     return webcpp::test::exit_status(boost::report_errors());
 }

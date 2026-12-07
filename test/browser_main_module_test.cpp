@@ -83,7 +83,7 @@ std::optional<gcm> sealed_asynchronously(std::vector<std::uint8_t>& sealed) {
  untouched (final review B, m2). @return Whether sealed.
 */
 bool sealed_synchronously(gcm& keyed, std::vector<std::uint8_t>& data) {
-    auto made = gcm::from_key(key);
+    auto const made = gcm::from_key(key);
     auto const tag = keyed.seal(nonce, {}, data);
     bool const untouched = std::ranges::all_of(data, [](std::uint8_t byte) { return byte == 3; });
     if (!jspi()) {

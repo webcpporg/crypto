@@ -557,14 +557,21 @@ void error_table() {
  empty once the promises settled: an envelope the glue could not hand over is dropped.
 */
 void glue_failures() {
-    for (auto const which :
-         {browser::glue::handle, browser::glue::pending_set, browser::glue::heap_set}) {
+    for (auto const which : {
+             browser::glue::handle,
+             browser::glue::pending_set,
+             browser::glue::heap_set,
+         }) {
         browser::glue_fault(which);
         auto const failed = echo_now(1, browser::echo_mode::fulfil);
         BOOST_TEST(!failed.has_value() && failed.error() == crypto::error::backend_failure);
     }
-    for (auto const which : {browser::glue::handle, browser::glue::pending_set,
-                             browser::glue::to_handle, browser::glue::heap_set}) {
+    for (auto const which : {
+             browser::glue::handle,
+             browser::glue::pending_set,
+             browser::glue::to_handle,
+             browser::glue::heap_set,
+         }) {
         asio::io_context context;
         asio::cancellation_signal unused;
         completion seen;
@@ -632,7 +639,7 @@ void context_of_another_thread() {
     bool initiated = false;
     std::thread runner([&] {
         asio::io_context context;
-        auto work = asio::make_work_guard(context);
+        auto const work = asio::make_work_guard(context);
         there = &context;
         context.run_one_for(std::chrono::seconds(10));  // lint-run: the refusal, on this thread
         completed = true;

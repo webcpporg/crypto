@@ -149,6 +149,19 @@ bool all_zero(std::vector<std::uint8_t> const& bytes) {
     return std::ranges::all_of(bytes, [](std::uint8_t byte) { return byte == 0; });
 }
 
+/**
+ An insecure context has getRandomValues: fill succeeds there, not_supported being the
+ WebCrypto-backed forms' answer alone (final review B, m13).
+*/
+void insecure_context_fills() {
+    std::vector<std::uint8_t> buffer(64, 0);
+    plant_insecure_context();
+    auto const filled = crypto::random_device{}.fill(buffer);
+    restore_secure_context();
+    BOOST_TEST(filled.has_value());
+    BOOST_TEST(!all_zero(buffer));
+}
+
 }  // namespace
 
 int main() {
@@ -186,14 +199,7 @@ int main() {
     BOOST_TEST(kept_arrays_zeroed());
     restore_sources();
 
-    // An insecure context has getRandomValues: fill succeeds there, not_supported being the
-    // asynchronous and WebCrypto-backed forms' answer alone.
-    plant_insecure_context();
-    std::ranges::fill(buffer, 0);
-    filled = crypto::random_device{}.fill(buffer);
-    BOOST_TEST(filled.has_value());
-    BOOST_TEST(!all_zero(buffer));
-    restore_secure_context();
+    insecure_context_fills();
 
     plant_throwing_crypto_getter();
     std::ranges::fill(buffer, 0xa5);

@@ -69,6 +69,12 @@
 #include <utility>
 #include <vector>
 
+// speccheck's cases, which the Jamfile embeds at /speccheck and names with this macro; the same
+// directory where a build (a compilation database's, an analysis's) leaves the macro out.
+#ifndef WEBCPP_TEST_ORACLE_SPECCHECK
+#define WEBCPP_TEST_ORACLE_SPECCHECK "/speccheck"
+#endif
+
 namespace {
 
 namespace asio = webcpp::asio;

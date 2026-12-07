@@ -133,11 +133,11 @@ template <std::size_t Size>
 std::array<std::uint8_t, Size> from_hex(char const* text) {
     std::array<std::uint8_t, Size> bytes{};
     auto const nibble = [](char digit) {
-        return static_cast<std::uint8_t>(digit <= '9' ? digit - '0' : digit - 'a' + 10);
+        return static_cast<unsigned>(digit <= '9' ? digit - '0' : digit - 'a' + 10);
     };
     for (std::size_t index = 0; index < Size; ++index) {
-        bytes[index] = static_cast<std::uint8_t>((nibble(text[2 * index]) << 4U) |
-                                                 nibble(text[2 * index + 1]));
+        bytes[index] = static_cast<std::uint8_t>((nibble(text[(2 * index)]) << 4U) |
+                                                 nibble(text[(2 * index) + 1]));
     }
     return bytes;
 }

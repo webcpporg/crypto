@@ -397,6 +397,12 @@ The fix: Use `+backends::browser+` on Emscripten only; on another target name th
 
 The fix: Add `+/webcpp/crypto//p256-default+` to the program's Jamfile: a browser P-256 key's point is checked, decompressed and computed from an imported or generated scalar by P-256's native default backend, BearSSL, in WebAssembly memory. Every browser key of the family needs the line, a public key's `+from_bytes+` and `+generate+` included.
 
+|`+browser_pem_pkcs8_encode_p256+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
+
+The fix: Encode the public key instead (`+spki+`, or its PEM), or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its `+pem(pkcs8)+` cannot be written; a PEM PKCS#8 decodes into a browser key pair.
+
 |`+browser_pkcs8_encode_ed25519+`
 |emscripten
 |`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
@@ -426,6 +432,12 @@ The fix: Stream the message into `+curves::ed25519::prehashed_signer+` on a nati
 |`+webcpp::crypto: WebCrypto has no map from Ed25519 to X25519: a public key's to_x25519<Backend>() runs on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Convert the public key on a backend that has the map, `+public_key.to_x25519<backends::sodium>()+` or the default, `+to_x25519()+`, and link libsodium beside /webcpp/crypto//browser.
+
+|`+browser_raw_encode_ed25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
+
+The fix: Encode the public key's `+raw+` instead, or keep the key pair itself: a key pair's `+raw+` is its secret key, which never leaves WebCrypto on the browser.
 
 |`+browser_secret_ed25519+`
 |emscripten

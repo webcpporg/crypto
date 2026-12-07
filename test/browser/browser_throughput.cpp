@@ -4,10 +4,10 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// Chrome's throughput page (the foundation's task 4.4; the lane browser): each operation of each
-// algorithm of the browser's backend, on the browser and on the native backends compiled to
-// WebAssembly in the same page (libsodium, BearSSL), in operations per second, printed as a
-// Markdown table, one row per operation and backend, which run.mjs writes to a file for the
+// The throughput page (the foundation's task 4.4; the lane browser, Chromium and Firefox): each
+// operation of each algorithm of the browser's backend, on the browser and on the native backends
+// compiled to WebAssembly in the same page (libsodium, BearSSL), in operations per second, printed
+// as a Markdown table, one row per operation and backend, which run.mjs writes to a file for the
 // guide. Measured, never judged: no row passes or fails by its number. The synchronous forms are
 // timed, each operation repeated until a quarter of a second has passed. Built in release alone:
 // a debug build stops (published measurements are release builds').

@@ -231,7 +231,8 @@
             "allocation": "each operation copies its inputs into JavaScript memory and its result back; its keys are `CryptoKey` objects of the runtime, outside the program's memory",
             "constant_time": "the runtime's: WebCrypto states no constant-time property, and webcpp's lane measures none of its operations",
             "constant_time_sources": [],
-            "without_b2": "link with --js-library src/browser/webcrypto.js and --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY"
+            "without_b2": "link with --js-library src/browser/webcrypto.js and --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY",
+            "size_note": "its cells hold what a program pays to reach WebCrypto at all, crypto's JavaScript library, webcpp::asio and embind, beside the operation's own code: the baseline links none of them. Each key pair's cell, made from a secret, also holds the family's native default, which computes the public key the program keeps: libsodium for Ed25519 and X25519, BearSSL for P-256. Its P-256 rows sign and verify a message, which WebCrypto hashes inside, since it has no prehashed form."
         },
         "system": {
             "title": "the system's generator",
@@ -1451,7 +1452,7 @@
             ],
             "backends": {
                 "bearssl": {"capabilities": ["p256_import", "p256_public", "p256_export", "p256_point", "p256_ecdsa_signing", "p256_ecdsa_verifying", "p256_ecdh", "p256_ecdsa_der"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}, "lane_note": {"memcheck": "the key pair's making, `sign` of a digest (`crypto::signing_schemes::prehashed`), which makes its signature low S without a branch, then `low_s()` and `is_low_s()` of it, `agree` and the private formats, `pkcs8`, `raw` and `pem(pkcs8)` both ways; BearSSL's own branches on its signing's verdicts listed in `bearssl_verdicts.supp`; nothing found at webcpp's pin f8a2f3d, whose patches submitted upstream close upstream's leak of the nonce's bit length in `sign` that this checker found on 2026-11-21 and the jump on the scalar in P-256's scalar check that it found under `agree` on the x86-64 runner on 2026-12-03, `sign` with its low-S step included (Valgrind 3.22, arm64 Linux container, 2026-12-02; x86-64, `ctgrind` and `ctgrind_space`, 2026-12-04)", "msan": "the same paths as memcheck's; the same leak in `sign` on 2026-11-21 on upstream's BearSSL, nothing at webcpp's pin ae63032, `sign` with its low-S step included (clang 18, arm64 Linux container, 2026-12-02); MemorySanitizer checks the select of P-256's scalar check before the code generator makes it a jump, so the second patch changes nothing it sees", "dudect": "`sign` of a digest and `agree`, each against the key pair's scalar; `sign` with its low-S step judged constant time, |t| 1.70 on Linux and 1.63 natively on an Apple M5 Max (release, one run each, 2026-11-22; provisional, measured again in the final quiet pass)"}},
-                "browser": {"capabilities": ["p256_import", "p256_public", "p256_point", "p256_ecdsa_message_signing", "p256_ecdsa_message_verifying", "p256_ecdh"], "targets": "all", "runtime": false, "needs_default": true}
+                "browser": {"capabilities": ["p256_import", "p256_public", "p256_point", "p256_ecdsa_message_signing", "p256_ecdsa_message_verifying", "p256_ecdh"], "targets": "all", "runtime": false, "needs_default": true, "measured": "ECDSA signature of a 32-byte message, hashed with SHA-256 inside WebCrypto", "sized_operations": {"verify_ecdsa": "ECDSA verification of a 32-byte message, hashed with SHA-256 inside WebCrypto"}}
             }
         }
     ],

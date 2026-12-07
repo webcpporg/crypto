@@ -612,6 +612,81 @@ private:
     curves::p256::ecdsa_signature signature_;
 };
 
+// An ECDSA signature of a 32-byte message on P-256 with SHA-256, `sign(ecdsa_sha256, message)`,
+// made low S: the form of a backend without the prehashed one (the browser's WebCrypto hashes and
+// signs in one call).
+template <class Backend>
+class p256_message {
+public:
+    static constexpr std::string_view operation = "ECDSA signature of a 32-byte message";
+
+    explicit p256_message(std::uint8_t seed)
+        : message_(filled<32>(static_cast<std::uint8_t>(seed + 3U))),
+          key_(take(curves::p256::basic_keypair<Backend>::from_secret(
+                        filled<32>(static_cast<std::uint8_t>(seed | 1U))),
+                    "from_secret")) {}
+
+    std::uint8_t run() {
+        return take(key_.sign(signing_schemes::ecdsa_sha256, message_), "sign").bytes()[0];
+    }
+
+    bool check() {
+        auto const signature = take(key_.sign(signing_schemes::ecdsa_sha256, message_), "sign");
+        auto const public_key = take(key_.public_key(), "public_key");
+        return crypto::verify(signing_schemes::ecdsa_sha256, verification_policies::low_s_only,
+                              signature, message_, public_key)
+                   .has_value() &&
+               signature.is_low_s();
+    }
+
+private:
+    std::array<std::uint8_t, 32> message_{};
+    curves::p256::basic_keypair<Backend> key_;
+};
+
+// The verification of an ECDSA signature of a 32-byte message on P-256 with SHA-256,
+// `crypto::verify(ecdsa_sha256, low_s_only, signature, message, public_key)`; the signature and the
+// public key are made once, outside what is measured.
+template <class Backend>
+class p256_verify_message {
+public:
+    static constexpr std::string_view operation = "ECDSA verification of a 32-byte message";
+
+    explicit p256_verify_message(std::uint8_t seed)
+        : message_(filled<32>(static_cast<std::uint8_t>(seed + 3U))),
+          key_(take(curves::p256::basic_keypair<Backend>::from_secret(
+                        filled<32>(static_cast<std::uint8_t>(seed | 1U))),
+                    "from_secret")),
+          public_key_(take(key_.public_key(), "public_key")),
+          signature_(take(key_.sign(signing_schemes::ecdsa_sha256, message_), "sign")) {}
+
+    std::uint8_t run() {
+        take(crypto::verify(signing_schemes::ecdsa_sha256, verification_policies::low_s_only,
+                            signature_, message_, public_key_),
+             "verify");
+        return signature_.bytes()[0];
+    }
+
+    bool check() {
+        auto other_bytes = signature_.bytes();
+        other_bytes[63] ^= 1U;
+        auto const other =
+            take(curves::p256::ecdsa_signature::from_bytes(other_bytes), "from_bytes");
+        return crypto::verify(signing_schemes::ecdsa_sha256, verification_policies::low_s_only,
+                              signature_, message_, public_key_)
+                   .has_value() &&
+               !crypto::verify(signing_schemes::ecdsa_sha256, verification_policies::low_s_only,
+                               other, message_, public_key_)
+                    .has_value();
+    }
+
+private:
+    std::array<std::uint8_t, 32> message_{};
+    curves::p256::basic_keypair<Backend> key_;
+    curves::p256::basic_public_key<Backend> public_key_;
+    curves::p256::ecdsa_signature signature_;
+};
+
 // The x coordinate of the ECDH shared point of a P-256 key pair and a peer's public key, agree.
 template <class Backend>
 class p256_ecdh_x {

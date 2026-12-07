@@ -1460,6 +1460,13 @@ browser-run browser_capabilities : browser_capabilities_test.cpp
 # without ECDSA and ECDH, the keys' locks, the errors, a destroyed key pair, a
 # cancelled agree and a plain export's refusals. p256-default computes an
 # imported scalar's public point (owner decision 8).
+# The operations the lane sizes builds on the browser (bench/operations.hpp),
+# each checked once.
+browser-run browser_bench_operations : browser_bench_operations_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
+    <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+    <include>../bench ;
+
 browser-run browser_p256 : browser_p256_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;

@@ -6,7 +6,130 @@
       "target": "emscripten",
       "toolset": "emscripten-6.0.11",
       "baseline": "baseline",
-      "date": "2026-12-05",
+      "date": "2026-12-07",
+      "host": "Darwin arm64",
+      "format": "WebAssembly",
+      "programs": [
+        {
+          "program": "baseline",
+          "file": "js",
+          "bytes": 9757,
+          "gzip": 3472,
+          "over_baseline": 0,
+          "gzip_over_baseline": 0
+        },
+        {
+          "program": "baseline",
+          "file": "wasm",
+          "bytes": 20871,
+          "gzip": 9844,
+          "over_baseline": 0,
+          "gzip_over_baseline": 0
+        },
+        {
+          "program": "ed25519_browser",
+          "file": "js",
+          "bytes": 33188,
+          "gzip": 9841,
+          "over_baseline": 23431,
+          "gzip_over_baseline": 6369
+        },
+        {
+          "program": "ed25519_browser",
+          "file": "wasm",
+          "bytes": 91975,
+          "gzip": 55733,
+          "over_baseline": 71104,
+          "gzip_over_baseline": 45889
+        },
+        {
+          "program": "gcm_browser",
+          "file": "js",
+          "bytes": 30871,
+          "gzip": 9030,
+          "over_baseline": 21114,
+          "gzip_over_baseline": 5558
+        },
+        {
+          "program": "gcm_browser",
+          "file": "wasm",
+          "bytes": 43473,
+          "gzip": 19721,
+          "over_baseline": 22602,
+          "gzip_over_baseline": 9877
+        },
+        {
+          "program": "p256_browser",
+          "file": "js",
+          "bytes": 30842,
+          "gzip": 9062,
+          "over_baseline": 21085,
+          "gzip_over_baseline": 5590
+        },
+        {
+          "program": "p256_browser",
+          "file": "wasm",
+          "bytes": 60952,
+          "gzip": 26829,
+          "over_baseline": 40081,
+          "gzip_over_baseline": 16985
+        },
+        {
+          "program": "p256_browser_ecdh_x",
+          "file": "js",
+          "bytes": 30980,
+          "gzip": 9109,
+          "over_baseline": 21223,
+          "gzip_over_baseline": 5637
+        },
+        {
+          "program": "p256_browser_ecdh_x",
+          "file": "wasm",
+          "bytes": 61738,
+          "gzip": 26922,
+          "over_baseline": 40867,
+          "gzip_over_baseline": 17078
+        },
+        {
+          "program": "p256_browser_verify_ecdsa",
+          "file": "js",
+          "bytes": 31365,
+          "gzip": 9165,
+          "over_baseline": 21608,
+          "gzip_over_baseline": 5693
+        },
+        {
+          "program": "p256_browser_verify_ecdsa",
+          "file": "wasm",
+          "bytes": 63285,
+          "gzip": 27516,
+          "over_baseline": 42414,
+          "gzip_over_baseline": 17672
+        },
+        {
+          "program": "x25519_browser",
+          "file": "js",
+          "bytes": 33350,
+          "gzip": 9891,
+          "over_baseline": 23593,
+          "gzip_over_baseline": 6419
+        },
+        {
+          "program": "x25519_browser",
+          "file": "wasm",
+          "bytes": 95056,
+          "gzip": 56520,
+          "over_baseline": 74185,
+          "gzip_over_baseline": 46676
+        }
+      ]
+    },
+    {
+      "variant": "release",
+      "target": "emscripten",
+      "toolset": "emscripten-6.0.11",
+      "baseline": "baseline",
+      "date": "2026-12-07",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
@@ -21,10 +144,10 @@
         {
           "program": "aes_block_ctaes",
           "file": "wasm",
-          "bytes": 26173,
-          "gzip": 11557,
-          "over_baseline": 5806,
-          "gzip_over_baseline": 1949
+          "bytes": 26681,
+          "gzip": 11791,
+          "over_baseline": 5810,
+          "gzip_over_baseline": 1947
         },
         {
           "program": "baseline",
@@ -37,8 +160,8 @@
         {
           "program": "baseline",
           "file": "wasm",
-          "bytes": 20367,
-          "gzip": 9608,
+          "bytes": 20871,
+          "gzip": 9844,
           "over_baseline": 0,
           "gzip_over_baseline": 0
         },
@@ -53,9 +176,9 @@
         {
           "program": "chacha20_bearssl",
           "file": "wasm",
-          "bytes": 24252,
-          "gzip": 11038,
-          "over_baseline": 3885,
+          "bytes": 24760,
+          "gzip": 11274,
+          "over_baseline": 3889,
           "gzip_over_baseline": 1430
         },
         {
@@ -69,40 +192,40 @@
         {
           "program": "chacha20_poly1305_bearssl",
           "file": "wasm",
-          "bytes": 27155,
-          "gzip": 12441,
+          "bytes": 27659,
+          "gzip": 12679,
           "over_baseline": 6788,
-          "gzip_over_baseline": 2833
+          "gzip_over_baseline": 2835
         },
         {
           "program": "chacha20_poly1305_original_sodium",
           "file": "js",
           "bytes": 12289,
-          "gzip": 4372,
+          "gzip": 4373,
           "over_baseline": 2532,
-          "gzip_over_baseline": 900
+          "gzip_over_baseline": 901
         },
         {
           "program": "chacha20_poly1305_original_sodium",
           "file": "wasm",
-          "bytes": 32176,
-          "gzip": 14746,
+          "bytes": 32680,
+          "gzip": 14985,
           "over_baseline": 11809,
-          "gzip_over_baseline": 5138
+          "gzip_over_baseline": 5141
         },
         {
           "program": "chacha20_poly1305_sodium",
           "file": "js",
           "bytes": 12280,
-          "gzip": 4368,
+          "gzip": 4366,
           "over_baseline": 2523,
-          "gzip_over_baseline": 896
+          "gzip_over_baseline": 894
         },
         {
           "program": "chacha20_poly1305_sodium",
           "file": "wasm",
-          "bytes": 32262,
-          "gzip": 14791,
+          "bytes": 32766,
+          "gzip": 15027,
           "over_baseline": 11895,
           "gzip_over_baseline": 5183
         },
@@ -110,17 +233,17 @@
           "program": "chacha20_sodium",
           "file": "js",
           "bytes": 12271,
-          "gzip": 4359,
+          "gzip": 4358,
           "over_baseline": 2514,
-          "gzip_over_baseline": 887
+          "gzip_over_baseline": 886
         },
         {
           "program": "chacha20_sodium",
           "file": "wasm",
-          "bytes": 30084,
-          "gzip": 13709,
-          "over_baseline": 9717,
-          "gzip_over_baseline": 4101
+          "bytes": 30586,
+          "gzip": 13936,
+          "over_baseline": 9715,
+          "gzip_over_baseline": 4092
         },
         {
           "program": "ed25519_sodium",
@@ -133,10 +256,10 @@
         {
           "program": "ed25519_sodium",
           "file": "wasm",
-          "bytes": 92988,
-          "gzip": 55630,
-          "over_baseline": 72621,
-          "gzip_over_baseline": 46022
+          "bytes": 93488,
+          "gzip": 55858,
+          "over_baseline": 72617,
+          "gzip_over_baseline": 46014
         },
         {
           "program": "gcm_bearssl",
@@ -149,10 +272,10 @@
         {
           "program": "gcm_bearssl",
           "file": "wasm",
-          "bytes": 34924,
-          "gzip": 15159,
-          "over_baseline": 14557,
-          "gzip_over_baseline": 5551
+          "bytes": 35350,
+          "gzip": 15345,
+          "over_baseline": 14479,
+          "gzip_over_baseline": 5501
         },
         {
           "program": "p256_bearssl",
@@ -165,10 +288,10 @@
         {
           "program": "p256_bearssl",
           "file": "wasm",
-          "bytes": 48617,
-          "gzip": 21995,
-          "over_baseline": 28250,
-          "gzip_over_baseline": 12387
+          "bytes": 49408,
+          "gzip": 22313,
+          "over_baseline": 28537,
+          "gzip_over_baseline": 12469
         },
         {
           "program": "p256_bearssl_ecdh_x",
@@ -181,10 +304,10 @@
         {
           "program": "p256_bearssl_ecdh_x",
           "file": "wasm",
-          "bytes": 46940,
-          "gzip": 19250,
-          "over_baseline": 26573,
-          "gzip_over_baseline": 9642
+          "bytes": 47580,
+          "gzip": 19524,
+          "over_baseline": 26709,
+          "gzip_over_baseline": 9680
         },
         {
           "program": "p256_bearssl_verify_ecdsa",
@@ -197,10 +320,10 @@
         {
           "program": "p256_bearssl_verify_ecdsa",
           "file": "wasm",
-          "bytes": 57577,
-          "gzip": 24842,
-          "over_baseline": 37210,
-          "gzip_over_baseline": 15234
+          "bytes": 58331,
+          "gzip": 25217,
+          "over_baseline": 37460,
+          "gzip_over_baseline": 15373
         },
         {
           "program": "poly1305_sodium",
@@ -213,10 +336,10 @@
         {
           "program": "poly1305_sodium",
           "file": "wasm",
-          "bytes": 27925,
-          "gzip": 13064,
-          "over_baseline": 7558,
-          "gzip_over_baseline": 3456
+          "bytes": 28448,
+          "gzip": 13276,
+          "over_baseline": 7577,
+          "gzip_over_baseline": 3432
         },
         {
           "program": "secp256k1_ellswift_secp256k1",
@@ -229,10 +352,10 @@
         {
           "program": "secp256k1_ellswift_secp256k1",
           "file": "wasm",
-          "bytes": 249476,
-          "gzip": 91351,
-          "over_baseline": 229109,
-          "gzip_over_baseline": 81743
+          "bytes": 250851,
+          "gzip": 91026,
+          "over_baseline": 229980,
+          "gzip_over_baseline": 81182
         },
         {
           "program": "secp256k1_musig_secp256k1",
@@ -245,10 +368,10 @@
         {
           "program": "secp256k1_musig_secp256k1",
           "file": "wasm",
-          "bytes": 221866,
-          "gzip": 85504,
-          "over_baseline": 201499,
-          "gzip_over_baseline": 75896
+          "bytes": 223377,
+          "gzip": 86271,
+          "over_baseline": 202506,
+          "gzip_over_baseline": 76427
         },
         {
           "program": "secp256k1_secp256k1",
@@ -261,42 +384,42 @@
         {
           "program": "secp256k1_secp256k1",
           "file": "wasm",
-          "bytes": 106005,
-          "gzip": 43443,
-          "over_baseline": 85638,
-          "gzip_over_baseline": 33835
+          "bytes": 106898,
+          "gzip": 43628,
+          "over_baseline": 86027,
+          "gzip_over_baseline": 33784
         },
         {
           "program": "secp256k1_secp256k1_ecdh_x",
           "file": "js",
           "bytes": 10867,
-          "gzip": 3879,
+          "gzip": 3880,
           "over_baseline": 1110,
-          "gzip_over_baseline": 407
+          "gzip_over_baseline": 408
         },
         {
           "program": "secp256k1_secp256k1_ecdh_x",
           "file": "wasm",
-          "bytes": 140712,
-          "gzip": 55246,
-          "over_baseline": 120345,
-          "gzip_over_baseline": 45638
+          "bytes": 142050,
+          "gzip": 55021,
+          "over_baseline": 121179,
+          "gzip_over_baseline": 45177
         },
         {
           "program": "secp256k1_secp256k1_recover",
           "file": "js",
           "bytes": 10868,
-          "gzip": 3880,
+          "gzip": 3879,
           "over_baseline": 1111,
-          "gzip_over_baseline": 408
+          "gzip_over_baseline": 407
         },
         {
           "program": "secp256k1_secp256k1_recover",
           "file": "wasm",
-          "bytes": 224370,
-          "gzip": 83449,
-          "over_baseline": 204003,
-          "gzip_over_baseline": 73841
+          "bytes": 225622,
+          "gzip": 81867,
+          "over_baseline": 204751,
+          "gzip_over_baseline": 72023
         },
         {
           "program": "secp256k1_silent_payments_secp256k1",
@@ -309,42 +432,42 @@
         {
           "program": "secp256k1_silent_payments_secp256k1",
           "file": "wasm",
-          "bytes": 186928,
-          "gzip": 72199,
-          "over_baseline": 166561,
-          "gzip_over_baseline": 62591
+          "bytes": 188414,
+          "gzip": 72627,
+          "over_baseline": 167543,
+          "gzip_over_baseline": 62783
         },
         {
           "program": "x25519_sodium",
           "file": "js",
           "bytes": 12272,
-          "gzip": 4360,
+          "gzip": 4359,
           "over_baseline": 2515,
-          "gzip_over_baseline": 888
+          "gzip_over_baseline": 887
         },
         {
           "program": "x25519_sodium",
           "file": "wasm",
-          "bytes": 78325,
-          "gzip": 49075,
-          "over_baseline": 57958,
-          "gzip_over_baseline": 39467
+          "bytes": 78846,
+          "gzip": 49313,
+          "over_baseline": 57975,
+          "gzip_over_baseline": 39469
         },
         {
           "program": "xchacha20_poly1305_sodium",
           "file": "js",
           "bytes": 12281,
-          "gzip": 4369,
+          "gzip": 4367,
           "over_baseline": 2524,
-          "gzip_over_baseline": 897
+          "gzip_over_baseline": 895
         },
         {
           "program": "xchacha20_poly1305_sodium",
           "file": "wasm",
-          "bytes": 32889,
-          "gzip": 15127,
+          "bytes": 33393,
+          "gzip": 15358,
           "over_baseline": 12522,
-          "gzip_over_baseline": 5519
+          "gzip_over_baseline": 5514
         }
       ]
     },
@@ -353,7 +476,7 @@
       "target": "native",
       "toolset": "clang-21",
       "baseline": "baseline",
-      "date": "2026-12-05",
+      "date": "2026-12-07",
       "host": "Darwin arm64",
       "format": "Mach-O",
       "programs": [
@@ -361,15 +484,15 @@
           "program": "aes_block_openssl",
           "file": "executable",
           "bytes": 3296136,
-          "gzip": 1747556,
+          "gzip": 1747783,
           "over_baseline": 3244888,
-          "gzip_over_baseline": 1744292
+          "gzip_over_baseline": 1744282
         },
         {
           "program": "baseline",
           "file": "executable",
           "bytes": 51248,
-          "gzip": 3264,
+          "gzip": 3501,
           "over_baseline": 0,
           "gzip_over_baseline": 0
         },
@@ -377,33 +500,33 @@
           "program": "chacha20_openssl",
           "file": "executable",
           "bytes": 3296136,
-          "gzip": 1747799,
+          "gzip": 1748018,
           "over_baseline": 3244888,
-          "gzip_over_baseline": 1744535
+          "gzip_over_baseline": 1744517
         },
         {
           "program": "chacha20_poly1305_openssl",
           "file": "executable",
           "bytes": 3296144,
-          "gzip": 1747869,
+          "gzip": 1748088,
           "over_baseline": 3244896,
-          "gzip_over_baseline": 1744605
+          "gzip_over_baseline": 1744587
         },
         {
           "program": "gcm_openssl",
           "file": "executable",
           "bytes": 3296128,
-          "gzip": 1748550,
+          "gzip": 1748745,
           "over_baseline": 3244880,
-          "gzip_over_baseline": 1745286
+          "gzip_over_baseline": 1745244
         },
         {
           "program": "poly1305_openssl",
           "file": "executable",
           "bytes": 3296728,
-          "gzip": 1746928,
+          "gzip": 1747227,
           "over_baseline": 3245480,
-          "gzip_over_baseline": 1743664
+          "gzip_over_baseline": 1743726
         }
       ]
     },
@@ -412,7 +535,7 @@
       "target": "native",
       "toolset": "clang-21",
       "baseline": "baseline",
-      "date": "2026-12-05",
+      "date": "2026-12-07",
       "host": "Darwin arm64",
       "format": "Mach-O",
       "programs": [
@@ -420,15 +543,15 @@
           "program": "aes_block_ctaes",
           "file": "executable",
           "bytes": 52216,
-          "gzip": 7661,
+          "gzip": 7901,
           "over_baseline": 968,
-          "gzip_over_baseline": 4397
+          "gzip_over_baseline": 4400
         },
         {
           "program": "baseline",
           "file": "executable",
           "bytes": 51248,
-          "gzip": 3264,
+          "gzip": 3501,
           "over_baseline": 0,
           "gzip_over_baseline": 0
         },
@@ -436,39 +559,39 @@
           "program": "chacha20_bearssl",
           "file": "executable",
           "bytes": 52280,
-          "gzip": 6784,
+          "gzip": 7022,
           "over_baseline": 1032,
-          "gzip_over_baseline": 3520
+          "gzip_over_baseline": 3521
         },
         {
           "program": "chacha20_poly1305_bearssl",
           "file": "executable",
           "bytes": 52464,
-          "gzip": 9474,
+          "gzip": 9707,
           "over_baseline": 1216,
-          "gzip_over_baseline": 6210
+          "gzip_over_baseline": 6206
         },
         {
           "program": "chacha20_poly1305_original_sodium",
           "file": "executable",
           "bytes": 87192,
-          "gzip": 25571,
+          "gzip": 25811,
           "over_baseline": 35944,
-          "gzip_over_baseline": 22307
+          "gzip_over_baseline": 22310
         },
         {
           "program": "chacha20_poly1305_sodium",
           "file": "executable",
           "bytes": 87200,
-          "gzip": 25673,
+          "gzip": 25907,
           "over_baseline": 35952,
-          "gzip_over_baseline": 22409
+          "gzip_over_baseline": 22406
         },
         {
           "program": "chacha20_sodium",
           "file": "executable",
           "bytes": 87016,
-          "gzip": 24222,
+          "gzip": 24459,
           "over_baseline": 35768,
           "gzip_over_baseline": 20958
         },
@@ -476,113 +599,113 @@
           "program": "ed25519_sodium",
           "file": "executable",
           "bytes": 138216,
-          "gzip": 68384,
+          "gzip": 68633,
           "over_baseline": 86968,
-          "gzip_over_baseline": 65120
+          "gzip_over_baseline": 65132
         },
         {
           "program": "gcm_bearssl",
           "file": "executable",
           "bytes": 69392,
-          "gzip": 12530,
+          "gzip": 12768,
           "over_baseline": 18144,
-          "gzip_over_baseline": 9266
+          "gzip_over_baseline": 9267
         },
         {
           "program": "p256_bearssl",
           "file": "executable",
           "bytes": 102984,
-          "gzip": 32805,
+          "gzip": 33104,
           "over_baseline": 51736,
-          "gzip_over_baseline": 29541
+          "gzip_over_baseline": 29603
         },
         {
           "program": "p256_bearssl_ecdh_x",
           "file": "executable",
-          "bytes": 85560,
-          "gzip": 25983,
-          "over_baseline": 34312,
-          "gzip_over_baseline": 22719
+          "bytes": 85576,
+          "gzip": 26271,
+          "over_baseline": 34328,
+          "gzip_over_baseline": 22770
         },
         {
           "program": "p256_bearssl_verify_ecdsa",
           "file": "executable",
-          "bytes": 103008,
-          "gzip": 33757,
-          "over_baseline": 51760,
-          "gzip_over_baseline": 30493
+          "bytes": 103024,
+          "gzip": 34022,
+          "over_baseline": 51776,
+          "gzip_over_baseline": 30521
         },
         {
           "program": "poly1305_sodium",
           "file": "executable",
           "bytes": 87592,
-          "gzip": 23171,
+          "gzip": 23412,
           "over_baseline": 36344,
-          "gzip_over_baseline": 19907
+          "gzip_over_baseline": 19911
         },
         {
           "program": "secp256k1_ellswift_secp256k1",
           "file": "executable",
-          "bytes": 185304,
-          "gzip": 102193,
-          "over_baseline": 134056,
-          "gzip_over_baseline": 98929
+          "bytes": 185320,
+          "gzip": 103222,
+          "over_baseline": 134072,
+          "gzip_over_baseline": 99721
         },
         {
           "program": "secp256k1_musig_secp256k1",
           "file": "executable",
           "bytes": 1242240,
-          "gzip": 1158265,
+          "gzip": 1159216,
           "over_baseline": 1190992,
-          "gzip_over_baseline": 1155001
+          "gzip_over_baseline": 1155715
         },
         {
           "program": "secp256k1_secp256k1",
           "file": "executable",
           "bytes": 119160,
-          "gzip": 59943,
+          "gzip": 60661,
           "over_baseline": 67912,
-          "gzip_over_baseline": 56679
+          "gzip_over_baseline": 57160
         },
         {
           "program": "secp256k1_secp256k1_ecdh_x",
           "file": "executable",
-          "bytes": 135776,
-          "gzip": 71063,
-          "over_baseline": 84528,
-          "gzip_over_baseline": 67799
+          "bytes": 135792,
+          "gzip": 72100,
+          "over_baseline": 84544,
+          "gzip_over_baseline": 68599
         },
         {
           "program": "secp256k1_secp256k1_recover",
           "file": "executable",
           "bytes": 1242224,
-          "gzip": 1151110,
+          "gzip": 1152077,
           "over_baseline": 1190976,
-          "gzip_over_baseline": 1147846
+          "gzip_over_baseline": 1148576
         },
         {
           "program": "secp256k1_silent_payments_secp256k1",
           "file": "executable",
           "bytes": 1225656,
-          "gzip": 1144460,
+          "gzip": 1145289,
           "over_baseline": 1174408,
-          "gzip_over_baseline": 1141196
+          "gzip_over_baseline": 1141788
         },
         {
           "program": "x25519_sodium",
           "file": "executable",
           "bytes": 136568,
-          "gzip": 62079,
+          "gzip": 62369,
           "over_baseline": 85320,
-          "gzip_over_baseline": 58815
+          "gzip_over_baseline": 58868
         },
         {
           "program": "xchacha20_poly1305_sodium",
           "file": "executable",
           "bytes": 87216,
-          "gzip": 25962,
+          "gzip": 26191,
           "over_baseline": 35968,
-          "gzip_over_baseline": 22698
+          "gzip_over_baseline": 22690
         }
       ]
     },
@@ -591,57 +714,57 @@
       "target": "wasip2",
       "toolset": "clang-wasip2",
       "baseline": "baseline",
-      "date": "2026-12-05",
+      "date": "2026-12-07",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
         {
           "program": "aes_block_openssl",
           "file": "wasm",
-          "bytes": 2324866,
-          "gzip": 778023,
+          "bytes": 2325362,
+          "gzip": 778412,
           "over_baseline": 2260268,
-          "gzip_over_baseline": 753541
+          "gzip_over_baseline": 753713
         },
         {
           "program": "baseline",
           "file": "wasm",
-          "bytes": 64598,
-          "gzip": 24482,
+          "bytes": 65094,
+          "gzip": 24699,
           "over_baseline": 0,
           "gzip_over_baseline": 0
         },
         {
           "program": "chacha20_openssl",
           "file": "wasm",
-          "bytes": 2325374,
-          "gzip": 778161,
+          "bytes": 2325870,
+          "gzip": 778684,
           "over_baseline": 2260776,
-          "gzip_over_baseline": 753679
+          "gzip_over_baseline": 753985
         },
         {
           "program": "chacha20_poly1305_openssl",
           "file": "wasm",
-          "bytes": 2325978,
-          "gzip": 778468,
-          "over_baseline": 2261380,
-          "gzip_over_baseline": 753986
+          "bytes": 2326490,
+          "gzip": 778828,
+          "over_baseline": 2261396,
+          "gzip_over_baseline": 754129
         },
         {
           "program": "gcm_openssl",
           "file": "wasm",
-          "bytes": 2327386,
-          "gzip": 778934,
-          "over_baseline": 2262788,
-          "gzip_over_baseline": 754452
+          "bytes": 2327753,
+          "gzip": 779244,
+          "over_baseline": 2262659,
+          "gzip_over_baseline": 754545
         },
         {
           "program": "poly1305_openssl",
           "file": "wasm",
-          "bytes": 2322403,
-          "gzip": 776697,
-          "over_baseline": 2257805,
-          "gzip_over_baseline": 752215
+          "bytes": 2322915,
+          "gzip": 777073,
+          "over_baseline": 2257821,
+          "gzip_over_baseline": 752374
         }
       ]
     },
@@ -650,177 +773,177 @@
       "target": "wasip2",
       "toolset": "clang-wasip2",
       "baseline": "baseline",
-      "date": "2026-12-05",
+      "date": "2026-12-07",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
         {
           "program": "aes_block_ctaes",
           "file": "wasm",
-          "bytes": 71707,
-          "gzip": 26915,
-          "over_baseline": 7109,
-          "gzip_over_baseline": 2433
+          "bytes": 72219,
+          "gzip": 27143,
+          "over_baseline": 7125,
+          "gzip_over_baseline": 2444
         },
         {
           "program": "baseline",
           "file": "wasm",
-          "bytes": 64598,
-          "gzip": 24482,
+          "bytes": 65094,
+          "gzip": 24699,
           "over_baseline": 0,
           "gzip_over_baseline": 0
         },
         {
           "program": "chacha20_bearssl",
           "file": "wasm",
-          "bytes": 69981,
-          "gzip": 26218,
-          "over_baseline": 5383,
-          "gzip_over_baseline": 1736
+          "bytes": 70493,
+          "gzip": 26445,
+          "over_baseline": 5399,
+          "gzip_over_baseline": 1746
         },
         {
           "program": "chacha20_poly1305_bearssl",
           "file": "wasm",
-          "bytes": 74995,
-          "gzip": 28319,
-          "over_baseline": 10397,
-          "gzip_over_baseline": 3837
+          "bytes": 75507,
+          "gzip": 28553,
+          "over_baseline": 10413,
+          "gzip_over_baseline": 3854
         },
         {
           "program": "chacha20_poly1305_original_sodium",
           "file": "wasm",
-          "bytes": 78427,
-          "gzip": 29296,
-          "over_baseline": 13829,
-          "gzip_over_baseline": 4814
+          "bytes": 78939,
+          "gzip": 29519,
+          "over_baseline": 13845,
+          "gzip_over_baseline": 4820
         },
         {
           "program": "chacha20_poly1305_sodium",
           "file": "wasm",
-          "bytes": 78504,
-          "gzip": 29334,
+          "bytes": 79000,
+          "gzip": 29560,
           "over_baseline": 13906,
-          "gzip_over_baseline": 4852
+          "gzip_over_baseline": 4861
         },
         {
           "program": "chacha20_sodium",
           "file": "wasm",
-          "bytes": 74562,
-          "gzip": 27826,
+          "bytes": 75058,
+          "gzip": 28040,
           "over_baseline": 9964,
-          "gzip_over_baseline": 3344
+          "gzip_over_baseline": 3341
         },
         {
           "program": "ed25519_sodium",
           "file": "wasm",
-          "bytes": 139526,
-          "gzip": 69171,
+          "bytes": 140022,
+          "gzip": 69424,
           "over_baseline": 74928,
-          "gzip_over_baseline": 44689
+          "gzip_over_baseline": 44725
         },
         {
           "program": "gcm_bearssl",
           "file": "wasm",
-          "bytes": 82591,
-          "gzip": 30558,
-          "over_baseline": 17993,
-          "gzip_over_baseline": 6076
+          "bytes": 82989,
+          "gzip": 30764,
+          "over_baseline": 17895,
+          "gzip_over_baseline": 6065
         },
         {
           "program": "p256_bearssl",
           "file": "wasm",
-          "bytes": 105745,
-          "gzip": 39894,
-          "over_baseline": 41147,
-          "gzip_over_baseline": 15412
+          "bytes": 106526,
+          "gzip": 40228,
+          "over_baseline": 41432,
+          "gzip_over_baseline": 15529
         },
         {
           "program": "p256_bearssl_ecdh_x",
           "file": "wasm",
-          "bytes": 95997,
-          "gzip": 34764,
-          "over_baseline": 31399,
-          "gzip_over_baseline": 10282
+          "bytes": 96627,
+          "gzip": 35047,
+          "over_baseline": 31533,
+          "gzip_over_baseline": 10348
         },
         {
           "program": "p256_bearssl_verify_ecdsa",
           "file": "wasm",
-          "bytes": 108788,
-          "gzip": 40773,
-          "over_baseline": 44190,
-          "gzip_over_baseline": 16291
+          "bytes": 109572,
+          "gzip": 41103,
+          "over_baseline": 44478,
+          "gzip_over_baseline": 16404
         },
         {
           "program": "poly1305_sodium",
           "file": "wasm",
-          "bytes": 71792,
-          "gzip": 27257,
-          "over_baseline": 7194,
-          "gzip_over_baseline": 2775
+          "bytes": 72304,
+          "gzip": 27465,
+          "over_baseline": 7210,
+          "gzip_over_baseline": 2766
         },
         {
           "program": "secp256k1_ellswift_secp256k1",
           "file": "wasm",
-          "bytes": 336638,
-          "gzip": 128180,
-          "over_baseline": 272040,
-          "gzip_over_baseline": 103698
+          "bytes": 339580,
+          "gzip": 128992,
+          "over_baseline": 274486,
+          "gzip_over_baseline": 104293
         },
         {
           "program": "secp256k1_musig_secp256k1",
           "file": "wasm",
-          "bytes": 1359755,
-          "gzip": 1171452,
-          "over_baseline": 1295157,
-          "gzip_over_baseline": 1146970
+          "bytes": 1362733,
+          "gzip": 1172075,
+          "over_baseline": 1297639,
+          "gzip_over_baseline": 1147376
         },
         {
           "program": "secp256k1_secp256k1",
           "file": "wasm",
-          "bytes": 180197,
-          "gzip": 79833,
-          "over_baseline": 115599,
-          "gzip_over_baseline": 55351
+          "bytes": 182006,
+          "gzip": 80135,
+          "over_baseline": 116912,
+          "gzip_over_baseline": 55436
         },
         {
           "program": "secp256k1_secp256k1_ecdh_x",
           "file": "wasm",
-          "bytes": 218811,
-          "gzip": 92924,
-          "over_baseline": 154213,
-          "gzip_over_baseline": 68442
+          "bytes": 221367,
+          "gzip": 93575,
+          "over_baseline": 156273,
+          "gzip_over_baseline": 68876
         },
         {
           "program": "secp256k1_secp256k1_recover",
           "file": "wasm",
-          "bytes": 1358724,
-          "gzip": 1167724,
-          "over_baseline": 1294126,
-          "gzip_over_baseline": 1143242
+          "bytes": 1361543,
+          "gzip": 1168432,
+          "over_baseline": 1296449,
+          "gzip_over_baseline": 1143733
         },
         {
           "program": "secp256k1_silent_payments_secp256k1",
           "file": "wasm",
-          "bytes": 1325141,
-          "gzip": 1155877,
-          "over_baseline": 1260543,
-          "gzip_over_baseline": 1131395
+          "bytes": 1329789,
+          "gzip": 1156393,
+          "over_baseline": 1264695,
+          "gzip_over_baseline": 1131694
         },
         {
           "program": "x25519_sodium",
           "file": "wasm",
-          "bytes": 127133,
-          "gzip": 63289,
-          "over_baseline": 62535,
-          "gzip_over_baseline": 38807
+          "bytes": 127820,
+          "gzip": 63556,
+          "over_baseline": 62726,
+          "gzip_over_baseline": 38857
         },
         {
           "program": "xchacha20_poly1305_sodium",
           "file": "wasm",
-          "bytes": 79245,
-          "gzip": 29677,
+          "bytes": 79741,
+          "gzip": 29909,
           "over_baseline": 14647,
-          "gzip_over_baseline": 5195
+          "gzip_over_baseline": 5210
         }
       ]
     },
@@ -829,57 +952,57 @@
       "target": "wasip3",
       "toolset": "clang-wasip3",
       "baseline": "baseline",
-      "date": "2026-12-05",
+      "date": "2026-12-07",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
         {
           "program": "aes_block_openssl",
           "file": "wasm",
-          "bytes": 2339355,
-          "gzip": 782264,
-          "over_baseline": 2265119,
-          "gzip_over_baseline": 754749
+          "bytes": 2339851,
+          "gzip": 782519,
+          "over_baseline": 2265103,
+          "gzip_over_baseline": 754788
         },
         {
           "program": "baseline",
           "file": "wasm",
-          "bytes": 74236,
-          "gzip": 27515,
+          "bytes": 74748,
+          "gzip": 27731,
           "over_baseline": 0,
           "gzip_over_baseline": 0
         },
         {
           "program": "chacha20_openssl",
           "file": "wasm",
-          "bytes": 2339863,
-          "gzip": 782349,
-          "over_baseline": 2265627,
-          "gzip_over_baseline": 754834
+          "bytes": 2340359,
+          "gzip": 782717,
+          "over_baseline": 2265611,
+          "gzip_over_baseline": 754986
         },
         {
           "program": "chacha20_poly1305_openssl",
           "file": "wasm",
-          "bytes": 2340491,
-          "gzip": 782618,
+          "bytes": 2341003,
+          "gzip": 782921,
           "over_baseline": 2266255,
-          "gzip_over_baseline": 755103
+          "gzip_over_baseline": 755190
         },
         {
           "program": "gcm_openssl",
           "file": "wasm",
-          "bytes": 2341899,
-          "gzip": 783024,
-          "over_baseline": 2267663,
-          "gzip_over_baseline": 755509
+          "bytes": 2342266,
+          "gzip": 783327,
+          "over_baseline": 2267518,
+          "gzip_over_baseline": 755596
         },
         {
           "program": "poly1305_openssl",
           "file": "wasm",
-          "bytes": 2336891,
-          "gzip": 781340,
+          "bytes": 2337403,
+          "gzip": 781592,
           "over_baseline": 2262655,
-          "gzip_over_baseline": 753825
+          "gzip_over_baseline": 753861
         }
       ]
     },
@@ -888,180 +1011,180 @@
       "target": "wasip3",
       "toolset": "clang-wasip3",
       "baseline": "baseline",
-      "date": "2026-12-05",
+      "date": "2026-12-07",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
         {
           "program": "aes_block_ctaes",
           "file": "wasm",
-          "bytes": 81345,
-          "gzip": 29890,
+          "bytes": 81857,
+          "gzip": 30115,
           "over_baseline": 7109,
-          "gzip_over_baseline": 2375
+          "gzip_over_baseline": 2384
         },
         {
           "program": "baseline",
           "file": "wasm",
-          "bytes": 74236,
-          "gzip": 27515,
+          "bytes": 74748,
+          "gzip": 27731,
           "over_baseline": 0,
           "gzip_over_baseline": 0
         },
         {
           "program": "chacha20_bearssl",
           "file": "wasm",
-          "bytes": 79619,
-          "gzip": 29264,
+          "bytes": 80131,
+          "gzip": 29476,
           "over_baseline": 5383,
-          "gzip_over_baseline": 1749
+          "gzip_over_baseline": 1745
         },
         {
           "program": "chacha20_poly1305_bearssl",
           "file": "wasm",
-          "bytes": 84659,
-          "gzip": 31343,
-          "over_baseline": 10423,
-          "gzip_over_baseline": 3828
+          "bytes": 85155,
+          "gzip": 31565,
+          "over_baseline": 10407,
+          "gzip_over_baseline": 3834
         },
         {
           "program": "chacha20_poly1305_original_sodium",
           "file": "wasm",
-          "bytes": 88274,
-          "gzip": 32400,
+          "bytes": 88786,
+          "gzip": 32615,
           "over_baseline": 14038,
-          "gzip_over_baseline": 4885
+          "gzip_over_baseline": 4884
         },
         {
           "program": "chacha20_poly1305_sodium",
           "file": "wasm",
-          "bytes": 88351,
-          "gzip": 32439,
-          "over_baseline": 14115,
+          "bytes": 88847,
+          "gzip": 32655,
+          "over_baseline": 14099,
           "gzip_over_baseline": 4924
         },
         {
           "program": "chacha20_sodium",
           "file": "wasm",
-          "bytes": 84412,
-          "gzip": 30908,
+          "bytes": 84924,
+          "gzip": 31131,
           "over_baseline": 10176,
-          "gzip_over_baseline": 3393
+          "gzip_over_baseline": 3400
         },
         {
           "program": "ed25519_sodium",
           "file": "wasm",
-          "bytes": 149654,
-          "gzip": 72486,
-          "over_baseline": 75418,
-          "gzip_over_baseline": 44971
+          "bytes": 150150,
+          "gzip": 72726,
+          "over_baseline": 75402,
+          "gzip_over_baseline": 44995
         },
         {
           "program": "gcm_bearssl",
           "file": "wasm",
-          "bytes": 92252,
-          "gzip": 33516,
-          "over_baseline": 18016,
-          "gzip_over_baseline": 6001
+          "bytes": 92650,
+          "gzip": 33708,
+          "over_baseline": 17902,
+          "gzip_over_baseline": 5977
         },
         {
           "program": "p256_bearssl",
           "file": "wasm",
-          "bytes": 115396,
-          "gzip": 43009,
-          "over_baseline": 41160,
-          "gzip_over_baseline": 15494
+          "bytes": 116176,
+          "gzip": 43345,
+          "over_baseline": 41428,
+          "gzip_over_baseline": 15614
         },
         {
           "program": "p256_bearssl_ecdh_x",
           "file": "wasm",
-          "bytes": 105649,
-          "gzip": 37912,
-          "over_baseline": 31413,
-          "gzip_over_baseline": 10397
+          "bytes": 106279,
+          "gzip": 38186,
+          "over_baseline": 31531,
+          "gzip_over_baseline": 10455
         },
         {
           "program": "p256_bearssl_verify_ecdsa",
           "file": "wasm",
-          "bytes": 118438,
-          "gzip": 43893,
-          "over_baseline": 44202,
-          "gzip_over_baseline": 16378
+          "bytes": 119222,
+          "gzip": 44206,
+          "over_baseline": 44474,
+          "gzip_over_baseline": 16475
         },
         {
           "program": "poly1305_sodium",
           "file": "wasm",
-          "bytes": 81636,
-          "gzip": 30344,
+          "bytes": 82148,
+          "gzip": 30561,
           "over_baseline": 7400,
-          "gzip_over_baseline": 2829
+          "gzip_over_baseline": 2830
         },
         {
           "program": "secp256k1_ellswift_secp256k1",
           "file": "wasm",
-          "bytes": 347952,
-          "gzip": 131883,
-          "over_baseline": 273716,
-          "gzip_over_baseline": 104368
+          "bytes": 350889,
+          "gzip": 132642,
+          "over_baseline": 276141,
+          "gzip_over_baseline": 104911
         },
         {
           "program": "secp256k1_musig_secp256k1",
           "file": "wasm",
-          "bytes": 1370723,
-          "gzip": 1174907,
-          "over_baseline": 1296487,
-          "gzip_over_baseline": 1147392
+          "bytes": 1373714,
+          "gzip": 1175487,
+          "over_baseline": 1298966,
+          "gzip_over_baseline": 1147756
         },
         {
           "program": "secp256k1_secp256k1",
           "file": "wasm",
-          "bytes": 191497,
-          "gzip": 83680,
-          "over_baseline": 117261,
-          "gzip_over_baseline": 56165
+          "bytes": 193298,
+          "gzip": 84058,
+          "over_baseline": 118550,
+          "gzip_over_baseline": 56327
         },
         {
           "program": "secp256k1_secp256k1_ecdh_x",
           "file": "wasm",
-          "bytes": 230123,
-          "gzip": 96511,
-          "over_baseline": 155887,
-          "gzip_over_baseline": 68996
+          "bytes": 232681,
+          "gzip": 97095,
+          "over_baseline": 157933,
+          "gzip_over_baseline": 69364
         },
         {
           "program": "secp256k1_secp256k1_recover",
           "file": "wasm",
-          "bytes": 1370030,
-          "gzip": 1171230,
-          "over_baseline": 1295794,
-          "gzip_over_baseline": 1143715
+          "bytes": 1372832,
+          "gzip": 1171942,
+          "over_baseline": 1298084,
+          "gzip_over_baseline": 1144211
         },
         {
           "program": "secp256k1_silent_payments_secp256k1",
           "file": "wasm",
-          "bytes": 1336478,
-          "gzip": 1159407,
-          "over_baseline": 1262242,
-          "gzip_over_baseline": 1131892
+          "bytes": 1341143,
+          "gzip": 1159982,
+          "over_baseline": 1266395,
+          "gzip_over_baseline": 1132251
         },
         {
           "program": "x25519_sodium",
           "file": "wasm",
-          "bytes": 137001,
-          "gzip": 66900,
-          "over_baseline": 62765,
-          "gzip_over_baseline": 39385
+          "bytes": 137688,
+          "gzip": 67148,
+          "over_baseline": 62940,
+          "gzip_over_baseline": 39417
         },
         {
           "program": "xchacha20_poly1305_sodium",
           "file": "wasm",
-          "bytes": 89093,
-          "gzip": 32762,
-          "over_baseline": 14857,
-          "gzip_over_baseline": 5247
+          "bytes": 89589,
+          "gzip": 32986,
+          "over_baseline": 14841,
+          "gzip_over_baseline": 5255
         }
       ]
     }
   ],
-  "digest": "16989f935d99a8b4425b31ec904fe6cdb8e96fdd1d9d640fcefe9e38d5199b0a"
+  "digest": "3bbf6cbd64dd1bde93edfe53c36f6513c4aa05d2a831ccc7ea1d3c82c784129c"
 }

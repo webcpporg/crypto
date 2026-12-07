@@ -29,98 +29,98 @@
         {
           "program": "ed25519_browser",
           "file": "js",
-          "bytes": 33188,
-          "gzip": 9841,
-          "over_baseline": 23431,
-          "gzip_over_baseline": 6369
+          "bytes": 33533,
+          "gzip": 9898,
+          "over_baseline": 23776,
+          "gzip_over_baseline": 6426
         },
         {
           "program": "ed25519_browser",
           "file": "wasm",
-          "bytes": 91975,
-          "gzip": 55733,
-          "over_baseline": 71104,
-          "gzip_over_baseline": 45889
+          "bytes": 92443,
+          "gzip": 55868,
+          "over_baseline": 71572,
+          "gzip_over_baseline": 46024
         },
         {
           "program": "gcm_browser",
           "file": "js",
-          "bytes": 30871,
-          "gzip": 9030,
-          "over_baseline": 21114,
-          "gzip_over_baseline": 5558
+          "bytes": 31216,
+          "gzip": 9081,
+          "over_baseline": 21459,
+          "gzip_over_baseline": 5609
         },
         {
           "program": "gcm_browser",
           "file": "wasm",
-          "bytes": 43473,
-          "gzip": 19721,
-          "over_baseline": 22602,
-          "gzip_over_baseline": 9877
+          "bytes": 44245,
+          "gzip": 19967,
+          "over_baseline": 23374,
+          "gzip_over_baseline": 10123
         },
         {
           "program": "p256_browser",
           "file": "js",
-          "bytes": 30842,
-          "gzip": 9062,
-          "over_baseline": 21085,
-          "gzip_over_baseline": 5590
+          "bytes": 31187,
+          "gzip": 9113,
+          "over_baseline": 21430,
+          "gzip_over_baseline": 5641
         },
         {
           "program": "p256_browser",
           "file": "wasm",
-          "bytes": 60952,
-          "gzip": 26829,
-          "over_baseline": 40081,
-          "gzip_over_baseline": 16985
+          "bytes": 61335,
+          "gzip": 26980,
+          "over_baseline": 40464,
+          "gzip_over_baseline": 17136
         },
         {
           "program": "p256_browser_ecdh_x",
           "file": "js",
-          "bytes": 30980,
-          "gzip": 9109,
-          "over_baseline": 21223,
-          "gzip_over_baseline": 5637
+          "bytes": 31325,
+          "gzip": 9158,
+          "over_baseline": 21568,
+          "gzip_over_baseline": 5686
         },
         {
           "program": "p256_browser_ecdh_x",
           "file": "wasm",
-          "bytes": 61738,
-          "gzip": 26922,
-          "over_baseline": 40867,
-          "gzip_over_baseline": 17078
+          "bytes": 62084,
+          "gzip": 27020,
+          "over_baseline": 41213,
+          "gzip_over_baseline": 17176
         },
         {
           "program": "p256_browser_verify_ecdsa",
           "file": "js",
-          "bytes": 31365,
-          "gzip": 9165,
-          "over_baseline": 21608,
-          "gzip_over_baseline": 5693
+          "bytes": 31710,
+          "gzip": 9215,
+          "over_baseline": 21953,
+          "gzip_over_baseline": 5743
         },
         {
           "program": "p256_browser_verify_ecdsa",
           "file": "wasm",
-          "bytes": 63285,
-          "gzip": 27516,
-          "over_baseline": 42414,
-          "gzip_over_baseline": 17672
+          "bytes": 63779,
+          "gzip": 27697,
+          "over_baseline": 42908,
+          "gzip_over_baseline": 17853
         },
         {
           "program": "x25519_browser",
           "file": "js",
-          "bytes": 33350,
-          "gzip": 9891,
-          "over_baseline": 23593,
-          "gzip_over_baseline": 6419
+          "bytes": 33695,
+          "gzip": 9948,
+          "over_baseline": 23938,
+          "gzip_over_baseline": 6476
         },
         {
           "program": "x25519_browser",
           "file": "wasm",
-          "bytes": 95056,
-          "gzip": 56520,
-          "over_baseline": 74185,
-          "gzip_over_baseline": 46676
+          "bytes": 95417,
+          "gzip": 56607,
+          "over_baseline": 74546,
+          "gzip_over_baseline": 46763
         }
       ]
     },
@@ -1186,5 +1186,5 @@
       ]
     }
   ],
-  "digest": "3bbf6cbd64dd1bde93edfe53c36f6513c4aa05d2a831ccc7ea1d3c82c784129c"
+  "digest": "e7a21b5c5994ea70ae4536cdcce5cdda07a05cc486a83b04e484cee36b02bf6a"
 }

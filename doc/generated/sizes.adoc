@@ -35,7 +35,7 @@ The lane sizes measured on 2026-12-07, at variant=release: native, clang-21 on D
 |not on this target
 |not on this target
 |not on this target
-|+43,716 B, gzip +15,435 B
+|+44,833 B, gzip +15,732 B
 
 |AES block cipher on OpenSSL: encryption of one 16-byte block, 256-bit key
 |+3,244,888 B, gzip +1,744,282 B
@@ -77,7 +77,7 @@ The lane sizes measured on 2026-12-07, at variant=release: native, clang-21 on D
 |not on this target
 |not on this target
 |not on this target
-|+94,535 B, gzip +52,258 B
+|+95,348 B, gzip +52,450 B
 
 |X25519 on libsodium: agreement of a secret key and a public key
 |+85,320 B, gzip +58,868 B
@@ -89,7 +89,7 @@ The lane sizes measured on 2026-12-07, at variant=release: native, clang-21 on D
 |not on this target
 |not on this target
 |not on this target
-|+97,778 B, gzip +53,095 B
+|+98,484 B, gzip +53,239 B
 
 |crypto_kx on libsodium: a client's session keys from a key pair and the server's public key
 |not measured yet
@@ -227,19 +227,19 @@ The lane sizes measured on 2026-12-07, at variant=release: native, clang-21 on D
 |not on this target
 |not on this target
 |not on this target
-|+61,166 B, gzip +22,575 B
+|+61,894 B, gzip +22,777 B
 
 |P-256 on the browser's WebCrypto: ECDSA verification of a 32-byte message, hashed with SHA-256 inside WebCrypto
 |not on this target
 |not on this target
 |not on this target
-|+64,022 B, gzip +23,365 B
+|+64,861 B, gzip +23,596 B
 
 |P-256 on the browser's WebCrypto: x coordinate of the ECDH shared point with a peer's public key
 |not on this target
 |not on this target
 |not on this target
-|+62,090 B, gzip +22,715 B
+|+62,781 B, gzip +22,862 B
 |===
 
 OpenSSL: its cells differ by a few bytes whatever the operation: each fetches its algorithm by name from OpenSSL's default provider (link:https://docs.openssl.org/3.5/man7/crypto/[OpenSSL 3.5's crypto(7), algorithm fetching]), and a static link brings the provider's algorithms with it, not the operation's alone.

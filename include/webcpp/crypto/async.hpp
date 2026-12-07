@@ -862,8 +862,9 @@ auto initiate_verify_ed25519(Executor const& completion_executor, Signature cons
  * `Keypair::async_from_secret(completion_executor, secret_bytes, completion_token)`, which it
  * calls.
  *
- * The secret is read before the call returns on a synchronous backend, later on the browser's: it
- * is the caller's until the completion.
+ * The secret is read before the call returns on every backend: the browser's writes it into
+ * secure memory the operation owns at the call, so that a deferred operation launched after the
+ * buffer changed imports the secret it was given.
  *
  * @tparam Keypair A `curves::ed25519::basic_keypair<Backend>`, a
  * `curves::x25519::basic_keypair<Backend>` or a `curves::p256::basic_keypair<Backend>`, on any
@@ -907,8 +908,8 @@ auto async_from_secret(Executor const& completion_executor,
  * The free form of `Cipher::async_from_key(completion_executor, key_bytes, completion_token)`,
  * which it calls where the type has it.
  *
- * The key is read before the call returns on a synchronous backend, later on the browser's: it is
- * the caller's until the completion. On a backend that completes by itself only AES-GCM is
+ * The key is read before the call returns on a synchronous backend, at the initiation on the
+ * browser's: the call itself, or a deferred operation's launch, the key the caller's until then. On a backend that completes by itself only AES-GCM is
  * offered: any other type stops the build (design D6).
  *
  * @tparam Cipher A `secret_key_encryption::aead::cipher` (`ciphers::gcm<BlockCipher>`,

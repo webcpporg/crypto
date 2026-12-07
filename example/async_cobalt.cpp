@@ -24,6 +24,7 @@
 #include <webcpp/cobalt/promise.hpp>
 #include <webcpp/cobalt/result.hpp>
 #include <webcpp/cobalt/this_coro.hpp>
+#include <webcpp/test/exit_status.hpp>
 
 #include <boost/system/result.hpp>
 
@@ -89,7 +90,9 @@ cobalt::main co_main([[maybe_unused]] int argc, [[maybe_unused]] char** argv) {
     co_await sign_and_verify_or_throw(executor);
 #endif
     std::printf("signed and verified, errors as exceptions where the build has them\n");
-    co_return verified ? 0 : 1;
+    // Under Asyncify a main that suspended loses the value it returns: the status goes through
+    // webcpp's node support, as asio's examples end (asio's "The exit status").
+    co_return webcpp::test::exit_status(verified ? 0 : 1);
 }
 
 // end::program[]

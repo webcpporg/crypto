@@ -547,3 +547,23 @@ chrome-headless-shell in CI (`library.yml`'s Chrome action), and in Firefox,
 Asyncify alone, in both; on macOS
 Firefox runs in Playwright's Linux image, which the lane's target
 `firefox-image` pulls, so that the lane needs Docker running there.
+
+What no lane covers, and where each nearby cell is covered (final review B,
+I2):
+
+* *Release builds of the functional tests.* The lanes build debug. Release runs
+only `browser_main_module` (both variants, exceptions on and off),
+`browser_asyncify_stack` (Asyncify), the throughput programs and the sizes
+lane, which builds its programs and never runs them.
+* *Real browsers, beyond the oracle, the worklet and the throughput.* Workers
+(pthreads), `-sMAIN_MODULE`, HPKE, the suspension table, the keys' lifetimes,
+cancellation and the error table run under node alone, in every Emscripten
+lane.
+* *Firefox under JSPI.* Firefox 148 has no JSPI: the lane prints the run-time
+cell and runs Asyncify alone there.
+* *The audio worklet in release.* Debug alone, both variants, exceptions on and
+off.
+* *An export through `ccall` with `async: true` in a program that links
+dynamically.* Not tested; the guide makes no claim about it.
+* *The examples in a real browser.* `browser_and_native` and `async_cobalt`
+run under node, under both variants, with exceptions on and off.

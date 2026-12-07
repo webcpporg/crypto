@@ -14,6 +14,8 @@
 #                       backends that have it on Emscripten, on Wycheproof's
 #                       vectors, embedded in the program, and 200 seeded random
 #                       cases each
+#   browser_worklet     every form in an AudioWorkletGlobalScope, which has no
+#                       WebCrypto, reports not_supported as a value
 #   browser_throughput  operations per second on the browser and on the native
 #                       backends in WebAssembly, a table for the guide
 #
@@ -92,5 +94,18 @@ webcpp.drive browser_throughput_chrome : .//browser_throughput
     --expected "browser throughput: ok" --table browser_throughput.md --program
   : emscripten ;
 .drives += browser_throughput_chrome ;
+
+# The audio worklet (the foundation's task 4.4): in an AudioWorkletGlobalScope,
+# which has no WebCrypto, every form reports not_supported as a value;
+# page_worklet.html runs the program in the worklet, in each variant.
+# Emscripten's runtime takes the worklet's scope, neither a window nor a
+# worker, for a shell: the program is linked for it too, and takes its
+# WebAssembly from the page (wasmBinary), since a worklet cannot fetch.
+.worklet = <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
+  <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+  <include>$(CRYPTO_BROWSER_NODE_TEST) <linkflags>-sENVIRONMENT=web,worker,shell
+  <linkflags>-sINCOMING_MODULE_JS_API=wasmBinary,print,printErr ;
+program browser_worklet : browser_worklet.cpp : "browser worklet: ok" : page_worklet.html
+  : $(.worklet) ;
 
 webcpp.lane browser : $(.drives) : emscripten ;

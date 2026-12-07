@@ -2486,7 +2486,7 @@ def test_what_webcrypto_lacks_within_an_algorithm_names_the_backends_that_have_i
 
 
 def test_each_key_pair_family_webcrypto_lacks_defers_to_its_refusal(_: Path) -> None:
-    # Review 11 fixes N3 and 3 (C1): family_refuses_backend_v is generated for every key-pair
+    # Review 11 fixes N3, 3 (C1) and 4: family_refuses_backend_v is generated for every key-pair
     # family without the browser in crypto.json, from family_lacks_backend_v, the one predicate
     # its key pair's class refuses on, so that the trait is true only where naming the key pair
     # gives the family's refusal: never a silent asynchronous call on a backend without it.
@@ -2498,14 +2498,14 @@ def test_each_key_pair_family_webcrypto_lacks_defers_to_its_refusal(_: Path) -> 
         family_name = family['name']
         assert (f'inline constexpr bool family_refuses_backend_v<{namespace}::{name}<Backend>> =\n'
                 f'    family_lacks_backend_v<families::{family_name}, Backend>;') in header
-        # The class refuses where it is named on every backend the predicate marks: kx_keypair
-        # on the predicate itself, secp256k1's key pair on every backend but libsecp256k1, its
-        # one, which the predicate marks the same.
+        # The class refuses where it is named on the predicate itself, and its header names the
+        # refusal's type, keypair_refusal, which an asynchronous function instantiates too, so
+        # that it refuses even if the class stopped (review 11 fix 4, m2 and m3).
         declaring = (HERE.parent.parent / 'include' / family['header'].strip('<>')).read_text(
             encoding='utf-8')
-        assert (f'family_lacks_backend_v<families::{family_name}, Backend>' in declaring
-                or f'secp256k1_refuses_others<families::{family_name}, Backend>' in declaring), (
+        assert f'family_lacks_backend_v<families::{family_name}, Backend>' in declaring, (
             family_name)
+        assert f'struct keypair_refusal<{namespace}::{name}<Backend>>' in declaring, family_name
     assert [entry[0]['name'] for entry in generate.refused_keypair_families(data)] == [
         'secp256k1', 'kx'], generate.refused_keypair_families(data)
     data['families'].append({'name': 'ed448', 'title': 'Ed448', 'backends': {'openssl': {}},

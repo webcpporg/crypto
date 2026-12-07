@@ -539,7 +539,9 @@ vectors per key size; Ed25519's 151; X25519's 518 through the four forms of
 `agree`; P-256's 241 of 262, the rest signatures of sizes no parser accepts)
 and on 200 seeded random inputs each. `browser_worklet` runs every form in an
 audio worklet, whose scope has no WebCrypto, and expects `not_supported`.
-`browser_throughput` measures the tables above. Each runs in Chromium and in
-chrome-headless-shell, both variants, and in Firefox, Asyncify alone; on macOS
+`browser_throughput` measures the tables above. Each runs, under both variants,
+in Chromium on a developer's machine (the lanes run locally) and in
+chrome-headless-shell in CI (`library.yml`'s Chrome action), and in Firefox,
+Asyncify alone, in both; on macOS
 Firefox runs in Playwright's Linux image, which the lane's target
 `firefox-image` pulls, so that the lane needs Docker running there.

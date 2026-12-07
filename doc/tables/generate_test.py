@@ -2473,12 +2473,35 @@ def test_what_webcrypto_lacks_within_an_algorithm_names_the_backends_that_have_i
         assert 'browser (' not in listed, (name, listed)
     assert expected['BROWSER_LACKS_ED25519PH'].startswith('sodium ('), expected
     assert expected['BROWSER_LACKS_PREHASHED_ECDSA'].startswith('bearssl ('), expected
+    # An Ed25519 public key's conversion to X25519: ed25519_to_x25519's backends, libsodium.
+    converted = texts['BROWSER_LACKS_ED25519_PUBLIC_KEY_TO_X25519'].split(
+        'The backends that have it: ')[1]
+    assert re.findall(r'(\w+) \(', converted) == ['sodium'], converted
     # AES-GCM's incremental open: the gcm capability's backends, BearSSL and OpenSSL.
     incremental = texts['BROWSER_LACKS_GCM_INCREMENTAL'].split('The backends that have it: ')[1]
     assert re.findall(r'(\w+) \(', incremental) == ['bearssl', 'openssl'], incremental
     # The cipher's backends: those of ChaCha20-Poly1305 that run HPKE, libsodium and BearSSL.
     cipher = texts['BROWSER_LACKS_HPKE_CHACHA20_POLY1305'].split('The backends that have it: ')[1]
     assert re.findall(r'(\w+) \(', cipher) == ['sodium', 'bearssl'], cipher
+
+
+def test_each_key_pair_family_webcrypto_lacks_defers_to_its_refusal(_: Path) -> None:
+    # Review 11 fix N3: family_refuses_backend_v is generated for every key-pair family without
+    # the browser in crypto.json, true for a backend the family has not; a family added without
+    # the browser gets its specialisation with no hand-written line.
+    data = json.loads((HERE / 'crypto.json').read_text(encoding='utf-8'))
+    header = generate.capabilities_header(data)
+    assert ('inline constexpr bool family_refuses_backend_v<curves::secp256k1::basic_keypair<'
+            'Backend>> =\n    !(std::is_same_v<Backend, backends::secp256k1>);') in header
+    assert ('inline constexpr bool family_refuses_backend_v<key_exchange::kx_keypair<Backend>> '
+            '=\n    !(std::is_same_v<Backend, backends::sodium>);') in header
+    data['families'].append({'name': 'ed448', 'title': 'Ed448', 'backends': {'openssl': {}},
+                             'names': [{'name': 'ed448', 'title': 'Ed448',
+                                        'type': 'curves::ed448::basic_keypair<{backend}>'}]})
+    found = [(family['name'], namespace, name)
+             for family, namespace, name in generate.refused_keypair_families(data)]
+    assert ('ed448', 'curves::ed448', 'basic_keypair') in found, found
+    assert not any(name in ('ed25519', 'x25519', 'p256') for name, _, _ in found), found
 
 
 CASES: list[Callable[[Path], None]] = [
@@ -2493,6 +2516,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_backend_says_why_it_is_missing_elsewhere,
     test_an_asynchronous_refusal_names_the_list_the_browser_s_refusal_names,
     test_what_webcrypto_lacks_within_an_algorithm_names_the_backends_that_have_it,
+    test_each_key_pair_family_webcrypto_lacks_defers_to_its_refusal,
     test_a_backend_s_refused_parts_and_needs_are_written_on_its_row,
     test_a_needed_library_is_a_default_s_alias,
     test_a_reason_elsewhere_is_openssl_s_alone,

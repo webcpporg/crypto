@@ -160,6 +160,8 @@ build-project browser_sign_p256_prehashed ;
 build-project browser_verify_p256_prehashed ;
 build-project browser_verify_ed25519_prehashed ;
 build-project browser_to_x25519 ;
+build-project browser_public_key_to_x25519 ;
+build-project kx_async_generate_on_browser ;
 build-project p256_prehashed_message_only ;
 build-project p256_operation_named ;
 build-project secp256k1_other_backend_first ;

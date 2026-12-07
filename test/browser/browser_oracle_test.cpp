@@ -260,7 +260,12 @@ void gcm_vector(json::object const& tested, gcm_tally& tally) {
     }
     BOOST_TEST_EQ(*on_bearssl == expected, valid);
     BOOST_TEST_EQ(opened_with<NativeCipher>(key, nonce, associated, expected).has_value(), valid);
-    if (!on_browser && nonce.size() != 12 && nonce.size() != 16) {
+    // A run-time cell is WebCrypto's refusal of the IV's size, NotSupportedError, DataError or
+    // InvalidAccessError as design D8 maps them; any other failure (a backend_failure) is no cell
+    // and fails (final review B, m10).
+    if (!on_browser && nonce.size() != 12 && nonce.size() != 16 &&
+        BOOST_TEST(on_browser.error() == boost::system::errc::not_supported ||
+                   on_browser.error() == crypto::error::invalid_input_size)) {
         ++tally.browser_refused[nonce.size()];
         return;
     }

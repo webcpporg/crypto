@@ -416,20 +416,25 @@ void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& non
     static_cast<void>(kept);
     std::vector<std::uint8_t> const no_nonce;
     std::array<refusal, 3> const refusals{{
-        {.what = "a 0-byte nonce",
-         .aead = &keyed,
-         .nonce_bytes = &no_nonce,
-         .expected = crypto::error::invalid_nonce_size},
-        // NOLINTNEXTLINE(bugprone-use-after-move): the moved-from object is the case refused
-        {.what = "a moved-from object",
-         .aead = &unkeyed,
-         .nonce_bytes = &nonce,
-         .expected = crypto::error::invalid_state},
-        {.what = "a message past INT_MAX",
-         .aead = &keyed,
-         .nonce_bytes = &nonce,
-         .too_long = true,
-         .expected = crypto::error::message_too_long},
+        {
+            .what = "a 0-byte nonce",
+            .aead = &keyed,
+            .nonce_bytes = &no_nonce,
+            .expected = crypto::error::invalid_nonce_size,
+        },
+        {
+            .what = "a moved-from object",
+            .aead = &unkeyed,  // NOLINT(bugprone-use-after-move): the moved-from case refused
+            .nonce_bytes = &nonce,
+            .expected = crypto::error::invalid_state,
+        },
+        {
+            .what = "a message past INT_MAX",
+            .aead = &keyed,
+            .nonce_bytes = &nonce,
+            .too_long = true,
+            .expected = crypto::error::message_too_long,
+        },
     }};
     for (auto const throwing : {false, true}) {
         for (auto const waited : {wait::synchronous, wait::asynchronous}) {

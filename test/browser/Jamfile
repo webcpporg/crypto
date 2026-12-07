@@ -40,9 +40,9 @@ path-constant CRYPTO_BROWSER_WYCHEPROOF : ../../../../third_party/libs/wycheproo
 path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
 # speccheck's twelve Ed25519 cases ("Taming the many EdDSAs"), embedded at
 # /speccheck, the directory WEBCPP_TEST_ED25519_SPECCHECK names, as
-# third_party//ed25519-speccheck names its own directory in node: small-order and
-# non-canonical keys and points, whose verdict in Chromium is crypto's own
-# (final review B, I1).
+# third_party//ed25519-speccheck names its own directory in node:
+# small-order and non-canonical keys and points, whose verdict in Chromium is
+# crypto's own (final review B, I1).
 path-constant CRYPTO_BROWSER_SPECCHECK : ../../../../third_party/libs/ed25519-speccheck ;
 .oracle-files = aes_gcm_test.json ed25519_test.json x25519_test.json
   ecdsa_secp256r1_sha256_p1363_test.json ;

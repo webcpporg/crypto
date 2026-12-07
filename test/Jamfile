@@ -390,8 +390,11 @@ crypto-run timing_coverage_openssl : timing_coverage_openssl_test.cpp
   : <library>/webcpp/crypto//openssl <library>/webcpp/asio//asio : native wasip2 wasip3 ;
 crypto-run timing_coverage_ctaes : timing_coverage_ctaes_test.cpp
   : <library>/third_party//ctaes <library>/webcpp/asio//asio ;
+# libsodium's: 48,785 sections of MSVC 14.3's object, 75% of the 65,279 an
+# object holds without /bigobj; /bigobj before a case more makes it C1128.
 crypto-run timing_coverage_sodium : timing_coverage_sodium_test.cpp
-  : <library>/third_party//sodium <library>/webcpp/asio//asio ;
+  : <library>/third_party//sodium <library>/webcpp/asio//asio
+    <toolset>msvc:<cxxflags>/bigobj ;
 crypto-run timing_coverage_secp256k1 : timing_coverage_secp256k1_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//xkcp <library>/webcpp/asio//asio ;
 # The specification's scenarios on libsodium's Ed25519: a thread whose DIT is

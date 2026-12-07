@@ -58,6 +58,7 @@
 #include <boost/system/errc.hpp>
 #include <boost/system/result.hpp>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <climits>
@@ -1044,9 +1045,34 @@ struct x25519_engine<families::x25519, backends::browser> {
     }
 
     /**
-     Starts an agreement with a peer's public key, its bytes copied at the call; webcrypto.js takes
-     the private key at the call, so that the key pair's destruction before the agreement settles
-     changes nothing.
+     A peer's u in canonical form, as RFC 7748's X25519 reads it (section 5): the most significant
+     bit cleared and the value reduced modulo 2^255 - 19. The agreement is the same, and a runtime
+     that refuses a non-canonical key at import (Firefox refuses some) still agrees as libsodium.
+     The key is public: no constant time is needed.
+
+     @param peer_public_key The peer's 32 bytes. @return Its canonical encoding.
+    */
+    [[nodiscard]] static std::array<std::uint8_t, 32> canonical_peer(
+        std::span<std::uint8_t const, 32> peer_public_key) noexcept {
+        std::array<std::uint8_t, 32> canonical{};
+        std::ranges::copy(peer_public_key, canonical.begin());
+        canonical[31] &= 0x7f;
+        // u at least p = 2^255 - 19 (0xed, 0xff * 30, 0x7f, little-endian) is u - p, 0 to 18.
+        bool const at_least_p = canonical[31] == 0x7f && canonical[0] >= 0xed &&
+                                std::ranges::all_of(std::span(canonical).subspan(1, 30),
+                                                    [](std::uint8_t byte) { return byte == 0xff; });
+        if (at_least_p) {
+            std::uint8_t const low = canonical[0] - 0xed;
+            canonical.fill(0);
+            canonical[0] = low;
+        }
+        return canonical;
+    }
+
+    /**
+     Starts an agreement with a peer's public key, its bytes copied at the call in canonical form
+     (`canonical_peer`); webcrypto.js takes the private key at the call, so that the key pair's
+     destruction before the agreement settles changes nothing.
 
      @param engine_state A keyed state. @param peer_public_key The peer's 32 bytes.
      @return The promise's handle; `invalid_state`, `key_on_another_thread`.
@@ -1057,8 +1083,9 @@ struct x25519_engine<families::x25519, backends::browser> {
         if (!usable) {
             return usable.error();
         }
+        auto const canonical = canonical_peer(peer_public_key);
         return static_cast<std::uint32_t>(webcpp_crypto_x25519_agree(
-            static_cast<int>(engine_state.key.handle), peer_public_key.data()));
+            static_cast<int>(engine_state.key.handle), canonical.data()));
     }
 
     /**

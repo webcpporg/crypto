@@ -1463,6 +1463,15 @@ browser-run browser_main_module : browser_main_module_test.cpp
   : <library>/webcpp/crypto//browser <webcpp-position-independent>on
     <linkflags>-sMAIN_MODULE=2
     <webcpp-suspend>asyncify:<define>WEBCPP_TEST_CRYPTO_ASYNCIFY ;
+# And its release twin under Asyncify with exceptions, in the lane asyncify, as
+# browser_asyncify_stack_release_exceptions_on is: the row holds in release,
+# where a program takes the addresses of other imports than in a debug build.
+webcpp.run browser_main_module_release_exceptions_on : browser_main_module_test.cpp
+  : <library>/webcpp/crypto//browser <webcpp-position-independent>on
+    <linkflags>-sMAIN_MODULE=2 <webcpp-suspend>asyncify
+    <define>WEBCPP_TEST_CRYPTO_ASYNCIFY <variant>release <exception-handling>on
+  : emscripten ;
+.asyncify += browser_main_module_release_exceptions_on ;
 
 # The operations the lane sizes builds on the browser (bench/operations.hpp),
 # each checked once.

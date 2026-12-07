@@ -17,6 +17,11 @@ The backends of `+curves::secp256k1::silent_payments::create_outputs+`, `+create
 |`+/third_party//secp256k1+`
 |`+<webcpp/crypto/backends/secp256k1.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+secp256k1_silent_payments+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|refused at compile time (`+silent_payments_on_browser+`)
 |===
 
 A call that names no backend takes the family's default on each target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

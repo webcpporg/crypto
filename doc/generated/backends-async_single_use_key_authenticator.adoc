@@ -22,4 +22,9 @@ The backends of `+single_use_key_authentication::async_authenticate+`, `+single_
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+async_authenticator+`, `+timing_coverage_sodium+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|refused at compile time (`+poly1305_async_on_browser+`)
 |===

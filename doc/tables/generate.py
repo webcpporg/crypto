@@ -1288,20 +1288,30 @@ def capabilities_header(data: Data) -> str:
                        'WebCrypto\'s words for the browser\'s backend, those of a backend that '
                        'completes by itself for another. A family no specialisation names is no '
                        'construction such a backend refuses.')
-    out += ['template <class Family, class Backend>', 'struct asynchronous_refusal;']
+    out += ['template <class Family, class Backend>', 'struct asynchronous_refusal {',
+            '    static_assert(sizeof(Family) == 0, "webcpp::crypto: no refusal of this family on '
+            'a backend that completes by itself is generated: name its capability\'s concept in '
+            'doc/tables/generate.py\'s ASYNCHRONOUS_REFUSED.");',
+            '};']
     browser = '::webcpp::crypto::backends::browser'
     for family in data['families']:
         if family['name'] not in asynchronous_refusals(data):
             continue
         browser_text, other_text = asynchronous_refusal(data, family)
-        out += [''] + doc_comment(f'{family["title"]} on a backend that completes by itself.') + [
+        title = family['title'][:1].upper() + family['title'][1:]
+        out += [''] + doc_comment(f'{title} on a backend that completes by itself.') + [
             'template <class Backend>',
             f'struct asynchronous_refusal<families::{family["name"]}, Backend> {{',
             f'    static_assert(!std::is_same_v<Backend, {browser}>, "{browser_text}");',
             f'    static_assert(!asynchronous_backend_v<Backend> || '
             f'std::is_same_v<Backend, {browser}>, "{other_text}");',
             '};']
-    out += ['', '}  // namespace webcpp::crypto::detail', '']
+    out += ['', '}  // namespace webcpp::crypto::detail', '',
+            '// The refusals of what WebCrypto lacks within an algorithm it has (T108): each names',
+            '// the backends that have it, from crypto.json; WebCrypto\'s words for the browser\'s',
+            '// backend, those of a backend that completes by itself for another.']
+    for name, text in browser_lacks(data):
+        out.append(f'#define WEBCPP_CRYPTO_DETAIL_{name} "{text}"')
     out += ['// clang-format on', '', '#endif  // WEBCPP_CRYPTO_DETAIL_CAPABILITIES_HPP', '']
     return '\n'.join(out)
 
@@ -1312,10 +1322,70 @@ ASYNCHRONOUS_REFUSED = {
     'aead': ('it', True),
     'authenticated_box': ('it', True),
     'box': ('it', True),
-    'sealed_box': ('it', True),
     'stream_cipher': ('the raw stream cipher', False),
     'authenticator': ('the single-use key authenticator', False),
 }
+
+
+def operation_have_list(data: Data, operation_id: str) -> str:
+    """The backends that run an operation, each with its family's targets for it, as a refusal names
+    them: the operation's backends with tests, the browser's aside (it refuses the part named)."""
+    operation = next(entry for entry in data['operations'] if entry['id'] == operation_id)
+    family = next(entry for entry in data['families'] if entry['name'] == operation['family'])
+    parts = [f'{backend} ({", ".join(cell_targets(data, family, backend))})'
+             for backend, entry in operation['backends'].items()
+             if 'tests' in entry and backend != 'browser']
+    return ', '.join(parts)
+
+
+def browser_lacks(data: Data) -> List[Tuple[str, str]]:
+    """The texts of what WebCrypto lacks within an algorithm it has (T108), each naming the
+    backends that have it: Ed25519ph and the prehashed input of P-256's ECDSA, refused on any
+    backend that completes by itself (WebCrypto's words for the browser's), AES-GCM's incremental
+    open (the `gcm` capability's backends), and ChaCha20-Poly1305 as an HPKE suite's cipher on the
+    browser's backend, among the backends that run HPKE."""
+    operations = {entry['id'] for entry in data['operations']}
+    families = {entry['name'] for entry in data.get('families', [])}
+    if not ({'ed25519ph', 'p256_ecdsa', 'hpke'} <= operations
+            and {'gcm', 'chacha20_poly1305'} <= families):
+        return []  # a table of a few families, as generate_test's fixtures are
+    ed25519ph = operation_have_list(data, 'ed25519ph')
+    prehashed = operation_have_list(data, 'p256_ecdsa')
+    hpke = next(entry for entry in data['operations'] if entry['id'] == 'hpke')
+    chacha = next(entry for entry in data['families'] if entry['name'] == 'chacha20_poly1305')
+    cipher = ', '.join(f'{backend} ({", ".join(cell_targets(data, chacha, backend))})'
+                       for backend in chacha['backends']
+                       if 'tests' in hpke['backends'].get(backend, {}))
+    gcm = next(entry for entry in data['families'] if entry['name'] == 'gcm')
+    incremental = ', '.join(f'{backend} ({", ".join(cell_targets(data, gcm, backend))})'
+                            for backend, entry in gcm['backends'].items()
+                            if 'gcm' in entry.get('capabilities', []))
+    forms = ('crypto::signing_schemes::eddsa_prehashed\'s sign, verify, async_sign and '
+             'async_verify, and curves::ed25519::prehashed_signer')
+    prehash = ('crypto::signing_schemes::prehashed\'s sign, verify, async_sign and async_verify '
+               'of P-256\'s ECDSA')
+    return [
+        ('BROWSER_LACKS_ED25519PH',
+         f'webcpp::crypto: WebCrypto has no Ed25519ph: {forms} run on a backend that has it. '
+         f'The backends that have it: {ed25519ph}.'),
+        ('ASYNCHRONOUS_LACKS_ED25519PH',
+         f'webcpp::crypto: a backend that completes by itself has no Ed25519ph: {forms} run on a '
+         f'backend that has it. The backends that have it: {ed25519ph}.'),
+        ('BROWSER_LACKS_PREHASHED_ECDSA',
+         f'webcpp::crypto: WebCrypto has no prehash mode: {prehash} run on a backend that has it; '
+         f'on this one pass the message. The backends that have it: {prehashed}.'),
+        ('ASYNCHRONOUS_LACKS_PREHASHED_ECDSA',
+         f'webcpp::crypto: a backend that completes by itself has no prehash mode: {prehash} run '
+         f'on a backend that has it; on this one pass the message. The backends that have it: '
+         f'{prehashed}.'),
+        ('BROWSER_LACKS_GCM_INCREMENTAL',
+         'webcpp::crypto: WebCrypto\'s AES-GCM is one-shot: seal and open the whole message, or '
+         f'use a backend that has the incremental open. The backends that have it: {incremental}.'),
+        ('BROWSER_LACKS_HPKE_CHACHA20_POLY1305',
+         'webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use '
+         'hpke::backends<backends::browser, N> with N a backend that has it for the cipher. The '
+         f'backends that have it: {cipher}.'),
+    ]
 
 
 def asynchronous_refusals(data: Data) -> List[str]:

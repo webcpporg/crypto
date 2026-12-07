@@ -300,7 +300,8 @@
             "backends": {
                 "bearssl": {"tests": ["async_stream_cipher"]},
                 "openssl": {"tests": ["async_stream_cipher_openssl"]},
-                "sodium": {"tests": ["async_stream_cipher", "stream_cipher_shape"]}
+                "sodium": {"tests": ["async_stream_cipher", "stream_cipher_shape"]},
+                "browser": {"refused": "chacha20_async_on_browser"}
             }
         },
         {
@@ -370,7 +371,8 @@
             "backends": {
                 "openssl": {"tests": ["aes_openssl", "agreement_aes", "quic_rfc9001_openssl"]},
                 "ctaes": {"tests": ["aes_ctaes", "agreement_aes", "quic_rfc9001_bearssl"]},
-                "bearssl": {"refused": "aes_on_bearssl"}
+                "bearssl": {"refused": "aes_on_bearssl"},
+                "browser": {"refused": "aes_block_on_browser"}
             }
         },
         {
@@ -601,7 +603,7 @@
             "header": "<webcpp/crypto/key_exchange/kx.hpp>",
             "what": "libsodium's `crypto_kx` on X25519's typed keys: a key pair that holds an X25519 key pair, taken as is, derived from a 32-byte seed as libsodium does (BLAKE2b-256 of the seed) or drawn from `random_device`, and the two session keys of a client or a server, each a `secure::secret<32>`, from the peer's X25519 public key; a peer key of low order is refused with `weak_public_key`.",
             "section": "crypto-kx",
-            "backends": {"sodium": {"tests": ["kx_sodium", "kx_wipe_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["kx_sodium", "kx_wipe_sodium", "allocation_sodium"]}, "browser": {"refused": "kx_on_browser"}}
         },
         {
             "id": "chacha20_poly1305",
@@ -639,7 +641,7 @@
             "what": "The original ChaCha20-Poly1305, authenticated encryption in place with an 8-byte nonce a counter numbers.",
             "section": "crypto-chacha",
             "default": "`chacha20_poly1305_original<>` names the default backend.",
-            "backends": {"sodium": {"tests": ["chacha_original_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["chacha_original_sodium", "allocation_sodium"]}, "browser": {"refused": "chacha_original_on_browser"}}
         },
         {
             "id": "xchacha20_poly1305",
@@ -653,7 +655,7 @@
             "what": "XChaCha20-Poly1305, authenticated encryption in place with a 24-byte nonce safe to draw at random.",
             "section": "crypto-chacha",
             "default": "`xchacha20_poly1305<>` names the default backend.",
-            "backends": {"sodium": {"tests": ["xchacha_sodium", "chacha_wycheproof_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["xchacha_sodium", "chacha_wycheproof_sodium", "allocation_sodium"]}, "browser": {"refused": "xchacha_on_browser"}}
         },
         {
             "id": "chacha20",
@@ -715,7 +717,8 @@
                                       "allocation_openssl", "timing_coverage_openssl",
                                       "agreement_poly1305", "composition_rfc8439"]},
                 "bearssl": {"refused": "poly1305_on_bearssl"},
-                "ctaes": {"refused": "poly1305_on_ctaes"}
+                "ctaes": {"refused": "poly1305_on_ctaes"},
+                "browser": {"refused": "poly1305_on_browser"}
             }
         },
         {
@@ -728,7 +731,8 @@
             "section": "crypto-single-use-key-authentication",
             "backends": {
                 "sodium": {"tests": ["authenticator_concepts", "poly1305_sodium", "timing_coverage_sodium"]},
-                "openssl": {"tests": ["poly1305_openssl", "timing_coverage_openssl"]}
+                "openssl": {"tests": ["poly1305_openssl", "timing_coverage_openssl"]},
+                "browser": {"refused": "poly1305_on_browser"}
             }
         },
         {
@@ -742,7 +746,8 @@
             "section": "crypto-async",
             "backends": {
                 "sodium": {"tests": ["async_authenticator", "timing_coverage_sodium"]},
-                "openssl": {"tests": ["async_authenticator_openssl", "timing_coverage_openssl"]}
+                "openssl": {"tests": ["async_authenticator_openssl", "timing_coverage_openssl"]},
+                "browser": {"refused": "poly1305_async_on_browser"}
             }
         },
         {
@@ -756,7 +761,7 @@
             "what": "NaCl's and libsodium's `crypto_secretbox`, XSalsa20-Poly1305: authenticated encryption in place under a 32-byte key, with a 24-byte nonce safe to draw at random and no associated data, an `authenticated_box` whose free forms are `secret_key_encryption::seal` and `open`.",
             "section": "crypto-secretbox",
             "default": "`secretbox<>` names the default backend.",
-            "backends": {"sodium": {"tests": ["secretbox_sodium", "box_sodium", "allocation_sodium", "aead_concepts"]}}
+            "backends": {"sodium": {"tests": ["secretbox_sodium", "box_sodium", "allocation_sodium", "aead_concepts"]}, "browser": {"refused": "secretbox_on_browser"}}
         },
         {
             "id": "secretbox_xchacha20poly1305",
@@ -769,7 +774,7 @@
             "what": "libsodium's `crypto_secretbox_xchacha20poly1305`: the secret box with XChaCha20 in place of XSalsa20.",
             "section": "crypto-secretbox",
             "default": "`secretbox_xchacha20poly1305<>` names the default backend.",
-            "backends": {"sodium": {"tests": ["secretbox_sodium", "box_sodium", "allocation_sodium", "aead_concepts"]}}
+            "backends": {"sodium": {"tests": ["secretbox_sodium", "box_sodium", "allocation_sodium", "aead_concepts"]}, "browser": {"refused": "secretbox_xchacha_on_browser"}}
         },
         {
             "id": "box",
@@ -781,7 +786,7 @@
             "what": "NaCl's and libsodium's `crypto_box`: X25519 agrees a key once per pair of keys, from the own X25519 key pair and the peer's X25519 public key, refusing a peer key of small order, then XSalsa20-Poly1305 seals and opens each message in place, with a 24-byte nonce safe to draw at random.",
             "section": "crypto-box",
             "default": "`box` names the default backend.",
-            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}, "browser": {"refused": "box_on_browser"}}
         },
         {
             "id": "box_xchacha20poly1305",
@@ -793,7 +798,7 @@
             "what": "libsodium's `crypto_box_curve25519xchacha20poly1305`: the box with XChaCha20 in place of XSalsa20.",
             "section": "crypto-box",
             "default": "`box_xchacha20poly1305` names the default backend.",
-            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}, "browser": {"refused": "box_xchacha_on_browser"}}
         },
         {
             "id": "sealed_box",
@@ -805,7 +810,7 @@
             "what": "libsodium's sealed boxes, `crypto_box_seal`: anonymous encryption to an X25519 public key under a key pair drawn per message, 48 bytes longer than the message, which only the recipient's X25519 key pair opens.",
             "section": "crypto-sealed-box",
             "default": "`sealed_box` names the default backend.",
-            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}, "browser": {"refused": "sealed_box_on_browser"}}
         },
         {
             "id": "hpke",
@@ -875,7 +880,7 @@
             "header": "<webcpp/crypto/curves/secp256k1/ellswift.hpp>",
             "what": "A public key written as 64 bytes that look random, and BIP 324's key exchange of two such encodings.",
             "section": "crypto-secp256k1-ellswift",
-            "backends": {"secp256k1": {"tests": ["secp256k1_ellswift"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1_ellswift"]}, "browser": {"refused": "ellswift_on_browser"}}
         },
         {
             "id": "musig",
@@ -886,7 +891,7 @@
             "header": "<webcpp/crypto/curves/secp256k1/musig.hpp>",
             "what": "BIP 327's MuSig2: many signers' keys aggregated into one, and their two rounds into one BIP 340 signature, each secret nonce consumed by its partial signature.",
             "section": "crypto-secp256k1-musig",
-            "backends": {"secp256k1": {"tests": ["secp256k1_musig", "secp256k1_musig_entropy"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1_musig", "secp256k1_musig_entropy"]}, "browser": {"refused": "musig_on_browser"}}
         },
         {
             "id": "silent_payments",
@@ -898,7 +903,7 @@
             "header": "<webcpp/crypto/curves/secp256k1/silent_payments.hpp>",
             "what": "BIP 352's silent payments: the sender's outputs to a reusable address of a scan and a spend key, the recipient's labels, and its scan of a transaction's outputs.",
             "section": "crypto-secp256k1-silent-payments",
-            "backends": {"secp256k1": {"tests": ["secp256k1_silent_payments"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1_silent_payments"]}, "browser": {"refused": "silent_payments_on_browser"}}
         },
         {
             "id": "p256_keypair",
@@ -1992,6 +1997,26 @@
         "hpke_chacha_on_browser": "WebCrypto has no ChaCha20-Poly1305: name the browser for the keys and libsodium for the cipher, `hpke::backends<backends::browser, backends::sodium>`, or choose an AES-GCM cipher.",
         "hpke_derive_on_kept_keys": "A backend that keeps its keys takes no secret key: make the recipient's key pair with `async_generate`, or name a backend that imports secret keys for the suite's key pairs.",
         "hpke_seam_on_kept_keys": "The test seam imports an ephemeral key derived from a seed: run it on a backend that imports secret keys, such as the browser's or a native one.",
+        "secp256k1_async_from_secret_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call its synchronous `from_secret`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.",
+        "secp256k1_async_generate_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call its synchronous `generate`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.",
+        "secp256k1_async_sign_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call the key pair's synchronous signing function: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.",
+        "secp256k1_async_agree_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call its synchronous `agree`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.",
+        "chacha_async_on_browser": "Name a native backend that has ChaCha20-Poly1305, as in `chacha20_poly1305<backends::sodium>`, or its default, `chacha20_poly1305<>`, and link its library beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "chacha20_async_on_browser": "Name a native backend that has ChaCha20, as in `chacha20<backends::sodium>`, or its default, `chacha20<>`, and link its library beside /webcpp/crypto//browser.",
+        "xchacha_on_browser": "Name libsodium, `xchacha20_poly1305<backends::sodium>`, or the default, `xchacha20_poly1305<>`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "chacha_original_on_browser": "Name libsodium, `chacha20_poly1305_original<backends::sodium>`, or the default, `chacha20_poly1305_original<>`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "poly1305_on_browser": "Name a native backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library beside /webcpp/crypto//browser.",
+        "poly1305_async_on_browser": "Name a native backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library beside /webcpp/crypto//browser.",
+        "secretbox_on_browser": "Name libsodium, `secretbox<backends::sodium>`, or the default, `secretbox<>`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "secretbox_xchacha_on_browser": "Name libsodium, `secretbox_xchacha20poly1305<backends::sodium>`, or the default, `secretbox_xchacha20poly1305<>`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "box_on_browser": "Name libsodium, `basic_box<families::box_xsalsa20poly1305, backends::sodium>`, or the default, `box`, and link it beside /webcpp/crypto//browser.",
+        "box_xchacha_on_browser": "Name libsodium, `basic_box<families::box_xchacha20poly1305, backends::sodium>`, or the default, `box_xchacha20poly1305`, and link it beside /webcpp/crypto//browser.",
+        "sealed_box_on_browser": "Name libsodium, `basic_sealed_box<backends::sodium>`, or the default, and link it beside /webcpp/crypto//browser.",
+        "kx_on_browser": "Name libsodium, `kx_keypair<backends::sodium>`, or the default, `kx_keypair<>`, and link it beside /webcpp/crypto//browser.",
+        "aes_block_on_browser": "Name a native backend that has the raw AES block, as in `aes256<backends::openssl>`, or its default, and link its library; on the browser's backend, AES runs inside `gcm<aes256<backends::browser>>` alone.",
+        "ellswift_on_browser": "Leave the backend out: ElligatorSwift is libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
+        "musig_on_browser": "Leave the backend out: MuSig2 is libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
+        "silent_payments_on_browser": "Leave the backend out: silent payments are libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
         "chacha_on_browser": "Name a native backend that has ChaCha20-Poly1305, as in `chacha20_poly1305<backends::sodium>`, or its default, `chacha20_poly1305<>`, and link its library beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
         "chacha20_on_browser": "Name a native backend that has ChaCha20, as in `chacha20<backends::sodium>`, or its default, `chacha20<>`, and link its library beside /webcpp/crypto//browser.",
         "secp256k1_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, which is libsecp256k1's, and link /third_party//secp256k1 beside /webcpp/crypto//browser.",

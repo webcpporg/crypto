@@ -17,6 +17,11 @@ The backends of `+ciphers::xchacha20_poly1305+`, from the test programs that run
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+xchacha_sodium+`, `+chacha_wycheproof_sodium+`, `+allocation_sodium+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|refused at compile time (`+xchacha_on_browser+`)
 |===
 
 `+xchacha20_poly1305<>+` names the default backend. The default per target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

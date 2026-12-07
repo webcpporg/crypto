@@ -17,6 +17,11 @@ The backends of `+curves::secp256k1::musig::aggregate_key+`, `+key_aggregate+`, 
 |`+/third_party//secp256k1+`
 |`+<webcpp/crypto/backends/secp256k1.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+secp256k1_musig+`, `+secp256k1_musig_entropy+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|refused at compile time (`+musig_on_browser+`)
 |===
 
 A call that names no backend takes the family's default on each target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

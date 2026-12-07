@@ -27,4 +27,9 @@ The backends of `+async_from_key+`, `+unauthenticated_encryption::async_apply_ke
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+async_stream_cipher+`, `+stream_cipher_shape+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|refused at compile time (`+chacha20_async_on_browser+`)
 |===

@@ -156,9 +156,9 @@ constexpr bool gcm_incremental_checked() noexcept {
     } else if constexpr (!specialized_engine_v<Engine>) {
         return true;
     } else {
-        static_assert(backend::gcm<Engine>,
-                      "webcpp::crypto: WebCrypto's AES-GCM is one-shot: seal and open the whole "
-                      "message, or use a native backend for the incremental open.");
+        // The text names the backends that have the incremental open (T108), generated in
+        // detail/capabilities.hpp.
+        static_assert(backend::gcm<Engine>, WEBCPP_CRYPTO_DETAIL_BROWSER_LACKS_GCM_INCREMENTAL);
         return backend::gcm<Engine>;
     }
 }

@@ -40,6 +40,7 @@
 
 #include <webcpp/crypto/config.hpp>
 
+#include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/engines.hpp>
 #include <webcpp/crypto/error.hpp>
 #include <webcpp/crypto/public_key_encryption/hpke/context.hpp>
@@ -556,8 +557,7 @@ struct suite : detail::hpke_tag_size<Cipher> {
                                                                     Cipher>::cipher_backend,
                                   ::webcpp::crypto::backends::browser> ||
                       !std::is_same_v<Cipher, cipher::chacha20_poly1305>,
-                  "webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use "
-                  "hpke::backends<backends::browser, N> with a native N for the cipher.");
+                  WEBCPP_CRYPTO_DETAIL_BROWSER_LACKS_HPKE_CHACHA20_POLY1305);
 
 private:
     using backends_of = detail::hpke_backends_of<Backend, KeyEncapsulation, Cipher>;

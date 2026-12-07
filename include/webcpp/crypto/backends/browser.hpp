@@ -1820,7 +1820,8 @@ struct async_engine<backends::browser> {
     /**
      P-256's key pair of a fresh scalar (owner decision 10): at the call, the scalar drawn by the
      key pair's own draw (`drawn_scalar`), as the synchronous `generate` draws it, then imported
-     as `from_secret` imports it; the scalar's copy is wiped once its PKCS#8 is written.
+     as `from_secret` imports it; the scalar's copy is wiped once its PKCS#8 is written. A runtime
+     without WebCrypto refuses before the draw (`drawable`), as the synchronous form does.
 
      @tparam Keypair `curves::p256::basic_keypair<backends::browser>`.
      @param completion_executor An io_context's executor. @param completion_token The completion
@@ -1831,7 +1832,8 @@ struct async_engine<backends::browser> {
         requires is_p256_keypair_v<Keypair>
     static auto generate(Executor const& completion_executor, CompletionToken&& completion_token) {
         secure::secret<Keypair::secret_key_size> scalar_bytes;
-        auto const drawn = async_access::drawn_scalar<Keypair>(scalar_bytes);
+        auto const drawable = synchronous_wait<backends::browser>::drawable();
+        auto const drawn = drawable ? async_access::drawn_scalar<Keypair>(scalar_bytes) : drawable;
         return import_p256<Keypair>(
             completion_executor,
             drawn ? prepared_p256<Keypair>(scalar_bytes.bytes()) : refused_p256(drawn.error()),

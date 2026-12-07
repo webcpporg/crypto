@@ -132,11 +132,22 @@ EM_JS(int, webcpp_crypto_test_keep_key, (), {
 });
 
 // Hides crypto.subtle (hidden 1: globalThis.crypto undefined; hidden 2: a globalThis.crypto whose
-// getter throws) or restores it (hidden 0).
+// getter throws; hidden 3: an insecure context's crypto, getRandomValues alone, its draws
+// counted) or restores it (hidden 0).
 EM_JS(void, webcpp_crypto_test_hide_subtle, (int hidden), {
     if (hidden) {
         globalThis.__webcppCryptoSaved = Object.getOwnPropertyDescriptor(globalThis, "crypto");
-        if (hidden === 2) {
+        if (hidden === 3) {
+            const original = globalThis.crypto;
+            globalThis.__webcppCryptoDraws = 0;
+            const insecure = {
+                getRandomValues(array) {
+                    globalThis.__webcppCryptoDraws += 1;
+                    return original.getRandomValues(array);
+                },
+            };
+            Object.defineProperty(globalThis, "crypto", {value: insecure, configurable: true});
+        } else if (hidden === 2) {
             Object.defineProperty(globalThis, "crypto", {
                 get() {
                     throw new Error("crypto is not available here");
@@ -149,6 +160,11 @@ EM_JS(void, webcpp_crypto_test_hide_subtle, (int hidden), {
     } else if (globalThis.__webcppCryptoSaved) {
         Object.defineProperty(globalThis, "crypto", globalThis.__webcppCryptoSaved);
     }
+});
+
+// How many times the insecure context's getRandomValues drew (webcpp_crypto_test_hide_subtle 3).
+EM_JS(int, webcpp_crypto_test_draws, (), {
+    return globalThis.__webcppCryptoDraws || 0;
 });
 
 // How many operations webcrypto.js's settle started, every WebCrypto call among them.
@@ -516,6 +532,17 @@ inline void hide_subtle(bool hidden) {
  * hide_subtle(false). */
 inline void throw_at_crypto() {
     webcpp_crypto_test_hide_subtle(2);
+}
+
+/** Leaves an insecure context's crypto, getRandomValues without subtle, its draws counted, until
+ * hide_subtle(false). */
+inline void insecure_context() {
+    webcpp_crypto_test_hide_subtle(3);
+}
+
+/** How many times the insecure context's getRandomValues drew. */
+inline int draws() {
+    return webcpp_crypto_test_draws();
 }
 
 /** The value of the settled envelope `handle`, or -1. */

@@ -272,6 +272,29 @@ void without_subtle(std::string_view what, operation const& run, bool zeroes = f
     }
 }
 
+/**
+ Checks that `run` gives not_supported in an insecure context (getRandomValues present,
+ crypto.subtle absent), synchronous and asynchronous, before drawing a byte: a key pair's
+ generation refuses before its draw (Task 12 fix m3).
+*/
+void without_subtle_draws_nothing(std::string_view what, operation const& run) {
+    asio::io_context context;
+    for (auto const waited : {wait::synchronous, wait::asynchronous}) {
+        browser::forget_publics();
+        browser::insecure_context();
+        outcome const got = run(context, waited);
+        int const drawn = browser::draws();
+        browser::hide_subtle(false);
+        if (!BOOST_TEST(got.code == not_supported) || !BOOST_TEST_EQ(drawn, 0) ||
+            !BOOST_TEST(settled_clean())) {
+            BOOST_LIGHTWEIGHT_TEST_OSTREAM
+                << "  " << what << " in an insecure context"
+                << (waited == wait::synchronous ? ", synchronous" : ", asynchronous") << ": "
+                << got.code.message() << ", " << drawn << " draws\n";
+        }
+    }
+}
+
 /** An operation that makes a value of `Made`, as its code. */
 template <class Made, class Synchronous, class Asynchronous>
 operation making(Synchronous synchronous, Asynchronous asynchronous) {
@@ -395,6 +418,7 @@ void ed25519_errors() {
     each_fault("Ed25519 verify's import", subtle_method::import_key, verify_row, verify);
     without_subtle("Ed25519 from_secret", from_secret);
     without_subtle("Ed25519 generate", generate);
+    without_subtle_draws_nothing("Ed25519 generate", generate);
     without_subtle("Ed25519 sign", sign, true);
     without_subtle("Ed25519 verify", verify);
 }
@@ -446,6 +470,7 @@ void x25519_errors() {
     each_fault("X25519 agree's import", subtle_method::import_key, agree_x25519_row, agree, true);
     without_subtle("X25519 from_secret", from_secret);
     without_subtle("X25519 generate", generate);
+    without_subtle_draws_nothing("X25519 generate", generate);
     without_subtle("X25519 agree", agree, true);
 }
 
@@ -497,6 +522,7 @@ void p256_errors() {
     each_fault("P-256 agree's import", subtle_method::import_key, agree_p256_row, agree, true);
     without_subtle("P-256 from_secret", from_secret);
     without_subtle("P-256 generate", generate);
+    without_subtle_draws_nothing("P-256 generate", generate);
     without_subtle("P-256 sign", sign, true);
     without_subtle("P-256 verify", verify);
     without_subtle("P-256 agree", agree, true);

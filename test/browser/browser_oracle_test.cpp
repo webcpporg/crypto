@@ -21,9 +21,9 @@
 // - X25519: Wycheproof's file through the four forms of agree on the browser, each outcome
 //   libsodium's (T64: a browser that refuses some peers at import breaks the parity node shows);
 //   random key pairs agree on the same secret across the two backends.
-// - P-256: Wycheproof's ECDSA P1363 verdicts on the browser and BearSSL alike, under any_s;
-//   random scalars sign on each backend and verify on the other, low S, and agree on the same
-//   ECDH secret.
+// - P-256: Wycheproof's ECDSA P1363 verdicts on the browser and BearSSL alike and the file's,
+//   under any_s; random scalars sign on each backend and verify on the other, low S, and agree on
+//   the same ECDH secret.
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
@@ -519,24 +519,34 @@ void p256_random_case() {
 
 void p256_against_bearssl() {
     auto const document = wycheproof_file("/testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json");
+    int in_file = 0;
     int compared = 0;
     for_each_test(document, [&](json::object const& group, json::object const& tested) {
+        ++in_file;
         auto const key_bytes = from_hex(json_text(group.at("publicKey").at("uncompressed")));
         auto const signature_bytes = from_hex(json_text(tested.at("sig")));
         auto const message = from_hex(json_text(tested.at("msg")));
+        auto const result = json_text(tested.at("result"));
+        BOOST_TEST(result == "valid" || result == "invalid");
         if (!p256::ecdsa_signature::from_bytes(signature_bytes)) {
-            // A size from_bytes refuses, alike on every backend.
+            // A size from_bytes refuses, alike on every backend, and the file's verdict too.
+            BOOST_TEST_EQ(result, "invalid");
             return;
         }
-        BOOST_TEST_EQ(p256_verifies<browser>(key_bytes, signature_bytes, message),
-                      p256_verifies<bearssl>(key_bytes, signature_bytes, message));
+        bool const on_browser = p256_verifies<browser>(key_bytes, signature_bytes, message);
+        BOOST_TEST_EQ(on_browser, p256_verifies<bearssl>(key_bytes, signature_bytes, message));
+        BOOST_TEST_EQ(on_browser, result == "valid");
         ++compared;
     });
     BOOST_TEST_GT(compared, 0);
     for (int index = 0; index < random_cases; ++index) {
         p256_random_case();
     }
-    std::printf("P-256: %d vectors and %d random cases alike on BearSSL\n", compared, random_cases);
+    std::printf(
+        "P-256: %d of the file's %d vectors alike on BearSSL, each the file's verdict (the "
+        "rest signatures of sizes from_bytes refuses, invalid in the file), and %d random "
+        "cases\n",
+        compared, in_file, random_cases);
 }
 
 }  // namespace

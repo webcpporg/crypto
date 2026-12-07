@@ -8,7 +8,9 @@
 // AudioWorkletGlobalScope, which has no WebCrypto, every form of each algorithm of the browser's
 // backend reports not_supported as a value: the synchronous and the asynchronous forms of
 // from_key for AES-128, AES-192 and AES-256-GCM, of from_secret and generate for Ed25519, X25519
-// and P-256, and random_device's fill, its output zeroed, with no crash, no hang and no exception
+// and P-256, of verify on decoded public keys for Ed25519 (crypto::verify) and P-256
+// (basic_public_key<browser>::verify), and random_device's fill, its output zeroed, with no crash,
+// no hang and no exception
 // escaping into the WebAssembly. run.mjs loads it into Chromium's audio worklet through
 // page_worklet.html, and the program prints "browser worklet: ok".
 
@@ -20,6 +22,7 @@
 #include <webcpp/crypto/curves/p256.hpp>
 #include <webcpp/crypto/curves/x25519.hpp>
 #include <webcpp/crypto/random_device.hpp>
+#include <webcpp/crypto/signing.hpp>
 #include <webcpp/test/exit_status.hpp>
 
 #include <webcpp/asio/io_context.hpp>
@@ -125,6 +128,80 @@ void key_pair_forms(int& failures, asio::io_context& context, char const* family
                   }));
 }
 
+/** Bytes of a hex text. */
+template <std::size_t Size>
+std::array<std::uint8_t, Size> from_hex(char const* text) {
+    std::array<std::uint8_t, Size> bytes{};
+    auto const nibble = [](char digit) {
+        return static_cast<std::uint8_t>(digit <= '9' ? digit - '0' : digit - 'a' + 10);
+    };
+    for (std::size_t index = 0; index < Size; ++index) {
+        bytes[index] = static_cast<std::uint8_t>((nibble(text[2 * index]) << 4U) |
+                                                 nibble(text[2 * index + 1]));
+    }
+    return bytes;
+}
+
+/**
+ Verification on decoded public keys, which needs no key pair (final review B, m9): Ed25519's
+ crypto::verify on RFC 8032's first case and P-256's basic_public_key<browser>::verify on RFC
+ 6979's key, each in both forms; their inputs pass the checks before WebCrypto (canonical, the
+ policy), so each gives not_supported.
+*/
+void verify_forms(int& failures, asio::io_context& context) {
+    namespace ed25519 = crypto::curves::ed25519;
+    namespace p256 = crypto::curves::p256;
+    auto const eddsa = crypto::signing_schemes::eddsa;
+    auto const canonical = crypto::verification_policies::canonical;
+    auto const ed_key = ed25519::public_key::from_bytes(
+        from_hex<32>("d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"));
+    auto const ed_signature = ed25519::signature::from_bytes(from_hex<64>(
+        "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e3970"
+        "1cf9b46bd25bf5f0595bbe24655141438e7a100b"));
+    std::array<std::uint8_t, 0> const empty{};
+    if (!ed_key || !ed_signature) {
+        ++failures;
+        std::printf("browser worklet: RFC 8032's case did not decode\n");
+        return;
+    }
+    not_supported(
+        failures, "Ed25519 verify",
+        error_of(crypto::verify<browser>(eddsa, canonical, *ed_signature, empty, *ed_key)));
+    not_supported(failures, "Ed25519 async_verify",
+                  completed<int>(failures, context, [&](auto const& executor, auto handler) {
+                      crypto::async_verify<browser>(
+                          executor, eddsa, canonical, *ed_signature, empty, *ed_key,
+                          [handler = std::move(handler)](boost::system::error_code code) mutable {
+                              handler(code, 0);
+                          });
+                  }));
+    auto const ecdsa = crypto::signing_schemes::ecdsa_sha256;
+    auto const any_s = crypto::verification_policies::any_s;
+    auto const p256_key = p256::basic_public_key<browser>::from_bytes(from_hex<65>(
+        "0460fed4ba255a9d31c961eb74c6356d68c049b8923b61fa6ce669622e60f29fb67903fe1008b8bc99a41ae9e9"
+        "5628bc64f2f1b20c2d7e9f5177a3c294d4462299"));
+    std::array<std::uint8_t, 64> one_one{};
+    one_one[31] = 1;
+    one_one[63] = 1;
+    auto const p256_signature = p256::ecdsa_signature::from_bytes(one_one);
+    std::array<std::uint8_t, 6> const sample{'s', 'a', 'm', 'p', 'l', 'e'};
+    if (!p256_key || !p256_signature) {
+        ++failures;
+        std::printf("browser worklet: RFC 6979's key did not decode\n");
+        return;
+    }
+    not_supported(failures, "P-256 verify",
+                  error_of(p256_key->verify(ecdsa, any_s, *p256_signature, sample)));
+    not_supported(failures, "P-256 async_verify",
+                  completed<int>(failures, context, [&](auto const& executor, auto handler) {
+                      p256_key->async_verify(
+                          executor, ecdsa, any_s, *p256_signature, sample,
+                          [handler = std::move(handler)](boost::system::error_code code) mutable {
+                              handler(code, 0);
+                          });
+                  }));
+}
+
 }  // namespace
 
 int main() {
@@ -138,6 +215,7 @@ int main() {
     key_pair_forms<crypto::curves::ed25519::basic_keypair<browser>>(failures, context, "Ed25519");
     key_pair_forms<crypto::curves::x25519::basic_keypair<browser>>(failures, context, "X25519");
     key_pair_forms<crypto::curves::p256::basic_keypair<browser>>(failures, context, "P-256");
+    verify_forms(failures, context);
     if (failures == 0) {
         std::printf("browser worklet: ok\n");
     }

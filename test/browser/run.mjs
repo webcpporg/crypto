@@ -68,7 +68,7 @@ const findChrome = () => {
     throw new Error(`no Chromium in ${cache}; set CHROME`)
 }
 
-// The program's manifest, the one named --manifest whose JSPI artifact is the program: b2 builds
+// The program's manifest, the newest named --manifest whose JSPI artifact is the program: b2 builds
 // it in the directory of the lane's own properties, which need not be the program's (a twin
 // without exceptions), so it is looked for under the program's build directory of this
 // Jamfile. The directory that holds it and every artifact it names is served: b2 may build the
@@ -89,8 +89,10 @@ const manifest = (() => {
         }
     }
     look(top)
-    assert.equal(found.length, 1, `no single ${options.manifest} names ${program}: ${found}`)
-    return found[0]
+    assert.ok(found.length > 0, `no ${options.manifest} names ${program}`)
+    // The newest: b2 writes it before the drive, and one an earlier build of another variant left
+    // may name the same program.
+    return found.sort((a, b) => statSync(b).mtimeMs - statSync(a).mtimeMs)[0]
 })()
 const builds = () => {
     const artifacts = Object.values(JSON.parse(readFileSync(manifest, 'utf8')))

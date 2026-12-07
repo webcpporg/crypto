@@ -10,9 +10,12 @@
 // deterministic and by cross-verification where it is not. It runs in node (the ordinary lane and
 // the lane asyncify) and in headless Chrome (the lane browser, run.mjs), where the vectors are
 // embedded in the program; it prints "browser oracle: ok" when every check held.
-// - AES-GCM: Wycheproof's file on the browser and on BearSSL, each verdict the file's; random
-//   keys, nonces, associated data and messages sealed alike byte for byte, each opening the
-//   other's. AES-192, a run-time cell (Chrome lacks it), is compared where the browser has it.
+// - AES-GCM: every vector of Wycheproof's file, every IV size, on the browser and on BearSSL,
+//   each verdict the file's, the IV sizes the library refuses (0 and 257 bytes) refused by both;
+//   random keys, nonces of 12, 16 and other sizes, associated data and messages sealed alike byte
+//   for byte, each opening the other's. AES-192, a run-time cell (Chrome lacks it), is compared
+//   where the browser has it and required in node; an IV size WebCrypto refuses is a printed
+//   run-time cell, never 12 or 16 bytes.
 // - Ed25519: Wycheproof's verdicts on the browser and libsodium alike; random seeds give the same
 //   public key and the same signature on both, each verifying the other's.
 // - X25519: Wycheproof's file through the four forms of agree on the browser, each outcome
@@ -49,13 +52,17 @@
 #include "../support/test_data.hpp"
 #include "../support/wycheproof_file.hpp"
 
+#include <emscripten/em_asm.h>
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
+#include <map>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <utility>
@@ -132,102 +139,185 @@ void for_each_test(json::value const& document, Each each) {
     }
 }
 
-/** A sealed message: its ciphertext and its tag, or none for an error. */
-using sealed = std::optional<std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>>;
+/** A sealed message: its ciphertext and its tag. */
+using sealed_message = std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>;
+
+/** A seal's outcome: the sealed message, or the error. */
+using sealed = boost::system::result<sealed_message>;
 
 /** Seals `message` with `Cipher` under `key`. */
 template <class Cipher>
-sealed sealed_with(std::span<std::uint8_t const> key, std::span<std::uint8_t const, 12> nonce,
+sealed sealed_with(std::span<std::uint8_t const> key, std::span<std::uint8_t const> nonce,
                    std::span<std::uint8_t const> associated, std::vector<std::uint8_t> message) {
     auto cipher = Cipher::from_key(key);
     if (!cipher) {
-        return std::nullopt;
+        return cipher.error();
     }
     auto const tag = cipher->seal(nonce, associated, message);
     if (!tag) {
-        return std::nullopt;
+        return tag.error();
     }
-    return std::pair{std::move(message), std::vector<std::uint8_t>(tag->begin(), tag->end())};
+    return sealed_message{std::move(message), std::vector<std::uint8_t>(tag->begin(), tag->end())};
 }
 
-/** Opens `sealed_message` with `Cipher` under `key`: the message, or none. */
+/** Whether two seals had the same outcome: the same bytes, or the same error. */
+bool alike(sealed const& first, sealed const& second) {
+    if (first.has_value() != second.has_value()) {
+        return false;
+    }
+    return first ? *first == *second : first.error() == second.error();
+}
+
+/** Opens `message` with `Cipher` under `key`: the plaintext, or none. */
 template <class Cipher>
-std::optional<std::vector<std::uint8_t>> opened_with(
-    std::span<std::uint8_t const> key, std::span<std::uint8_t const, 12> nonce,
-    std::span<std::uint8_t const> associated,
-    std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>> sealed_message) {
+std::optional<std::vector<std::uint8_t>> opened_with(std::span<std::uint8_t const> key,
+                                                     std::span<std::uint8_t const> nonce,
+                                                     std::span<std::uint8_t const> associated,
+                                                     sealed_message message) {
     auto cipher = Cipher::from_key(key);
     if (!cipher) {
         return std::nullopt;
     }
     typename Cipher::result_type tag{};
-    if (sealed_message.second.size() != tag.size()) {
+    if (message.second.size() != tag.size()) {
         return std::nullopt;
     }
-    std::ranges::copy(sealed_message.second, tag.begin());
-    if (!cipher->open(nonce, associated, sealed_message.first, tag)) {
+    std::ranges::copy(message.second, tag.begin());
+    if (!cipher->open(nonce, associated, message.first, tag)) {
         return std::nullopt;
     }
-    return std::move(sealed_message.first);
+    return std::move(message.first);
 }
 
-/** Whether the browser has the key size's AES-GCM at run time (AES-192 is a run-time cell). */
-template <class BrowserCipher>
+/** Whether this runs in node, where every key size of AES-GCM is required. */
+bool in_node() {
+    // clang-format off
+    return EM_ASM_INT({
+        return typeof process === 'object' && process.versions && process.versions.node ? 1 : 0;
+    }) != 0;
+    // clang-format on
+}
+
+/**
+ Whether the browser has the key size's AES-GCM at run time. AES-192 alone is a run-time cell
+ (Chrome lacks it), and only outside node: AES-128 and AES-256 are required everywhere.
+*/
+template <std::size_t KeySize, class BrowserCipher>
 bool browser_has() {
-    std::array<std::uint8_t, BrowserCipher::key_size> const key{};
+    std::array<std::uint8_t, KeySize> const key{};
     auto const made = BrowserCipher::from_key(key);
-    return made || made.error() != make_error_code(boost::system::errc::not_supported);
+    if (made) {
+        return true;
+    }
+    bool const refused = made.error() == make_error_code(boost::system::errc::not_supported);
+    BOOST_TEST(refused && KeySize == 24 && !in_node());
+    return false;
 }
 
-/** AES-GCM of one key size: Wycheproof's verdicts on the browser and BearSSL, random cases. */
+/** The nonce sizes, in bytes, of the random cases: trystero's 16, the recommended 12, any other. */
+std::size_t random_nonce_size(int index) {
+    switch (index % 3) {
+        case 0: return 12;
+        case 1: return 16;
+        default: return std::uniform_int_distribution<std::size_t>(1, 128)(inputs());
+    }
+}
+
+/**
+ AES-GCM of one key size: every Wycheproof vector of the key size, whatever its IV size, on the
+ browser and BearSSL, then random cases. Where the library accepts the nonce, BearSSL seals and
+ the browser seals alike, unless WebCrypto refuses that IV size, a printed run-time cell, never for
+ 12 or 16 bytes; where the library refuses it (0 and 257 bytes), both refuse alike.
+*/
 template <std::size_t KeySize, class BrowserCipher, class NativeCipher>
 void gcm_against_bearssl(json::value const& document) {
-    if (!browser_has<BrowserCipher>()) {
-        std::printf("AES-%zu-GCM: the browser does not have it, its run-time cell\n", KeySize * 8);
+    int in_file = 0;
+    for_each_test(document, [&](json::object const& group, json::object const&) {
+        if (group.at("keySize").as_int64() == static_cast<std::int64_t>(KeySize * 8)) {
+            ++in_file;
+        }
+    });
+    BOOST_TEST_GT(in_file, 0);
+    if (!browser_has<KeySize, BrowserCipher>()) {
+        std::printf(
+            "AES-%zu-GCM: the browser does not have it, its run-time cell (0 of the "
+            "file's %d vectors)\n",
+            KeySize * 8, in_file);
         return;
     }
     int compared = 0;
+    int refused_by_both = 0;
+    std::map<std::size_t, int> browser_refused;  // IV size in bytes, vectors
+    std::set<std::size_t> browser_sealed;
     for_each_test(document, [&](json::object const& group, json::object const& tested) {
-        if (group.at("keySize").as_int64() != static_cast<std::int64_t>(KeySize * 8) ||
-            group.at("ivSize").as_int64() != 96 || group.at("tagSize").as_int64() != 128) {
+        if (group.at("keySize").as_int64() != static_cast<std::int64_t>(KeySize * 8)) {
             return;
         }
+        BOOST_TEST_EQ(group.at("tagSize").as_int64(), 128);
         auto const key = from_hex(json_text(tested.at("key")));
-        auto const nonce_bytes = from_hex(json_text(tested.at("iv")));
+        auto const nonce = from_hex(json_text(tested.at("iv")));
         auto const associated = from_hex(json_text(tested.at("aad")));
         auto const message = from_hex(json_text(tested.at("msg")));
-        std::array<std::uint8_t, 12> nonce{};
-        std::ranges::copy(nonce_bytes, nonce.begin());
+        auto const expected = sealed_message{from_hex(json_text(tested.at("ct"))),
+                                             from_hex(json_text(tested.at("tag")))};
+        bool const valid = json_text(tested.at("result")) != "invalid";
         auto const on_browser = sealed_with<BrowserCipher>(key, nonce, associated, message);
         auto const on_bearssl = sealed_with<NativeCipher>(key, nonce, associated, message);
-        BOOST_TEST(on_browser == on_bearssl);
-        auto const expected =
-            std::pair{from_hex(json_text(tested.at("ct"))), from_hex(json_text(tested.at("tag")))};
-        bool const valid = json_text(tested.at("result")) != "invalid";
-        BOOST_TEST_EQ(opened_with<BrowserCipher>(key, nonce, associated, expected).has_value(),
-                      opened_with<NativeCipher>(key, nonce, associated, expected).has_value());
+        ++compared;
+        if (nonce.empty() || nonce.size() > NativeCipher::max_nonce_size) {
+            auto const refusal = make_error_code(crypto::error::invalid_nonce_size);
+            BOOST_TEST(!on_bearssl && on_bearssl.error() == refusal);
+            BOOST_TEST(alike(on_browser, on_bearssl));
+            ++refused_by_both;
+            return;
+        }
+        if (!BOOST_TEST(on_bearssl)) {
+            return;
+        }
+        BOOST_TEST_EQ(*on_bearssl == expected, valid);
+        BOOST_TEST_EQ(opened_with<NativeCipher>(key, nonce, associated, expected).has_value(),
+                      valid);
+        if (!on_browser && nonce.size() != 12 && nonce.size() != 16) {
+            ++browser_refused[nonce.size()];
+            return;
+        }
+        browser_sealed.insert(nonce.size());
+        BOOST_TEST(alike(on_browser, on_bearssl));
         BOOST_TEST_EQ(opened_with<BrowserCipher>(key, nonce, associated, expected).has_value(),
                       valid);
-        ++compared;
     });
-    BOOST_TEST_GT(compared, 0);
+    for (auto const& [size, vectors] : browser_refused) {
+        // A run-time cell is the IV size's, never one vector's.
+        BOOST_TEST(!browser_sealed.contains(size));
+        std::printf(
+            "AES-%zu-GCM: the browser refuses %zu-byte IVs, its run-time cell (%d "
+            "vectors)\n",
+            KeySize * 8, size, vectors);
+    }
     for (int index = 0; index < random_cases; ++index) {
         auto const key = random_bytes(KeySize);
-        auto const nonce_bytes = random_bytes(12);
-        std::array<std::uint8_t, 12> nonce{};
-        std::ranges::copy(nonce_bytes, nonce.begin());
+        auto const nonce = random_bytes(random_nonce_size(index));
         auto const associated = random_bytes(random_size(32));
         auto const message = random_bytes(random_size(256));
         auto const on_browser = sealed_with<BrowserCipher>(key, nonce, associated, message);
         auto const on_bearssl = sealed_with<NativeCipher>(key, nonce, associated, message);
-        if (!BOOST_TEST(on_browser && on_browser == on_bearssl)) {
+        if (!BOOST_TEST(on_bearssl)) {
+            continue;
+        }
+        if (!on_browser && browser_refused.contains(nonce.size())) {
+            continue;
+        }
+        if (!BOOST_TEST(alike(on_browser, on_bearssl))) {
             continue;
         }
         BOOST_TEST(opened_with<BrowserCipher>(key, nonce, associated, *on_bearssl) == message);
         BOOST_TEST(opened_with<NativeCipher>(key, nonce, associated, *on_browser) == message);
     }
-    std::printf("AES-%zu-GCM: %d vectors and %d random cases alike on BearSSL\n", KeySize * 8,
-                compared, random_cases);
+    std::printf(
+        "AES-%zu-GCM: %d of the file's %d vectors alike on BearSSL, every IV size (%d "
+        "refused by both, IVs of 0 or 257 bytes), and %d random cases (12-, 16-byte and "
+        "other nonces)\n",
+        KeySize * 8, compared, in_file, refused_by_both, random_cases);
 }
 
 void gcm() {

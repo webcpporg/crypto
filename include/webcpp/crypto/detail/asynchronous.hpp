@@ -63,6 +63,14 @@ template <class Backend>
 struct synchronous_wait {
     /** Nothing: the backend computes in place. @return Nothing. */
     [[nodiscard]] static boost::system::result<void> allowed() noexcept { return {}; }
+
+    /**
+     * Nothing: a key pair may draw its secret before the backend is called. A backend that can
+     * tell its runtime lacks its algorithms refuses here, so that the draw is not what fails.
+     *
+     * @return Nothing.
+     */
+    [[nodiscard]] static boost::system::result<void> drawable() noexcept { return {}; }
 };
 
 /**

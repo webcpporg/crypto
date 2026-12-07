@@ -55,6 +55,7 @@
 #include <webcpp/secure/secret.hpp>
 
 #include <boost/hash2/digest.hpp>
+#include <boost/system/errc.hpp>
 #include <boost/system/result.hpp>
 
 #include <array>
@@ -208,12 +209,25 @@ template <class... Sizes>
 
 }  // namespace browser
 
-/** The synchronous forms on the browser wait by suspension, where the stack can (design D5). */
+/**
+ The synchronous forms on the browser wait by suspension, where the stack can (design D5). Before
+ a key pair's own draw (P-256's `generate`, whose scalar is drawn before WebCrypto is called), a
+ runtime without `crypto.subtle` (an AudioWorkletGlobalScope) gives `not_supported`, as every
+ other form gives it from WebCrypto's absence (the foundation's task 4.4).
+*/
 template <>
 struct synchronous_wait<backends::browser> {
     /** Nothing, or `error::cannot_suspend`. @return The suspension's verdict. */
     [[nodiscard]] static boost::system::result<void> allowed() noexcept {
         return browser::require_suspension();
+    }
+
+    /** Nothing, or `not_supported` where the runtime has no WebCrypto. @return The verdict. */
+    [[nodiscard]] static boost::system::result<void> drawable() noexcept {
+        if (webcpp_crypto_has_subtle() == 0) {
+            return make_error_code(boost::system::errc::not_supported);
+        }
+        return {};
     }
 };
 

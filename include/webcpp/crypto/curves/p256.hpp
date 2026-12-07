@@ -1067,6 +1067,12 @@ private:
                 "webcpp::crypto: this backend has P-256 but neither "
                 "crypto::capabilities::p256_generate nor crypto::capabilities::p256_import: "
                 "generate has no way to make a key on it.");
+            // A runtime without the backend's algorithms refuses before the draw (the browser's
+            // without WebCrypto: not_supported, not the generator's failure).
+            auto const drawable = detail::synchronous_wait<Backend>::drawable();
+            if (!drawable) {
+                return drawable.error();
+            }
             secure::secret<secret_key_size> scalar_bytes;
             auto const drawn = drawn_scalar(scalar_bytes);
             if (!drawn) {

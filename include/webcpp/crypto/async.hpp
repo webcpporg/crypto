@@ -453,11 +453,10 @@ inline constexpr bool is_webcrypto_keypair_v =
     is_ed25519_keypair_v<Type> || is_x25519_keypair_v<Type> || is_p256_keypair_v<Type>;
 
 /**
- * Stops the build through the key pair's family: instantiates the type of its family's refusal
- * of its backend, `keypair_refusal<Keypair>::type`, the one message; nothing of its own is said.
+ * The refusal of `Keypair`'s family, asserted where it is instantiated: the instantiation of
+ * `keypair_refusal<Keypair>::type`, which refuse_through_family makes.
  *
- * @tparam Keypair A key pair whose `family_refuses_backend_v` is true (detail/capabilities.hpp,
- * generated for every key-pair family WebCrypto lacks).
+ * @tparam Keypair A key pair whose `family_refuses_backend_v` is true.
  */
 template <class Keypair>
 struct family_refusal_of {
@@ -469,6 +468,13 @@ struct family_refusal_of {
     static_assert(sizeof(typename keypair_refusal<Keypair>::type) != 0);
 };
 
+/**
+ * Stops the build through the key pair's family: instantiates the type of its family's refusal
+ * of its backend, `keypair_refusal<Keypair>::type`, the one message; nothing of its own is said.
+ *
+ * @tparam Keypair A key pair whose `family_refuses_backend_v` is true (detail/capabilities.hpp,
+ * generated for every key-pair family WebCrypto lacks).
+ */
 template <class Keypair>
 constexpr void refuse_through_family() noexcept {
     [[maybe_unused]] family_refusal_of<Keypair> const refusal{};

@@ -126,6 +126,7 @@ enum class error : int {
      * called while `main` or another export is suspended, a `main_thread_context` handler, a
      * worker thread, and an export called from JavaScript that `main` called (under JSPI a listed
      * one; a plain one there throws JSPI's `SuspendError`, out of the detector's sight).
+     *
      * `detail/browser/suspension.hpp` lists every case out of its sight, per variant.
      *
      * Returned before any check of the inputs and any call of WebCrypto; the outputs are left

@@ -384,6 +384,21 @@ for it stops the build with a message naming the backends that have it. The
 program's Jamfile names `/webcpp/crypto//browser` beside the native libraries
 it uses:
 
+[listing]
+----
+exe page : page.cpp /webcpp/crypto//crypto /webcpp/crypto//browser
+    /webcpp/crypto//p256-default /webcpp/crypto//chacha20_poly1305-default
+    /third_party//secp256k1 /webcpp//node-test ;
+----
+
+The program ends through `webcpp::test::exit_status`, from webcpp's node
+support (`/webcpp//node-test`), which webcpp's examples link: under Asyncify, a
+`main` that suspended loses the value it returns, so the status reaches node
+through the support. A program outside webcpp's test support whose exit status
+matters ends with `std::exit` instead
+(link:https://webcpporg.github.io/libs/asio/#asio-building-exit-status[asio's
+"The exit status"]).
+
 [source]
 ----
 include::{examples}/browser_and_native.cpp[tag=program,indent=0]

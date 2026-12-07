@@ -4,14 +4,15 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// The browser beside native backends in one program (design D12), on Emscripten: a type names its
-// backend, and the browser is never a default. A P-256 identity on WebCrypto, never extractable,
-// and a server's P-256 key pair on BearSSL sign one message; their public keys cross as raw bytes
+// The browser beside native backends in one program, on Emscripten: a type names its backend, and
+// the browser is never a default. A P-256 identity on WebCrypto, never extractable, and a server's
+// P-256 key pair on BearSSL sign one message; their public keys cross as raw bytes
 // (formats::raw), so that BearSSL verifies the browser's signature and WebCrypto BearSSL's. A
 // secp256k1 key pair, which WebCrypto lacks, signs on libsecp256k1; ChaCha20-Poly1305, which
 // WebCrypto lacks too, seals on its native default, and AES-256-GCM on WebCrypto. Each line
 // prints the step's outcome, never a signature or a ciphertext, which differ on every run.
 
+// tag::program[]
 #include <webcpp/crypto/backends/bearssl.hpp>
 #include <webcpp/crypto/backends/browser.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
@@ -36,7 +37,6 @@ namespace formats = webcpp::crypto::formats;
 namespace p256 = webcpp::crypto::curves::p256;
 namespace secp256k1 = webcpp::crypto::curves::secp256k1;
 
-// tag::program[]
 using crypto::backends::bearssl;  // native
 using crypto::backends::browser;  // WebCrypto
 
@@ -47,6 +47,31 @@ std::span<std::uint8_t const> bytes_of(std::string_view text) {
     return {reinterpret_cast<std::uint8_t const*>(text.data()), text.size()};
 }
 
+/**
+ Signs with `key_pair` and verifies the signature on `Verifier`'s backend, the public key carried
+ there as its raw bytes: whether it verified.
+*/
+template <class Verifier, class Keypair>
+bool verified_on(Keypair const& key_pair, std::span<std::uint8_t const> message) {
+    auto const signature = key_pair.sign(crypto::signing_schemes::ecdsa_sha256, message);
+    auto const public_key = key_pair.public_key();
+    if (!signature || !public_key) {
+        return false;
+    }
+    // A public key crosses as its bytes; a key pair never does.
+    auto const bytes = public_key->encode(formats::raw);
+    auto const carried = bytes
+                             ? p256::basic_public_key<Verifier>::decode(formats::raw, bytes->view())
+                             : bytes.error();
+    // crypto signs low S on every backend, the browser's included, so both directions verify under
+    // low_s_only. A signature made outside crypto, by WebCrypto's own JavaScript, may have a high S
+    // and is verified under any_s.
+    return carried &&
+           crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                          crypto::verification_policies::low_s_only, *signature, message, *carried)
+               .has_value();
+}
+
 /** Two P-256 key pairs, one on each side, and each signature verified on the other. */
 bool p256_across(std::span<std::uint8_t const> message) {
     // RFC 6979 section A.2.5's key for the server: a published scalar, never a real key.
@@ -55,45 +80,15 @@ bool p256_across(std::span<std::uint8_t const> message) {
         0x57, 0x67, 0xb1, 0xd6, 0x93, 0x4e, 0x50, 0xc3, 0xdb, 0x36, 0xe8,
         0x9b, 0x12, 0x7b, 0x8a, 0x62, 0x2b, 0x12, 0x0f, 0x67, 0x21,
     };
-    auto const identity = p256::basic_keypair<browser>::generate();
+    auto const identity = p256::basic_keypair<browser>::generate();  // never extractable
     auto const server = p256::basic_keypair<bearssl>::from_secret(scalar);
-    if (!identity || !server) {
-        return false;
-    }
-    auto const by_identity = identity->sign(crypto::signing_schemes::ecdsa_sha256, message);
-    auto const by_server = server->sign(crypto::signing_schemes::ecdsa_sha256, message);
-    auto const identity_key = identity->public_key();
-    auto const server_key = server->public_key();
-    if (!by_identity || !by_server || !identity_key || !server_key) {
-        return false;
-    }
-    // A public key crosses as its bytes; a key pair never does.
-    auto const identity_bytes = identity_key->encode(formats::raw);
-    auto const server_bytes = server_key->encode(formats::raw);
-    if (!identity_bytes || !server_bytes) {
-        return false;
-    }
-    auto const identity_on_bearssl =
-        p256::basic_public_key<bearssl>::decode(formats::raw, identity_bytes->view());
-    auto const server_on_browser =
-        p256::basic_public_key<browser>::decode(formats::raw, server_bytes->view());
-    if (!identity_on_bearssl || !server_on_browser) {
-        return false;
-    }
-    // WebCrypto's signatures may have a high S: verified under any_s. BearSSL signs low S.
-    bool const browser_verified =
-        crypto::verify(crypto::signing_schemes::ecdsa_sha256, crypto::verification_policies::any_s,
-                       *by_identity, message, *identity_on_bearssl)
-            .has_value();
-    bool const bearssl_verified = crypto::verify(crypto::signing_schemes::ecdsa_sha256,
-                                                 crypto::verification_policies::low_s_only,
-                                                 *by_server, message, *server_on_browser)
-                                      .has_value();
+    bool const browser_signed = identity && verified_on<bearssl>(*identity, message);
+    bool const bearssl_signed = server && verified_on<browser>(*server, message);
     std::printf("P-256 signed on WebCrypto, verified on BearSSL: %s\n",
-                browser_verified ? "yes" : "no");
+                browser_signed ? "yes" : "no");
     std::printf("P-256 signed on BearSSL, verified on WebCrypto: %s\n",
-                bearssl_verified ? "yes" : "no");
-    return browser_verified && bearssl_verified;
+                bearssl_signed ? "yes" : "no");
+    return browser_signed && bearssl_signed;
 }
 
 /** A secp256k1 key pair, libsecp256k1's: WebCrypto has no secp256k1. */
@@ -142,7 +137,9 @@ bool sealed_and_opened(std::span<std::uint8_t const> record) {
 
 int main() {
     auto const message = bytes_of("sign in, 2026-12-06");
-    bool const signed_ok = p256_across(message) && secp256k1_native(message);
+    // Every part runs and prints its line, whatever another gave.
+    bool const p256_ok = p256_across(message);
+    bool const secp256k1_ok = secp256k1_native(message);
     auto const record = bytes_of("a record of the page");
     // ChaCha20-Poly1305 on its native default: WebCrypto has none.
     bool const chacha = sealed_and_opened<crypto::ciphers::chacha20_poly1305<>>(record);
@@ -153,7 +150,7 @@ int main() {
     std::printf("AES-256-GCM sealed and opened on WebCrypto: %s\n", gcm ? "yes" : "no");
     // Under Asyncify a main that suspended loses the value it returns: the status goes through
     // webcpp's node support, as asio's examples end (asio's "The exit status").
-    return webcpp::test::exit_status(signed_ok && chacha && gcm ? 0 : 1);
+    return webcpp::test::exit_status(p256_ok && secp256k1_ok && chacha && gcm ? 0 : 1);
 }
 
 // end::program[]

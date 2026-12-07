@@ -14,8 +14,8 @@
 // operation_aborted and the empty value, its envelope dropped when the promise settles. A key of
 // the table is deleted by its reset; a moved-from key is invalid_state. Handles of 2^31 and above
 // work, and the counter wraps from 2^32 - 1 to 1. With pthreads: a key used on another thread is
-// key_on_another_thread, and a type-erased executor over a thread_pool is refused with
-// errc::invalid_argument, posted.
+// key_on_another_thread, and an io_context another thread made and a type-erased executor over a
+// thread_pool are refused with errc::invalid_argument, posted, before any WebCrypto call.
 
 #include <webcpp/crypto/backends/browser.hpp>
 
@@ -585,6 +585,45 @@ void key_of_a_joined_thread() {
 }
 
 /**
+ An io_context another thread made (final review A, M3): webcpp::asio runs it only there, and the
+ promise would start in this thread's realm. Refused at the initiation with invalid_argument,
+ posted to that context and completed there, before any WebCrypto call: no promise, nothing copied
+ into a realm the completion cannot reach, the tables empty.
+*/
+void context_of_another_thread() {
+    std::atomic<asio::io_context*> there{nullptr};
+    std::atomic<bool> completed{false};
+    std::atomic<bool> released{false};
+    completion seen;
+    bool initiated = false;
+    std::thread runner([&] {
+        asio::io_context context;
+        auto work = asio::make_work_guard(context);
+        there = &context;
+        context.run_one_for(std::chrono::seconds(10));  // lint-run: the refusal, on this thread
+        completed = true;
+        while (!released) {
+            std::this_thread::yield();
+        }
+    });
+    asio::io_context home;
+    BOOST_TEST(browser::run_until(home, [&there] { return there.load() != nullptr; }));
+    int const calls_before = browser::calls();
+    asio::cancellation_signal unused;
+    start_echo(*there.load(), 77, browser::echo_mode::fulfil, seen, initiated, unused.slot());
+    initiated = true;
+    BOOST_TEST(browser::run_until(home, [&completed] { return completed.load(); }));
+    released = true;
+    runner.join();
+    BOOST_TEST_EQ(browser::calls(), calls_before);
+    BOOST_TEST_EQ(seen.calls, 1);
+    BOOST_TEST(seen.after_initiation);
+    BOOST_TEST(seen.code == make_error_code(boost::system::errc::invalid_argument));
+    BOOST_TEST_EQ(seen.value, 0U);
+    check_tables_empty();
+}
+
+/**
  A type-erased executor over another context than an io_context (an any_io_executor over a
  thread_pool's executor): refused at run time, posted to that executor, no promise started.
  (A main_thread_context's executor is of the older model, which no type-erased executor of the
@@ -642,6 +681,7 @@ int main() {
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
     key_on_another_thread();
     key_of_a_joined_thread();
+    context_of_another_thread();
     erased_pool_executor();
 #endif
     return webcpp::test::exit_status(boost::report_errors());

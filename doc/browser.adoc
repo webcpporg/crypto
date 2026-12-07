@@ -114,7 +114,11 @@ they wait for the promise:
 initiation and complete through the program's event loop when its promise
 settles, never inside the call. Their executor is the executor of an `io_context` (or of a
 strand on one): its run on the calling thread delivers the completion, and
-the promise's result lives in that thread's JavaScript realm. Another kind of
+the promise's result lives in that thread's JavaScript realm. With pthreads,
+an `io_context` another thread made, which webcpp::asio runs only on that
+thread, completes there with `errc::invalid_argument`, posted, before any
+WebCrypto call: the promise would live in the calling thread's realm, which
+that thread cannot reach. Another kind of
 executor, the one of a `main_thread_context` or a type-erased one that is not
 an `io_context` executor, stops the build where it is concrete and completes with
 `errc::invalid_argument` where it is not. A cancellation through the

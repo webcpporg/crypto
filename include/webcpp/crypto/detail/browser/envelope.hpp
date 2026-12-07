@@ -398,6 +398,16 @@ public:
                                      emscripten::val::undefined()));
             return;
         }
+        if (!webcpp::asio::browser::on_context_thread(completion_executor)) {
+            // An io_context another thread made, which webcpp::asio runs only there: refused
+            // before the promise starts in this thread's realm, which that thread cannot reach
+            // (final review A, M3); posted there, its undefined value made on that thread.
+            webcpp::asio::post(completion_executor, [operation = std::move(self)]() mutable {
+                operation(make_error_code(boost::system::errc::invalid_argument),
+                          emscripten::val::undefined());
+            });
+            return;
+        }
         boost::system::result<std::uint32_t> const started = start_();
         if (!started) {
             // A runtime without WebCrypto (an AudioWorkletGlobalScope, which has no timers
@@ -502,8 +512,10 @@ struct no_outputs {
  executor's context must be an `io_context`: a concrete executor of another stops the build, a
  type-erased one completes with `errc::invalid_argument`, posted. That `io_context` is run on the
  calling thread: the promise starts in the calling thread's realm, whose table holds its envelope,
- and the completion reads the envelope where it runs; with pthreads, a run on another thread finds
- no envelope and completes with `backend_failure`. Once the promise started, a completion with an
+ and the completion reads the envelope where it runs. With pthreads, an `io_context` another thread
+ made (webcpp::asio runs one only on that thread) completes there with `errc::invalid_argument`,
+ posted, refused before the promise would start in the calling thread's realm, which that thread
+ cannot reach (final review A, M3). Once the promise started, a completion with an
  error that `finish` did not give (a cancellation, a defect) calls `fail()`, which zeroes the
  caller's outputs that are not the completion's value (an AEAD's data).
 

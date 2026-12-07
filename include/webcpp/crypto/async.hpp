@@ -460,10 +460,18 @@ inline constexpr bool is_webcrypto_keypair_v =
  * generated for every key-pair family WebCrypto lacks).
  */
 template <class Keypair>
-constexpr void refuse_through_family() noexcept {
+struct family_refusal_of {
     // The family's refusal itself, keypair_refusal's type, which the class instantiates too: one
-    // message, and a refusal even if the class stopped asserting it (review 11 fix 4).
+    // message, and a refusal even if the class stopped asserting it (review 11 fix 4). In a
+    // class, not in refuse_through_family's body: a failed instantiation there made clang mark
+    // the function invalid, and a second asynchronous form given the key pair then added "no
+    // matching function" (review 11 fix 5).
     static_assert(sizeof(typename keypair_refusal<Keypair>::type) != 0);
+};
+
+template <class Keypair>
+constexpr void refuse_through_family() noexcept {
+    [[maybe_unused]] family_refusal_of<Keypair> const refusal{};
 }
 
 /** Whether `Type` is a P-256 public key, `curves::p256::basic_public_key<Backend>`. */

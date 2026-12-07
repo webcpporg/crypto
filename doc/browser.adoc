@@ -535,9 +535,11 @@ JSPI and, in the own lane `asyncify`, under Asyncify.
 * *Real browsers, the own lane `browser`.* `browser_oracle` compares every
 algorithm of the browser with the native backends that have it, on every
 vector of Wycheproof's files (AES-GCM's at every IV size, 108, 103 and 105
-vectors per key size; Ed25519's 151; X25519's 518 through the four forms of
-`agree`; P-256's 241 of 262, the rest signatures of sizes no parser accepts)
-and on 200 seeded random inputs each. `browser_worklet` runs every form in an
+vectors per key size; Ed25519's 151, and speccheck's twelve small-order and
+non-canonical cases, so that Chromium's verdict on a small-order public key is
+pinned; X25519's 518 through the four forms of `agree`; P-256's 241 of 262, the
+rest signatures of sizes no parser accepts) and on 200 seeded random inputs
+each. `browser_worklet` runs every form in an
 audio worklet, whose scope has no WebCrypto, and expects `not_supported`.
 `browser_throughput` measures the tables above. Each runs, under both variants,
 in Chromium on a developer's machine (the lanes run locally) and in

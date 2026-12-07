@@ -38,6 +38,11 @@ webcpp.original node ;
 # WEBCPP_TEST_WYCHEPROOF names in its build, since the page has no file system.
 path-constant CRYPTO_BROWSER_WYCHEPROOF : ../../../../third_party/libs/wycheproof/testvectors_v1 ;
 path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
+# speccheck's twelve Ed25519 cases ("Taming the many EdDSAs"), embedded at
+# /speccheck, the directory WEBCPP_TEST_ORACLE_SPECCHECK names: small-order and
+# non-canonical keys and points, whose verdict in Chromium is crypto's own
+# (final review B, I1).
+path-constant CRYPTO_BROWSER_SPECCHECK : ../../../../third_party/libs/ed25519-speccheck ;
 .oracle-files = aes_gcm_test.json ed25519_test.json x25519_test.json
   ecdsa_secp256r1_sha256_p1363_test.json ;
 .oracle = <library>/webcpp/crypto//browser <library>/third_party//bearssl
@@ -49,7 +54,10 @@ path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
   <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/ed25519_test.json@/wycheproof/testvectors_v1/ed25519_test.json\""
   <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/x25519_test.json@/wycheproof/testvectors_v1/x25519_test.json\""
   <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/ecdsa_secp256r1_sha256_p1363_test.json@/wycheproof/testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json\""
-  <dependency>$(CRYPTO_BROWSER_WYCHEPROOF)/$(.oracle-files) ;
+  <define>"\"WEBCPP_TEST_ORACLE_SPECCHECK=\\\"/speccheck\\\"\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_SPECCHECK)/cases.json@/speccheck/cases.json\""
+  <dependency>$(CRYPTO_BROWSER_WYCHEPROOF)/$(.oracle-files)
+  <dependency>$(CRYPTO_BROWSER_SPECCHECK)/cases.json ;
 
 .drives = ;
 

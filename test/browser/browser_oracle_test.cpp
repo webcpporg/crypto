@@ -16,8 +16,9 @@
 //   for byte, each opening the other's. AES-192, a run-time cell (Chrome lacks it), is compared
 //   where the browser has it and required in node; an IV size WebCrypto refuses is a printed
 //   run-time cell, never 12 or 16 bytes.
-// - Ed25519: Wycheproof's verdicts on the browser and libsodium alike; random seeds give the same
-//   public key and the same signature on both, each verifying the other's.
+// - Ed25519: Wycheproof's verdicts on the browser and libsodium alike, and speccheck's twelve
+//   cases (small-order and non-canonical keys and points), embedded at /speccheck; random seeds
+//   give the same public key and the same signature on both, each verifying the other's.
 // - X25519: Wycheproof's file through the four forms of agree on the browser, each outcome
 //   libsodium's (T64: a browser that refuses some peers at import breaks the parity node shows);
 //   random key pairs agree on the same secret across the two backends.
@@ -425,6 +426,39 @@ std::array<std::optional<std::vector<std::uint8_t>>, 4> agree_four(
     };
 }
 
+/**
+ speccheck's twelve cases of "Taming the many EdDSAs" (final review B, I1): small-order and
+ non-canonical public keys and R, a non-canonical S, mixed-order points. The browser's verdict
+ under canonical is libsodium's on every case, in every browser and variant the lane runs, Chromium
+ included, whose WebCrypto accepts a small-order public key: crypto's own check runs first.
+*/
+void ed25519_speccheck() {
+    boost::system::error_code parse_error;
+    auto const document = json::parse(
+        webcpp::test::read_file(WEBCPP_TEST_ORACLE_SPECCHECK "/cases.json"), parse_error);
+    if (!BOOST_TEST(!parse_error) || !BOOST_TEST(document.is_array())) {
+        return;
+    }
+    int compared = 0;
+    int accepted = 0;
+    for (auto const& tested : document.as_array()) {
+        auto const message = from_hex(json_text(tested.at("message")));
+        auto const key_bytes = from_hex(json_text(tested.at("pub_key")));
+        auto const signature_bytes = from_hex(json_text(tested.at("signature")));
+        bool const on_browser = ed25519_verifies<browser>(key_bytes, signature_bytes, message);
+        bool const on_sodium = ed25519_verifies<sodium>(key_bytes, signature_bytes, message);
+        if (!BOOST_TEST_EQ(on_browser, on_sodium)) {
+            std::printf("Ed25519 speccheck case %d: the browser says %d, libsodium %d\n", compared,
+                        on_browser ? 1 : 0, on_sodium ? 1 : 0);
+        }
+        accepted += on_browser ? 1 : 0;
+        ++compared;
+    }
+    BOOST_TEST_EQ(compared, 12);
+    std::printf("Ed25519: speccheck's %d cases alike on libsodium (%d accepted)\n", compared,
+                accepted);
+}
+
 /** One random X25519 case: a key pair on each backend, the two agreeing on one secret. */
 void x25519_random_case() {
     auto const on_browser = x25519::basic_keypair<browser>::from_secret(random_bytes(32));
@@ -582,6 +616,7 @@ int main() {
     asio::io_context context;
     gcm();
     ed25519_against_libsodium();
+    ed25519_speccheck();
     x25519_against_libsodium(context);
     p256_against_bearssl();
     int const failures = boost::report_errors();

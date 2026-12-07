@@ -1056,7 +1056,7 @@ struct x25519_engine<families::x25519, backends::browser> {
         std::span<std::uint8_t const, 32> peer_public_key) noexcept {
         std::array<std::uint8_t, 32> canonical{};
         std::ranges::copy(peer_public_key, canonical.begin());
-        canonical[31] &= 0x7f;
+        canonical[31] = static_cast<std::uint8_t>(canonical[31] & 0x7fU);
         // u at least p = 2^255 - 19 (0xed, 0xff * 30, 0x7f, little-endian) is u - p, 0 to 18.
         bool const at_least_p = canonical[31] == 0x7f && canonical[0] >= 0xed &&
                                 std::ranges::all_of(std::span(canonical).subspan(1, 30),

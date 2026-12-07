@@ -223,6 +223,72 @@ std::size_t random_nonce_size(int index) {
     }
 }
 
+/** What the Wycheproof vectors of one key size gave. */
+struct gcm_tally {
+    /** The vectors compared, all of the key size's. */
+    int compared = 0;
+    /** The vectors whose IV size the library refuses, refused alike by both backends. */
+    int refused_by_both = 0;
+    /** The IV sizes, in bytes, WebCrypto refused, and how many vectors each. */
+    std::map<std::size_t, int> browser_refused;
+    /** The IV sizes the browser sealed. */
+    std::set<std::size_t> browser_sealed;
+};
+
+/** One Wycheproof vector of AES-GCM on the browser and BearSSL, counted in `tally`. */
+template <class BrowserCipher, class NativeCipher>
+void gcm_vector(json::object const& tested, gcm_tally& tally) {
+    auto const key = from_hex(json_text(tested.at("key")));
+    auto const nonce = from_hex(json_text(tested.at("iv")));
+    auto const associated = from_hex(json_text(tested.at("aad")));
+    auto const message = from_hex(json_text(tested.at("msg")));
+    auto const expected =
+        sealed_message{from_hex(json_text(tested.at("ct"))), from_hex(json_text(tested.at("tag")))};
+    bool const valid = json_text(tested.at("result")) != "invalid";
+    auto const on_browser = sealed_with<BrowserCipher>(key, nonce, associated, message);
+    auto const on_bearssl = sealed_with<NativeCipher>(key, nonce, associated, message);
+    ++tally.compared;
+    if (nonce.empty() || nonce.size() > NativeCipher::max_nonce_size) {
+        auto const refusal = make_error_code(crypto::error::invalid_nonce_size);
+        BOOST_TEST(!on_bearssl && on_bearssl.error() == refusal);
+        BOOST_TEST(alike(on_browser, on_bearssl));
+        ++tally.refused_by_both;
+        return;
+    }
+    if (!BOOST_TEST(on_bearssl)) {
+        return;
+    }
+    BOOST_TEST_EQ(*on_bearssl == expected, valid);
+    BOOST_TEST_EQ(opened_with<NativeCipher>(key, nonce, associated, expected).has_value(), valid);
+    if (!on_browser && nonce.size() != 12 && nonce.size() != 16) {
+        ++tally.browser_refused[nonce.size()];
+        return;
+    }
+    tally.browser_sealed.insert(nonce.size());
+    BOOST_TEST(alike(on_browser, on_bearssl));
+    BOOST_TEST_EQ(opened_with<BrowserCipher>(key, nonce, associated, expected).has_value(), valid);
+}
+
+/**
+ One random AES-GCM case of `KeySize`: sealed alike on both backends, each opening the other's,
+ unless WebCrypto refuses the nonce's size (`refused`, its run-time cells).
+*/
+template <std::size_t KeySize, class BrowserCipher, class NativeCipher>
+void gcm_random_case(int index, std::map<std::size_t, int> const& refused) {
+    auto const key = random_bytes(KeySize);
+    auto const nonce = random_bytes(random_nonce_size(index));
+    auto const associated = random_bytes(random_size(32));
+    auto const message = random_bytes(random_size(256));
+    auto const on_browser = sealed_with<BrowserCipher>(key, nonce, associated, message);
+    auto const on_bearssl = sealed_with<NativeCipher>(key, nonce, associated, message);
+    if (!BOOST_TEST(on_bearssl) || (!on_browser && refused.contains(nonce.size())) ||
+        !BOOST_TEST(alike(on_browser, on_bearssl))) {
+        return;
+    }
+    BOOST_TEST(opened_with<BrowserCipher>(key, nonce, associated, *on_bearssl) == message);
+    BOOST_TEST(opened_with<NativeCipher>(key, nonce, associated, *on_browser) == message);
+}
+
 /**
  AES-GCM of one key size: every Wycheproof vector of the key size, whatever its IV size, on the
  browser and BearSSL, then random cases. Where the library accepts the nonce, BearSSL seals and
@@ -231,11 +297,12 @@ std::size_t random_nonce_size(int index) {
 */
 template <std::size_t KeySize, class BrowserCipher, class NativeCipher>
 void gcm_against_bearssl(json::value const& document) {
+    auto const of_key_size = [](json::object const& group) {
+        return group.at("keySize").as_int64() == static_cast<std::int64_t>(KeySize * 8);
+    };
     int in_file = 0;
     for_each_test(document, [&](json::object const& group, json::object const&) {
-        if (group.at("keySize").as_int64() == static_cast<std::int64_t>(KeySize * 8)) {
-            ++in_file;
-        }
+        in_file += of_key_size(group) ? 1 : 0;
     });
     BOOST_TEST_GT(in_file, 0);
     if (!browser_has<KeySize, BrowserCipher>()) {
@@ -245,79 +312,29 @@ void gcm_against_bearssl(json::value const& document) {
             KeySize * 8, in_file);
         return;
     }
-    int compared = 0;
-    int refused_by_both = 0;
-    std::map<std::size_t, int> browser_refused;  // IV size in bytes, vectors
-    std::set<std::size_t> browser_sealed;
+    gcm_tally tally;
     for_each_test(document, [&](json::object const& group, json::object const& tested) {
-        if (group.at("keySize").as_int64() != static_cast<std::int64_t>(KeySize * 8)) {
-            return;
+        if (of_key_size(group)) {
+            BOOST_TEST_EQ(group.at("tagSize").as_int64(), 128);
+            gcm_vector<BrowserCipher, NativeCipher>(tested, tally);
         }
-        BOOST_TEST_EQ(group.at("tagSize").as_int64(), 128);
-        auto const key = from_hex(json_text(tested.at("key")));
-        auto const nonce = from_hex(json_text(tested.at("iv")));
-        auto const associated = from_hex(json_text(tested.at("aad")));
-        auto const message = from_hex(json_text(tested.at("msg")));
-        auto const expected = sealed_message{from_hex(json_text(tested.at("ct"))),
-                                             from_hex(json_text(tested.at("tag")))};
-        bool const valid = json_text(tested.at("result")) != "invalid";
-        auto const on_browser = sealed_with<BrowserCipher>(key, nonce, associated, message);
-        auto const on_bearssl = sealed_with<NativeCipher>(key, nonce, associated, message);
-        ++compared;
-        if (nonce.empty() || nonce.size() > NativeCipher::max_nonce_size) {
-            auto const refusal = make_error_code(crypto::error::invalid_nonce_size);
-            BOOST_TEST(!on_bearssl && on_bearssl.error() == refusal);
-            BOOST_TEST(alike(on_browser, on_bearssl));
-            ++refused_by_both;
-            return;
-        }
-        if (!BOOST_TEST(on_bearssl)) {
-            return;
-        }
-        BOOST_TEST_EQ(*on_bearssl == expected, valid);
-        BOOST_TEST_EQ(opened_with<NativeCipher>(key, nonce, associated, expected).has_value(),
-                      valid);
-        if (!on_browser && nonce.size() != 12 && nonce.size() != 16) {
-            ++browser_refused[nonce.size()];
-            return;
-        }
-        browser_sealed.insert(nonce.size());
-        BOOST_TEST(alike(on_browser, on_bearssl));
-        BOOST_TEST_EQ(opened_with<BrowserCipher>(key, nonce, associated, expected).has_value(),
-                      valid);
     });
-    for (auto const& [size, vectors] : browser_refused) {
+    for (auto const& [size, vectors] : tally.browser_refused) {
         // A run-time cell is the IV size's, never one vector's.
-        BOOST_TEST(!browser_sealed.contains(size));
+        BOOST_TEST(!tally.browser_sealed.contains(size));
         std::printf(
             "AES-%zu-GCM: the browser refuses %zu-byte IVs, its run-time cell (%d "
             "vectors)\n",
             KeySize * 8, size, vectors);
     }
     for (int index = 0; index < random_cases; ++index) {
-        auto const key = random_bytes(KeySize);
-        auto const nonce = random_bytes(random_nonce_size(index));
-        auto const associated = random_bytes(random_size(32));
-        auto const message = random_bytes(random_size(256));
-        auto const on_browser = sealed_with<BrowserCipher>(key, nonce, associated, message);
-        auto const on_bearssl = sealed_with<NativeCipher>(key, nonce, associated, message);
-        if (!BOOST_TEST(on_bearssl)) {
-            continue;
-        }
-        if (!on_browser && browser_refused.contains(nonce.size())) {
-            continue;
-        }
-        if (!BOOST_TEST(alike(on_browser, on_bearssl))) {
-            continue;
-        }
-        BOOST_TEST(opened_with<BrowserCipher>(key, nonce, associated, *on_bearssl) == message);
-        BOOST_TEST(opened_with<NativeCipher>(key, nonce, associated, *on_browser) == message);
+        gcm_random_case<KeySize, BrowserCipher, NativeCipher>(index, tally.browser_refused);
     }
     std::printf(
         "AES-%zu-GCM: %d of the file's %d vectors alike on BearSSL, every IV size (%d "
         "refused by both, IVs of 0 or 257 bytes), and %d random cases (12-, 16-byte and "
         "other nonces)\n",
-        KeySize * 8, compared, in_file, refused_by_both, random_cases);
+        KeySize * 8, tally.compared, in_file, tally.refused_by_both, random_cases);
 }
 
 void gcm() {
@@ -440,8 +457,8 @@ void x25519_against_libsodium(asio::io_context& context) {
             if (!BOOST_TEST(agreed == expected)) {
                 std::printf("X25519 tcId %lld (%s): the browser %s, libsodium %s\n",
                             static_cast<long long>(tested.at("tcId").as_int64()),
-                            json_text(tested.at("comment")).c_str(),
-                            agreed ? "agreed" : "refused", expected ? "agreed" : "refused");
+                            json_text(tested.at("comment")).c_str(), agreed ? "agreed" : "refused",
+                            expected ? "agreed" : "refused");
             }
         }
         ++compared;

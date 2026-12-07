@@ -241,6 +241,40 @@ void each_fault(std::string_view what, subtle_method method, row const& expected
     }
 }
 
+/** One run of `without_subtle`: how crypto.subtle is missing, and the wait. */
+struct missing_subtle {
+    /** The operation's name, for the report. */
+    std::string_view what;
+    /** Whether globalThis.crypto's getter throws, rather than globalThis.crypto undefined. */
+    bool throwing = false;
+    /** The wait. */
+    wait waited = wait::synchronous;
+};
+
+/** One run of `without_subtle`. */
+void without_subtle_once(asio::io_context& context, missing_subtle const& missing,
+                         operation const& run, bool zeroes) {
+    browser::forget_publics();
+    int const keys_before = browser::held(browser::table::keys);
+    if (missing.throwing) {
+        browser::throw_at_crypto();
+    } else {
+        browser::hide_subtle(true);
+    }
+    outcome const got = run(context, missing.waited);
+    browser::hide_subtle(false);
+    bool const held = browser::held(browser::table::keys) == keys_before;
+    if (!BOOST_TEST(got.code == not_supported && (!zeroes || got.outputs_zeroed) &&
+                    settled_clean() && held)) {
+        BOOST_LIGHTWEIGHT_TEST_OSTREAM
+            << "  " << missing.what << " without crypto.subtle"
+            << (missing.throwing ? " (a throwing getter)" : "")
+            << (missing.waited == wait::synchronous ? ", synchronous" : ", asynchronous") << ": "
+            << got.code.message() << (got.outputs_zeroed ? "" : ", outputs kept")
+            << (held ? "" : ", a key left in the table") << "\n";
+    }
+}
+
 /**
  `run` without crypto.subtle: not_supported in both waits, the outputs zeroed where they are; with
  globalThis.crypto undefined, and with a globalThis.crypto whose getter throws, which no
@@ -250,24 +284,8 @@ void without_subtle(std::string_view what, operation const& run, bool zeroes = f
     asio::io_context context;
     for (auto const throwing : {false, true}) {
         for (auto const waited : {wait::synchronous, wait::asynchronous}) {
-            browser::forget_publics();
-            int const keys_before = browser::held(browser::table::keys);
-            if (throwing) {
-                browser::throw_at_crypto();
-            } else {
-                browser::hide_subtle(true);
-            }
-            outcome const got = run(context, waited);
-            browser::hide_subtle(false);
-            if (!BOOST_TEST(got.code == not_supported) ||
-                !BOOST_TEST(!zeroes || got.outputs_zeroed) || !BOOST_TEST(settled_clean()) ||
-                !BOOST_TEST_EQ(browser::held(browser::table::keys), keys_before)) {
-                BOOST_LIGHTWEIGHT_TEST_OSTREAM
-                    << "  " << what << " without crypto.subtle"
-                    << (throwing ? " (a throwing getter)" : "")
-                    << (waited == wait::synchronous ? ", synchronous" : ", asynchronous") << ": "
-                    << got.code.message() << "\n";
-            }
+            without_subtle_once(context, {.what = what, .throwing = throwing, .waited = waited},
+                                run, zeroes);
         }
     }
 }

@@ -13,13 +13,19 @@
  The two imports are crypto's JavaScript libraries: `webcpp_crypto_can_suspend` and the
  bookkeeping it reads are `src/browser/suspension.js`, `webcpp_crypto_wait` is
  `src/browser/webcrypto.js`; `/webcpp/crypto//browser` links both.
- Two cases are out of the detector's sight (ruling R6). Under both variants, a plain export
- called synchronously from JavaScript that C++ called, `main`'s stack below it: the detector sees
- `main`'s activation (JSPI) or `main` as the outermost export (Asyncify) and answers that the stack
- can suspend, which it cannot through the JavaScript frames; JSPI then throws its `SuspendError`
- and Asyncify cannot unwind. And the microtask after a promising export that suspended and resumed
- returned, whose activation leaves the bookkeeping only when its promise settles
- (`src/browser/suspension.js`).
+ Out of the detector's sight (ruling R6, design D5):
+ - Under JSPI, a plain export (one not listed for suspension) called synchronously from JavaScript
+   that C++ called, `main`'s stack below it: the detector sees `main`'s activation and answers that
+   the stack can suspend, which it cannot through the JavaScript frames, and JSPI throws its
+   `SuspendError`. Asyncify refuses that call: its stack of exports holds two calls from
+   JavaScript.
+ - Under Asyncify, a `dynCall_*` export that JavaScript other than the `invoke_*` imports calls
+   above the outermost call (embind's, a program's): the `dynCall_*` exports are not counted, so
+   that exception handling's `invoke_*` can unwind through them, and the call is taken for the
+   outermost call's stack.
+ - Under both, the microtask after a promising export (JSPI) or a counted `ccall` (Asyncify) that
+   suspended and resumed returned, whose activation leaves the bookkeeping only when its promise
+   settles (`src/browser/suspension.js`).
 */
 #ifndef WEBCPP_CRYPTO_DETAIL_BROWSER_SUSPENSION_HPP
 #define WEBCPP_CRYPTO_DETAIL_BROWSER_SUSPENSION_HPP
@@ -50,9 +56,10 @@ namespace webcpp::crypto::detail::browser {
 /**
  Whether the stack can suspend here: success on `main`'s stack after the static initializers and in
  an export listed for suspension, `error::cannot_suspend` in a static initializer, a plain export
- called from a JavaScript event, an export called while `main` or another export is suspended or
- from JavaScript that a running `main` called, a `main_thread_context` handler or a worker
- thread.
+ called from a JavaScript event, an export called while `main` or another export is suspended, a
+ `main_thread_context` handler or a worker thread, and an export called from JavaScript that a
+ running `main` called: under JSPI a listed one only, a plain one there being out of sight (above),
+ under Asyncify any.
 
  Tip: the module's calls share one C stack in linear memory, which neither JSPI nor Asyncify
  switches, so an export that suspended above a suspended `main` would have its frames overwritten

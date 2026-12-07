@@ -1,0 +1,10 @@
+{
+  "name": "webcpp-crypto-browser",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "webcpp::crypto's lane browser: run.mjs drives headless Chromium through Playwright, pinned as webcpp::webrtc's interop lane pins it.",
+  "devDependencies": {
+    "playwright": "1.59.0"
+  }
+}

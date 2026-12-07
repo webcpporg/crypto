@@ -1,0 +1,96 @@
+# Copyright (c) 2026 WebCpp.org
+#
+# Distributed under the Boost Software License, Version 1.0. (See
+# accompanying file LICENSE_1_0.txt or copy at
+# https://www.boost.org/LICENSE_1_0.txt)
+
+# crypto's own lane browser (design D15, R13; the foundation's task 4.4), in
+# headless Chromium, webcpp::webrtc's interop lane its model: each program is
+# built in both suspension variants (webcpp.variants), with exceptions and
+# without, and run.mjs opens page.html, which loads it through webcpp::asio's
+# loader, once per variant:
+#
+#   browser_oracle      every algorithm of the browser against the native
+#                       backends that have it on Emscripten, on Wycheproof's
+#                       vectors, embedded in the program, and 200 seeded random
+#                       cases each
+#   browser_throughput  operations per second on the browser and on the native
+#                       backends in WebAssembly, a table for the guide
+#
+#   b2 toolset=emscripten libs/crypto/test/browser//browser
+#
+# Playwright is pinned by package.json and package-lock.json (npm ci here); the
+# browser is the Chrome that CHROME names, else, on macOS, the newest Chromium
+# in Playwright's cache.
+
+import webcpp ;
+
+webcpp.targets emscripten ;
+
+webcpp.original node ;
+
+# The Wycheproof files the oracle reads, embedded at /wycheproof, the directory
+# WEBCPP_TEST_WYCHEPROOF names in its build, since the page has no file system.
+path-constant CRYPTO_BROWSER_WYCHEPROOF : ../../../../third_party/libs/wycheproof/testvectors_v1 ;
+path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
+.oracle-files = aes_gcm_test.json ed25519_test.json x25519_test.json
+  ecdsa_secp256r1_sha256_p1363_test.json ;
+.oracle = <library>/webcpp/crypto//browser <library>/third_party//bearssl
+  <library>/third_party//sodium <library>/webcpp/crypto//p256-default
+  <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+  <library>/webcpp//boost_json <include>$(CRYPTO_BROWSER_NODE_TEST)
+  <define>"\"WEBCPP_TEST_WYCHEPROOF=\\\"/wycheproof\\\"\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/aes_gcm_test.json@/wycheproof/testvectors_v1/aes_gcm_test.json\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/ed25519_test.json@/wycheproof/testvectors_v1/ed25519_test.json\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/x25519_test.json@/wycheproof/testvectors_v1/x25519_test.json\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/ecdsa_secp256r1_sha256_p1363_test.json@/wycheproof/testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json\""
+  <dependency>$(CRYPTO_BROWSER_WYCHEPROOF)/$(.oracle-files) ;
+
+.drives = ;
+
+# A program of the lane and its drive, for each of the two twins, exceptions
+# on and off: the program in both variants and the drive that opens `page` and
+# expects the line `expected`.
+rule program ( name : source : expected : page : requirements * )
+{
+    for local twin in "" _no_exceptions
+    {
+        local handling = on ;
+        if $(twin) = _no_exceptions
+        {
+            handling = off ;
+        }
+        webcpp.variants $(name)$(twin) : $(source)
+          : $(requirements) <exception-handling>$(handling) ;
+        webcpp.drive $(name)$(twin)_chrome : .//$(name)$(twin)
+          : <dependency>$(name)$(twin).variants.json <dependency>$(page)
+            <webcpp-drive-timeout>240
+          : run.mjs : --manifest $(name)$(twin).variants.json --page $(page)
+            --expected $(expected) --program : emscripten ;
+        .drives += $(name)$(twin)_chrome ;
+    }
+}
+
+program browser_oracle : browser_oracle_test.cpp : "browser oracle: ok" : page.html
+  : $(.oracle) ;
+
+# Chrome's throughput page (the foundation's task 4.4): each operation of each
+# algorithm on the browser and on libsodium and BearSSL compiled to WebAssembly,
+# in the same page, operations per second; run.mjs writes the table,
+# browser_throughput.md beside the program's manifest, for the guide. Release
+# builds alone: published measurements are release builds' (the program stops
+# a debug build). Measured, never judged: the drive checks every row is there.
+.throughput = <library>/webcpp/crypto//browser <library>/third_party//bearssl
+  <library>/third_party//sodium <library>/webcpp/crypto//p256-default
+  <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+  <include>$(CRYPTO_BROWSER_NODE_TEST) <variant>release ;
+webcpp.variants browser_throughput : browser_throughput.cpp : $(.throughput) ;
+webcpp.drive browser_throughput_chrome : .//browser_throughput
+  : <dependency>browser_throughput.variants.json <dependency>page.html
+    <webcpp-drive-timeout>240 <variant>release
+  : run.mjs : --manifest browser_throughput.variants.json
+    --expected "browser throughput: ok" --table browser_throughput.md --program
+  : emscripten ;
+.drives += browser_throughput_chrome ;
+
+webcpp.lane browser : $(.drives) : emscripten ;

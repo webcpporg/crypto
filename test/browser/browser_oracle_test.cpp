@@ -1,0 +1,449 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+// The browser's oracle (design D15, R13; the foundation's task 4.4): every algorithm of the
+// browser's backend against every native backend that has it on Emscripten, on Wycheproof's
+// vectors and on 200 seeded random inputs each, byte for byte where the algorithm is
+// deterministic and by cross-verification where it is not. It runs in node (the ordinary lane and
+// the lane asyncify) and in headless Chrome (the lane browser, run.mjs), where the vectors are
+// embedded in the program; it prints "browser oracle: ok" when every check held.
+// - AES-GCM: Wycheproof's file on the browser and on BearSSL, each verdict the file's; random
+//   keys, nonces, associated data and messages sealed alike byte for byte, each opening the
+//   other's. AES-192, a run-time cell (Chrome lacks it), is compared where the browser has it.
+// - Ed25519: Wycheproof's verdicts on the browser and libsodium alike; random seeds give the same
+//   public key and the same signature on both, each verifying the other's.
+// - X25519: Wycheproof's file through the four forms of agree on the browser, each outcome
+//   libsodium's (T64: a browser that refuses some peers at import breaks the parity node shows);
+//   random key pairs agree on the same secret across the two backends.
+// - P-256: Wycheproof's ECDSA P1363 verdicts on the browser and BearSSL alike, under any_s;
+//   random scalars sign on each backend and verify on the other, low S, and agree on the same
+//   ECDH secret.
+
+#include <webcpp/crypto/async.hpp>
+#include <webcpp/crypto/backends/bearssl.hpp>
+#include <webcpp/crypto/backends/browser.hpp>
+#include <webcpp/crypto/backends/sodium.hpp>
+#include <webcpp/crypto/ciphers/aes.hpp>
+#include <webcpp/crypto/ciphers/gcm.hpp>
+#include <webcpp/crypto/curves/ed25519.hpp>
+#include <webcpp/crypto/curves/p256.hpp>
+#include <webcpp/crypto/curves/x25519.hpp>
+#include <webcpp/crypto/error.hpp>
+#include <webcpp/crypto/signing.hpp>
+#include <webcpp/secure/secret.hpp>
+#include <webcpp/test/exit_status.hpp>
+
+#include <webcpp/asio/io_context.hpp>
+
+#include <boost/core/lightweight_test.hpp>
+#include <boost/json.hpp>
+#include <boost/system/errc.hpp>
+#include <boost/system/error_code.hpp>
+#include <boost/system/result.hpp>
+
+#include "../support/browser_completion.hpp"
+#include "../support/hex.hpp"
+#include "../support/test_data.hpp"
+#include "../support/wycheproof_file.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+#include <optional>
+#include <random>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+namespace asio = webcpp::asio;
+namespace crypto = webcpp::crypto;
+namespace browser_test = webcpp::test::crypto_browser;
+namespace ed25519 = crypto::curves::ed25519;
+namespace json = boost::json;
+namespace p256 = crypto::curves::p256;
+namespace x25519 = crypto::curves::x25519;
+using crypto::backends::bearssl;
+using crypto::backends::browser;
+using crypto::backends::sodium;
+using webcpp::test::from_hex;
+using webcpp::test::json_text;
+using webcpp::test::wycheproof_file;
+
+/** The random inputs of each algorithm. */
+constexpr int random_cases = 200;
+
+/** The seeded generator of the random inputs: test data, never a key of a program. */
+std::mt19937_64& inputs() {
+    static std::mt19937_64 generator{0x0b5e'4fe0'2026'1207ULL};
+    return generator;
+}
+
+/** `size` random bytes. */
+std::vector<std::uint8_t> random_bytes(std::size_t size) {
+    std::uniform_int_distribution<int> byte(0, 255);
+    std::vector<std::uint8_t> bytes(size);
+    for (auto& value : bytes) {
+        value = static_cast<std::uint8_t>(byte(inputs()));
+    }
+    return bytes;
+}
+
+/** A random size up to `most`. */
+std::size_t random_size(std::size_t most) {
+    return std::uniform_int_distribution<std::size_t>(0, most)(inputs());
+}
+
+/** The bytes of a secret, or none for an error. */
+template <std::size_t Size>
+std::optional<std::vector<std::uint8_t>> bytes_of(
+    boost::system::result<webcpp::secure::secret<Size>> const& made) {
+    if (!made) {
+        return std::nullopt;
+    }
+    auto const view = made->bytes();
+    return std::vector<std::uint8_t>(view.begin(), view.end());
+}
+
+/** A completion's outcome as a result. */
+template <class Value>
+boost::system::result<Value> as_result(browser_test::completion<Value>& done) {
+    if (done.code) {
+        return done.code;
+    }
+    return std::move(*done.value);
+}
+
+/** The cases of a Wycheproof file, in every group. */
+template <class Each>
+void for_each_test(json::value const& document, Each each) {
+    for (auto const& group : document.at("testGroups").as_array()) {
+        for (auto const& tested : group.at("tests").as_array()) {
+            each(group.as_object(), tested.as_object());
+        }
+    }
+}
+
+/** A sealed message: its ciphertext and its tag, or none for an error. */
+using sealed = std::optional<std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>>>;
+
+/** Seals `message` with `Cipher` under `key`. */
+template <class Cipher>
+sealed sealed_with(std::span<std::uint8_t const> key, std::span<std::uint8_t const, 12> nonce,
+                   std::span<std::uint8_t const> associated, std::vector<std::uint8_t> message) {
+    auto cipher = Cipher::from_key(key);
+    if (!cipher) {
+        return std::nullopt;
+    }
+    auto const tag = cipher->seal(nonce, associated, message);
+    if (!tag) {
+        return std::nullopt;
+    }
+    return std::pair{std::move(message), std::vector<std::uint8_t>(tag->begin(), tag->end())};
+}
+
+/** Opens `sealed_message` with `Cipher` under `key`: the message, or none. */
+template <class Cipher>
+std::optional<std::vector<std::uint8_t>> opened_with(
+    std::span<std::uint8_t const> key, std::span<std::uint8_t const, 12> nonce,
+    std::span<std::uint8_t const> associated,
+    std::pair<std::vector<std::uint8_t>, std::vector<std::uint8_t>> sealed_message) {
+    auto cipher = Cipher::from_key(key);
+    if (!cipher) {
+        return std::nullopt;
+    }
+    typename Cipher::result_type tag{};
+    if (sealed_message.second.size() != tag.size()) {
+        return std::nullopt;
+    }
+    std::ranges::copy(sealed_message.second, tag.begin());
+    if (!cipher->open(nonce, associated, sealed_message.first, tag)) {
+        return std::nullopt;
+    }
+    return std::move(sealed_message.first);
+}
+
+/** Whether the browser has the key size's AES-GCM at run time (AES-192 is a run-time cell). */
+template <class BrowserCipher>
+bool browser_has() {
+    std::array<std::uint8_t, BrowserCipher::key_size> const key{};
+    auto const made = BrowserCipher::from_key(key);
+    return made || made.error() != make_error_code(boost::system::errc::not_supported);
+}
+
+/** AES-GCM of one key size: Wycheproof's verdicts on the browser and BearSSL, random cases. */
+template <std::size_t KeySize, class BrowserCipher, class NativeCipher>
+void gcm_against_bearssl(json::value const& document) {
+    if (!browser_has<BrowserCipher>()) {
+        std::printf("AES-%zu-GCM: the browser does not have it, its run-time cell\n", KeySize * 8);
+        return;
+    }
+    int compared = 0;
+    for_each_test(document, [&](json::object const& group, json::object const& tested) {
+        if (group.at("keySize").as_int64() != static_cast<std::int64_t>(KeySize * 8) ||
+            group.at("ivSize").as_int64() != 96 || group.at("tagSize").as_int64() != 128) {
+            return;
+        }
+        auto const key = from_hex(json_text(tested.at("key")));
+        auto const nonce_bytes = from_hex(json_text(tested.at("iv")));
+        auto const associated = from_hex(json_text(tested.at("aad")));
+        auto const message = from_hex(json_text(tested.at("msg")));
+        std::array<std::uint8_t, 12> nonce{};
+        std::ranges::copy(nonce_bytes, nonce.begin());
+        auto const on_browser = sealed_with<BrowserCipher>(key, nonce, associated, message);
+        auto const on_bearssl = sealed_with<NativeCipher>(key, nonce, associated, message);
+        BOOST_TEST(on_browser == on_bearssl);
+        auto const expected =
+            std::pair{from_hex(json_text(tested.at("ct"))), from_hex(json_text(tested.at("tag")))};
+        bool const valid = json_text(tested.at("result")) != "invalid";
+        BOOST_TEST_EQ(opened_with<BrowserCipher>(key, nonce, associated, expected).has_value(),
+                      opened_with<NativeCipher>(key, nonce, associated, expected).has_value());
+        BOOST_TEST_EQ(opened_with<BrowserCipher>(key, nonce, associated, expected).has_value(),
+                      valid);
+        ++compared;
+    });
+    BOOST_TEST_GT(compared, 0);
+    for (int index = 0; index < random_cases; ++index) {
+        auto const key = random_bytes(KeySize);
+        auto const nonce_bytes = random_bytes(12);
+        std::array<std::uint8_t, 12> nonce{};
+        std::ranges::copy(nonce_bytes, nonce.begin());
+        auto const associated = random_bytes(random_size(32));
+        auto const message = random_bytes(random_size(256));
+        auto const on_browser = sealed_with<BrowserCipher>(key, nonce, associated, message);
+        auto const on_bearssl = sealed_with<NativeCipher>(key, nonce, associated, message);
+        if (!BOOST_TEST(on_browser && on_browser == on_bearssl)) {
+            continue;
+        }
+        BOOST_TEST(opened_with<BrowserCipher>(key, nonce, associated, *on_bearssl) == message);
+        BOOST_TEST(opened_with<NativeCipher>(key, nonce, associated, *on_browser) == message);
+    }
+    std::printf("AES-%zu-GCM: %d vectors and %d random cases alike on BearSSL\n", KeySize * 8,
+                compared, random_cases);
+}
+
+void gcm() {
+    auto const document = wycheproof_file("/testvectors_v1/aes_gcm_test.json");
+    using crypto::ciphers::aes128;
+    using crypto::ciphers::aes192;
+    using crypto::ciphers::aes256;
+    using crypto::ciphers::gcm;
+    gcm_against_bearssl<16, gcm<aes128<browser>>, gcm<aes128<bearssl>>>(document);
+    gcm_against_bearssl<24, gcm<aes192<browser>>, gcm<aes192<bearssl>>>(document);
+    gcm_against_bearssl<32, gcm<aes256<browser>>, gcm<aes256<bearssl>>>(document);
+}
+
+/** A signature's verdict under Ed25519 on `Backend`. */
+template <class Backend>
+bool ed25519_verifies(std::span<std::uint8_t const> key_bytes,
+                      std::span<std::uint8_t const> signature_bytes,
+                      std::span<std::uint8_t const> message) {
+    auto const public_key = ed25519::public_key::from_bytes(key_bytes);
+    auto const signature = ed25519::signature::from_bytes(signature_bytes);
+    return public_key && signature &&
+           crypto::verify<Backend>(crypto::signing_schemes::eddsa,
+                                   crypto::verification_policies::canonical, *signature, message,
+                                   *public_key)
+               .has_value();
+}
+
+void ed25519_against_libsodium() {
+    auto const document = wycheproof_file("/testvectors_v1/ed25519_test.json");
+    int compared = 0;
+    for_each_test(document, [&](json::object const& group, json::object const& tested) {
+        auto const key_bytes = from_hex(json_text(group.at("publicKey").at("pk")));
+        auto const signature_bytes = from_hex(json_text(tested.at("sig")));
+        auto const message = from_hex(json_text(tested.at("msg")));
+        bool const on_browser = ed25519_verifies<browser>(key_bytes, signature_bytes, message);
+        BOOST_TEST_EQ(on_browser, ed25519_verifies<sodium>(key_bytes, signature_bytes, message));
+        BOOST_TEST_EQ(on_browser, json_text(tested.at("result")) == "valid");
+        ++compared;
+    });
+    BOOST_TEST_GT(compared, 0);
+    for (int index = 0; index < random_cases; ++index) {
+        auto const seed = random_bytes(32);
+        auto const message = random_bytes(random_size(256));
+        auto const on_browser = ed25519::basic_keypair<browser>::from_secret(seed);
+        auto const on_sodium = ed25519::basic_keypair<sodium>::from_secret(seed);
+        if (!BOOST_TEST(on_browser && on_sodium)) {
+            continue;
+        }
+        auto const browser_key = on_browser->public_key();
+        auto const sodium_key = on_sodium->public_key();
+        BOOST_TEST(browser_key && sodium_key && *browser_key == *sodium_key);
+        auto const browser_signed = on_browser->sign(crypto::signing_schemes::eddsa, message);
+        auto const sodium_signed = on_sodium->sign(crypto::signing_schemes::eddsa, message);
+        if (!BOOST_TEST(browser_signed && sodium_signed && sodium_key)) {
+            continue;
+        }
+        BOOST_TEST(std::ranges::equal(browser_signed->bytes(), sodium_signed->bytes()));
+        BOOST_TEST(ed25519_verifies<sodium>(sodium_key->bytes(), browser_signed->bytes(), message));
+        BOOST_TEST(ed25519_verifies<browser>(sodium_key->bytes(), sodium_signed->bytes(), message));
+    }
+    std::printf("Ed25519: %d vectors and %d random cases alike on libsodium\n", compared,
+                random_cases);
+}
+
+/** The four forms of agree on the browser: the member, the free form and their async forms. */
+std::array<std::optional<std::vector<std::uint8_t>>, 4> agree_four(
+    asio::io_context& context, x25519::basic_keypair<browser> const& key_pair,
+    x25519::public_key const& peer) {
+    using shared = webcpp::secure::secret<32>;
+    auto member_async = browser_test::complete<shared>(
+        context, [&key_pair, &peer](auto const& executor, auto handler) {
+            key_pair.async_agree(executor, peer, std::move(handler));
+        });
+    auto free_async = browser_test::complete<shared>(
+        context, [&key_pair, &peer](auto const& executor, auto handler) {
+            crypto::async_agree(executor, key_pair, peer, std::move(handler));
+        });
+    return {bytes_of(key_pair.agree(peer)), bytes_of(crypto::agree(key_pair, peer)),
+            bytes_of(as_result(member_async)), bytes_of(as_result(free_async))};
+}
+
+void x25519_against_libsodium(asio::io_context& context) {
+    auto const document = wycheproof_file("/testvectors_v1/x25519_test.json");
+    int compared = 0;
+    for_each_test(document, [&](json::object const& /*group*/, json::object const& tested) {
+        auto const secret = from_hex(json_text(tested.at("private")));
+        auto const peer_bytes = from_hex(json_text(tested.at("public")));
+        auto const peer = x25519::public_key::from_bytes(peer_bytes);
+        auto const on_browser = x25519::basic_keypair<browser>::from_secret(secret);
+        auto const on_sodium = x25519::basic_keypair<sodium>::from_secret(secret);
+        if (!peer) {
+            // A size from_bytes refuses, alike on every backend.
+            return;
+        }
+        if (!BOOST_TEST(on_browser && on_sodium)) {
+            return;
+        }
+        auto const expected = bytes_of(on_sodium->agree(*peer));
+        for (auto const& agreed : agree_four(context, *on_browser, *peer)) {
+            BOOST_TEST(agreed == expected);
+        }
+        ++compared;
+    });
+    BOOST_TEST_GT(compared, 0);
+    for (int index = 0; index < random_cases; ++index) {
+        auto const on_browser = x25519::basic_keypair<browser>::from_secret(random_bytes(32));
+        auto const on_sodium = x25519::basic_keypair<sodium>::from_secret(random_bytes(32));
+        if (!BOOST_TEST(on_browser && on_sodium)) {
+            continue;
+        }
+        auto const browser_key = on_browser->public_key();
+        auto const sodium_key = on_sodium->public_key();
+        if (!BOOST_TEST(browser_key && sodium_key)) {
+            continue;
+        }
+        auto const agreed = bytes_of(on_browser->agree(*sodium_key));
+        BOOST_TEST(agreed.has_value() && agreed == bytes_of(on_sodium->agree(*browser_key)));
+    }
+    std::printf(
+        "X25519: %d vectors through agree's four forms and %d random cases alike on "
+        "libsodium\n",
+        compared, random_cases);
+}
+
+/** A P1363 signature's verdict under ECDSA P-256 with SHA-256 on `Backend`, any S. */
+template <class Backend>
+bool p256_verifies(std::span<std::uint8_t const> key_bytes,
+                   std::span<std::uint8_t const> signature_bytes,
+                   std::span<std::uint8_t const> message) {
+    auto const public_key = p256::basic_public_key<Backend>::from_bytes(key_bytes);
+    auto const signature = p256::ecdsa_signature::from_bytes(signature_bytes);
+    return public_key && signature &&
+           crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                          crypto::verification_policies::any_s, *signature, message, *public_key)
+               .has_value();
+}
+
+/** A random scalar the curve takes: a draw retried below the group order. */
+template <class Keypair>
+std::pair<std::vector<std::uint8_t>, Keypair> random_p256_key() {
+    for (;;) {
+        auto scalar = random_bytes(32);
+        auto made = Keypair::from_secret(scalar);
+        if (made) {
+            return {std::move(scalar), std::move(*made)};
+        }
+    }
+}
+
+void p256_against_bearssl() {
+    auto const document = wycheproof_file("/testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json");
+    int compared = 0;
+    for_each_test(document, [&](json::object const& group, json::object const& tested) {
+        auto const key_bytes = from_hex(json_text(group.at("publicKey").at("uncompressed")));
+        auto const signature_bytes = from_hex(json_text(tested.at("sig")));
+        auto const message = from_hex(json_text(tested.at("msg")));
+        if (!p256::ecdsa_signature::from_bytes(signature_bytes)) {
+            // A size from_bytes refuses, alike on every backend.
+            return;
+        }
+        BOOST_TEST_EQ(p256_verifies<browser>(key_bytes, signature_bytes, message),
+                      p256_verifies<bearssl>(key_bytes, signature_bytes, message));
+        ++compared;
+    });
+    BOOST_TEST_GT(compared, 0);
+    for (int index = 0; index < random_cases; ++index) {
+        auto [scalar, on_bearssl] = random_p256_key<p256::basic_keypair<bearssl>>();
+        auto const on_browser = p256::basic_keypair<browser>::from_secret(scalar);
+        auto const peer = random_p256_key<p256::basic_keypair<bearssl>>().second;
+        if (!BOOST_TEST(on_browser.has_value())) {
+            continue;
+        }
+        auto const browser_key = on_browser->public_key();
+        auto const bearssl_key = on_bearssl.public_key();
+        auto const peer_key = peer.public_key();
+        if (!BOOST_TEST(browser_key && bearssl_key && peer_key)) {
+            continue;
+        }
+        BOOST_TEST(std::ranges::equal(browser_key->uncompressed(), bearssl_key->uncompressed()));
+        auto const message = random_bytes(random_size(256));
+        auto const browser_signed =
+            on_browser->sign(crypto::signing_schemes::ecdsa_sha256, message);
+        auto const bearssl_signed = on_bearssl.sign(crypto::signing_schemes::ecdsa_sha256, message);
+        if (!BOOST_TEST(browser_signed && bearssl_signed)) {
+            continue;
+        }
+        BOOST_TEST(browser_signed->is_low_s());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, *browser_signed,
+                                  message, *bearssl_key)
+                       .has_value());
+        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                                  crypto::verification_policies::low_s_only, *bearssl_signed,
+                                  message, *browser_key)
+                       .has_value());
+        auto const browser_peer =
+            p256::basic_public_key<browser>::from_bytes(peer_key->uncompressed());
+        if (!BOOST_TEST(browser_peer.has_value())) {
+            continue;
+        }
+        auto const agreed = bytes_of(on_browser->agree(*browser_peer));
+        BOOST_TEST(agreed.has_value() && agreed == bytes_of(on_bearssl.agree(*peer_key)));
+    }
+    std::printf("P-256: %d vectors and %d random cases alike on BearSSL\n", compared, random_cases);
+}
+
+}  // namespace
+
+int main() {
+    asio::io_context context;
+    gcm();
+    ed25519_against_libsodium();
+    x25519_against_libsodium(context);
+    p256_against_bearssl();
+    int const failures = boost::report_errors();
+    if (failures == 0) {
+        std::printf("browser oracle: ok\n");
+    }
+    return webcpp::test::exit_status(failures);
+}

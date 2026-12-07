@@ -600,6 +600,7 @@ crypto-run secp256k1_xonly_key : secp256k1_xonly_key_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//bips <library>/webcpp//boost_json ;
 
 build-project messages ;
+build-project browser ;
 
 # The generic layer on the mock backend (support/mock_backend.hpp), whose checks
 # (support/*_checks.hpp) every real backend's test runs as well.
@@ -1372,6 +1373,16 @@ browser-run browser_backend_threads : browser_backend_test.cpp
 # AES-GCM on the browser (design D2, tasks.md 2.1): the four forms against the
 # specification's cases, Wycheproof's file in both waits, BearSSL's seals, the
 # errors, a destroyed object, a cancelled seal, and a plain export's refusal.
+# The browser's oracle (design D15, R13; the foundation's task 4.4): every
+# algorithm of the browser against the native backends that have it, on
+# Wycheproof's vectors and 200 seeded random cases each; here in node, in the
+# lane browser in headless Chrome (test/browser).
+browser-run browser_oracle : browser/browser_oracle_test.cpp
+  : <library>/webcpp/crypto//browser <library>/third_party//bearssl
+    <library>/third_party//sodium <library>/webcpp/crypto//p256-default
+    <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+
 browser-run browser_gcm : browser_gcm_test.cpp
   : <library>/webcpp/crypto//browser <library>/third_party//bearssl
     <library>/third_party//wycheproof <library>/webcpp//boost_json ;
@@ -1515,6 +1526,24 @@ webcpp.run async_cobalt_exceptions_on_asyncify : async_cobalt_test.cpp
 webcpp.run async_cobalt_exceptions_off_asyncify : async_cobalt_test.cpp
   : $(cobalt-requirements) <exception-handling>off <webcpp-suspend>asyncify : emscripten ;
 .asyncify += async_cobalt_exceptions_on_asyncify async_cobalt_exceptions_off_asyncify ;
+
+# Asyncify's stack under the browser's synchronous calls (design D15): the
+# deepest unwind of P-256's sign, AES-256-GCM's seal and HPKE's begin_sending
+# leaves half of the 8192-byte stack, read as asio's asyncify_stack reads it,
+# in debug and release, exceptions on and off.
+local browser-stack = <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+  <webcpp-suspend>asyncify ;
+webcpp.run browser_asyncify_stack_debug_exceptions_on : browser_asyncify_stack_test.cpp
+  : $(browser-stack) <variant>debug <exception-handling>on : emscripten ;
+webcpp.run browser_asyncify_stack_debug_exceptions_off : browser_asyncify_stack_test.cpp
+  : $(browser-stack) <variant>debug <exception-handling>off : emscripten ;
+webcpp.run browser_asyncify_stack_release_exceptions_on : browser_asyncify_stack_test.cpp
+  : $(browser-stack) <variant>release <exception-handling>on : emscripten ;
+webcpp.run browser_asyncify_stack_release_exceptions_off : browser_asyncify_stack_test.cpp
+  : $(browser-stack) <variant>release <exception-handling>off : emscripten ;
+.asyncify += browser_asyncify_stack_debug_exceptions_on browser_asyncify_stack_debug_exceptions_off
+  browser_asyncify_stack_release_exceptions_on browser_asyncify_stack_release_exceptions_off ;
 
 # The lane asyncify (plan, Task 12): the browser tests' _asyncify twins,
 # which it makes explicit, so that the library's ordinary lanes never build

@@ -2329,8 +2329,10 @@ def size_rows(data: Data) -> List[Tuple[str, Data, str, str]]:
     """The rows of the size matrix after the baseline's, in crypto.json's order: per cell of a
     family, (family, backend), the program <family>_<backend> of the family's fixed operation,
     `measured`, then one <family>_<backend>_<operation> per entry of its `sized_operations`.
-    Each is (program, family, backend, the operation's text). A family without `measured` and two
-    rows of one program name are faults."""
+    Each is (program, family, backend, the operation's text), a cell's own `measured` and
+    `sized_operations` replacing the family's texts where it measures another operation. A family
+    without `measured`, a cell's text that is no text or that names an operation the family does
+    not size, and two rows of one program name are faults."""
     rows: List[Tuple[str, Data, str, str]] = []
     for family in data['families']:
         if not isinstance(family.get('measured'), str):
@@ -2341,11 +2343,22 @@ def size_rows(data: Data) -> List[Tuple[str, Data, str, str]]:
                 isinstance(text, str) for text in operations.values()):
             raise Fault(f'crypto.json: the family {family["name"]}\'s sized_operations is not an '
                         'object of operation names and their texts')
-        for backend in family['backends']:
+        for backend, entry in family['backends'].items():
+            # A cell that refuses the family's fixed operation measures another, which it names
+            # (the browser's P-256 signs a message: WebCrypto has no prehashed form).
+            measured = entry.get('measured', family['measured'])
+            if not isinstance(measured, str):
+                raise Fault(f'crypto.json: the cell {family["name"]} on {backend} has a measured '
+                            'that is no text')
+            own = entry.get('sized_operations', {})
+            unknown = [operation for operation in own if operation not in operations]
+            if unknown:
+                raise Fault(f'crypto.json: the cell {family["name"]} on {backend} names the sized '
+                            f'operation {unknown[0]}, which the family does not size')
             cell = f'{family["name"]}_{backend}'
-            rows.append((cell, family, backend, family['measured']))
+            rows.append((cell, family, backend, measured))
             for operation, text in operations.items():
-                rows.append((f'{cell}_{operation}', family, backend, text))
+                rows.append((f'{cell}_{operation}', family, backend, own.get(operation, text)))
     names = [row[0] for row in rows]
     for name in names:
         if names.count(name) > 1 or name == 'baseline':

@@ -232,7 +232,7 @@
             "constant_time": "the runtime's: WebCrypto states no constant-time property, and webcpp's lane measures none of its operations",
             "constant_time_sources": [],
             "without_b2": "link with --js-library src/browser/webcrypto.js and --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY",
-            "size_note": "its cells hold what a program pays to reach WebCrypto at all, crypto's JavaScript library, webcpp::asio and embind, beside the operation's own code: the baseline links none of them. Each key pair's cell, made from a secret, also holds the family's native default, which computes the public key the program keeps: libsodium for Ed25519 and X25519, BearSSL for P-256. Its P-256 rows sign and verify a message, which WebCrypto hashes inside, since it has no prehashed form."
+            "size_note": "its cells hold what a program pays to reach WebCrypto at all, crypto's JavaScript library, webcpp::asio and embind, beside the operation's own code: the baseline links none of them. Each key pair's cell, made from a secret, also holds the family's native default, which computes the public key the program keeps: libsodium for Ed25519 and X25519, BearSSL for P-256. Its P-256 rows sign and verify a message, which WebCrypto hashes inside, since it has no prehashed form. The cells are JSPI builds: Asyncify instruments every function that may reach a suspension and grows a program more, 1.21 to 1.97 times its JSPI size for the browser chapter's two examples."
         },
         "system": {
             "title": "the system's generator",

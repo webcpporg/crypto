@@ -121,6 +121,34 @@ EM_JS(int, webcpp_crypto_test_held, (int table), {
             webcppCrypto.abandoned, webcppCrypto.settling][table].size;
 });
 
+// Makes one of webcrypto.js's own glue calls throw a RangeError once, as an allocation could
+// (final review A, M4): 1 the handle's draw in settle, 2 the pending table's set in settle,
+// 3 Emval.toHandle in the asynchronous wait's promise, 4 HEAPU8.set in an envelope's copy. The
+// function is restored at its first call.
+EM_JS(void, webcpp_crypto_test_glue_fault, (int which), {
+    const once = (object, name) => {
+        const own = Object.prototype.hasOwnProperty.call(object, name);
+        const original = object[name];
+        object[name] = function() {
+            if (own) {
+                object[name] = original;
+            } else {
+                delete object[name];
+            }
+            throw new RangeError("the glue's allocation failed (test)");
+        };
+    };
+    if (which === 1) {
+        once(webcppCrypto, "handle");
+    } else if (which === 2) {
+        once(webcppCrypto.pending, "set");
+    } else if (which === 3) {
+        once(Emval, "toHandle");
+    } else if (which === 4) {
+        once(HEAPU8, "set");
+    }
+});
+
 // Sets the next handle webcrypto.js gives, unsigned.
 EM_JS(void, webcpp_crypto_test_set_next_handle, (int handle), {
     webcppCrypto.next = handle >>> 0;
@@ -552,6 +580,23 @@ enum class table : unsigned char {
 /** How many entries `which` holds. */
 inline int held(table which) {
     return webcpp_crypto_test_held(static_cast<int>(which));
+}
+
+/** A glue call of webcrypto.js that `glue_fault` makes throw once. */
+enum class glue : unsigned char {
+    /** settle's draw of a handle. */
+    handle = 1,
+    /** settle's set of the pending table. */
+    pending_set = 2,
+    /** The asynchronous wait's Emval.toHandle. */
+    to_handle = 3,
+    /** An envelope's copy into HEAPU8. */
+    heap_set = 4,
+};
+
+/** Makes `which` throw a RangeError once, as an allocation of the glue could. */
+inline void glue_fault(glue which) {
+    webcpp_crypto_test_glue_fault(static_cast<int>(which));
 }
 
 /** Sets the next handle webcrypto.js gives. */

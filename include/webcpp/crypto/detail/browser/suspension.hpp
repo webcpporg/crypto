@@ -83,6 +83,11 @@ namespace webcpp::crypto::detail::browser {
  @return The handle of the promise's envelope.
 */
 [[nodiscard]] inline std::uint32_t wait(std::uint32_t promise_handle) noexcept {
+    // 0 is no promise: webcrypto.js's glue failed to start one (final review A, M4); its
+    // envelope, read from no table, is a failed one.
+    if (promise_handle == 0) {
+        return 0;
+    }
     return static_cast<std::uint32_t>(webcpp_crypto_wait(static_cast<int>(promise_handle)));
 }
 

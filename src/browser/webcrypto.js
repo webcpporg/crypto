@@ -179,25 +179,40 @@ addToLibrary({
         // Starts `operation`, a function that returns WebCrypto's promise, and returns the handle
         // of a promise that always fulfils with an envelope; a synchronous throw of the operation,
         // and a result the envelope cannot convert, become a failed envelope too. Every
-        // Uint8Array of `wipe` (a secret's copy) is zeroed when the operation settles.
+        // Uint8Array of `wipe` (a secret's copy) is zeroed when the operation settles. A throw of
+        // the glue itself (an allocation's RangeError) gives 0, which every wait reads as no
+        // promise, a failed envelope: no JavaScript exception crosses C++ (ruling R2; final review
+        // A, M4); the secrets are zeroed and a promise already made is dropped when it settles.
         settle(operation, wipe) {
-            const handle = webcppCrypto.handle();
-            webcppCrypto.calls += 1;
-            let started;
+            let settled;
             try {
-                started = Promise.resolve(operation());
-            } catch (thrown) {
-                started = Promise.reject(thrown);
-            }
-            const settled = started.then((result) => webcppCrypto.envelope(result))
-                .catch((thrown) => webcppCrypto.failure(thrown))
-                .finally(() => {
+                const handle = webcppCrypto.handle();
+                webcppCrypto.calls += 1;
+                let started;
+                try {
+                    started = Promise.resolve(operation());
+                } catch (thrown) {
+                    started = Promise.reject(thrown);
+                }
+                settled = started.then((result) => webcppCrypto.envelope(result))
+                    .catch((thrown) => webcppCrypto.failure(thrown))
+                    .finally(() => {
+                        for (const secret of wipe || []) {
+                            secret.fill(0);
+                        }
+                    });
+                webcppCrypto.pending.set(handle, settled);
+                return handle;
+            } catch {
+                if (settled) {
+                    settled.then((late) => webcppCrypto.drop(late), () => {});
+                } else {
                     for (const secret of wipe || []) {
                         secret.fill(0);
                     }
-                });
-            webcppCrypto.pending.set(handle, settled);
-            return handle;
+                }
+                return 0;
+            }
         },
         // Stores the envelope of `handle`, unless its wait was cancelled: then it is dropped, its
         // bytes zeroed and its key deleted.
@@ -248,19 +263,25 @@ addToLibrary({
     webcpp_crypto_wait__async: 'auto',
     webcpp_crypto_wait: async (promise_handle) => {
         promise_handle >>>= 0;
-        const promise = webcppCrypto.pending.get(promise_handle);
-        webcppCrypto.pending.delete(promise_handle);
-        webcppCrypto.settling.add(promise_handle);
-        let settled = webcppCrypto.missing();
-        if (promise !== undefined) {
-            try {
-                settled = await promise;
-            } catch (thrown) {
-                settled = webcppCrypto.failure(thrown);
+        try {
+            const promise = webcppCrypto.pending.get(promise_handle);
+            webcppCrypto.pending.delete(promise_handle);
+            webcppCrypto.settling.add(promise_handle);
+            let settled = webcppCrypto.missing();
+            if (promise !== undefined) {
+                try {
+                    settled = await promise;
+                } catch (thrown) {
+                    settled = webcppCrypto.failure(thrown);
+                }
             }
+            webcppCrypto.store(promise_handle, settled);
+            return promise_handle;
+        } catch {
+            // The glue's own throw (final review A, M4): 0, no envelope, a failed wait.
+            webcppCrypto.settling.delete(promise_handle);
+            return 0;
         }
-        webcppCrypto.store(promise_handle, settled);
-        return promise_handle;
     },
 
     // 1 when the runtime has crypto.subtle, else 0: an asynchronous form asks before it starts,
@@ -283,16 +304,30 @@ addToLibrary({
     webcpp_crypto_promise_value__deps: ['$webcppCrypto', '$Emval'],
     webcpp_crypto_promise_value: (promise_handle) => {
         promise_handle >>>= 0;
-        const promise = webcppCrypto.pending.get(promise_handle);
-        webcppCrypto.pending.delete(promise_handle);
-        webcppCrypto.settling.add(promise_handle);
-        const settling = (promise === undefined ? Promise.resolve(webcppCrypto.missing()) : promise)
-            .catch((thrown) => webcppCrypto.failure(thrown))
-            .then((settled) => {
-                webcppCrypto.store(promise_handle, settled);
-                return promise_handle;
-            });
-        return Emval.toHandle(settling);
+        let settling;
+        try {
+            const promise = webcppCrypto.pending.get(promise_handle);
+            webcppCrypto.pending.delete(promise_handle);
+            webcppCrypto.settling.add(promise_handle);
+            settling =
+                (promise === undefined ? Promise.resolve(webcppCrypto.missing()) : promise)
+                    .catch((thrown) => webcppCrypto.failure(thrown))
+                    .then((settled) => {
+                        webcppCrypto.store(promise_handle, settled);
+                        return promise_handle;
+                    });
+            return Emval.toHandle(settling);
+        } catch {
+            // The glue's own throw (final review A, M4): the envelope, when it settles, is
+            // dropped, its bytes zeroed; undefined, a constant handle that allocates nothing,
+            // fulfils the wait, whose reading finds no envelope, a failed operation.
+            if (settling) {
+                webcppCrypto.abandoned.add(promise_handle);
+            } else {
+                webcppCrypto.settling.delete(promise_handle);
+            }
+            return Emval.toHandle(undefined);
+        }
     },
 
     // The envelope's fields, read by envelope.hpp.
@@ -313,7 +348,12 @@ addToLibrary({
             return 0;
         }
         const count = Math.min(capacity, settled.bytes.length - offset);
-        HEAPU8.set(settled.bytes.subarray(offset, offset + count), output >>> 0);
+        try {
+            HEAPU8.set(settled.bytes.subarray(offset, offset + count), output >>> 0);
+        } catch {
+            // The glue's own throw (final review A, M4): nothing copied, a failed reading.
+            return 0;
+        }
         return count;
     },
     webcpp_crypto_envelope_size__deps: ['$webcppCrypto'],

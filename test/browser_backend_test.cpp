@@ -549,6 +549,40 @@ void error_table() {
     }
 }
 
+/**
+ A throw of webcrypto.js's own glue, as an allocation's RangeError (final review A, M4): settle's
+ draw of a handle and its set of the pending table, in both waits; the asynchronous wait's
+ Emval.toHandle; an envelope's copy into the heap, in both waits. Each fails the operation with
+ backend_failure, no JavaScript exception crosses the C++ frames (ruling R2), and the tables are
+ empty once the promises settled: an envelope the glue could not hand over is dropped.
+*/
+void glue_failures() {
+    for (auto const which :
+         {browser::glue::handle, browser::glue::pending_set, browser::glue::heap_set}) {
+        browser::glue_fault(which);
+        auto const failed = echo_now(1, browser::echo_mode::fulfil);
+        BOOST_TEST(!failed.has_value() && failed.error() == crypto::error::backend_failure);
+    }
+    for (auto const which : {browser::glue::handle, browser::glue::pending_set,
+                             browser::glue::to_handle, browser::glue::heap_set}) {
+        asio::io_context context;
+        asio::cancellation_signal unused;
+        completion seen;
+        bool initiated = false;
+        browser::glue_fault(which);
+        start_echo(context, 9, browser::echo_mode::fulfil, seen, initiated, unused.slot());
+        initiated = true;
+        context.run();  // lint-run: the test's event loop, until the echo completed
+        BOOST_TEST_EQ(seen.calls, 1);
+        BOOST_TEST(seen.after_initiation);
+        BOOST_TEST(seen.code == crypto::error::backend_failure);
+        BOOST_TEST_EQ(seen.value, 0U);
+        asio::io_context later;
+        BOOST_TEST(browser::run_until(later, [] { return browser::nothing_in_flight(); }));
+    }
+    check_tables_empty();
+}
+
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
 /** A key used on another thread than the one that made it; it is still usable at home. */
 void key_on_another_thread() {
@@ -678,6 +712,7 @@ int main() {
     associated_executor();
     error_table();
     context_destroyed_in_flight();
+    glue_failures();
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
     key_on_another_thread();
     key_of_a_joined_thread();

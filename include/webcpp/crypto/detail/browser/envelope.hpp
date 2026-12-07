@@ -424,6 +424,15 @@ public:
                                                     emscripten::val::undefined()));
             return;
         }
+        if (started.unsafe_value() == 0) {
+            // No promise: webcrypto.js's glue failed to start one (final review A, M4), a
+            // backend's failure, posted, the outputs failed as a rejected operation fails them.
+            fail_();
+            webcpp::asio::post(completion_executor,
+                               webcpp::asio::append(std::move(self), error::backend_failure,
+                                                    emscripten::val::undefined()));
+            return;
+        }
         handle_ = started.unsafe_value();
         auto promise =
             emscripten::val::take_ownership(webcpp_crypto_promise_value(static_cast<int>(handle_)));

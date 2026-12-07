@@ -60,11 +60,13 @@ path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
 # The lane's preparation (firefox-image): on macOS, the Playwright image the
 # _firefox drives run in (container.mjs), pulled by digest outside any drive's
 # bound, so that the lane is one green b2 command on a fresh Mac; elsewhere
-# nothing. It runs on every build, to check the image is here; a drive never
-# pulls it.
+# nothing. It runs on every build of a _firefox drive, to check the image is
+# here; a drive never pulls it. Explicit: a build of this directory (crypto's
+# test directory builds it) on any other lane needs neither node nor docker.
 make firefox-image.prepared : prepare_image.mjs container.mjs : @prepare-image ;
 always firefox-image.prepared ;
 alias firefox-image : firefox-image.prepared ;
+explicit firefox-image.prepared firefox-image ;
 actions prepare-image
 {
     node "$(>[1])" && echo prepared > "$(<)"

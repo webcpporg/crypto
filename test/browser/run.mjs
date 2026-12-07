@@ -22,7 +22,9 @@
 // most nine tenths of it, so that a page that hangs fails here, with its lines, before the drive
 // kills the driver. Chromium is the Chrome that CHROME names, else, on macOS, the newest Chromium
 // in Playwright's cache; Firefox is the one FIREFOX names, else Playwright's own, the build
-// Playwright pins. Playwright is pinned by package.json and package-lock.json (npm ci).
+// Playwright pins, and on macOS the one of the Playwright image this script runs again in
+// (container.mjs; docker must run). Playwright is pinned by package.json and package-lock.json
+// (npm ci).
 
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
@@ -33,6 +35,7 @@ import {basename, dirname, extname, join, relative, resolve, sep} from 'node:pat
 import {parseArgs} from 'node:util'
 import {fileURLToPath} from 'node:url'
 import {chromium, firefox} from 'playwright'
+import {containerCommand, runInContainer} from './container.mjs'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../../../..')
@@ -53,13 +56,20 @@ const variants = ['jspi', 'asyncify']
 const bound = Math.floor(Number(options.timeout) * 1000 * 0.9 / variants.length)
 assert.ok(bound > 0, `--timeout ${options.timeout} is no number of seconds`)
 
+// On macOS, Firefox's drive runs this script again in the Playwright image (container.mjs).
+const container = {name: `webcpp-run-${process.pid}-${Date.now()}`}
+container.command = containerCommand({platform: process.platform, browser: options.browser,
+    env: process.env, root, cwd: process.cwd(), script: fileURLToPath(import.meta.url),
+    args: process.argv.slice(2), name: container.name})
+
 const left = {browser: null, server: null}
 const cleanUp = async () => {
     await left.browser?.close().catch(() => {})
     left.server?.closeAllConnections()
     left.server?.close()
 }
-for (const [signal, number] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) {
+const signals = [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]
+for (const [signal, number] of container.command ? [] : signals) {
     process.on(signal, () => cleanUp().finally(() => process.exit(128 + number)))
 }
 
@@ -238,7 +248,15 @@ const launch = () => {
     }).then(browser => [browser, executable])
 }
 
-try {
+if (container.command) {
+    console.log(`${basename(program)}: ${named} in the Playwright image on macOS (container.mjs)`)
+    try {
+        process.exitCode = await runInContainer({command: container.command, name: container.name})
+    } catch (error) {
+        console.error(error.message)
+        process.exitCode = 1
+    }
+} else try {
     const base = await serve()
     const [browser, executable] = await launch()
     left.browser = browser

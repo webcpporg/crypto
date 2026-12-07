@@ -6,21 +6,23 @@
 
 // The lane browser's driver (design D15; webcpp::webrtc's interop driver is its model): it serves
 // a program of the lane, its page and webcpp::asio's loader from 127.0.0.1, opens the page in
-// headless Chromium through Playwright, once per suspension variant (JSPI, and Asyncify with
-// WebAssembly.Suspending removed so that the loader picks it), and passes when the program
-// printed the expected line, ended with status 0, loaded the variant asked for, and Chromium
-// reported no exception and no console.error. With --table, the lines that begin with "|" are
-// the program's table, written once per variant, the variant's name in its title, to that file
-// beside the program's manifest.
+// headless Chromium or Firefox through Playwright, once per suspension variant (JSPI, and
+// Asyncify with WebAssembly.Suspending removed so that the loader picks it), and passes when the
+// program printed the expected line, ended with status 0, loaded the variant asked for, and the
+// browser reported no exception and no console.error. A browser without JSPI (no
+// WebAssembly.Suspending) runs Asyncify alone and prints its JSPI as a run-time cell; Chromium
+// must have it. With --table, the lines that begin with "|" are the program's table, written once
+// per variant, the browser and the variant in its title, beside the program's manifest, to that
+// file with the browser in its name (browser_throughput_firefox.md for browser_throughput.md).
 //
-//   node run.mjs --timeout <seconds> --manifest <name>.variants.json --expected <line>
-//       [--page <page.html>] [--table <file>] --program <program.js>
+//   node run.mjs --browser <chromium|firefox> --timeout <seconds> --manifest <name>.variants.json
+//       --expected <line> [--page <page.html>] [--table <file>] --program <program.js>
 //
 // --timeout is the drive's own (<webcpp-drive-timeout>): every variant's page together has at
 // most nine tenths of it, so that a page that hangs fails here, with its lines, before the drive
-// kills the driver.
-// The browser is the Chrome that CHROME names, else, on macOS, the newest Chromium in
-// Playwright's cache. Playwright is pinned by package.json and package-lock.json (npm ci).
+// kills the driver. Chromium is the Chrome that CHROME names, else, on macOS, the newest Chromium
+// in Playwright's cache; Firefox is the one FIREFOX names, else Playwright's own, the build
+// Playwright pins. Playwright is pinned by package.json and package-lock.json (npm ci).
 
 import assert from 'node:assert/strict'
 import {once} from 'node:events'
@@ -30,18 +32,21 @@ import {homedir} from 'node:os'
 import {basename, dirname, extname, join, relative, resolve, sep} from 'node:path'
 import {parseArgs} from 'node:util'
 import {fileURLToPath} from 'node:url'
-import {chromium} from 'playwright'
+import {chromium, firefox} from 'playwright'
 
 const here = dirname(fileURLToPath(import.meta.url))
 const root = resolve(here, '../../../..')
 const {values: options} = parseArgs({options: {
     program: {type: 'string'}, manifest: {type: 'string'}, expected: {type: 'string'},
     page: {type: 'string', default: 'page.html'}, table: {type: 'string'},
-    timeout: {type: 'string'},
+    browser: {type: 'string'}, timeout: {type: 'string'},
 }})
-assert.ok(options.program && options.manifest && options.expected && options.timeout,
-    'usage: node run.mjs --timeout <seconds> --manifest <name>.variants.json --expected <line>'
-    + ' [--page <page.html>] [--table <file>] --program <program.js>')
+const usage = 'usage: node run.mjs --browser <chromium|firefox> --timeout <seconds> --manifest'
+    + ' <name>.variants.json --expected <line> [--page <page.html>] [--table <file>] --program'
+    + ' <program.js>'
+assert.ok(options.program && options.manifest && options.expected && options.timeout, usage)
+assert.ok(['chromium', 'firefox'].includes(options.browser), usage)
+const named = {chromium: 'Chromium', firefox: 'Firefox'}[options.browser]
 const variants = ['jspi', 'asyncify']
 // How long one variant's page may take to print its verdict: every page together, at most nine
 // tenths of the drive's timeout, never more than half of it each.
@@ -57,6 +62,8 @@ const cleanUp = async () => {
 for (const [signal, number] of [['SIGHUP', 1], ['SIGINT', 2], ['SIGTERM', 15]]) {
     process.on(signal, () => cleanUp().finally(() => process.exit(128 + number)))
 }
+
+const findFirefox = () => process.env.FIREFOX || undefined
 
 const findChrome = () => {
     if (process.env.CHROME) return process.env.CHROME
@@ -167,7 +174,7 @@ registerProcessor('webcpp-crypto-worklet', class extends AudioWorkletProcessor {
 
 // One variant: the page loads the program, which prints its lines and ends.
 const visit = async (base, variant) => {
-    console.log(`${basename(program)} (${variant}): ${options.page} in Chromium`)
+    console.log(`${basename(program)} (${variant}): ${options.page} in ${named}`)
     const context = await left.browser.newContext()
     try {
         if (variant === 'asyncify') await context.addInitScript({content: 'delete WebAssembly.Suspending'})
@@ -187,7 +194,7 @@ const visit = async (base, variant) => {
         for (const line of report.lines) console.log(line)
         assert.ok(ended, `the page gave no verdict within ${bound} ms`)
         assert.ok(!report.error, `the page failed: ${report.error}`)
-        assert.deepEqual(problems, [], 'Chromium reported an exception or a console.error')
+        assert.deepEqual(problems, [], `${named} reported an exception or a console.error`)
         assert.equal(report.variant, variant, `the page loaded ${report.variant}, not ${variant}`)
         assert.equal(report.status, 0, `the program ended with ${report.status}`)
         assert.ok(report.lines.includes(options.expected), `the program did not print "${options.expected}"`)
@@ -198,31 +205,65 @@ const visit = async (base, variant) => {
     }
 }
 
-try {
+// Whether the browser has JSPI, asked of a blank page.
+const hasJspi = async () => {
+    const context = await left.browser.newContext()
+    try {
+        const page = await context.newPage()
+        return await page.evaluate(() => typeof WebAssembly.Suspending === 'function')
+    } finally {
+        await context.close()
+    }
+}
+
+const launch = () => {
+    if (options.browser === 'firefox') {
+        const executable = findFirefox()
+        return firefox.launch({
+            executablePath: executable,
+            // No request of Firefox's own leaves the machine: every host but 127.0.0.1 goes to a
+            // proxy that does not listen.
+            proxy: {server: 'http://127.0.0.1:9', bypass: '127.0.0.1'},
+            firefoxUserPrefs: {'media.autoplay.default': 0, 'media.autoplay.block-webaudio': false},
+        }).then(browser => [browser, executable ?? firefox.executablePath()])
+    }
     const executable = findChrome()
-    const base = await serve()
-    left.browser = await chromium.launch({
+    return chromium.launch({
         executablePath: executable,
         args: [
             '--autoplay-policy=no-user-gesture-required',
             // No request of Chromium's own leaves the machine: no host resolves but 127.0.0.1.
             '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1',
         ],
-    })
-    console.log(`${basename(program)}: ${executable}, version ${left.browser.version()}`)
+    }).then(browser => [browser, executable])
+}
+
+try {
+    const base = await serve()
+    const [browser, executable] = await launch()
+    left.browser = browser
+    console.log(`${basename(program)}: ${named} ${executable}, version ${browser.version()}`)
     const tables = []
-    for (const variant of variants) {
+    const jspi = await hasJspi()
+    assert.ok(jspi || options.browser !== 'chromium', 'Chromium has no WebAssembly.Suspending')
+    if (!jspi) {
+        console.log(`${basename(program)} (jspi): ${named} ${browser.version()} has no JSPI `
+            + '(WebAssembly.Suspending), its run-time cell')
+    }
+    for (const variant of variants.filter(variant => jspi || variant !== 'jspi')) {
         const lines = await visit(base, variant)
         const table = lines.filter(line => line.startsWith('|'))
         if (options.table) {
             assert.ok(table.length > 2, `the program printed no table (${variant})`)
-            tables.push(`## ${variant === 'jspi' ? 'JSPI' : 'Asyncify'}, Chromium `
-                + `${left.browser.version()}\n\n${table.join('\n')}\n`)
+            tables.push(`## ${variant === 'jspi' ? 'JSPI' : 'Asyncify'}, ${named} `
+                + `${browser.version()}\n\n${table.join('\n')}\n`)
         }
     }
     if (options.table) {
-        // Beside the program's manifest, in the build's own directory.
-        const file = resolve(dirname(manifest), options.table)
+        // Beside the program's manifest, in the build's own directory, the browser in its name
+        // (each browser's drive writes its own).
+        const file = resolve(dirname(manifest),
+            options.table.replace(/(\.[^.]*)?$/, extension => `_${options.browser}${extension}`))
         writeFileSync(file, tables.join('\n'))
         console.log(`${basename(program)}: the table is ${file}`)
     }

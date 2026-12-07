@@ -5,10 +5,12 @@
 # https://www.boost.org/LICENSE_1_0.txt)
 
 # crypto's own lane browser (design D15, R13; the foundation's task 4.4), in
-# headless Chromium, webcpp::webrtc's interop lane its model: each program is
-# built in both suspension variants (webcpp.variants), with exceptions and
-# without, and run.mjs opens page.html, which loads it through webcpp::asio's
-# loader, once per variant:
+# headless Chromium and Firefox, webcpp::webrtc's interop lane its model: each
+# program is built in both suspension variants (webcpp.variants), with
+# exceptions and without, and run.mjs opens page.html, which loads it through
+# webcpp::asio's loader, once per variant in each browser (a drive per browser,
+# _chrome and _firefox; a browser without JSPI runs Asyncify alone, its JSPI a
+# printed run-time cell):
 #
 #   browser_oracle      every algorithm of the browser against the native
 #                       backends that have it on Emscripten, on Wycheproof's
@@ -21,9 +23,10 @@
 #
 #   b2 toolset=emscripten libs/crypto/test/browser//browser
 #
-# Playwright is pinned by package.json and package-lock.json (npm ci here); the
-# browser is the Chrome that CHROME names, else, on macOS, the newest Chromium
-# in Playwright's cache.
+# Playwright is pinned by package.json and package-lock.json (npm ci here);
+# Chromium is the Chrome that CHROME names, else, on macOS, the newest Chromium
+# in Playwright's cache; Firefox is the one FIREFOX names, else the build
+# Playwright pins (npx playwright install firefox).
 
 import webcpp ;
 
@@ -54,6 +57,27 @@ path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
 # each variant's page so that every page together has at most nine tenths of it.
 .timeout = 240 ;
 
+# The drives of `target`, one per browser, which open `page` and expect the line
+# `expected`; `arguments` go to run.mjs too, and `requirements` to the drives.
+rule drives ( name : target : page : expected : arguments * : requirements * )
+{
+    for local browser in chrome firefox
+    {
+        local engine = chromium ;
+        if $(browser) = firefox
+        {
+            engine = firefox ;
+        }
+        webcpp.drive $(name)_$(browser) : .//$(target)
+          : <dependency>$(target).variants.json <dependency>$(page)
+            <webcpp-drive-timeout>$(.timeout) $(requirements)
+          : run.mjs : --browser $(engine) --timeout $(.timeout)
+            --manifest $(target).variants.json --page $(page) --expected $(expected)
+            $(arguments) --program : emscripten ;
+        .drives += $(name)_$(browser) ;
+    }
+}
+
 # A program of the lane and its drive, for each of the two twins, exceptions
 # on and off: the program in both variants and the drive that opens `page` and
 # expects the line `expected`.
@@ -68,36 +92,27 @@ rule program ( name : source : expected : page : requirements * )
         }
         webcpp.variants $(name)$(twin) : $(source)
           : $(requirements) <exception-handling>$(handling) ;
-        webcpp.drive $(name)$(twin)_chrome : .//$(name)$(twin)
-          : <dependency>$(name)$(twin).variants.json <dependency>$(page)
-            <webcpp-drive-timeout>$(.timeout)
-          : run.mjs : --timeout $(.timeout) --manifest $(name)$(twin).variants.json
-            --page $(page) --expected $(expected) --program : emscripten ;
-        .drives += $(name)$(twin)_chrome ;
+        drives $(name)$(twin) : $(name)$(twin) : $(page) : $(expected) ;
     }
 }
 
 program browser_oracle : browser_oracle_test.cpp : "browser oracle: ok" : page.html
   : $(.oracle) ;
 
-# Chrome's throughput page (the foundation's task 4.4): each operation of each
+# The throughput page (the foundation's task 4.4): each operation of each
 # algorithm on the browser and on libsodium and BearSSL compiled to WebAssembly,
-# in the same page, operations per second; run.mjs writes the table,
-# browser_throughput.md beside the program's manifest, for the guide. Release
-# builds alone: published measurements are release builds' (the program stops
-# a debug build). Measured, never judged: the drive checks every row is there.
+# in the same page, operations per second; run.mjs writes each browser's table,
+# browser_throughput_chromium.md and browser_throughput_firefox.md beside the
+# program's manifest, for the guide. Release builds alone: published
+# measurements are release builds' (the program stops a debug build). Measured,
+# never judged: the drive checks every row is there.
 .throughput = <library>/webcpp/crypto//browser <library>/third_party//bearssl
   <library>/third_party//sodium <library>/webcpp/crypto//p256-default
   <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
   <include>$(CRYPTO_BROWSER_NODE_TEST) <variant>release ;
 webcpp.variants browser_throughput : browser_throughput.cpp : $(.throughput) ;
-webcpp.drive browser_throughput_chrome : .//browser_throughput
-  : <dependency>browser_throughput.variants.json <dependency>page.html
-    <webcpp-drive-timeout>$(.timeout) <variant>release
-  : run.mjs : --timeout $(.timeout) --manifest browser_throughput.variants.json
-    --expected "browser throughput: ok" --table browser_throughput.md --program
-  : emscripten ;
-.drives += browser_throughput_chrome ;
+drives browser_throughput : browser_throughput : page.html : "browser throughput: ok"
+  : --table browser_throughput.md : <variant>release ;
 
 # The audio worklet (the foundation's task 4.4): in an AudioWorkletGlobalScope,
 # which has no WebCrypto, every form reports not_supported as a value;

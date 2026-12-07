@@ -122,9 +122,10 @@ completes by itself, no form of them runs, synchronous or asynchronous: only
 AES-GCM seals and opens there, and any other stops the build with a message that
 says so and names the native backends that have it. The other algorithms of
 crypto that WebCrypto lacks (secp256k1, crypto_kx) have no asynchronous
-function: on a native backend, naming one stops the build with a message that
-names the synchronous function to call; with the browser named, the family's
-own refusal, which names the backends that have it, is the one message. The texts and
+function: with the family's own backend (libsecp256k1, libsodium), naming one
+stops the build with a message that names the synchronous function to call; with
+any other backend, the browser's or a native one, the family's own refusal,
+which names the backends that have it, is the one message. The texts and
 fixes are in <<crypto-jamfile-messages>>. The synchronous functions are as cheap
 as these, and are called inside a handler.
 

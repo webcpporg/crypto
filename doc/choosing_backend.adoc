@@ -25,8 +25,9 @@ Each family has one default backend per target, for the reason the table
 gives, whatever the program links; no define changes it, and every other
 backend is reached by naming it in the type. AES-GCM's is OpenSSL natively,
 whose assembly uses the CPU's AES instructions on x86-64 and ARMv8 with Clang
-and GCC, and BearSSL on WebAssembly, the only AES-GCM backend on Emscripten and
-constant time by design where OpenSSL is built without assembly. On MSVC
+and GCC, and BearSSL on WebAssembly, the only AES-GCM library compiled into a
+program on Emscripten and constant time by design where OpenSSL is built
+without assembly. On MSVC
 OpenSSL is built without assembly too: the default is then table-based and not
 constant time, and a program that timing attacks threaten names
 `ciphers::gcm<ciphers::aes256<backends::bearssl>>`. A program that uses a
@@ -69,6 +70,14 @@ differs is what each costs and what it promises of its timing: the
 its <<crypto-backends-sizes,size>> and its <<crypto-performance,throughput>>.
 The sizes and the throughput are dated references measured from release
 builds: they decide no default.
+
+On Emscripten one more backend is named this way, the browser's WebCrypto,
+`backends::browser`, with `/webcpp/crypto//browser`: AES-GCM, Ed25519, X25519
+and P-256 in the runtime's native code, their keys never readable by the page,
+nothing of a C library compiled in; it is never a default, so that a program
+gives the same bytes on every target unless it names it. Its ECDSA signatures
+are randomized where BearSSL's are deterministic, and both verify everywhere
+(<<crypto-browser>>).
 
 [#crypto-choosing-backend-threads]
 === Threads and heavy operations

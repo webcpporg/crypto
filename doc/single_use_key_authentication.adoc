@@ -115,7 +115,7 @@ same tag and the same errors. There is no `from_key`: `crypto::from_key` given
 Poly1305 stops the build.
 
 *The browser.* WebCrypto has no Poly1305: on the browser's backend
-(<<crypto-async-webcrypto>>), as on any backend that completes by itself, no form
+(<<crypto-browser>>), as on any backend that completes by itself, no form
 runs, synchronous or asynchronous, and the build stops with a message that names
 the backends that have it, libsodium and OpenSSL with their targets. On
 Emscripten the default, libsodium compiled to WebAssembly, runs every form.

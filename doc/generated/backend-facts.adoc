@@ -91,7 +91,7 @@ The library behind each, and what it costs a program:
 |the browser's WebCrypto
 |the browser's or node's Web Cryptography API (`+crypto.subtle+`), reached on Emscripten through crypto's JavaScript library (src/browser/webcrypto.js); nothing is built
 |the runtime's
-|`+crypto.subtle+`, through `+emscripten::val+` and crypto's JavaScript library
+|`+crypto.subtle+`, through crypto's JavaScript library, whose promises always fulfil; embind carries the promise an `+async_+` form awaits
 |each operation copies its inputs into JavaScript memory and its result back; its keys are `+CryptoKey+` objects of the runtime, outside the program's memory
 
 |the system's generator

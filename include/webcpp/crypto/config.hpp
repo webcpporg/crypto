@@ -266,6 +266,8 @@ struct sodium;  // NOLINT(bugprone-forward-declaration-namespace)
  (`detail::asynchronous_backend_v`).
 
  Defined by `<webcpp/crypto/backends/browser.hpp>`.
+
+ @see "The browser's WebCrypto", in the guide.
 */
 struct browser;
 /**

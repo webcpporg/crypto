@@ -72,6 +72,8 @@ include::kx.adoc[]
 
 include::async.adoc[]
 
+include::browser.adoc[]
+
 include::choosing_backend.adoc[]
 
 include::backends.adoc[]

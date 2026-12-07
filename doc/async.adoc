@@ -102,7 +102,7 @@ with SHA-256, as WebCrypto's `+sign({name: "ECDSA", hash: "SHA-256"}, ...)+`
 hashes and signs in one call
 (link:https://www.w3.org/TR/WebCryptoAPI/#ecdsa-operations[W3C, ECDSA's
 operations]), or `+crypto::signing_schemes::prehashed{digest}+`, signed as given. WebCrypto has no
-prehash mode, so the browser's backend (<<crypto-async-webcrypto>>), as any
+prehash mode, so the browser's backend (<<crypto-browser>>), as any
 backend that completes by itself, refuses the marker at compile time, naming the
 backends that have it. The signature
 is r then s, 64 bytes, WebCrypto's form, low S as `sign` gives it, verified
@@ -117,7 +117,7 @@ The AEADs and boxes WebCrypto lacks (ChaCha20-Poly1305 and its forms, the secret
 boxes, crypto_box) have their asynchronous seal, open and from_key on a native
 backend alone, so that a program sealing in an event loop writes one shape for
 every AEAD, and so do the raw ChaCha20 and Poly1305, which WebCrypto lacks too.
-On the browser's backend (<<crypto-async-webcrypto>>), as on any backend that
+On the browser's backend (<<crypto-browser>>), as on any backend that
 completes by itself, no form of them runs, synchronous or asynchronous: only
 AES-GCM seals and opens there, and any other stops the build with a message that
 says so and names the native backends that have it. The other algorithms of
@@ -160,7 +160,7 @@ follows the rules of <<crypto-async-heavy>>.
 Each runs, by default, on the synchronous function's backend: the default of
 its family (<<crypto-backends-defaults>>), on every target, Emscripten
 included. The browser's WebCrypto is a backend of its own, which a program
-names in the type where it wants it (<<crypto-async-webcrypto>>); it is never
+names in the type where it wants it (<<crypto-browser>>); it is never
 a default, so that one program gives the same bytes on every target.
 
 [#crypto-async-cheap]
@@ -364,51 +364,9 @@ allocator when it has one.
 [#crypto-async-webcrypto]
 === The browser's WebCrypto
 
-This section is for a later version. A program built with Emscripten will
-reach WebCrypto (`crypto.subtle`) as a backend named in the type of an
-asynchronous function, `backends::browser`: nothing of it compiled into the
-program, the key held by the browser, and a completion that arrives when the
-browser's promise settles. The functions of this page are the shape it plugs
-into: the same names, the same completions, the same errors, so that a program
-written against them today runs on it unchanged where the browser has the
-algorithm. In this version every asynchronous function runs on a synchronous
-backend, on every target, Emscripten included; naming a backend that is not
-built stops the build as it does for the synchronous functions.
-
-[#crypto-async-browser-and-native]
-==== Beside native backends
-
-A type names its backend and the browser is never a default, so one program on
-Emscripten writes the browser where it wants WebCrypto and a native backend
-everywhere else. Public keys cross as their bytes (`formats::raw`): a browser
-signature verifies on BearSSL and BearSSL's on the browser. Key pairs never
-cross, since the browser's cannot export. An algorithm WebCrypto lacks
-(secp256k1, ChaCha20-Poly1305) keeps its native backend, and naming the browser
-for it stops the build with a message naming the backends that have it. The
-program's Jamfile names `/webcpp/crypto//browser` beside the native libraries
-it uses:
-
-[listing]
-----
-exe page : page.cpp /webcpp/crypto//crypto /webcpp/crypto//browser
-    /webcpp/crypto//p256-default /webcpp/crypto//chacha20_poly1305-default
-    /third_party//secp256k1 /webcpp//node-test ;
-----
-
-The program ends through `webcpp::test::exit_status`, from webcpp's node
-support (`/webcpp//node-test`), which webcpp's examples link: under Asyncify, a
-`main` that suspended loses the value it returns, so the status reaches node
-through the support. A program outside webcpp's test support whose exit status
-matters ends with `std::exit` instead
-(link:https://webcpporg.github.io/libs/asio/#asio-building-exit-status[asio's
-"The exit status"]).
-
-[source]
-----
-include::{examples}/browser_and_native.cpp[tag=program,indent=0]
-----
-
-[listing]
-----
-include::{examples}/browser_and_native.expected[]
-----
+On Emscripten, the browser's WebCrypto is a backend of its own,
+`backends::browser`, which a program names in the type where it wants it: every
+function of this page runs on it, with the same names, completions and
+errors, the completion arriving when the browser's promise settles. Its
+chapter, <<crypto-browser>>, says what it has, how its synchronous forms wait,
+where they cannot, and how it sits beside native backends in one program.

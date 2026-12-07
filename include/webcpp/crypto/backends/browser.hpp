@@ -15,6 +15,8 @@
 
  It needs webcpp::asio, which `<webcpp/crypto.hpp>` does not bring: include this header beside
  `<webcpp/crypto/async.hpp>`.
+
+ @see "The browser's WebCrypto", in the guide.
 */
 #ifndef WEBCPP_CRYPTO_BACKENDS_BROWSER_HPP
 #define WEBCPP_CRYPTO_BACKENDS_BROWSER_HPP

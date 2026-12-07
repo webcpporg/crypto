@@ -71,11 +71,10 @@ Jamfile (<<crypto-async>>):
 |===
 
 *On the web and natively.* AES-GCM is the one AEAD browsers' WebCrypto has.
-On a native backend, and on every backend of this version, its four forms all
-run, the asynchronous ones completing through the event loop. On the browser's
-backend, once it is built (<<crypto-async-webcrypto>>), its seal and open are
-asynchronous alone, and each synchronous form stops the build naming its
-`async_` form. The other AEADs of `ciphers` and the boxes have their
+On every backend its four forms all run, the asynchronous ones completing
+through the event loop; on the browser's backend (<<crypto-browser>>) the
+synchronous ones wait by suspending the WebAssembly stack, where it can
+suspend. The other AEADs of `ciphers` and the boxes have their
 asynchronous forms too, on a native backend, so that a program that seals in
 an event loop writes one shape for every AEAD; on the browser's backend no form
 of them runs, synchronous or asynchronous, and each stops the build with one

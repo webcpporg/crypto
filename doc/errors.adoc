@@ -70,9 +70,9 @@ suspend: a static initializer before `main`, a plain export called from a JavaSc
 export called while `main` or another export is suspended, an export called from JavaScript that
 `main` called, a `main_thread_context` handler, a worker thread. Returned before any check of
 the inputs and any call of WebCrypto, the outputs untouched. Call it on the stack of `main` or an
-export listed for suspension, or call its `async_` form.
+export listed for suspension, or call its `async_` form (<<crypto-browser-suspend>>).
 |24 |`key_on_another_thread` |A key of `backends::browser` used on another thread than the one that
-made it: a `CryptoKey` belongs to its thread's WebCrypto.
+made it: a `CryptoKey` belongs to its thread's WebCrypto (<<crypto-browser-keys>>).
 |===
 
 A value that `error` does not define

@@ -205,8 +205,8 @@ two modules on one page never mix their counts.
 | as JSPI
 
 | the stack of `main` in a program that links dynamically (`-sMAIN_MODULE`, every object built with `<webcpp-position-independent>on`)
-| suspends (tested: `browser_main_module`)
-| `cannot_suspend`: the runtime finds `main` by name, not as the export the detector knows; the `async_` forms and an export through `ccall` with `async: true` are unchanged (the refusal and the `async_` forms tested: `browser_main_module`)
+| suspends (tested: `browser_main_module`, debug and release, exceptions on and off)
+| `cannot_suspend`: the runtime finds `main` by name, not as the export the detector knows, the outputs untouched; the `async_` forms are unchanged (tested: `browser_main_module`, debug and release, exceptions on and off)
 |===
 
 The same rule holds for a synchronous decode of a private format on a browser

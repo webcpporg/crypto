@@ -7,8 +7,8 @@
 // A program that links dynamically (-sMAIN_MODULE, design D5, T37): AES-256-GCM on the browser,
 // from main's stack. Under JSPI the synchronous from_key and seal suspend and complete, as in a
 // program linked statically. Under Asyncify the runtime finds main by name, not as the export the
-// detector knows, so a synchronous form refuses with cannot_suspend, its output untouched, while
-// the async_ forms still complete.
+// detector knows, so a synchronous form refuses with cannot_suspend, the seal's data untouched on a
+// key the asynchronous form imported, while the async_ forms still complete.
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/browser.hpp>
@@ -29,6 +29,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdio>
+#include <optional>
 #include <vector>
 
 namespace {
@@ -56,32 +57,16 @@ constexpr std::array<std::uint8_t, 32> key = [] {
 constexpr std::array<std::uint8_t, 12> nonce{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
 
 /**
- The synchronous forms on main's stack: under JSPI the key is imported and `data` sealed; under
- Asyncify the import refuses with cannot_suspend before anything happens. @return Whether sealed.
+ The asynchronous forms, which complete in both variants: the key imported, `sealed` sealed.
+ @return The keyed object.
 */
-bool sealed_synchronously(std::vector<std::uint8_t>& data) {
-    auto made = gcm::from_key(key);
-    if (!jspi()) {
-        BOOST_TEST(!made.has_value() && made.error() == crypto::error::cannot_suspend);
-        return false;
-    }
-    if (!BOOST_TEST(made.has_value())) {
-        return false;
-    }
-    auto const tag = made->seal(nonce, {}, data);
-    BOOST_TEST(tag.has_value());
-    BOOST_TEST(!std::ranges::all_of(data, [](std::uint8_t byte) { return byte == 3; }));
-    return tag.has_value();
-}
-
-/** The asynchronous forms, which complete in both variants: `sealed`, sealed. */
-void sealed_asynchronously(std::vector<std::uint8_t>& sealed) {
+std::optional<gcm> sealed_asynchronously(std::vector<std::uint8_t>& sealed) {
     asio::io_context context;
     auto imported = browser::complete<gcm>(context, [](auto const& executor, auto handler) {
         crypto::async_from_key<gcm>(executor, key, std::move(handler));
     });
     if (!BOOST_TEST(!imported.code && imported.value.has_value())) {
-        return;
+        return std::nullopt;
     }
     auto const done =
         browser::complete<gcm::result_type>(context, [&](auto const& executor, auto handler) {
@@ -89,16 +74,37 @@ void sealed_asynchronously(std::vector<std::uint8_t>& sealed) {
                                                             sealed, std::move(handler));
         });
     BOOST_TEST(!done.code);
+    return std::move(imported.value);
+}
+
+/**
+ The synchronous forms on main's stack, with a key the asynchronous form imported: under JSPI
+ from_key imports and seal seals `data`; under Asyncify both refuse with cannot_suspend, `data`
+ untouched (final review B, m2). @return Whether sealed.
+*/
+bool sealed_synchronously(gcm& keyed, std::vector<std::uint8_t>& data) {
+    auto made = gcm::from_key(key);
+    auto const tag = keyed.seal(nonce, {}, data);
+    bool const untouched = std::ranges::all_of(data, [](std::uint8_t byte) { return byte == 3; });
+    if (!jspi()) {
+        BOOST_TEST(!made.has_value() && made.error() == crypto::error::cannot_suspend);
+        BOOST_TEST(!tag.has_value() && tag.error() == crypto::error::cannot_suspend);
+        BOOST_TEST(untouched);
+        return false;
+    }
+    BOOST_TEST(made.has_value());
+    BOOST_TEST(tag.has_value());
+    BOOST_TEST(!untouched);
+    return tag.has_value();
 }
 
 }  // namespace
 
 int main() {
-    std::vector<std::uint8_t> data(40, 3);
-    bool const synchronous = sealed_synchronously(data);
     std::vector<std::uint8_t> sealed(40, 3);
-    sealed_asynchronously(sealed);
-    if (synchronous) {
+    auto keyed = sealed_asynchronously(sealed);
+    std::vector<std::uint8_t> data(40, 3);
+    if (BOOST_TEST(keyed.has_value()) && sealed_synchronously(*keyed, data)) {
         BOOST_TEST(sealed == data);
     }
     std::printf("browser main module: %s\n", jspi() ? "JSPI suspends" : "Asyncify refuses");

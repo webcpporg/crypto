@@ -1478,6 +1478,18 @@ webcpp.run browser_main_module_release_exceptions_on : browser_main_module_test.
     <define>WEBCPP_TEST_CRYPTO_ASYNCIFY <variant>release <exception-handling>on
   : emscripten ;
 .asyncify += browser_main_module_release_exceptions_on ;
+# The other release cells (final review B, R-untested): under JSPI with
+# exceptions on and off, under Asyncify with exceptions off.
+local main-module = <library>/webcpp/crypto//browser <webcpp-position-independent>on
+  <linkflags>-sMAIN_MODULE=2 <variant>release ;
+webcpp.run browser_main_module_release_jspi : browser_main_module_test.cpp
+  : $(main-module) : emscripten ;
+webcpp.run browser_main_module_release_jspi_no_exceptions : browser_main_module_test.cpp
+  : $(main-module) <exception-handling>off : emscripten ;
+webcpp.run browser_main_module_release_no_exceptions : browser_main_module_test.cpp
+  : $(main-module) <webcpp-suspend>asyncify <define>WEBCPP_TEST_CRYPTO_ASYNCIFY
+    <exception-handling>off : emscripten ;
+.asyncify += browser_main_module_release_no_exceptions ;
 
 # The operations the lane sizes builds on the browser (bench/operations.hpp),
 # each checked once.

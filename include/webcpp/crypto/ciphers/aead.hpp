@@ -263,8 +263,8 @@ public:
             return error::backend_failure;
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
-                // WebCrypto has no such construction: the refusal names a native backend (design
-                // D6).
+                // WebCrypto has no such construction: the refusal names the backends that have it
+                // (design D6).
                 detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {
@@ -380,8 +380,8 @@ public:
             return error::backend_failure;
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
-                // WebCrypto has no such construction: the refusal names a native backend (design
-                // D6).
+                // WebCrypto has no such construction: the refusal names the backends that have it
+                // (design D6).
                 detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {
@@ -456,8 +456,8 @@ public:
             return error::backend_failure;
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
-                // WebCrypto has no such construction: the refusal names a native backend (design
-                // D6).
+                // WebCrypto has no such construction: the refusal names the backends that have it
+                // (design D6).
                 detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {

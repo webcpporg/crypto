@@ -162,7 +162,7 @@ public:
         std::span<std::uint8_t const> message_bytes) noexcept {
         secure::timing_guard const timing_scope;
         if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no Poly1305: the refusal names a native backend (design D15).
+            // WebCrypto has no Poly1305: the refusal names the backends that have it (design D15).
             detail::refuse_on_asynchronous_backend<families::poly1305, Backend>();
             return error::backend_failure;
         } else {
@@ -200,7 +200,7 @@ public:
         std::span<std::uint8_t const> tag_bytes) noexcept {
         secure::timing_guard const timing_scope;
         if constexpr (detail::asynchronous_backend_v<Backend>) {
-            // WebCrypto has no Poly1305: the refusal names a native backend (design D15).
+            // WebCrypto has no Poly1305: the refusal names the backends that have it (design D15).
             detail::refuse_on_asynchronous_backend<families::poly1305, Backend>();
             return error::backend_failure;
         } else {

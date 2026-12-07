@@ -36,6 +36,8 @@
 #include <cstdint>
 #include <cstdio>
 #include <optional>
+#include <span>
+#include <vector>
 
 namespace {
 
@@ -190,12 +192,19 @@ int main(int argc, char** argv) {
         std::array<std::uint8_t, 64> message{};
         message.fill(0x17);
         if (selection->runs("poly1305_authenticate")) {
-            auto const authenticate_t = test::twice(
-                poly1305_count,
-                [&](int which, auto& generator) { test::choose(which, generator, zero_key, key); },
-                [&] { static_cast<void>(poly1305::authenticate(key, message)); });
+            using key_type = std::array<std::uint8_t, poly1305::key_size>;
+            // One allocation holds every key and survives both seeds and the address report.
+            std::vector<key_type> keys(poly1305_count);
+            auto const authenticate_t = test::twice_prepared(
+                std::span(keys),
+                [&](int which, auto& generator, key_type& input) {
+                    test::choose(which, generator, zero_key, input);
+                },
+                [&](key_type& input) {
+                    static_cast<void>(poly1305::authenticate(input, message));
+                });
             results.record("poly1305_authenticate", "Poly1305 authenticate", authenticate_t, true,
-                           {{"key", key.data()}, {"message", message.data()}});
+                           {{"key", keys.front().data()}, {"message", message.data()}});
         }
         if (selection->runs("poly1305_verify")) {
             key.fill(0x42);

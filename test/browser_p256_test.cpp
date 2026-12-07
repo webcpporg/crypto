@@ -685,6 +685,16 @@ void keys_locked() {
         BOOST_TEST(imported.has_value());
         BOOST_TEST_EQ(browser::last_p256_locked(), 1);
         BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::raw_key), 1);
+        // The shared secret deriveBits gives, viewed by the envelope, is zeroed once agree has
+        // copied it out (final review B, m8).
+        auto const peer_pair = browser_keypair::generate();
+        if (BOOST_TEST(imported && peer_pair)) {
+            auto const peer = peer_pair->public_key();
+            if (BOOST_TEST(peer.has_value())) {
+                BOOST_TEST(imported->agree(*peer).has_value());
+                BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::derived), 1);
+            }
+        }
     }
     browser::remember_inputs(false);
     {

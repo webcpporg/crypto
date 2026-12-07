@@ -624,6 +624,22 @@ void inputs_zeroed() {
     });
     BOOST_TEST(!sealed.code);
     BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::plaintext), 1);
+    // The plaintext decrypt gives, viewed by the envelope, is zeroed once open has copied it out
+    // (final review B, m8), in both waits.
+    if (BOOST_TEST(sealed.value.has_value())) {
+        auto const ciphertext = data;
+        BOOST_TEST(made->open(nonce, associated_data, data, *sealed.value).has_value());
+        BOOST_TEST(data == message);
+        BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::decrypted), 1);
+        data = ciphertext;
+        auto const opened = complete_plain(context, [&](auto const& executor, auto&& token) {
+            made->async_open(executor, nonce, associated_data, data, *sealed.value,
+                             std::forward<decltype(token)>(token));
+        });
+        BOOST_TEST(!opened.code);
+        BOOST_TEST(data == message);
+        BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::decrypted), 1);
+    }
     browser::remember_inputs(false);
 }
 

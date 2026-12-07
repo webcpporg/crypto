@@ -213,8 +213,9 @@ EM_JS(void, webcpp_crypto_test_fail_copies, (int failing), {
 });
 
 // Has webcrypto.js's subtle() give a SubtleCrypto that remembers the Uint8Array of the key
-// importKey took (raw, or a P-256 key pair's PKCS#8) and of the plaintext encrypt took
-// (remembering 1), or the runtime's again (remembering 0).
+// importKey took (raw, or a P-256 key pair's PKCS#8) and of the plaintext encrypt took, and a view
+// of the buffer decrypt and deriveBits fulfil with, the one the envelope views (remembering 1),
+// or the runtime's again (remembering 0).
 EM_JS(void, webcpp_crypto_test_remember_inputs, (int remembering), {
     if (remembering) {
         const subtle = webcppCrypto.subtle;
@@ -231,7 +232,16 @@ EM_JS(void, webcpp_crypto_test_remember_inputs, (int remembering), {
                     return real.encrypt(parameters, key, bytes);
                 },
                 decrypt: function(parameters, key, bytes) {
-                    return real.decrypt(parameters, key, bytes);
+                    return real.decrypt(parameters, key, bytes).then((plain) => {
+                        globalThis.__webcppCryptoDecrypted = new Uint8Array(plain);
+                        return plain;
+                    });
+                },
+                deriveBits: function(parameters, key, length) {
+                    return real.deriveBits(parameters, key, length).then((bits) => {
+                        globalThis.__webcppCryptoDerived = new Uint8Array(bits);
+                        return bits;
+                    });
                 },
             };
         };
@@ -240,11 +250,12 @@ EM_JS(void, webcpp_crypto_test_remember_inputs, (int remembering), {
     }
 });
 
-// Whether every byte of the remembered input is zero: which 0 the raw key, 1 the plaintext; 1, 0
-// where one is not, -1 where none was remembered.
+// Whether every byte of the remembered input or result is zero: which 0 the raw key, 1 the
+// plaintext encrypt took, 2 the plaintext decrypt gave, 3 the bits deriveBits gave; 1, 0 where
+// one is not, -1 where none was remembered.
 EM_JS(int, webcpp_crypto_test_remembered_zeroed, (int which), {
-    const remembered = which === 0 ? globalThis.__webcppCryptoImported
-                                   : globalThis.__webcppCryptoEncrypted;
+    const remembered = [globalThis.__webcppCryptoImported, globalThis.__webcppCryptoEncrypted,
+                        globalThis.__webcppCryptoDecrypted, globalThis.__webcppCryptoDerived][which];
     if (remembered === undefined) {
         return -1;
     }
@@ -674,6 +685,10 @@ enum class input : unsigned char {
     raw_key = 0,
     /** The plaintext `encrypt` took. */
     plaintext = 1,
+    /** The plaintext `decrypt` gave, which the envelope views (final review B, m8). */
+    decrypted = 2,
+    /** The shared secret `deriveBits` gave, which the envelope views. */
+    derived = 3,
 };
 
 /** Has WebCrypto's inputs remembered (true), or no more (false). */

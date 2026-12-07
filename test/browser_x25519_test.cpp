@@ -361,6 +361,18 @@ void keys_locked() {
         BOOST_TEST(imported.has_value());
         BOOST_TEST_EQ(browser::last_curve_locked(browser::curve::x25519), 1);
         BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::raw_key), 1);
+        // The shared secret deriveBits gives, viewed by the envelope, is zeroed once agree has
+        // copied it out (final review B, m8).
+        std::array<std::uint8_t, 32> peer_secret{};
+        peer_secret.fill(0x45);
+        auto const peer_pair = browser_keypair::from_secret(peer_secret);
+        if (BOOST_TEST(imported && peer_pair)) {
+            auto const peer = peer_pair->public_key();
+            if (BOOST_TEST(peer.has_value())) {
+                BOOST_TEST(imported->agree(*peer).has_value());
+                BOOST_TEST_EQ(browser::remembered_zeroed(browser::input::derived), 1);
+            }
+        }
     }
     browser::remember_inputs(false);
     {

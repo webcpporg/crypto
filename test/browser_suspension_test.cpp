@@ -24,7 +24,8 @@
 // - under Asyncify, after another module's exports were passed through Asyncify's
 //   instrumentation, as the dynamic linker passes each side module's (-sMAIN_MODULE): main still
 //   suspends inside a try block, where JavaScript exception handling calls the program's own
-//   dynCall_* exports; and main's run and the exports keep every case above.
+//   dynCall_* exports, and inside a catch block while its exception is alive; and main's run and
+//   the exports keep every case above.
 // The driver ends the test with the status of both halves.
 
 #include <webcpp/crypto/detail/browser/suspension.hpp>
@@ -119,6 +120,29 @@ int wait_in_try() {
 #endif
 }
 
+/**
+ A wait inside a catch block, while the exception it caught is alive (design D4): its value. Under
+ JSPI the catch is WebAssembly's, under Asyncify JavaScript's, whose exception handling Asyncify
+ unwinds through. A build that aborts at a throw (-sABORT_ON_WASM_EXCEPTIONS under Asyncify)
+ leaves it out.
+*/
+int wait_in_catch() {
+#if defined(__cpp_exceptions) && !defined(WEBCPP_TEST_CRYPTO_ABORTS_ON_THROW)
+    try {
+        throw std::vector<int>(1, 5);
+    } catch (std::vector<int> const& caught) {
+        auto const allowed = crypto::detail::browser::require_suspension();
+        if (!allowed) {
+            return allowed.error().value();
+        }
+        return browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(7))) +
+               caught.front();
+    }
+#else
+    return 12;
+#endif
+}
+
 }  // namespace
 
 extern "C" {
@@ -189,6 +213,7 @@ int main() {
     instrument_another_module();
     BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
     BOOST_TEST_EQ(wait_in_try(), 11);
+    BOOST_TEST_EQ(wait_in_catch(), 12);
     int const before = browser::calls();
     BOOST_TEST_EQ(
         browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(42))), 42);

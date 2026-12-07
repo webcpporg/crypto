@@ -47,45 +47,60 @@ constexpr bool jspi() {
 #endif
 }
 
+/** The key and the nonce of every seal. */
+constexpr std::array<std::uint8_t, 32> key = [] {
+    std::array<std::uint8_t, 32> bytes{};
+    bytes.fill(7);
+    return bytes;
+}();
+constexpr std::array<std::uint8_t, 12> nonce{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
+
+/**
+ The synchronous forms on main's stack: under JSPI the key is imported and `data` sealed; under
+ Asyncify the import refuses with cannot_suspend before anything happens. @return Whether sealed.
+*/
+bool sealed_synchronously(std::vector<std::uint8_t>& data) {
+    auto made = gcm::from_key(key);
+    if (!jspi()) {
+        BOOST_TEST(!made.has_value() && made.error() == crypto::error::cannot_suspend);
+        return false;
+    }
+    if (!BOOST_TEST(made.has_value())) {
+        return false;
+    }
+    auto const tag = made->seal(nonce, {}, data);
+    BOOST_TEST(tag.has_value());
+    BOOST_TEST(!std::ranges::all_of(data, [](std::uint8_t byte) { return byte == 3; }));
+    return tag.has_value();
+}
+
+/** The asynchronous forms, which complete in both variants: `sealed`, sealed. */
+void sealed_asynchronously(std::vector<std::uint8_t>& sealed) {
+    asio::io_context context;
+    auto imported = browser::complete<gcm>(context, [](auto const& executor, auto handler) {
+        crypto::async_from_key<gcm>(executor, key, std::move(handler));
+    });
+    if (!BOOST_TEST(!imported.code && imported.value.has_value())) {
+        return;
+    }
+    auto const done =
+        browser::complete<gcm::result_type>(context, [&](auto const& executor, auto handler) {
+            crypto::secret_key_encryption::aead::async_seal(executor, *imported.value, nonce, {},
+                                                            sealed, std::move(handler));
+        });
+    BOOST_TEST(!done.code);
+}
+
 }  // namespace
 
 int main() {
-    std::array<std::uint8_t, 32> key{};
-    key.fill(7);
-    std::array<std::uint8_t, 12> const nonce{1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12};
     std::vector<std::uint8_t> data(40, 3);
-    constexpr bool suspends = jspi();
-
-    auto made = gcm::from_key(key);
-    if (suspends) {
-        // JSPI: main's stack suspends, the key is imported and the seal completes.
-        if (BOOST_TEST(made.has_value())) {
-            auto const tag = made->seal(nonce, {}, data);
-            BOOST_TEST(tag.has_value());
-            BOOST_TEST(!std::ranges::all_of(data, [](std::uint8_t byte) { return byte == 3; }));
-        }
-    } else {
-        // Asyncify: refused before anything happens.
-        BOOST_TEST(!made.has_value() && made.error() == crypto::error::cannot_suspend);
+    bool const synchronous = sealed_synchronously(data);
+    std::vector<std::uint8_t> sealed(40, 3);
+    sealed_asynchronously(sealed);
+    if (synchronous) {
+        BOOST_TEST(sealed == data);
     }
-
-    // The asynchronous forms complete in both variants.
-    asio::io_context context;
-    auto imported = browser::complete<gcm>(context, [&key](auto const& executor, auto handler) {
-        crypto::async_from_key<gcm>(executor, key, std::move(handler));
-    });
-    if (BOOST_TEST(!imported.code && imported.value.has_value())) {
-        std::vector<std::uint8_t> sealed(40, 3);
-        auto const done =
-            browser::complete<gcm::result_type>(context, [&](auto const& executor, auto handler) {
-                crypto::secret_key_encryption::aead::async_seal(executor, *imported.value, nonce,
-                                                                {}, sealed, std::move(handler));
-            });
-        BOOST_TEST(!done.code);
-        if (suspends && made) {
-            BOOST_TEST(sealed == data);
-        }
-    }
-    std::printf("browser main module: %s\n", suspends ? "JSPI suspends" : "Asyncify refuses");
+    std::printf("browser main module: %s\n", jspi() ? "JSPI suspends" : "Asyncify refuses");
     return webcpp::test::exit_status(boost::report_errors());
 }

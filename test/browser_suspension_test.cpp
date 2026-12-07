@@ -42,6 +42,8 @@
 #include <emscripten/em_asm.h>
 #include <emscripten/emscripten.h>
 
+#include <stdexcept>
+#include <string_view>
 #include <vector>
 
 namespace asio = webcpp::asio;
@@ -129,14 +131,14 @@ int wait_in_try() {
 int wait_in_catch() {
 #if defined(__cpp_exceptions) && !defined(WEBCPP_TEST_CRYPTO_ABORTS_ON_THROW)
     try {
-        throw std::vector<int>(1, 5);
-    } catch (std::vector<int> const& caught) {
+        throw std::length_error("caught");
+    } catch (std::length_error const& caught) {
         auto const allowed = crypto::detail::browser::require_suspension();
         if (!allowed) {
             return allowed.error().value();
         }
-        return browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(7))) +
-               caught.front();
+        return browser::envelope_value(crypto::detail::browser::wait(browser::timer_promise(6))) +
+               static_cast<int>(std::string_view(caught.what()).size());
     }
 #else
     return 12;

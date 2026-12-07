@@ -127,4 +127,11 @@ drives browser_throughput : browser_throughput : page.html : "browser throughput
 program browser_worklet : browser_worklet.cpp : "browser worklet: ok" : page_worklet.html
   : $(.worklet) ;
 
+# run.mjs's container (container.mjs): on macOS the _firefox drives run in the
+# Playwright image pinned by digest; a docker missing or not running fails them.
+# The drive gives run_test.mjs a program it does not use.
+webcpp.drive run_container : .//browser_worklet
+  : <dependency>container.mjs <webcpp-drive-timeout>60 : run_test.mjs : emscripten ;
+.drives += run_container ;
+
 webcpp.lane browser : $(.drives) : emscripten ;

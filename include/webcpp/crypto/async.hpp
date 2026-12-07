@@ -453,15 +453,17 @@ inline constexpr bool is_webcrypto_keypair_v =
     is_ed25519_keypair_v<Type> || is_x25519_keypair_v<Type> || is_p256_keypair_v<Type>;
 
 /**
- * Stops the build through the key pair's family: instantiates `Keypair`, whose class asserts its
- * family's refusal of its backend, the one message; nothing of its own is said.
+ * Stops the build through the key pair's family: instantiates the type of its family's refusal
+ * of its backend, `keypair_refusal<Keypair>::type`, the one message; nothing of its own is said.
  *
  * @tparam Keypair A key pair whose `family_refuses_backend_v` is true (detail/capabilities.hpp,
  * generated for every key-pair family WebCrypto lacks).
  */
 template <class Keypair>
 constexpr void refuse_through_family() noexcept {
-    static_assert(sizeof(Keypair) != 0);
+    // The family's refusal itself, keypair_refusal's type, which the class instantiates too: one
+    // message, and a refusal even if the class stopped asserting it (review 11 fix 4).
+    static_assert(sizeof(typename keypair_refusal<Keypair>::type) != 0);
 }
 
 /** Whether `Type` is a P-256 public key, `curves::p256::basic_public_key<Backend>`. */

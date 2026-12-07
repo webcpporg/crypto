@@ -11,6 +11,8 @@
 
 #include <boost/system/result.hpp>
 
+#include <type_traits>
+
 namespace webcpp::crypto::detail {
 
 /**
@@ -95,6 +97,22 @@ template <class Family, class Backend>
 constexpr void refuse_on_asynchronous_backend() noexcept {
     [[maybe_unused]] asynchronous_refusal<Family, Backend> const refusal{};
 }
+
+/**
+ * The type whose instantiation is the refusal of `Keypair`'s family for its backend: each
+ * key-pair family WebCrypto lacks specialises it in its header, and both its class, where it is
+ * named on a backend the family lacks (`family_lacks_backend_v`), and an asynchronous function
+ * given such a key pair (`refuse_through_family`, async.hpp) instantiate it, so that the refusal
+ * is one message and stands even if the class stopped asserting it (review 11 fix 4).
+ *
+ * @tparam Keypair A key pair whose family refuses its backend.
+ */
+template <class Keypair>
+struct keypair_refusal {
+    static_assert(!std::is_same_v<Keypair, Keypair>,
+                  "webcpp::crypto: no keypair_refusal for this key pair: its family's header "
+                  "specialises detail::keypair_refusal with the type of its refusal.");
+};
 
 }  // namespace webcpp::crypto::detail
 

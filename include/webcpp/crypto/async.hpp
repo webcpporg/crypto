@@ -909,8 +909,9 @@ auto async_from_secret(Executor const& completion_executor,
  * which it calls where the type has it.
  *
  * The key is read before the call returns on a synchronous backend, at the initiation on the
- * browser's: the call itself, or a deferred operation's launch, the key the caller's until then. On a backend that completes by itself only AES-GCM is
- * offered: any other type stops the build (design D6).
+ * browser's: the call itself, or a deferred operation's launch, the key the caller's until then. On
+ * a backend that completes by itself only AES-GCM is offered: any other type stops the build
+ * (design D6).
  *
  * @tparam Cipher A `secret_key_encryption::aead::cipher` (`ciphers::gcm<BlockCipher>`,
  * ChaCha20-Poly1305 and its forms) or a `secret_key_encryption::basic_secretbox`, with the member

@@ -7,10 +7,10 @@
 // An Ed25519 key pair's PKCS#8 encoded on the browser's backend (design D10, D16): its secret key
 // never leaves WebCrypto, so the build stops with the trait's one text, which names
 // exports_secret_keys_v and from_secret, and with that error alone; the decode of the same format
-// builds (browser_ed25519_test). The key pair is a parameter of its caller. No static_assert text can
-// name the backend (T52): the compiler's instantiation note does, and the note below pins that it
-// names backends::browser (the spec's scenario "The secret stays in the browser"; final review B,
-// m5).
+// builds (browser_ed25519_test). The key pair is a parameter of its caller. No static_assert text
+// can name the backend (T52): the compiler's instantiation note does, and the note below pins that
+// it names backends::browser (the spec's scenario "The secret stays in the browser"; final review
+// B, m5).
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so the
 // whole text stays on one line.

@@ -43,13 +43,15 @@ using crypto::backends::bearssl;
 using crypto::backends::browser;
 using crypto::backends::sodium;
 
-/** The rows printed, and whether every operation succeeded. */
-int rows = 0;
-bool every_operation_succeeded = true;
+/** What the page measured: the rows printed, and whether every operation succeeded. */
+struct measured {
+    int rows = 0;
+    bool every_operation_succeeded = true;
+};
 
 /** Times `operation` until a quarter of a second has passed and prints its row. */
 template <class Operation>
-void row(char const* algorithm, char const* operation_name, char const* backend,
+void row(measured& page, char const* algorithm, char const* operation_name, char const* backend,
          Operation operation) {
     using clock = std::chrono::steady_clock;
     auto const start = clock::now();
@@ -57,7 +59,7 @@ void row(char const* algorithm, char const* operation_name, char const* backend,
     long count = 0;
     do {
         if (!operation()) {
-            every_operation_succeeded = false;
+            page.every_operation_succeeded = false;
             std::printf("browser throughput: %s %s on %s failed\n", algorithm, operation_name,
                         backend);
             return;
@@ -67,24 +69,24 @@ void row(char const* algorithm, char const* operation_name, char const* backend,
     double const seconds = std::chrono::duration<double>(clock::now() - start).count();
     std::printf("| %s | %s | %s | %.0f |\n", algorithm, operation_name, backend,
                 static_cast<double>(count) / seconds);
-    ++rows;
+    ++page.rows;
 }
 
 /** AES-256-GCM's seal of 16 KiB on `Backend`. */
 template <class Backend>
-void gcm_rows(char const* backend) {
+void gcm_rows(measured& page, char const* backend) {
     std::array<std::uint8_t, 32> key{};
     key.fill(0x42);
     auto cipher = crypto::ciphers::gcm<crypto::ciphers::aes256<Backend>>::from_key(key);
     std::vector<std::uint8_t> data(16 * 1024, 0x61);
     std::array<std::uint8_t, 12> const nonce{1};
-    row("AES-256-GCM", "seal 16 KiB", backend,
+    row(page, "AES-256-GCM", "seal 16 KiB", backend,
         [&] { return cipher && cipher->seal(nonce, {}, data).has_value(); });
 }
 
 /** Ed25519's sign and verify of 64 bytes on `Backend`. */
 template <class Backend>
-void ed25519_rows(char const* backend) {
+void ed25519_rows(measured& page, char const* backend) {
     std::array<std::uint8_t, 32> seed{};
     seed.fill(7);
     std::array<std::uint8_t, 64> const message{};
@@ -92,10 +94,10 @@ void ed25519_rows(char const* backend) {
     auto const public_key = key_pair ? key_pair->public_key() : key_pair.error();
     auto const signature =
         key_pair ? key_pair->sign(crypto::signing_schemes::eddsa, message) : key_pair.error();
-    row("Ed25519", "sign 64 bytes", backend, [&] {
+    row(page, "Ed25519", "sign 64 bytes", backend, [&] {
         return key_pair && key_pair->sign(crypto::signing_schemes::eddsa, message).has_value();
     });
-    row("Ed25519", "verify 64 bytes", backend, [&] {
+    row(page, "Ed25519", "verify 64 bytes", backend, [&] {
         return public_key && signature &&
                crypto::verify<Backend>(crypto::signing_schemes::eddsa,
                                        crypto::verification_policies::canonical, *signature,
@@ -106,7 +108,7 @@ void ed25519_rows(char const* backend) {
 
 /** X25519's agreement on `Backend`. */
 template <class Backend>
-void x25519_rows(char const* backend) {
+void x25519_rows(measured& page, char const* backend) {
     std::array<std::uint8_t, 32> secret{};
     secret.fill(9);
     std::array<std::uint8_t, 32> peer_secret{};
@@ -114,13 +116,13 @@ void x25519_rows(char const* backend) {
     auto const key_pair = x25519::basic_keypair<Backend>::from_secret(secret);
     auto const peer = x25519::basic_keypair<sodium>::from_secret(peer_secret);
     auto const peer_key = peer ? peer->public_key() : peer.error();
-    row("X25519", "agree", backend,
+    row(page, "X25519", "agree", backend,
         [&] { return key_pair && peer_key && key_pair->agree(*peer_key).has_value(); });
 }
 
 /** P-256's ECDSA sign and verify of 64 bytes and ECDH on `Backend`. */
 template <class Backend>
-void p256_rows(char const* backend) {
+void p256_rows(measured& page, char const* backend) {
     std::array<std::uint8_t, 32> scalar{};
     scalar.fill(5);
     std::array<std::uint8_t, 32> peer_scalar{};
@@ -132,37 +134,38 @@ void p256_rows(char const* backend) {
                                     : key_pair.error();
     auto const peer = p256::basic_keypair<Backend>::from_secret(peer_scalar);
     auto const peer_key = peer ? peer->public_key() : peer.error();
-    row("P-256", "ECDSA sign 64 bytes", backend, [&] {
+    row(page, "P-256", "ECDSA sign 64 bytes", backend, [&] {
         return key_pair &&
                key_pair->sign(crypto::signing_schemes::ecdsa_sha256, message).has_value();
     });
-    row("P-256", "ECDSA verify 64 bytes", backend, [&] {
+    row(page, "P-256", "ECDSA verify 64 bytes", backend, [&] {
         return public_key && signature &&
                crypto::verify(crypto::signing_schemes::ecdsa_sha256,
                               crypto::verification_policies::low_s_only, *signature, message,
                               *public_key)
                    .has_value();
     });
-    row("P-256", "ECDH", backend,
+    row(page, "P-256", "ECDH", backend,
         [&] { return key_pair && peer_key && key_pair->agree(*peer_key).has_value(); });
 }
 
 }  // namespace
 
 int main() {
+    measured page;
     std::printf("| Algorithm | Operation | Backend | Operations per second |\n");
     std::printf("| --- | --- | --- | --- |\n");
-    gcm_rows<browser>("the browser's WebCrypto");
-    gcm_rows<bearssl>("BearSSL, WebAssembly");
-    ed25519_rows<browser>("the browser's WebCrypto");
-    ed25519_rows<sodium>("libsodium, WebAssembly");
-    x25519_rows<browser>("the browser's WebCrypto");
-    x25519_rows<sodium>("libsodium, WebAssembly");
-    p256_rows<browser>("the browser's WebCrypto");
-    p256_rows<bearssl>("BearSSL, WebAssembly");
+    gcm_rows<browser>(page, "the browser's WebCrypto");
+    gcm_rows<bearssl>(page, "BearSSL, WebAssembly");
+    ed25519_rows<browser>(page, "the browser's WebCrypto");
+    ed25519_rows<sodium>(page, "libsodium, WebAssembly");
+    x25519_rows<browser>(page, "the browser's WebCrypto");
+    x25519_rows<sodium>(page, "libsodium, WebAssembly");
+    p256_rows<browser>(page, "the browser's WebCrypto");
+    p256_rows<bearssl>(page, "BearSSL, WebAssembly");
     // Every row the program measures: one per operation and backend.
     constexpr int expected_rows = 2 * (1 + 2 + 1 + 3);
-    bool const complete = every_operation_succeeded && rows == expected_rows;
+    bool const complete = page.every_operation_succeeded && page.rows == expected_rows;
     if (complete) {
         std::printf("browser throughput: ok\n");
     }

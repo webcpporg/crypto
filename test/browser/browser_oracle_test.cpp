@@ -82,6 +82,7 @@ constexpr int random_cases = 200;
 
 /** The seeded generator of the random inputs: test data, never a key of a program. */
 std::mt19937_64& inputs() {
+    // NOLINTNEXTLINE(bugprone-random-generator-seed,cert-msc32-c,cert-msc51-cpp): reproducible
     static std::mt19937_64 generator{0x0b5e'4fe0'2026'1207ULL};
     return generator;
 }
@@ -304,8 +305,28 @@ std::array<std::optional<std::vector<std::uint8_t>>, 4> agree_four(
         context, [&key_pair, &peer](auto const& executor, auto handler) {
             crypto::async_agree(executor, key_pair, peer, std::move(handler));
         });
-    return {bytes_of(key_pair.agree(peer)), bytes_of(crypto::agree(key_pair, peer)),
-            bytes_of(as_result(member_async)), bytes_of(as_result(free_async))};
+    return {
+        bytes_of(key_pair.agree(peer)),
+        bytes_of(crypto::agree(key_pair, peer)),
+        bytes_of(as_result(member_async)),
+        bytes_of(as_result(free_async)),
+    };
+}
+
+/** One random X25519 case: a key pair on each backend, the two agreeing on one secret. */
+void x25519_random_case() {
+    auto const on_browser = x25519::basic_keypair<browser>::from_secret(random_bytes(32));
+    auto const on_sodium = x25519::basic_keypair<sodium>::from_secret(random_bytes(32));
+    if (!BOOST_TEST(on_browser && on_sodium)) {
+        return;
+    }
+    auto const browser_key = on_browser->public_key();
+    auto const sodium_key = on_sodium->public_key();
+    if (!BOOST_TEST(browser_key && sodium_key)) {
+        return;
+    }
+    auto const agreed = bytes_of(on_browser->agree(*sodium_key));
+    BOOST_TEST(agreed.has_value() && agreed == bytes_of(on_sodium->agree(*browser_key)));
 }
 
 void x25519_against_libsodium(asio::io_context& context) {
@@ -332,18 +353,7 @@ void x25519_against_libsodium(asio::io_context& context) {
     });
     BOOST_TEST_GT(compared, 0);
     for (int index = 0; index < random_cases; ++index) {
-        auto const on_browser = x25519::basic_keypair<browser>::from_secret(random_bytes(32));
-        auto const on_sodium = x25519::basic_keypair<sodium>::from_secret(random_bytes(32));
-        if (!BOOST_TEST(on_browser && on_sodium)) {
-            continue;
-        }
-        auto const browser_key = on_browser->public_key();
-        auto const sodium_key = on_sodium->public_key();
-        if (!BOOST_TEST(browser_key && sodium_key)) {
-            continue;
-        }
-        auto const agreed = bytes_of(on_browser->agree(*sodium_key));
-        BOOST_TEST(agreed.has_value() && agreed == bytes_of(on_sodium->agree(*browser_key)));
+        x25519_random_case();
     }
     std::printf(
         "X25519: %d vectors through agree's four forms and %d random cases alike on "
@@ -376,6 +386,47 @@ std::pair<std::vector<std::uint8_t>, Keypair> random_p256_key() {
     }
 }
 
+/**
+ One random P-256 case: one scalar on each backend, the same public key, each signature verifying
+ on the other low S, and one ECDH secret with a third key pair.
+*/
+void p256_random_case() {
+    auto [scalar, on_bearssl] = random_p256_key<p256::basic_keypair<bearssl>>();
+    auto const on_browser = p256::basic_keypair<browser>::from_secret(scalar);
+    auto const peer = random_p256_key<p256::basic_keypair<bearssl>>().second;
+    if (!BOOST_TEST(on_browser.has_value())) {
+        return;
+    }
+    auto const browser_key = on_browser->public_key();
+    auto const bearssl_key = on_bearssl.public_key();
+    auto const peer_key = peer.public_key();
+    if (!BOOST_TEST(browser_key && bearssl_key && peer_key)) {
+        return;
+    }
+    BOOST_TEST(std::ranges::equal(browser_key->uncompressed(), bearssl_key->uncompressed()));
+    auto const message = random_bytes(random_size(256));
+    auto const browser_signed = on_browser->sign(crypto::signing_schemes::ecdsa_sha256, message);
+    auto const bearssl_signed = on_bearssl.sign(crypto::signing_schemes::ecdsa_sha256, message);
+    if (!BOOST_TEST(browser_signed && bearssl_signed)) {
+        return;
+    }
+    BOOST_TEST(browser_signed->is_low_s());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *browser_signed, message,
+                              *bearssl_key)
+                   .has_value());
+    BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
+                              crypto::verification_policies::low_s_only, *bearssl_signed, message,
+                              *browser_key)
+                   .has_value());
+    auto const browser_peer = p256::basic_public_key<browser>::from_bytes(peer_key->uncompressed());
+    if (!BOOST_TEST(browser_peer.has_value())) {
+        return;
+    }
+    auto const agreed = bytes_of(on_browser->agree(*browser_peer));
+    BOOST_TEST(agreed.has_value() && agreed == bytes_of(on_bearssl.agree(*peer_key)));
+}
+
 void p256_against_bearssl() {
     auto const document = wycheproof_file("/testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json");
     int compared = 0;
@@ -393,42 +444,7 @@ void p256_against_bearssl() {
     });
     BOOST_TEST_GT(compared, 0);
     for (int index = 0; index < random_cases; ++index) {
-        auto [scalar, on_bearssl] = random_p256_key<p256::basic_keypair<bearssl>>();
-        auto const on_browser = p256::basic_keypair<browser>::from_secret(scalar);
-        auto const peer = random_p256_key<p256::basic_keypair<bearssl>>().second;
-        if (!BOOST_TEST(on_browser.has_value())) {
-            continue;
-        }
-        auto const browser_key = on_browser->public_key();
-        auto const bearssl_key = on_bearssl.public_key();
-        auto const peer_key = peer.public_key();
-        if (!BOOST_TEST(browser_key && bearssl_key && peer_key)) {
-            continue;
-        }
-        BOOST_TEST(std::ranges::equal(browser_key->uncompressed(), bearssl_key->uncompressed()));
-        auto const message = random_bytes(random_size(256));
-        auto const browser_signed =
-            on_browser->sign(crypto::signing_schemes::ecdsa_sha256, message);
-        auto const bearssl_signed = on_bearssl.sign(crypto::signing_schemes::ecdsa_sha256, message);
-        if (!BOOST_TEST(browser_signed && bearssl_signed)) {
-            continue;
-        }
-        BOOST_TEST(browser_signed->is_low_s());
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
-                                  crypto::verification_policies::low_s_only, *browser_signed,
-                                  message, *bearssl_key)
-                       .has_value());
-        BOOST_TEST(crypto::verify(crypto::signing_schemes::ecdsa_sha256,
-                                  crypto::verification_policies::low_s_only, *bearssl_signed,
-                                  message, *browser_key)
-                       .has_value());
-        auto const browser_peer =
-            p256::basic_public_key<browser>::from_bytes(peer_key->uncompressed());
-        if (!BOOST_TEST(browser_peer.has_value())) {
-            continue;
-        }
-        auto const agreed = bytes_of(on_browser->agree(*browser_peer));
-        BOOST_TEST(agreed.has_value() && agreed == bytes_of(on_bearssl.agree(*peer_key)));
+        p256_random_case();
     }
     std::printf("P-256: %d vectors and %d random cases alike on BearSSL\n", compared, random_cases);
 }

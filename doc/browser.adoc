@@ -26,13 +26,24 @@ Emscripten only; on this target use the family's default backend". The browser
 is never a family's default (<<crypto-backends-defaults>>), so that a program
 gives the same bytes on every target unless it asks for WebCrypto by name.
 
+Some of the work on a browser key is done in {cpp} by the family's native
+default, whose line the program links beside `/webcpp/crypto//browser`: a P-256
+key's public point is computed and checked by BearSSL, so every P-256 key of the
+browser, made by `generate`, `from_secret` or a public key's `from_bytes`, needs
+`/webcpp/crypto//p256-default`; an Ed25519 or X25519 key made from its secret
+(`from_secret`, and a private format's decode, which is `from_secret`) has its
+public key computed by libsodium, and needs `/webcpp/crypto//ed25519-default` or
+`/webcpp/crypto//x25519-default`, while `generate` lets WebCrypto compute it. A
+program without the line stops the build with a message that names it.
+
 Use it for a key that must never be readable by the page's own code, a
 passkey-like identity or a session key that a script injected into the page
 must not steal: a browser key pair is a non-extractable `CryptoKey`, and its
 secret never enters WebAssembly memory once imported
-(<<crypto-browser-keys>>). Use it too where speed matters: WebCrypto's native
-code is several times faster than a C library compiled to WebAssembly
-(<<crypto-browser-measured>>). Use a native backend for what WebCrypto lacks,
+(<<crypto-browser-keys>>). Use it too where speed matters: in Chromium,
+WebCrypto's native code is faster than a C library compiled to WebAssembly in
+every operation measured, from about 1.2 times (Ed25519's signing) to 8 times
+(AES-GCM's seal) (<<crypto-browser-measured>>). Use a native backend for what WebCrypto lacks,
 in the same program (<<crypto-browser-and-native>>).
 
 [#crypto-browser-what]
@@ -65,7 +76,7 @@ cell, <<crypto-browser-errors>>)
 | the scalar imported twice, as `ECDSA` and as `ECDH` (<<crypto-browser-keys>>), `sign`, `deriveBits("ECDH")`
 
 | `curves::p256::basic_public_key<backends::browser>`
-| `verify(ecdsa_sha256, low_s_only` or `any_s, signature, message)`
+| `verify(ecdsa_sha256, policy, signature, message)`, the policy `low_s_only` or `any_s`
 | `importKey("raw")`, `verify`
 
 | HPKE suites over the above
@@ -84,7 +95,12 @@ WebCrypto's AES-GCM is one-shot. The texts and fixes are in
 <<crypto-jamfile-messages>>; the capability tables of each chapter show the
 browser's column.
 
-include::generated/backend-facts.adoc[]
+Beside the native backends (<<crypto-backends-facts>>), the browser's is one
+line, `/webcpp/crypto//browser`, and one header,
+`<webcpp/crypto/backends/browser.hpp>`; it builds no C library, reaches
+`crypto.subtle` through crypto's own JavaScript library, copies each operation's
+inputs into JavaScript memory and its result back, and keeps its keys as
+`CryptoKey` objects of the runtime, outside the program's memory.
 
 [#crypto-browser-forms]
 === The four forms, and how they wait
@@ -141,10 +157,13 @@ then need the same build that can suspend.
 
 A synchronous form first asks whether the WebAssembly activation it runs in
 can suspend, before it reads its inputs or calls WebCrypto. Where it cannot, it
-returns `error::cannot_suspend`, its outputs untouched, with the message
-"webcpp::crypto: this call waits for the browser's WebCrypto, but the
-WebAssembly stack cannot suspend here (...); call it on main's stack or an
-export listed for suspension, or call its async_ form". The detector is
+returns `error::cannot_suspend`, its outputs untouched, whose `message()` is
+"this call waits for the browser's WebCrypto, but the WebAssembly stack cannot
+suspend here (a static initializer before main, a plain export called from a
+JavaScript event, an export called while main or another export is suspended,
+an export called from JavaScript that main called, a main_thread_context
+handler, a worker thread); call it on main's stack or an export listed for
+suspension, or call its async_ form". The detector is
 crypto's JavaScript library `src/browser/suspension.js`, which counts the
 module's own activations, one per instance of a modularized factory, so that
 two modules on one page never mix their counts.
@@ -157,7 +176,7 @@ two modules on one page never mix their counts.
 | suspends
 | suspends
 
-| an export listed for suspension (`-sJSPI_EXPORTS`, or `+ccall(..., {async: true})+` under Asyncify), called while nothing else of the module runs or waits
+| an export listed for suspension (`-sJSPI_EXPORTS`, or `+ccall(..., {async: true})+` or `+cwrap(..., {async: true})+` under Asyncify), called while nothing else of the module runs or waits
 | suspends
 | suspends
 
@@ -169,16 +188,20 @@ two modules on one page never mix their counts.
 | `cannot_suspend`
 | `cannot_suspend`
 
-| an export called while `main` or another export is suspended, or from JavaScript that a running `main` or export called (an `EM_ASM` block, an `EM_JS` function)
+| an export called while `main` or another export is suspended
 | `cannot_suspend`: the module's activations share one C stack, which JSPI does not switch
-| `cannot_suspend`: Asyncify runs one suspension at a time and cannot unwind through JavaScript
+| `cannot_suspend`: Asyncify runs one suspension at a time
+
+| an export called from JavaScript that a running `main` or export called (an `EM_ASM` block, an `EM_JS` function, a library function)
+| an export listed for suspension: `cannot_suspend`; a plain export: not seen, and JSPI's `SuspendError` (below)
+| `cannot_suspend`: Asyncify cannot unwind through that JavaScript
 
 | a worker thread (a pthread)
 | `cannot_suspend`; the `async_` forms work with an `io_context` run on that worker
 | as JSPI
 
 | the stack of `main` in a program that links dynamically (`-sMAIN_MODULE`)
-| suspends
+| expected to suspend, as without dynamic linking (not tested)
 | `cannot_suspend`: the runtime finds `main` by name, not as the export the detector knows; the `async_` forms and an export through `ccall` with `async: true` are unchanged
 |===
 
@@ -302,7 +325,7 @@ A browser operation fails with the same values as a native one
 | `backend_failure`
 
 | X25519's `agree`
-| `weak_public_key` (an all-zero secret)
+| `weak_public_key` (an all-zero shared secret)
 | `not_supported`
 | `invalid_public_key`
 | `backend_failure`
@@ -413,24 +436,30 @@ include::{examples}/browser_and_native.expected[]
 [#crypto-browser-measured]
 === Size and speed
 
-What a page downloads, the two examples above built in release with exceptions
-on, each in both variants, in bytes of WebAssembly (the own lane `sizes`,
-the table `crypto_browser` of `test/sizes/Jamfile`; Emscripten 6.0.11, 2026-12-07).
-Asyncify's instrumentation grows every function that may reach a suspension:
+What a page downloads, the two examples, `async_cobalt`
+(<<crypto-async-cobalt>>) and `browser_and_native` (above), built in release
+with exceptions on, each in both variants, in bytes of WebAssembly (the own
+lane `sizes`, the table `crypto_browser` of `test/sizes/Jamfile`; Emscripten
+6.0.11, 2026-12-07). Asyncify's instrumentation grows every function that may
+reach a suspension:
 
 [cols="3,2,2,2",options="header"]
 |===
 | Program | JSPI | Asyncify | Asyncify / JSPI
-| `async_cobalt` | 230,353 | 454,409 | 1.97
-| `browser_and_native` | 274,025 | 330,574 | 1.21
+| `async_cobalt` | 230,468 | 454,593 | 1.97
+| `browser_and_native` | 274,023 | 330,574 | 1.21
 |===
+
+What each operation of the browser adds to a program, against a baseline that
+links nothing of crypto, is in the size matrix of <<crypto-backends-sizes>>,
+measured by the same lane.
 
 Asyncify also unwinds the stack into a buffer of its own at each suspension.
 The deepest unwind of a synchronous browser call, measured by the own lane
 `asyncify` (`browser_asyncify_stack_test`) over P-256's `sign`, AES-256-GCM's
-`seal` and HPKE's `begin_sending`, is 1,312 bytes (HPKE, debug, exceptions on),
-104 to 132 in release, well within half of the 8,192-byte stack webcpp::asio
-gives Asyncify (link:{webcpp-libs}/asio/{webcpp-page}#asio-building-asyncify-stack[asio's
+`seal` and HPKE's `begin_sending`, is 104 to 132 bytes in release; a debug
+build's worst case, 1,312 bytes (HPKE, exceptions on), is the bound the test
+holds against half of the 8,192-byte stack webcpp::asio gives Asyncify (link:{webcpp-libs}/asio/{webcpp-page}#asio-building-asyncify-stack[asio's
 "Asyncify's stack"]).
 
 How fast, in operations per second, each operation of the browser and of the

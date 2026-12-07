@@ -39,7 +39,8 @@
 |`+curves::p256::basic_keypair<backends::browser>+`, `+ciphers::gcm<ciphers::aes256<backends::browser>>+`, their four forms
 |the browser's WebCrypto, on Emscripten
 |`+/webcpp/crypto//crypto+` +
-`+/webcpp/crypto//browser+`
+`+/webcpp/crypto//browser+` +
+`+/webcpp/crypto//p256-default+`
 |<<crypto-browser-keys,[.keep]`+browser_and_native.cpp+`>>
 
 |Use the browser's WebCrypto beside native backends in one Emscripten program, public keys crossing as bytes

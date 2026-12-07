@@ -437,7 +437,12 @@ void x25519_against_libsodium(asio::io_context& context) {
         }
         auto const expected = bytes_of(on_sodium->agree(*peer));
         for (auto const& agreed : agree_four(context, *on_browser, *peer)) {
-            BOOST_TEST(agreed == expected);
+            if (!BOOST_TEST(agreed == expected)) {
+                std::printf("X25519 tcId %lld (%s): the browser %s, libsodium %s\n",
+                            static_cast<long long>(tested.at("tcId").as_int64()),
+                            json_text(tested.at("comment")).c_str(),
+                            agreed ? "agreed" : "refused", expected ? "agreed" : "refused");
+            }
         }
         ++compared;
     });

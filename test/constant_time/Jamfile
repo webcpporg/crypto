@@ -277,6 +277,10 @@ webcpp.run dudect_bearssl : dudect_test.cpp
 # family's constant_time on wasip2) and the constant-time section renders.
 webcpp.run dudect_sodium : dudect_sodium_test.cpp
   : <library>/third_party//sodium $(DUDECT) : native wasip2 ;
+# Prepared-input negative controls retain the ordinary verdict and CI judge. The
+# same program must also detect a planted early exit in both fixed seeds.
+webcpp.run dudect_prepared_controls : dudect_prepared_controls_test.cpp
+  : <library>/third_party//sodium $(DUDECT) : native wasip2 ;
 # The planted leak under dudect: X25519's agreement with early-exit scans of its
 # secret key before it, a few hundred nanoseconds longer for the all-zero key
 # (dudect_sodium_test.cpp says why not less); the program builds and runs only
@@ -289,9 +293,11 @@ webcpp.run dudect_planted : dudect_planted_test.cpp
   : <library>/third_party//sodium <variant>release
     <define>WEBCPP_TEST_CRYPTO_PLANTED_LEAK : native ;
 
-# dudect.hpp itself, on synthetic data and without timing: the statistics, the
-# A/A control's preparation, --case and the lines the CI's judge reads.
+# dudect.hpp itself, without judging measured time: statistics, preparation and
+# its phase ordering, --case and the lines the CI's judge reads.
 webcpp.run dudect_harness : dudect_harness_test.cpp : : native wasip2 ;
+webcpp.run-fail prepared_empty_no_exceptions : prepared_empty_test.cpp
+  : <exception-handling>off : native wasip2 ;
 
 # libsecp256k1's agree (the case ecdh_x), natively and under wasmtime.
 webcpp.run dudect_secp256k1 : dudect_secp256k1_test.cpp
@@ -300,5 +306,5 @@ webcpp.run dudect_secp256k1 : dudect_secp256k1_test.cpp
 webcpp.lane constant-time : ctgrind ctgrind_planted ctgrind_planted_scalar
     ctgrind_space msan msan_planted msan_planted_scalar secp256k1_ctime
     secp256k1_ctime_msan dudect_bearssl dudect_sodium dudect_planted
-    dudect_secp256k1 dudect_harness
+    dudect_secp256k1 dudect_harness dudect_prepared_controls prepared_empty_no_exceptions
   : native wasip2 ;

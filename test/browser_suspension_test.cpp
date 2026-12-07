@@ -132,6 +132,38 @@ EMSCRIPTEN_KEEPALIVE int refused_from_event() {
     return result;
 }
 
+// Under Asyncify, hides Emscripten's internal dynCalls table, which the detector relies on, as an
+// Emscripten without it would (hidden 1), or gives it back (hidden 0); the detector's cache of
+// the dynCall_* exports is reset either way.
+// clang-format off
+EM_JS(void, test_hide_dyncalls, (int hidden), {
+    const state = webcppCryptoSuspension;
+    if (hidden) {
+        state.keptDynCallsTable = state.dynCallsTable;
+        state.dynCallsTable = () => undefined;
+    } else {
+        state.dynCallsTable = state.keptDynCallsTable;
+    }
+    state.dynCallExports = null;
+});
+// clang-format on
+
+/**
+ Under Asyncify, an Emscripten without dynCalls: the detector refuses (cannot_suspend) and says why
+ on the console, never a JavaScript exception into the C++ frames (ruling R2; Task 12 fix I1's
+ audit).
+*/
+void without_dyncalls(bool jspi) {
+    if (jspi) {
+        return;
+    }
+    test_hide_dyncalls(1);
+    auto const verdict = crypto::detail::browser::require_suspension();
+    test_hide_dyncalls(0);
+    BOOST_TEST(!verdict.has_value() && verdict.error() == crypto::error::cannot_suspend);
+    BOOST_TEST(crypto::detail::browser::require_suspension().has_value());
+}
+
 /** An export listed for suspension: JSPI_EXPORTS, or ccall's {async: true} under Asyncify. */
 EMSCRIPTEN_KEEPALIVE int allowed_from_event() {
     bool called_nothing = false;
@@ -169,6 +201,7 @@ int main() {
     bool const jspi = EM_ASM_INT({ return Module['webcppCryptoEntries'].jspi ? 1 : 0; }) != 0;
     EM_ASM({ Module['webcppCryptoEntries'].duringRun(); });
     // clang-format on
+    without_dyncalls(jspi);
     asio::io_context context;
     bool handled = false;
     asio::post(context, [&] {

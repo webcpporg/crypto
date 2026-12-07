@@ -246,6 +246,10 @@ addToLibrary({
                 return instrumentWasmExports(exports);
             };
         },
+        // Emscripten's internal dynCalls table, or undefined where this Emscripten has none.
+        dynCallsTable() {
+            return typeof dynCalls === 'undefined' ? undefined : dynCalls;
+        },
         // The calls of an export from JavaScript on Asyncify's stack of exports: the outermost
         // call whatever it is, and every other call but a dynCall_* export's.
         exportCalls() {
@@ -253,7 +257,8 @@ addToLibrary({
             // The dynCall_* exports, once the exports are assigned: by their names, or (names
             // minified) as the exports whose final functions dynCalls holds.
             if (state.dynCallExports === null) {
-                if (typeof dynCalls === 'undefined') {
+                const dynCalls = state.dynCallsTable();
+                if (dynCalls === undefined) {
                     throw new Error('webcpp::crypto: this library relies on Emscripten\'s ' +
                         'internal dynCalls table, validated with Emscripten 6.0.11, which this ' +
                         'Emscripten does not have');

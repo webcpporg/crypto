@@ -32,7 +32,6 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/curves/x25519.hpp>
-#include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/backend/boxes.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/defaults.hpp>
@@ -126,13 +125,14 @@ template <class Backend = default_backend_t<families::kx>>
 class kx_keypair {
     using engine = detail::kx_engine<families::kx, Backend>;
     using access = detail::x25519_access;
-    // On a backend that completes by itself, the browser's, the engine is instantiated with the
+    // On a backend without crypto_kx (detail::family_lacks_backend_v, the predicate
+    // detail::family_refuses_backend_v is generated from) the engine is instantiated with the
     // class: its primary's refusal, which names the backends that have crypto_kx, stops the build
     // where the key pair is named, as secp256k1's key pair does, so that an asynchronous function
-    // given one defers to it (detail::family_refuses_backend_v). Elsewhere the members name the
-    // engine, and a backend without X25519 keeps its own text, the one message.
-    static_assert(
-        sizeof(std::conditional_t<detail::asynchronous_backend_v<Backend>, engine, char>) != 0);
+    // given one defers to it. On a backend with crypto_kx the X25519 check below speaks, so each
+    // backend gets one message.
+    static_assert(sizeof(std::conditional_t<detail::family_lacks_backend_v<families::kx, Backend>,
+                                            engine, char>) != 0);
 
 public:
     /** The family, for `supports_v`. */

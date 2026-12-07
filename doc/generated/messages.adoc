@@ -935,11 +935,23 @@ The fix: Give the key pair's decode with a memory resource a text for `+crypto::
 
 The fix: Decode a secp256k1 key pair, with or without a memory resource, from one of its formats: `+crypto::formats::raw+`, its secret key, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; an SPKI holds a public key, which `+crypto::curves::secp256k1::public_key::decode(crypto::formats::spki, bytes)+` gives.
 
+|`+kx_async_from_secret_other_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: bearssl has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Call the synchronous from_secret of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
+
 |`+kx_async_generate_on_browser+`
 |emscripten
 |`+webcpp::crypto: browser has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Call the synchronous generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`: kx has no asynchronous form, and WebCrypto has no crypto_kx.
+
+|`+kx_async_generate_other_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: bearssl has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Call the synchronous generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
 
 |`+kx_default_not_linked+`
 |native, wasip2, wasip3
@@ -1354,6 +1366,12 @@ The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, 
 |`+webcpp::crypto: browser has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
 
 The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous `+generate+`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.
+
+|`+secp256k1_async_generate_other_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: bearssl has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous generate: BearSSL has no secp256k1, and secp256k1 has no asynchronous form.
 
 |`+secp256k1_async_sign_on_browser+`
 |emscripten
@@ -2952,6 +2970,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Decode a secp256k1 key pair, with or without a memory resource, from one of its formats: `+crypto::formats::raw+`, its secret key, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; an SPKI holds a public key, which `+crypto::curves::secp256k1::public_key::decode(crypto::formats::spki, bytes)+` gives.
 
+|`+kx_async_from_secret_other_backend+`
+|the compile
+|Call the synchronous from_secret of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
+
+|`+kx_async_generate_other_backend+`
+|the compile
+|Call the synchronous generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
+
 |`+kx_default_not_linked+`
 |the compile
 |Add `+/webcpp/crypto//kx-default+`, which links `+/third_party//sodium+` on every target.
@@ -3175,6 +3201,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+seal_secretbox_asynchronous_backend+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for the secret box: WebCrypto has no secret box, so neither its `+seal+` nor its `+async_seal+` completes on the browser's backend; there, use AES-GCM.
+
+|`+secp256k1_async_generate_other_backend+`
+|the compile
+|Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous generate: BearSSL has no secp256k1, and secp256k1 has no asynchronous form.
 
 |`+secp256k1_not_linked+`
 |the compile

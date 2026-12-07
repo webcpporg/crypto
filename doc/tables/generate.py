@@ -1313,18 +1313,25 @@ def capabilities_header(data: Data) -> str:
             f'std::is_same_v<Backend, {browser}>, "{other_text}");',
             '};']
     out += [''] + doc_comment(
+        'Whether the family `Family` lacks `Backend` on this target: `supported` of the family\'s '
+        'own tag false. A key-pair family WebCrypto lacks refuses its key pair\'s class on such a '
+        'backend where it is named, on this predicate, so that family_refuses_backend_v, '
+        'generated from it, is true only where naming the key pair gives the family\'s refusal '
+        '(review 11 fix 3).') + [
+        'template <class Family, class Backend>',
+        'inline constexpr bool family_lacks_backend_v = !supported<Family, Family, Backend>;']
+    out += [''] + doc_comment(
         'Whether `Type` is a key pair whose family refuses its backend: a key pair of a family '
         'WebCrypto lacks, named with a backend the family has not. Its class\'s own refusal, the '
         'family\'s generated one, which names the backends that have it, is then the build\'s one '
         'message, and an asynchronous function adds none of its own (T108); generated for every '
-        'key-pair family without the browser in crypto.json (review 11 fix N3).') + [
+        'key-pair family without the browser in crypto.json, from family_lacks_backend_v '
+        '(review 11 fixes N3 and 3).') + [
         'template <class Type>', 'inline constexpr bool family_refuses_backend_v = false;']
     for family, namespace, name in refused_keypair_families(data):
-        accepted = ' || '.join(f'std::is_same_v<Backend, backends::{backend}>'
-                               for backend in family['backends'])
         out += ['', 'template <class Backend>',
                 f'inline constexpr bool family_refuses_backend_v<{namespace}::{name}<Backend>> =',
-                f'    !({accepted});']
+                f'    family_lacks_backend_v<families::{family["name"]}, Backend>;']
     out += ['', '}  // namespace webcpp::crypto::detail', '',
             '// The refusals of what WebCrypto lacks within an algorithm it has (T108): each names',
             '// the backends that have it, from crypto.json; WebCrypto\'s words for the browser\'s',
@@ -1426,7 +1433,8 @@ def refused_keypair_families(data: Data) -> List[Tuple[Data, str, str]]:
             continue
         for entry in family['names']:
             matched = KEYPAIR_TYPE.match(entry.get('type') or '')
-            if matched:
+            if matched and (matched.group(1), matched.group(2)) not in [
+                    (namespace, name) for _, namespace, name in found]:
                 found.append((family, matched.group(1), matched.group(2)))
     return found
 

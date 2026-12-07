@@ -241,22 +241,33 @@ void each_fault(std::string_view what, subtle_method method, row const& expected
     }
 }
 
-/** `run` without crypto.subtle: not_supported in both waits, the outputs zeroed where they are. */
+/**
+ `run` without crypto.subtle: not_supported in both waits, the outputs zeroed where they are; with
+ globalThis.crypto undefined, and with a globalThis.crypto whose getter throws, which no
+ JavaScript exception of reaches the C++ frames (ruling R2; Task 12 fix I1).
+*/
 void without_subtle(std::string_view what, operation const& run, bool zeroes = false) {
     asio::io_context context;
-    for (auto const waited : {wait::synchronous, wait::asynchronous}) {
-        browser::forget_publics();
-        int const keys_before = browser::held(browser::table::keys);
-        browser::hide_subtle(true);
-        outcome const got = run(context, waited);
-        browser::hide_subtle(false);
-        if (!BOOST_TEST(got.code == not_supported) || !BOOST_TEST(!zeroes || got.outputs_zeroed) ||
-            !BOOST_TEST(settled_clean()) ||
-            !BOOST_TEST_EQ(browser::held(browser::table::keys), keys_before)) {
-            BOOST_LIGHTWEIGHT_TEST_OSTREAM
-                << "  " << what << " without crypto.subtle"
-                << (waited == wait::synchronous ? ", synchronous" : ", asynchronous") << ": "
-                << got.code.message() << "\n";
+    for (auto const throwing : {false, true}) {
+        for (auto const waited : {wait::synchronous, wait::asynchronous}) {
+            browser::forget_publics();
+            int const keys_before = browser::held(browser::table::keys);
+            if (throwing) {
+                browser::throw_at_crypto();
+            } else {
+                browser::hide_subtle(true);
+            }
+            outcome const got = run(context, waited);
+            browser::hide_subtle(false);
+            if (!BOOST_TEST(got.code == not_supported) ||
+                !BOOST_TEST(!zeroes || got.outputs_zeroed) || !BOOST_TEST(settled_clean()) ||
+                !BOOST_TEST_EQ(browser::held(browser::table::keys), keys_before)) {
+                BOOST_LIGHTWEIGHT_TEST_OSTREAM
+                    << "  " << what << " without crypto.subtle"
+                    << (throwing ? " (a throwing getter)" : "")
+                    << (waited == wait::synchronous ? ", synchronous" : ", asynchronous") << ": "
+                    << got.code.message() << "\n";
+            }
         }
     }
 }

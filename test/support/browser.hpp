@@ -131,11 +131,21 @@ EM_JS(int, webcpp_crypto_test_keep_key, (), {
     return webcppCrypto.keep({});
 });
 
-// Hides crypto.subtle (hidden 1) or restores it (hidden 0).
+// Hides crypto.subtle (hidden 1: globalThis.crypto undefined; hidden 2: a globalThis.crypto whose
+// getter throws) or restores it (hidden 0).
 EM_JS(void, webcpp_crypto_test_hide_subtle, (int hidden), {
     if (hidden) {
         globalThis.__webcppCryptoSaved = Object.getOwnPropertyDescriptor(globalThis, "crypto");
-        Object.defineProperty(globalThis, "crypto", {value: undefined, configurable: true});
+        if (hidden === 2) {
+            Object.defineProperty(globalThis, "crypto", {
+                get() {
+                    throw new Error("crypto is not available here");
+                },
+                configurable: true,
+            });
+        } else {
+            Object.defineProperty(globalThis, "crypto", {value: undefined, configurable: true});
+        }
     } else if (globalThis.__webcppCryptoSaved) {
         Object.defineProperty(globalThis, "crypto", globalThis.__webcppCryptoSaved);
     }
@@ -500,6 +510,12 @@ inline std::uint32_t keep_key() {
 /** Hides `crypto.subtle` (true) or restores it (false). */
 inline void hide_subtle(bool hidden) {
     webcpp_crypto_test_hide_subtle(hidden ? 1 : 0);
+}
+
+/** Has globalThis.crypto's getter throw, as a page's own code may make it, until
+ * hide_subtle(false). */
+inline void throw_at_crypto() {
+    webcpp_crypto_test_hide_subtle(2);
 }
 
 /** The value of the settled envelope `handle`, or -1. */

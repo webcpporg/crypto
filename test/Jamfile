@@ -223,10 +223,12 @@ crypto-run async_stream_cipher_openssl : async_stream_cipher_test.cpp
   : native wasip2 wasip3 ;
 # HPKE's asynchronous forms on libsodium (X25519, ChaCha20-Poly1305) and on
 # BearSSL (P-256, AES-128-GCM), every target: setups, contexts and single-shot
-# calls in a coroutine, member and free, never inline, errors.
+# calls in a coroutine, member and free, never inline, errors. Its composed
+# operations instantiate more sections than an object of MSVC holds without
+# /bigobj (C1128 on 14.3), as beast's tests and idna's vectors need it.
 crypto-run hpke_async : hpke_async_test.cpp
   : <library>/third_party//sodium <library>/third_party//bearssl
-    <library>/webcpp/asio//asio ;
+    <library>/webcpp/asio//asio <toolset>msvc:<cxxflags>/bigobj ;
 # Ed25519's and X25519's asynchronous functions on libsodium, every target:
 # RFC 8032's and RFC 7748's cases, a changed byte, a generated key pair, a
 # refused seed, a weak peer key, a coroutine.

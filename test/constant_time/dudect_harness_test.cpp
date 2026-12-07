@@ -5,10 +5,10 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 // dudect.hpp's statistics, its class-blind preparation, its argument parser and its lines, on
-// synthetic data and without timing anything: the largest |t| with its cropping and the classes'
-// counts and means there, the A/A control's preparation and that of two fixed inputs, `--case`, and
-// the exact text of a case line, its evidence and its addresses, which the CI's judge reads, and a
-// program that judges none of its cases where it runs.
+// synthetic data and without judging measured time: the largest |t| with its cropping and the
+// classes' counts and means there, the A/A control's preparation and that of two fixed inputs,
+// `--case`, and the exact text of a case line, its evidence and its addresses, which the CI's judge
+// reads, and a program that judges none of its cases where it runs.
 
 #include "dudect.hpp"
 
@@ -23,7 +23,9 @@
 #include <iostream>
 #include <optional>
 #include <random>
+#include <span>
 #include <sstream>
+#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -125,6 +127,69 @@ void choose_between() {
         BOOST_TEST_EQ(between(), plain());
     }
 }
+
+/** Preparation finishes before any run, preserving seeded inputs and caller-owned addresses. */
+void prepared_inputs() {
+    struct input {
+        int which = -1;
+        std::uint64_t value = 0;
+    };
+
+    std::array<input, 6> storage{};
+    auto const inputs = std::span(storage).subspan<1, 4>();
+    std::array const expected{
+        std::array{
+            input{.which = 1, .value = 17511516338625233250ULL},
+            input{.which = 0, .value = 16452894106784333046ULL},
+            input{.which = 1, .value = 1016289395134552428ULL},
+            input{.which = 1, .value = 16615175643761230918ULL},
+        },
+        std::array{
+            input{.which = 1, .value = 16926849584203755386ULL},
+            input{.which = 0, .value = 15864974948454100870ULL},
+            input{.which = 1, .value = 11817613494974652786ULL},
+            input{.which = 0, .value = 8542226530492980114ULL},
+        },
+    };
+    for (std::size_t trial = 0; trial < expected.size(); ++trial) {
+        std::size_t prepared = 0;
+        std::size_t measured = 0;
+        static_cast<void>(test::measure_prepared(
+            7 + trial, inputs,
+            [&](int which, auto& generator, input& item) {
+                BOOST_TEST_EQ(measured, 0U);
+                BOOST_TEST(&item == &inputs[prepared]);
+                item = {.which = which, .value = generator()};
+                ++prepared;
+            },
+            [&](input& item) {
+                BOOST_TEST_EQ(prepared, inputs.size());
+                BOOST_TEST(&item == &inputs[measured]);
+                BOOST_TEST_EQ(item.which, expected[trial][measured].which);
+                BOOST_TEST_EQ(item.value, expected[trial][measured].value);
+                ++measured;
+            }));
+        BOOST_TEST_EQ(prepared, inputs.size());
+        BOOST_TEST_EQ(measured, inputs.size());
+        BOOST_TEST_EQ(storage.front().which, -1);
+        BOOST_TEST_EQ(storage.front().value, 0U);
+        BOOST_TEST_EQ(storage.back().which, -1);
+        BOOST_TEST_EQ(storage.back().value, 0U);
+    }
+}
+
+/** An empty input span is rejected before either callback; it cannot yield a timing verdict. */
+#ifndef BOOST_NO_EXCEPTIONS
+void empty_prepared_inputs() {
+    std::span<int> const inputs;
+    bool called = false;
+    auto const prepare = [&](int, auto&, int&) { called = true; };
+    auto const run = [&](int&) { called = true; };
+    BOOST_TEST_THROWS(test::measure_prepared(7, inputs, prepare, run), std::invalid_argument);
+    BOOST_TEST_THROWS(test::twice_prepared(inputs, prepare, run), std::invalid_argument);
+    BOOST_TEST(!called);
+}
+#endif
 
 /** `--case` selects one case; no argument selects every one; an unknown name none. */
 void select_case() {
@@ -281,6 +346,10 @@ int main() {
     largest_t_whole_set();
     choose_control();
     choose_between();
+    prepared_inputs();
+#ifndef BOOST_NO_EXCEPTIONS
+    empty_prepared_inputs();
+#endif
     select_case();
     printed_boundary();
     cpuinfo();

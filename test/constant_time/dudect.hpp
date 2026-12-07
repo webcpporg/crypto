@@ -11,6 +11,8 @@
 
 #include <webcpp/secure/timing_guard.hpp>
 
+#include <boost/throw_exception.hpp>
+
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -23,6 +25,8 @@
 #include <iostream>
 #include <optional>
 #include <random>
+#include <span>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -339,6 +343,69 @@ t_statistic twice(std::size_t count, Prepare&& prepare, Run&& run) {
         return first;
     }
     t_statistic const second = measure(20261012, count, prepare, run);
+    return second.t < first.t ? second : first;
+}
+
+/**
+ * Prepares every input and class before measuring any run. Preparing a zero or random key just
+ * before the clock can affect even an empty measured operation under wasmtime on an EPYC 7763;
+ * separating the phases removes that class-dependent preparation from the measurement loop.
+ * The caller owns the input storage, which remains valid for reporting its addresses and for a
+ * second seed. Each run receives the next input by index, without reading its class or copying
+ * its secret next to the clock. Statistics and cropping are the same as in `measure`. An empty
+ * span is rejected through the repository's throw handler, which terminates without exceptions.
+ * @param seed The generator's seed.
+ * @param inputs The caller's nonempty input storage; its size is the number of measurements.
+ * @param prepare Fills an input as `prepare(class, generator, input)`, unmeasured.
+ * @param run The measured operation, called as `run(input)`.
+ * @return The largest |t|, with what gave it.
+ * @throws std::invalid_argument If inputs is empty.
+ */
+template <class Input, std::size_t Extent, class Prepare, class Run>
+t_statistic measure_prepared(std::uint64_t seed, std::span<Input, Extent> inputs, Prepare&& prepare,
+                             Run&& run) {
+    if (inputs.empty()) {
+        boost::throw_exception(
+            std::invalid_argument("prepared measurement needs at least one input"));
+    }
+    std::mt19937_64 generator(seed);
+    std::vector<double> timings;
+    std::vector<int> classes;
+    timings.reserve(inputs.size());
+    classes.reserve(inputs.size());
+    for (Input& input : inputs) {
+        int const which = static_cast<int>(generator() & 1U);
+        classes.push_back(which);
+        prepare(which, generator, input);
+    }
+    for (Input& input : inputs) {
+        serialise();
+        auto const start = std::chrono::steady_clock::now();
+        serialise();
+        run(input);
+        serialise();
+        auto const end = std::chrono::steady_clock::now();
+        timings.push_back(std::chrono::duration<double, std::nano>(end - start).count());
+    }
+    return largest_t(timings, classes);
+}
+
+/**
+ * Measures prepared inputs with the same seeds and conditional second run as `twice`, reusing
+ * the caller's input storage for both seeds.
+ * @param inputs The caller's nonempty input storage; its size is the number of measurements.
+ * @param prepare Fills an input as `prepare(class, generator, input)`, unmeasured.
+ * @param run The measured operation, called as `run(input)`.
+ * @return The first run's statistic when its printed |t| is below 10, else the smaller |t|.
+ * @throws std::invalid_argument If inputs is empty.
+ */
+template <class Input, std::size_t Extent, class Prepare, class Run>
+t_statistic twice_prepared(std::span<Input, Extent> inputs, Prepare&& prepare, Run&& run) {
+    t_statistic const first = measure_prepared(20261011, inputs, prepare, run);
+    if (printed(first.t) < 10) {
+        return first;
+    }
+    t_statistic const second = measure_prepared(20261012, inputs, prepare, run);
     return second.t < first.t ? second : first;
 }
 

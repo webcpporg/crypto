@@ -346,6 +346,9 @@ constexpr void require_io_context_executor() noexcept {
 */
 template <class Value, class Executor, class Start, class Finish, class Fail>
 class settle_operation {
+    /** The posted refusal's mark: its undefined value is made where the refusal runs. */
+    struct another_thread {};
+
 public:
     /** The operation, with the executor its promise is awaited on. */
     settle_operation(Executor completion_executor, Start start, Finish finish, Fail fail)
@@ -401,11 +404,13 @@ public:
         if (!webcpp::asio::browser::on_context_thread(completion_executor)) {
             // An io_context another thread made, which webcpp::asio runs only there: refused
             // before the promise starts in this thread's realm, which that thread cannot reach
-            // (final review A, M3); posted there, its undefined value made on that thread.
-            webcpp::asio::post(completion_executor, [operation = std::move(self)]() mutable {
-                operation(make_error_code(boost::system::errc::invalid_argument),
-                          emscripten::val::undefined());
-            });
+            // (final review A, M3); posted there with the handler's associated allocator and
+            // executor, as every other completion is, its undefined value made where it runs.
+            webcpp::asio::post(
+                completion_executor,
+                webcpp::asio::append(std::move(self),
+                                     make_error_code(boost::system::errc::invalid_argument),
+                                     another_thread{}));
             return;
         }
         boost::system::result<std::uint32_t> const started = start_();
@@ -438,6 +443,12 @@ public:
             emscripten::val::take_ownership(webcpp_crypto_promise_value(static_cast<int>(handle_)));
         webcpp::asio::browser::async_await(completion_executor, std::move(promise),
                                            std::move(self));
+    }
+
+    /** The refusal of another thread's io_context, run on that thread, its value made there. */
+    template <class Self>
+    void operator()(Self& self, boost::system::error_code code, another_thread /*refusal*/) {
+        (*this)(self, code, emscripten::val::undefined());
     }
 
     /** The settlement, the cancellation, or a posted refusal (the executor's, `start`'s). */

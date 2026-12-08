@@ -38,6 +38,7 @@
 #include <webcpp/asio/strand.hpp>
 
 #ifdef WEBCPP_TEST_CRYPTO_BROWSER_THREADS
+#include <webcpp/asio/bind_allocator.hpp>
 #include <webcpp/asio/executor_work_guard.hpp>
 #include <webcpp/asio/thread_pool.hpp>
 
@@ -672,6 +673,80 @@ void context_of_another_thread() {
     check_tables_empty();
 }
 
+/** The allocations of every counting_allocator, from any thread. */
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the allocators' shared count
+std::atomic<int> counted_allocations{0};
+
+/** An allocator that counts its allocations, the handler's associated allocator. */
+template <class T>
+struct counting_allocator {
+    using value_type = T;
+    counting_allocator() noexcept = default;
+
+    template <class U>
+    // NOLINTNEXTLINE(google-explicit-constructor,misc-explicit-constructor): an allocator converts
+    counting_allocator(counting_allocator<U> const& /*other*/) noexcept {}
+
+    T* allocate(std::size_t count) {
+        ++counted_allocations;
+        return std::allocator<T>{}.allocate(count);
+    }
+
+    void deallocate(T* pointer, std::size_t count) noexcept {
+        std::allocator<T>{}.deallocate(pointer, count);
+    }
+
+    template <class U>
+    bool operator==(counting_allocator<U> const& /*other*/) const noexcept {
+        return true;
+    }
+};
+
+/**
+ The refusal of an io_context another thread made (fix-wave re-review, m5) is posted with the
+ handler's associated allocator, as every other posted completion of the operation is.
+*/
+void refusal_keeps_the_allocator() {
+    std::atomic<asio::io_context*> there{nullptr};
+    std::atomic<bool> initiated{false};
+    std::atomic<bool> completed{false};
+    std::atomic<bool> released{false};
+    std::thread runner([&] {
+        asio::io_context context;
+        auto const work = asio::make_work_guard(context);
+        there = &context;
+        while (!initiated) {
+            std::this_thread::yield();
+        }
+        context.run_one_for(std::chrono::seconds(10));  // lint-run: the refusal, on this thread
+        completed = true;
+        while (!released) {
+            std::this_thread::yield();
+        }
+    });
+    asio::io_context home;
+    BOOST_TEST(browser::run_until(home, [&there] { return there.load() != nullptr; }));
+    completion seen;
+    int const before = counted_allocations.load();
+    settled::async_settle<std::uint32_t>(
+        there.load()->get_executor(),
+        [] { return browser::echo(1, browser::echo_mode::fulfil, 1); }, finish_echo,
+        asio::bind_allocator(counting_allocator<void>{},
+                             [&seen](boost::system::error_code code, std::uint32_t result) {
+                                 ++seen.calls;
+                                 seen.code = code;
+                                 seen.value = result;
+                             }));
+    initiated = true;
+    BOOST_TEST(browser::run_until(home, [&completed] { return completed.load(); }));
+    released = true;
+    runner.join();
+    BOOST_TEST_EQ(seen.calls, 1);
+    BOOST_TEST(seen.code == make_error_code(boost::system::errc::invalid_argument));
+    BOOST_TEST_GT(counted_allocations.load(), before);
+    check_tables_empty();
+}
+
 /**
  A type-erased executor over another context than an io_context (an any_io_executor over a
  thread_pool's executor): refused at run time, posted to that executor, no promise started.
@@ -732,6 +807,7 @@ int main() {
     key_on_another_thread();
     key_of_a_joined_thread();
     context_of_another_thread();
+    refusal_keeps_the_allocator();
     erased_pool_executor();
 #endif
     return webcpp::test::exit_status(boost::report_errors());

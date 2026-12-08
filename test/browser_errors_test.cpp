@@ -53,6 +53,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string_view>
@@ -354,18 +355,22 @@ struct refusal_call {
     bool sealing = true;
 };
 
+/** The first and last bytes of the message past INT_MAX, which nothing else writes. */
+constexpr std::uint8_t first_mark = 0xa5;
+/** The last byte's mark. */
+constexpr std::uint8_t last_mark = 0x5a;
+
 /**
  One refused seal or open without crypto.subtle: its code is the refusal's and the data is left as
- it was (a message past INT_MAX is a span over a few bytes, never read nor zeroed).
+ it was. A message past INT_MAX is `past`, reserved and never touched but its two marked ends: a
+ refusal out of order zeroes or reads it, which changes the ends, a failure of the test rather than
+ a write past a buffer.
 */
 void refused_once(asio::io_context& context, refusal const& refused, refusal_call const& call,
-                  std::vector<std::uint8_t> const& message, tag_type const& tag) {
+                  std::vector<std::uint8_t> const& message, std::span<std::uint8_t> past,
+                  tag_type const& tag) {
     auto data = message;
-    std::array<std::uint8_t, gcm256::tag_size> few{};
-    std::size_t const past_int = static_cast<std::size_t>(INT_MAX) - gcm256::tag_size + 1;
-    // NOLINTNEXTLINE(bugprone-dangling-handle): never read, the check comes first
-    std::span<std::uint8_t> const bytes(refused.too_long ? few.data() : data.data(),
-                                        refused.too_long ? past_int : data.size());
+    std::span<std::uint8_t> const bytes = refused.too_long ? past : std::span<std::uint8_t>(data);
     if (call.throwing) {
         browser::throw_at_crypto();
     } else {
@@ -387,7 +392,10 @@ void refused_once(asio::io_context& context, refusal const& refused, refusal_cal
                }).code;
     }
     browser::hide_subtle(false);
-    bool const untouched = refused.too_long || data == message;
+    bool const untouched =
+        refused.too_long ? past.front() == first_mark && past.back() == last_mark : data == message;
+    past.front() = first_mark;
+    past.back() = last_mark;
     if (!BOOST_TEST(code == refused.expected && untouched)) {
         BOOST_LIGHTWEIGHT_TEST_OSTREAM
             << "  AES-GCM " << (call.sealing ? "seal" : "open") << " with " << refused.what
@@ -402,7 +410,9 @@ void refused_once(asio::io_context& context, refusal const& refused, refusal_cal
  with crypto.subtle hidden and with a getter that throws: a 0-byte nonce is invalid_nonce_size and
  a moved-from object invalid_state, the data untouched; a message whose size with the tag passes
  INT_MAX is message_too_long, its bytes never read nor zeroed (final review A, M2). Without the
- order, the asynchronous forms gave not_supported and zeroed the caller's data.
+ order, the asynchronous forms gave not_supported and zeroed the caller's data. The message past
+ INT_MAX is reserved on the heap and left uninitialized, its pages never touched but the two
+ marked ends (the test links with memory growth to 4 GB).
 */
 void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& nonce,
                              std::vector<std::uint8_t> const& message, tag_type const& tag) {
@@ -415,6 +425,11 @@ void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& non
     gcm256 const kept = std::move(unkeyed);
     static_cast<void>(kept);
     std::vector<std::uint8_t> const no_nonce;
+    std::size_t const past_int = static_cast<std::size_t>(INT_MAX) - gcm256::tag_size + 1;
+    auto const reserved = std::make_unique_for_overwrite<std::uint8_t[]>(past_int);
+    std::span<std::uint8_t> const past(reserved.get(), past_int);
+    past.front() = first_mark;
+    past.back() = last_mark;
     auto const refusals = std::to_array<refusal>({
         {
             .what = "a 0-byte nonce",
@@ -442,7 +457,7 @@ void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& non
                 for (bool const sealing : {true, false}) {
                     refused_once(context, refused,
                                  {.throwing = throwing, .waited = waited, .sealing = sealing},
-                                 message, tag);
+                                 message, past, tag);
                 }
             }
         }

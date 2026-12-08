@@ -191,18 +191,20 @@ struct completion {
     int abandoned_at_completion = -1;
 };
 
-/** Starts the asynchronous echo on context's executor; `initiated` is set once the call returned.
- */
-template <class Token>
+/**
+ Starts the asynchronous echo on context's executor; `initiated` is set once the call returned, a
+ bool, or an atomic where the handler runs on another thread.
+*/
+template <class Flag, class Token>
 void start_echo(asio::io_context& context, int value, browser::echo_mode mode, completion& seen,
-                bool const& initiated, Token token) {
+                Flag const& initiated, Token token) {
     settled::async_settle<std::uint32_t>(
         context.get_executor(), [value, mode] { return browser::echo(value, mode, 20); },
         finish_echo,
         asio::bind_cancellation_slot(
             token, [&seen, &initiated](boost::system::error_code code, std::uint32_t result) {
                 ++seen.calls;
-                seen.after_initiation = initiated;
+                seen.after_initiation = static_cast<bool>(initiated);
                 seen.code = code;
                 seen.value = result;
                 seen.abandoned_at_completion = browser::held(browser::table::abandoned);
@@ -636,11 +638,17 @@ void context_of_another_thread() {
     std::atomic<bool> completed{false};
     std::atomic<bool> released{false};
     completion seen;
-    bool initiated = false;
+    // Read by the handler on the runner, which runs its context only once the call has returned
+    // and set it, so that the refusal, queued by then, cannot complete before it (an atomic, as
+    // erased_pool_executor's; without the wait the order depended on when this thread yields).
+    std::atomic<bool> initiated{false};
     std::thread runner([&] {
         asio::io_context context;
         auto const work = asio::make_work_guard(context);
         there = &context;
+        while (!initiated) {
+            std::this_thread::yield();
+        }
         context.run_one_for(std::chrono::seconds(10));  // lint-run: the refusal, on this thread
         completed = true;
         while (!released) {

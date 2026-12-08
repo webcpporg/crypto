@@ -1523,11 +1523,17 @@ crypto-run browser_thenable : browser_thenable_test.cpp
 # Design D8's table on every operation (tasks.md 3.1): each WebCrypto call
 # made to fail with each name the table maps and another, rejected and
 # thrown, in both waits; and a runtime without crypto.subtle
-# (support/browser_faults.hpp). Memory grows to 4 GB for the message past
-# INT_MAX, reserved and never touched.
+# (support/browser_faults.hpp).
 browser-run browser_errors : browser_errors_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
-    <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+    <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default ;
+
+# AES-GCM's refusal of a message past INT_MAX before the check of
+# crypto.subtle (final review A, M2): the message reserved and never touched,
+# memory growing to 4 GB for this program alone, so that browser_errors runs at
+# the default memory.
+browser-run browser_past_int : browser_past_int_test.cpp
+  : <library>/webcpp/crypto//browser
     <linkflags>-sALLOW_MEMORY_GROWTH=1 <linkflags>-sMAXIMUM_MEMORY=4GB ;
 
 # The keys' cancellation and lifetime (tasks.md 3.1; design D6, D9): each

@@ -563,6 +563,10 @@ lane.
 cell and runs Asyncify alone there.
 * *The audio worklet in release.* Debug alone, both variants, exceptions on and
 off.
+* *The throughput programs with exceptions off.* `browser_throughput` builds
+release with exceptions on alone, under both variants; the operations it times
+run with exceptions off in the functional tests, under node, and in the oracle
+and the worklet in the browsers.
 * *An export through `ccall` with `async: true` in a program that links
 dynamically.* Not tested; the guide makes no claim about it.
 * *The examples in a real browser.* `browser_and_native` and `async_cobalt`

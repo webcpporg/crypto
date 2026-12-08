@@ -446,13 +446,13 @@ What a page downloads, the two examples, `async_cobalt`
 (<<crypto-async-cobalt>>) and `browser_and_native` (above), built in release
 with exceptions on, each in both variants, in bytes of WebAssembly (the own
 lane `sizes`, the table `crypto_browser` of `test/sizes/Jamfile`; Emscripten
-6.0.11, 2026-12-07). Asyncify's instrumentation grows every function that may
+6.0.11, 2026-12-08). Asyncify's instrumentation grows every function that may
 reach a suspension:
 
 [cols="3,2,2,2",options="header"]
 |===
 | Program | JSPI | Asyncify | Asyncify / JSPI
-| `async_cobalt` | 245,429 | 503,269 | 2.05
+| `async_cobalt` | 232,940 | 461,003 | 1.98
 | `browser_and_native` | 275,854 | 333,767 | 1.21
 |===
 
@@ -463,8 +463,8 @@ measured by the same lane.
 Asyncify also unwinds the stack into a buffer of its own at each suspension.
 The deepest unwind of a synchronous browser call, measured by the own lane
 `asyncify` (`browser_asyncify_stack_test`) over P-256's `sign`, AES-256-GCM's
-`seal` and HPKE's `begin_sending`, is 104 to 132 bytes in release; a debug
-build's worst case, 1,312 bytes (HPKE, exceptions on), is the bound the test
+`seal` and HPKE's `begin_sending`, is 128 to 164 bytes in release; a debug
+build's worst case, 1,316 bytes (HPKE, exceptions on), is the bound the test
 holds against half of the 8,192-byte stack webcpp::asio gives Asyncify (link:{webcpp-libs}/asio/{webcpp-page}#asio-building-asyncify-stack[asio's
 "Asyncify's stack"]).
 

@@ -6,7 +6,7 @@
       "target": "emscripten",
       "toolset": "emscripten-6.0.11",
       "baseline": "baseline",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
@@ -29,10 +29,10 @@
         {
           "program": "ed25519_browser",
           "file": "js",
-          "bytes": 33533,
-          "gzip": 9898,
-          "over_baseline": 23776,
-          "gzip_over_baseline": 6426
+          "bytes": 33580,
+          "gzip": 9904,
+          "over_baseline": 23823,
+          "gzip_over_baseline": 6432
         },
         {
           "program": "ed25519_browser",
@@ -45,10 +45,10 @@
         {
           "program": "gcm_browser",
           "file": "js",
-          "bytes": 31216,
-          "gzip": 9081,
-          "over_baseline": 21459,
-          "gzip_over_baseline": 5609
+          "bytes": 31263,
+          "gzip": 9089,
+          "over_baseline": 21506,
+          "gzip_over_baseline": 5617
         },
         {
           "program": "gcm_browser",
@@ -61,10 +61,10 @@
         {
           "program": "p256_browser",
           "file": "js",
-          "bytes": 31187,
-          "gzip": 9113,
-          "over_baseline": 21430,
-          "gzip_over_baseline": 5641
+          "bytes": 31234,
+          "gzip": 9122,
+          "over_baseline": 21477,
+          "gzip_over_baseline": 5650
         },
         {
           "program": "p256_browser",
@@ -77,10 +77,10 @@
         {
           "program": "p256_browser_ecdh_x",
           "file": "js",
-          "bytes": 31325,
-          "gzip": 9158,
-          "over_baseline": 21568,
-          "gzip_over_baseline": 5686
+          "bytes": 31372,
+          "gzip": 9167,
+          "over_baseline": 21615,
+          "gzip_over_baseline": 5695
         },
         {
           "program": "p256_browser_ecdh_x",
@@ -93,10 +93,10 @@
         {
           "program": "p256_browser_verify_ecdsa",
           "file": "js",
-          "bytes": 31710,
-          "gzip": 9215,
-          "over_baseline": 21953,
-          "gzip_over_baseline": 5743
+          "bytes": 31757,
+          "gzip": 9224,
+          "over_baseline": 22000,
+          "gzip_over_baseline": 5752
         },
         {
           "program": "p256_browser_verify_ecdsa",
@@ -109,10 +109,10 @@
         {
           "program": "x25519_browser",
           "file": "js",
-          "bytes": 33695,
-          "gzip": 9948,
-          "over_baseline": 23938,
-          "gzip_over_baseline": 6476
+          "bytes": 33742,
+          "gzip": 9955,
+          "over_baseline": 23985,
+          "gzip_over_baseline": 6483
         },
         {
           "program": "x25519_browser",
@@ -129,7 +129,7 @@
       "target": "emscripten",
       "toolset": "emscripten-6.0.11",
       "baseline": "baseline",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
@@ -476,7 +476,7 @@
       "target": "native",
       "toolset": "clang-21",
       "baseline": "baseline",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "host": "Darwin arm64",
       "format": "Mach-O",
       "programs": [
@@ -535,7 +535,7 @@
       "target": "native",
       "toolset": "clang-21",
       "baseline": "baseline",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "host": "Darwin arm64",
       "format": "Mach-O",
       "programs": [
@@ -714,7 +714,7 @@
       "target": "wasip2",
       "toolset": "clang-wasip2",
       "baseline": "baseline",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
@@ -773,7 +773,7 @@
       "target": "wasip2",
       "toolset": "clang-wasip2",
       "baseline": "baseline",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
@@ -952,7 +952,7 @@
       "target": "wasip3",
       "toolset": "clang-wasip3",
       "baseline": "baseline",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
@@ -1011,7 +1011,7 @@
       "target": "wasip3",
       "toolset": "clang-wasip3",
       "baseline": "baseline",
-      "date": "2026-12-07",
+      "date": "2026-12-08",
       "host": "Darwin arm64",
       "format": "WebAssembly",
       "programs": [
@@ -1186,5 +1186,5 @@
       ]
     }
   ],
-  "digest": "e7a21b5c5994ea70ae4536cdcce5cdda07a05cc486a83b04e484cee36b02bf6a"
+  "digest": "44e2eed2f75ac285092312cc7b3b7ca0aa84c53d4b8fa52bbf5d46de709a638f"
 }

@@ -1528,6 +1528,13 @@ browser-run browser_errors : browser_errors_test.cpp
   : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
     <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default ;
 
+# The glue with every buffer at or above 2 GB, which a signed 32-bit number
+# reads as negative: memory growing to 4 GB, 2 GB reserved first, then
+# AES-GCM, Ed25519 and random_device through high buffers.
+browser-run browser_high_memory : browser_high_memory_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <linkflags>-sALLOW_MEMORY_GROWTH=1 <linkflags>-sMAXIMUM_MEMORY=4GB ;
+
 # AES-GCM's refusal of a message past INT_MAX before the check of
 # crypto.subtle (final review A, M2): the message reserved and never touched,
 # memory growing to 4 GB for this program alone, so that browser_errors runs at

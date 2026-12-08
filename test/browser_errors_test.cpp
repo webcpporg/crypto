@@ -355,6 +355,15 @@ struct refusal_call {
     bool sealing = true;
 };
 
+/** Gives back the message past INT_MAX, reserved uninitialized by std::allocator. */
+struct reservation_release {
+    std::size_t size = 0;
+
+    void operator()(std::uint8_t* bytes) const noexcept {
+        std::allocator<std::uint8_t>{}.deallocate(bytes, size);
+    }
+};
+
 /** The first and last bytes of the message past INT_MAX, which nothing else writes. */
 constexpr std::uint8_t first_mark = 0xa5;
 /** The last byte's mark. */
@@ -411,8 +420,8 @@ void refused_once(asio::io_context& context, refusal const& refused, refusal_cal
  a moved-from object invalid_state, the data untouched; a message whose size with the tag passes
  INT_MAX is message_too_long, its bytes never read nor zeroed (final review A, M2). Without the
  order, the asynchronous forms gave not_supported and zeroed the caller's data. The message past
- INT_MAX is reserved on the heap and left uninitialized, its pages never touched but the two
- marked ends (the test links with memory growth to 4 GB).
+ INT_MAX is reserved on the heap by std::allocator, uninitialized, its pages never touched but the
+ two marked ends (the test links with memory growth to 4 GB).
 */
 void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& nonce,
                              std::vector<std::uint8_t> const& message, tag_type const& tag) {
@@ -426,7 +435,8 @@ void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& non
     static_cast<void>(kept);
     std::vector<std::uint8_t> const no_nonce;
     std::size_t const past_int = static_cast<std::size_t>(INT_MAX) - gcm256::tag_size + 1;
-    auto const reserved = std::make_unique_for_overwrite<std::uint8_t[]>(past_int);
+    std::unique_ptr<std::uint8_t, reservation_release> const reserved(
+        std::allocator<std::uint8_t>{}.allocate(past_int), reservation_release{past_int});
     std::span<std::uint8_t> const past(reserved.get(), past_int);
     past.front() = first_mark;
     past.back() = last_mark;

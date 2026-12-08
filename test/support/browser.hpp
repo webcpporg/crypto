@@ -123,8 +123,9 @@ EM_JS(int, webcpp_crypto_test_held, (int table), {
 
 // Makes one of webcrypto.js's own glue calls throw a RangeError once, as an allocation could
 // (final review A, M4): 1 the handle's draw in settle, 2 the pending table's set in settle,
-// 3 Emval.toHandle in the asynchronous wait's promise, 4 HEAPU8.set in an envelope's copy. The
-// function is restored at its first call.
+// 3 Emval.toHandle in the asynchronous wait's promise, 4 HEAPU8.set in an envelope's copy, 5 the
+// envelope table's set in store (fix-wave re-review, m1). The function is restored at its first
+// call.
 EM_JS(void, webcpp_crypto_test_glue_fault, (int which), {
     const once = (object, name) => {
         const own = Object.prototype.hasOwnProperty.call(object, name);
@@ -146,6 +147,8 @@ EM_JS(void, webcpp_crypto_test_glue_fault, (int which), {
         once(Emval, "toHandle");
     } else if (which === 4) {
         once(HEAPU8, "set");
+    } else if (which === 5) {
+        once(webcppCrypto.envelopes, "set");
     }
 });
 
@@ -603,6 +606,8 @@ enum class glue : unsigned char {
     to_handle = 3,
     /** An envelope's copy into HEAPU8. */
     heap_set = 4,
+    /** store's set of the envelope table, once the promise settled. */
+    envelope_set = 5,
 };
 
 /** Makes `which` throw a RangeError once, as an allocation of the glue could. */

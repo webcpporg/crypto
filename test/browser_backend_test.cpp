@@ -590,6 +590,25 @@ void glue_failures() {
         asio::io_context later;
         BOOST_TEST(browser::run_until(later, [] { return browser::nothing_in_flight(); }));
     }
+    // A settled envelope the glue fails to store (fix-wave re-review, m1): a failure, and its
+    // bytes, which may be a secret, zeroed at once rather than left to the collector.
+    browser::glue_fault(browser::glue::envelope_set);
+    auto const unstored = echo_now(5, browser::echo_mode::fulfil);
+    BOOST_TEST(!unstored.has_value() && unstored.error() == crypto::error::backend_failure);
+    BOOST_TEST(browser::last_value_zeroed());
+    {
+        asio::io_context context;
+        asio::cancellation_signal unused;
+        completion seen;
+        bool initiated = false;
+        browser::glue_fault(browser::glue::envelope_set);
+        start_echo(context, 6, browser::echo_mode::fulfil, seen, initiated, unused.slot());
+        initiated = true;
+        context.run();  // lint-run: the test's event loop, until the echo completed
+        BOOST_TEST_EQ(seen.calls, 1);
+        BOOST_TEST(seen.code == crypto::error::backend_failure);
+        BOOST_TEST(browser::last_value_zeroed());
+    }
     check_tables_empty();
 }
 

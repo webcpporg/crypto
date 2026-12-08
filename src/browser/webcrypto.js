@@ -263,11 +263,12 @@ addToLibrary({
     webcpp_crypto_wait__async: 'auto',
     webcpp_crypto_wait: async (promise_handle) => {
         promise_handle >>>= 0;
+        let settled;
         try {
             const promise = webcppCrypto.pending.get(promise_handle);
             webcppCrypto.pending.delete(promise_handle);
             webcppCrypto.settling.add(promise_handle);
-            let settled = webcppCrypto.missing();
+            settled = webcppCrypto.missing();
             if (promise !== undefined) {
                 try {
                     settled = await promise;
@@ -278,8 +279,13 @@ addToLibrary({
             webcppCrypto.store(promise_handle, settled);
             return promise_handle;
         } catch {
-            // The glue's own throw (final review A, M4): 0, no envelope, a failed wait.
+            // The glue's own throw (final review A, M4): 0, no envelope, a failed wait; an
+            // envelope settled but not stored is dropped, its bytes zeroed (fix-wave re-review,
+            // m1).
             webcppCrypto.settling.delete(promise_handle);
+            if (settled) {
+                webcppCrypto.drop(settled);
+            }
             return 0;
         }
     },
@@ -313,7 +319,14 @@ addToLibrary({
                 (promise === undefined ? Promise.resolve(webcppCrypto.missing()) : promise)
                     .catch((thrown) => webcppCrypto.failure(thrown))
                     .then((settled) => {
-                        webcppCrypto.store(promise_handle, settled);
+                        try {
+                            webcppCrypto.store(promise_handle, settled);
+                        } catch (thrown) {
+                            // Not stored (fix-wave re-review, m1): dropped, its bytes zeroed,
+                            // and the wait rejected, a backend's failure.
+                            webcppCrypto.drop(settled);
+                            throw thrown;
+                        }
                         return promise_handle;
                     });
             return Emval.toHandle(settling);

@@ -415,7 +415,7 @@ void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& non
     gcm256 const kept = std::move(unkeyed);
     static_cast<void>(kept);
     std::vector<std::uint8_t> const no_nonce;
-    std::array<refusal, 3> const refusals{{
+    auto const refusals = std::to_array<refusal>({
         {
             .what = "a 0-byte nonce",
             .aead = &keyed,
@@ -435,7 +435,7 @@ void refusals_without_subtle(gcm256& keyed, std::vector<std::uint8_t> const& non
             .too_long = true,
             .expected = crypto::error::message_too_long,
         },
-    }};
+    });
     for (auto const throwing : {false, true}) {
         for (auto const waited : {wait::synchronous, wait::asynchronous}) {
             for (refusal const& refused : refusals) {

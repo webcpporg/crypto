@@ -420,7 +420,9 @@ public:
             // which leave the outputs untouched (final review A, M2); posted, with no promise to
             // wait for, so that the loop needs no wait to deliver it (the foundation's task 4.4),
             // the outputs failed as a rejected operation fails them.
-            if (started.error() == boost::system::errc::not_supported &&
+            // An error_code's own comparison, not the error_condition one, which brings in
+            // Boost.System's interoperation with std::error_category (fix-wave re-review, I3).
+            if (started.error() == make_error_code(boost::system::errc::not_supported) &&
                 webcpp_crypto_has_subtle() == 0) {
                 fail_();
             }
@@ -433,9 +435,10 @@ public:
             // No promise: webcrypto.js's glue failed to start one (final review A, M4), a
             // backend's failure, posted, the outputs failed as a rejected operation fails them.
             fail_();
-            webcpp::asio::post(completion_executor,
-                               webcpp::asio::append(std::move(self), error::backend_failure,
-                                                    emscripten::val::undefined()));
+            webcpp::asio::post(
+                completion_executor,
+                webcpp::asio::append(std::move(self), make_error_code(error::backend_failure),
+                                     emscripten::val::undefined()));
             return;
         }
         handle_ = started.unsafe_value();

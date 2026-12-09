@@ -4,15 +4,16 @@
 // accompanying file LICENSE_1_0.txt or copy at
 // https://www.boost.org/LICENSE_1_0.txt)
 
-// The browser's glue with every buffer at or above 2 GB (fix-wave re-review, round 1, out of
-// scope): the program links with memory growth to 4 GB and reserves 2 GB first, so that each
-// buffer it then allocates, and each the library allocates, lies at an address a signed 32-bit
-// number reads as negative. Through it: AES-256-GCM's from_key, seal and open in both waits (the
-// glue's copies of the key, nonce, associated data and message, and the envelope's copy back into
-// the message), Ed25519's from_secret, sign and verify (the seed, the message), and
-// random_device's fill (the entropy draw's write). Each gives what the same call gives at a low
-// address: a round trip, a signature that verifies over its message and not over another, random
-// bytes.
+// The browser's glue with every heap buffer at or above 2 GB (fix-wave re-review, round 1, out of
+// scope): the program links with memory growth to 4 GB and reserves 2 GB first, so that each heap
+// buffer allocated after, the program's and the library's, lies at an address a signed 32-bit
+// number reads as negative. Stack buffers (a tag, a signature, a secret built on the stack) stay
+// below 2 GB, since Emscripten places the stack before the heap. Through it: AES-256-GCM's
+// from_key, seal and open in both waits (the glue's copies of the key, nonce, associated data and
+// message, and the envelope's copy back into the message), Ed25519's from_secret, sign and verify
+// (the seed, the message), and random_device's fill (the entropy draw's write). Each gives what the
+// same call gives at a low address: a round trip, a signature that verifies over its message and
+// not over another, random bytes.
 
 #include <webcpp/crypto/backends/browser.hpp>
 

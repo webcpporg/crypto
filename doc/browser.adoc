@@ -452,7 +452,7 @@ reach a suspension:
 [cols="3,2,2,2",options="header"]
 |===
 | Program | JSPI | Asyncify | Asyncify / JSPI
-| `async_cobalt` | 232,940 | 461,003 | 1.98
+| `async_cobalt` | 231,897 | 457,622 | 1.97
 | `browser_and_native` | 275,854 | 333,767 | 1.21
 |===
 

@@ -152,8 +152,7 @@ void entropy_above_two_gigabytes() {
     }
     auto const filled = crypto::random_device{}.fill(buffer);
     BOOST_TEST(filled.has_value());
-    BOOST_TEST(
-        std::any_of(buffer.begin(), buffer.end(), [](std::uint8_t byte) { return byte != 0; }));
+    BOOST_TEST(std::ranges::any_of(buffer, [](std::uint8_t byte) { return byte != 0; }));
 }
 }  // namespace
 

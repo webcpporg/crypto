@@ -70,6 +70,15 @@ using keypair = crypto::curves::p256::basic_keypair<backend>;
 constexpr std::array<std::uint8_t, 5> message{'h', 'e', 'l', 'l', 'o'};
 constexpr std::array<std::uint8_t, 5> changed{'h', 'e', 'l', 'l', 'p'};
 
+// GCC 14 warns that each promise below, a coroutine, frees its frame with an operator delete that
+// does not pair with the operator new that made it (-Wmismatched-new-delete); the pair is
+// Boost.Cobalt's own, from its promise_memory_resource_base, and GCC 15 does not warn
+// (boostorg/cobalt#7).
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 14
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
+
 /** The values: every completion's error and value, through as_result. */
 cobalt::promise<void> values(cobalt::executor executor) {
     auto key =
@@ -117,6 +126,10 @@ cobalt::promise<void> exceptions(cobalt::executor executor) {
     }
     BOOST_TEST(thrown);
 }
+#endif
+
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 14
+#pragma GCC diagnostic pop
 #endif
 
 #ifdef __EMSCRIPTEN__

@@ -10,7 +10,14 @@
 // Emscripten the key pair is the browser's (WebCrypto), and the page's event loop runs while
 // WebCrypto works; elsewhere it is P-256's native default. The output is the same on every
 // target: it prints no signature bytes.
-//
+
+// GCC 14 warns that Cobalt's promise, a coroutine, deletes its frame with an operator delete that
+// does not pair with the operator new that made it (-Wmismatched-new-delete); the pair is Cobalt's
+// own, from its promise_memory_resource_base, and GCC 15 does not warn (boostorg/cobalt#7).
+#if defined(__GNUC__) && !defined(__clang__) && __GNUC__ == 14
+#pragma GCC diagnostic ignored "-Wmismatched-new-delete"
+#endif
+
 // tag::program[]
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/curves/p256.hpp>

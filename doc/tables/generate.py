@@ -98,6 +98,9 @@ VERDICTS = ('accept', 'reject')
 RUN_RULES = ('crypto-run', 'memory-run', 'webcpp.run', 'webcpp.compile',
              'webcpp.compile-diagnostic', 'webcpp.compile-fail', 'webcpp.link-fail',
              'webcpp.example')
+# The test Jamfile's own rule for the browser tests: a program on Emscripten under JSPI and its
+# twin under Asyncify (`<name>_asyncify`), each with exceptions on and off.
+BROWSER_RUN_RULES = ('browser-run',)
 # A message test's text: clang's -verify directive, with the count it takes when two calls raise
 # the same text (`expected-error@<file>:* 2 {{text}}`), or a range of counts (`1+`, or `0-1` for a
 # knock-on error that one clang version reports and another does not). A directive that ends with
@@ -199,7 +202,8 @@ def statements(jamfile: Path) -> List[List[List[str]]]:
             current = [[]]
         elif word == ';':
             head = current[0]
-            if head and head[0] in RUN_RULES and 'other' in blocks and 'rule' not in blocks:
+            if (head and head[0] in RUN_RULES + BROWSER_RUN_RULES and 'other' in blocks
+                    and 'rule' not in blocks):
                 raise Fault(f'{jamfile}: {head[0]} {head[1:2]} is declared inside a block, '
                             'which generate.py does not evaluate')
             if current != [[]] and not blocks:
@@ -223,6 +227,9 @@ def programs(jamfile: Path, inherited: Optional[List[str]] = None) -> Dict[str, 
         elif head and head[0] in RUN_RULES and len(head) > 1:
             targets = fields[3] if len(fields) > 3 and fields[3] else default
             found[head[1]] = list(targets)
+        elif head and head[0] in BROWSER_RUN_RULES and len(head) > 1:
+            found[head[1]] = ['emscripten']
+            found[f'{head[1]}_asyncify'] = ['emscripten']
     return found
 
 
@@ -416,6 +423,14 @@ class Matrix:
         # Why an operation is missing on the targets its tests leave out, when it is not the
         # backend's own reason: a key of crypto.json's elsewhere.
         self.elsewhere: Dict[Tuple[str, str], str] = {}
+        # What a backend that runs an operation refuses of it at compile time, each part with the
+        # message test that refuses it, and the library it needs linked beside it (the browser's
+        # secret(), its digest input, its P-256's p256-default): written on its row (note()).
+        self.notes: Dict[Tuple[str, str], str] = {}
+        # The aliases a `needs` may name: build.jam's, one per family with a default
+        # (default_aliases).
+        aliases = sorted(f'{family["name"]}-default' for family in data.get('families', [])
+                         if any(default_on(family, target) for target in data['targets']))
         for operation in data['operations']:
             for backend, entry in operation['backends'].items():
                 key = (operation['id'], backend)
@@ -429,6 +444,8 @@ class Matrix:
                     self.supported[key] = [target for target in data['targets']
                                            if target in targets]
                     self.proofs[key] = list(entry['tests'])
+                    self.notes[key] = self.read_note(operation['id'], backend, entry, refusals,
+                                                     aliases)
                     if 'elsewhere' in entry:
                         # Only OpenSSL's cells name what stops an operation elsewhere
                         # (targets()); another backend's reason would never be shown.
@@ -446,6 +463,40 @@ class Matrix:
                         raise Fault(f'crypto.json: {operation["id"]} on {backend} is refused by '
                                     f'{entry["refused"]}, which no message test declares')
                     self.refused[key] = entry['refused']
+
+    @staticmethod
+    def read_note(operation: str, backend: str, entry: Data,
+                  refusals: Dict[str, Tuple[List[str], List[str]]], aliases: List[str]) -> str:
+        """The words a row adds for an entry's `refuses` (the parts refused at compile time, each
+        a `what` and the message `test` that refuses it) and `needs` (a crypto library `alias`,
+        one of `aliases`, linked beside the backend, `for` the functions that need it when not
+        all do, named after it so that no verb agrees with them), in crypto.json's own form,
+        names between backticks."""
+        parts: List[str] = []
+        for part in entry.get('refuses', []):
+            if part['test'] not in refusals:
+                raise Fault(f'crypto.json: {operation} on {backend} refuses {part["what"]} by '
+                            f'{part["test"]}, which no message test declares')
+            parts.append(f'{part["what"]} (`{part["test"]}`)')
+        words = f'; refused at compile time: {", ".join(parts)}' if parts else ''
+        if 'needs' in entry:
+            needs = entry['needs']
+            if needs['alias'] not in aliases:
+                raise Fault(f'crypto.json: {operation} on {backend} needs '
+                            f'/webcpp/crypto//{needs["alias"]}, which is no alias of build.jam; '
+                            f'the aliases are {", ".join(aliases)}')
+            which = f' for {needs["for"]}' if 'for' in needs else ''
+            words += f'; needs `/webcpp/crypto//{needs["alias"]}` linked{which}'
+        return words
+
+    def note(self, operation: str, backend: str) -> str:
+        """What a backend refuses of an operation it runs, and what it needs linked, as a page's
+        row says it after its targets; empty for most."""
+        return marked(self.notes.get((operation, backend), ''))
+
+    def plain_note(self, operation: str, backend: str) -> str:
+        """note() as llms.txt says it, names between backticks."""
+        return self.notes.get((operation, backend), '')
 
     def backends_of(self, operation: str) -> List[str]:
         """The backends that implement or refuse an operation, in the page's order."""
@@ -469,7 +520,7 @@ class Matrix:
         if missing and backend == 'openssl':
             reason = self.elsewhere.get(key, 'openssl')
             text += f'; not on {", ".join(missing)}: {marked(self.data["elsewhere"][reason])}'
-        return text
+        return text + self.note(operation, backend)
 
     def tests(self, operation: str, backend: str) -> str:
         """A cell: the tests that run an operation on a backend, or the message test that
@@ -568,6 +619,21 @@ def declared_twins(library: Path) -> Dict[str, str]:
         for twin in MSVC_TWIN.findall(jamfile.read_text(encoding='utf-8')):
             found[twin] = jamfile.parent.name
     return found
+
+
+def check_projects_built(library: Path) -> None:
+    """Checks that each directory of test/messages and test/msvc that holds a Jamfile is named by a
+    `build-project` of its parent's Jamfile: a directory the parent does not name is never built,
+    and its test never runs."""
+    for parent in ('messages', 'msvc'):
+        root = library / 'test' / parent
+        listed = set(re.findall(r'^build-project ([A-Za-z0-9_]+) ;$',
+                                (root / 'Jamfile').read_text(encoding='utf-8'), re.MULTILINE))
+        for jamfile in sorted(root.glob('*/Jamfile')):
+            name = jamfile.parent.name
+            if name not in listed:
+                raise Fault(f'test/{parent}/{name}: no build-project {name} in '
+                            f'test/{parent}/Jamfile, so it is never built')
 
 
 def check_msvc_twins(library: Path) -> None:
@@ -794,6 +860,17 @@ def cell_capabilities(family: Data, backend: str) -> List[Data]:
     return [capability for capability in family['capabilities'] if capability['name'] in listed]
 
 
+def cell_algorithms(family: Data, backend: str) -> List[str]:
+    """The algorithms of a family a backend's cell has, in the family's order: those whose every
+    use operation the cell lists, in one of its forms (a cell may lack an algorithm WebCrypto
+    lacks, the browser's Ed25519ph; check_capabilities faults one that lists half of an
+    algorithm's uses, or none of its algorithms)."""
+    listed = family['backends'][backend]['capabilities']
+    return [entry['name'] for entry in family['names']
+            if all(any(tag in listed for tag in group)
+                   for group in uses_of(family, entry['name']))]
+
+
 def uses_of(family: Data, name: str) -> List[List[str]]:
     """The use operations `supports_v` counts for an algorithm of a family (design D7, R8), as
     groups of which a backend needs one capability each: a use capability alone, or with the
@@ -872,11 +949,25 @@ def check_capabilities(data: Data) -> None:
                 raise Fault(f'crypto.json: the family {name} lists a capability of {backend} '
                             'twice')
             for algorithm in algorithms:
-                for group in uses_of(family, algorithm):
-                    if not any(tag in listed for tag in group):
-                        raise Fault(f'crypto.json: the family {name} claims {backend}, whose '
-                                    f'cell has none of {", ".join(group)}: supports_v counts '
-                                    f'the use operations of {algorithm}')
+                groups = uses_of(family, algorithm)
+                had = [group for group in groups if any(tag in listed for tag in group)]
+                if had and len(had) != len(groups):
+                    group = next(group for group in groups if group not in had)
+                    raise Fault(f'crypto.json: the family {name} claims {backend}, whose '
+                                f'cell has none of {", ".join(group)}: supports_v counts '
+                                f'the use operations of {algorithm}')
+            if not cell_algorithms(family, backend):
+                raise Fault(f'crypto.json: the family {name} claims {backend}, whose cell has '
+                            'the use operations of none of its algorithms')
+            runtime = entry.get('runtime', False)
+            if not isinstance(runtime, bool) and (
+                    not isinstance(runtime, list) or not runtime
+                    or any(late not in cell_algorithms(family, backend) for late in runtime)):
+                raise Fault(f'crypto.json: the family {name} gives {backend} a runtime that is '
+                            'neither true, false nor a list of the algorithms its cell has')
+            if not isinstance(entry.get('needs_default', False), bool):
+                raise Fault(f'crypto.json: the family {name} gives {backend} a needs_default '
+                            'that is neither true nor false')
             check_one_form(family, backend, listed)
             kinds = {capability['kind'] for capability in cell_capabilities(family, backend)}
             if not trait_of(data, backend, 'exports_secret_keys') and 'export' in kinds:
@@ -921,12 +1012,38 @@ def default_on(family: Data, target: str) -> Optional[str]:
 
 
 def have_list(data: Data, family: Data) -> str:
-    """The backends that have a family, each with its targets, as a refusal names them."""
+    """The backends that have a family, each with its targets, as a refusal names them, and what
+    each needs: the algorithms decided at run time (runtime_words), the default linked beside a
+    cell that needs it (needs_words)."""
     parts: List[str] = []
     for backend, entry in family['backends'].items():
-        late = ', at run time' if entry.get('runtime') else ''
-        parts.append(f'{backend} ({", ".join(cell_targets(data, family, backend))}{late})')
+        targets = cell_targets(data, family, backend)
+        late = runtime_words(entry) + needs_words(family, entry, targets)
+        parts.append(f'{backend} ({", ".join(targets)}{late})')
     return ', '.join(parts)
+
+
+def needs_words(family: Data, entry: Data, targets: List[str]) -> str:
+    """What a cell that needs the family's default (`needs_default`, the browser's P-256, whose
+    points BearSSL checks) adds to its targets in a refusal: the defaults of those targets, linked
+    beside it."""
+    if not entry.get('needs_default'):
+        return ''
+    defaults = list(dict.fromkeys(backend for target in targets
+                                  if (backend := default_on(family, target))))
+    return f', with {" or ".join(defaults)} linked' if defaults else ''
+
+
+def runtime_words(entry: Data) -> str:
+    """What a cell's `runtime` adds to its targets in a refusal: true, the whole cell decided when
+    the program runs (the runtime may lack the algorithm); a list, those of its algorithms alone
+    (the browser's AES-192, which Chrome lacks)."""
+    runtime = entry.get('runtime')
+    if runtime is True:
+        return ', at run time'
+    if isinstance(runtime, list) and runtime:
+        return f', {" and ".join(runtime)} at run time'
+    return ''
 
 
 def refusal(data: Data, family: Data, backend: str) -> str:
@@ -996,6 +1113,7 @@ def capabilities_header(data: Data) -> str:
     out = ['#ifndef WEBCPP_CRYPTO_DETAIL_CAPABILITIES_HPP',
            '#define WEBCPP_CRYPTO_DETAIL_CAPABILITIES_HPP', '',
            '#include <webcpp/crypto/config.hpp>', '',
+           '#include <webcpp/crypto/detail/asynchronous.hpp>',
            '#include <webcpp/crypto/detail/engines.hpp>', '',
            '#include <type_traits>', '',
            'namespace webcpp::crypto::families {', '']
@@ -1046,6 +1164,8 @@ def capabilities_header(data: Data) -> str:
             targets = cell_targets(data, family, backend)
             out.append(f'// {family["title"]} on {backend}: {", ".join(targets)}.')
             for entry in family['names']:
+                if entry['name'] not in cell_algorithms(family, backend):
+                    continue
                 out += [opening(targets), 'template <>',
                         f'inline constexpr bool supported<families::{family["name"]}, '
                         f'{tag_of(family, entry["name"])}, backends::{backend}> = true;',
@@ -1159,17 +1279,202 @@ def capabilities_header(data: Data) -> str:
                     f'#define WEBCPP_CRYPTO_DETAIL_REFUSE_{family["name"].upper()}(Backend) \\']
             out += [f'    {line}; \\' for line in lines[:-1]] + [f'    {lines[-1]}']
         out.append('#endif')
+    for _, namespace, name in refused_keypair_families(data):
+        out += ['', f'namespace webcpp::crypto::{namespace} {{', '',
+                '// Declared for detail::family_refuses_backend_v alone: its header is not '
+                'included.',
+                'template <class Backend>', f'class {name};', '',
+                f'}}  // namespace webcpp::crypto::{namespace}']
+    out += ['', 'namespace webcpp::crypto::detail {', '']
+    out += doc_comment('The refusal of the family `Family` on `Backend`, a backend that completes '
+                       'by itself (design D6): instantiated by '
+                       'detail/asynchronous.hpp\'s refuse_on_asynchronous_backend before any '
+                       'member is named (ruling P12), it stops the build naming the backends that '
+                       'have the family, the list its refusal of the browser above names; '
+                       'WebCrypto\'s words for the browser\'s backend, those of a backend that '
+                       'completes by itself for another. A family no specialisation names is no '
+                       'construction such a backend refuses.')
+    out += ['template <class Family, class Backend>', 'struct asynchronous_refusal {',
+            '    static_assert(sizeof(Family) == 0, "webcpp::crypto: no refusal of this family on '
+            'a backend that completes by itself is generated: name its capability\'s concept in '
+            'doc/tables/generate.py\'s ASYNCHRONOUS_REFUSED.");',
+            '};']
+    browser = '::webcpp::crypto::backends::browser'
+    for family in data['families']:
+        if family['name'] not in asynchronous_refusals(data):
+            continue
+        browser_text, other_text = asynchronous_refusal(data, family)
+        title = family['title'][:1].upper() + family['title'][1:]
+        out += [''] + doc_comment(f'{title} on a backend that completes by itself.') + [
+            'template <class Backend>',
+            f'struct asynchronous_refusal<families::{family["name"]}, Backend> {{',
+            f'    static_assert(!std::is_same_v<Backend, {browser}>, "{browser_text}");',
+            f'    static_assert(!asynchronous_backend_v<Backend> || '
+            f'std::is_same_v<Backend, {browser}>, "{other_text}");',
+            '};']
+    out += [''] + doc_comment(
+        'Whether the family `Family` lacks `Backend` on this target: `supported` of the family\'s '
+        'own tag false. A key-pair family WebCrypto lacks refuses its key pair\'s class on such a '
+        'backend where it is named, on this predicate, so that family_refuses_backend_v, '
+        'generated from it, is true only where naming the key pair gives the family\'s refusal '
+        '(review 11 fix 3).') + [
+        'template <class Family, class Backend>',
+        'inline constexpr bool family_lacks_backend_v = !supported<Family, Family, Backend>;']
+    out += [''] + doc_comment(
+        'Whether `Type` is a key pair whose family refuses its backend: a key pair of a family '
+        'WebCrypto lacks, named with a backend the family has not. Its class\'s own refusal, the '
+        'family\'s generated one, which names the backends that have it, is then the build\'s one '
+        'message, and an asynchronous function adds none of its own (T108); generated for every '
+        'key-pair family without the browser in crypto.json, from family_lacks_backend_v '
+        '(review 11 fixes N3 and 3).') + [
+        'template <class Type>', 'inline constexpr bool family_refuses_backend_v = false;']
+    for family, namespace, name in refused_keypair_families(data):
+        out += ['', 'template <class Backend>',
+                f'inline constexpr bool family_refuses_backend_v<{namespace}::{name}<Backend>> =',
+                f'    family_lacks_backend_v<families::{family["name"]}, Backend>;']
+    out += ['', '}  // namespace webcpp::crypto::detail', '',
+            '// The refusals of what WebCrypto lacks within an algorithm it has (T108): each names',
+            '// the backends that have it, from crypto.json; WebCrypto\'s words for the browser\'s',
+            '// backend, those of a backend that completes by itself for another.']
+    for name, text in browser_lacks(data):
+        out.append(f'#define WEBCPP_CRYPTO_DETAIL_{name} "{text}"')
     out += ['// clang-format on', '', '#endif  // WEBCPP_CRYPTO_DETAIL_CAPABILITIES_HPP', '']
     return '\n'.join(out)
+
+
+# What no form of a family's construction is, per its capability's concept, in the refusal on a
+# backend that completes by itself, and whether the browser's AES-GCM is the one that seals there.
+ASYNCHRONOUS_REFUSED = {
+    'aead': ('it', True),
+    'authenticated_box': ('it', True),
+    'box': ('it', True),
+    'stream_cipher': ('the raw stream cipher', False),
+    'authenticator': ('the single-use key authenticator', False),
+}
+
+
+def operation_have_list(data: Data, operation_id: str) -> str:
+    """The backends that run an operation, each with its family's targets for it, as a refusal names
+    them: the operation's backends with tests, the browser's aside (it refuses the part named)."""
+    operation = next(entry for entry in data['operations'] if entry['id'] == operation_id)
+    family = next(entry for entry in data['families'] if entry['name'] == operation['family'])
+    parts = [f'{backend} ({", ".join(cell_targets(data, family, backend))})'
+             for backend, entry in operation['backends'].items()
+             if 'tests' in entry and backend != 'browser']
+    return ', '.join(parts)
+
+
+def browser_lacks(data: Data) -> List[Tuple[str, str]]:
+    """The texts of what WebCrypto lacks within an algorithm it has (T108), each naming the
+    backends that have it: Ed25519ph and the prehashed input of P-256's ECDSA, refused on any
+    backend that completes by itself (WebCrypto's words for the browser's), an Ed25519 public key's
+    conversion to X25519 (the key pair's is the secret-key policy's), AES-GCM's incremental
+    open (the `gcm` capability's backends), and ChaCha20-Poly1305 as an HPKE suite's cipher on the
+    browser's backend, among the backends that run HPKE."""
+    operations = {entry['id'] for entry in data['operations']}
+    families = {entry['name'] for entry in data.get('families', [])}
+    if not ({'ed25519ph', 'ed25519_to_x25519', 'p256_ecdsa', 'hpke'} <= operations
+            and {'gcm', 'chacha20_poly1305'} <= families):
+        return []  # a table of a few families, as generate_test's fixtures are
+    ed25519ph = operation_have_list(data, 'ed25519ph')
+    to_x25519 = operation_have_list(data, 'ed25519_to_x25519')
+    prehashed = operation_have_list(data, 'p256_ecdsa')
+    hpke = next(entry for entry in data['operations'] if entry['id'] == 'hpke')
+    chacha = next(entry for entry in data['families'] if entry['name'] == 'chacha20_poly1305')
+    cipher = ', '.join(f'{backend} ({", ".join(cell_targets(data, chacha, backend))})'
+                       for backend in chacha['backends']
+                       if 'tests' in hpke['backends'].get(backend, {}))
+    gcm = next(entry for entry in data['families'] if entry['name'] == 'gcm')
+    incremental = ', '.join(f'{backend} ({", ".join(cell_targets(data, gcm, backend))})'
+                            for backend, entry in gcm['backends'].items()
+                            if 'gcm' in entry.get('capabilities', []))
+    forms = ('crypto::signing_schemes::eddsa_prehashed\'s sign, verify, async_sign and '
+             'async_verify, and curves::ed25519::prehashed_signer')
+    prehash = ('crypto::signing_schemes::prehashed\'s sign, verify, async_sign and async_verify '
+               'of P-256\'s ECDSA')
+    return [
+        ('BROWSER_LACKS_ED25519PH',
+         f'webcpp::crypto: WebCrypto has no Ed25519ph: {forms} run on a backend that has it. '
+         f'The backends that have it: {ed25519ph}.'),
+        ('ASYNCHRONOUS_LACKS_ED25519PH',
+         f'webcpp::crypto: a backend that completes by itself has no Ed25519ph: {forms} run on a '
+         f'backend that has it. The backends that have it: {ed25519ph}.'),
+        ('BROWSER_LACKS_PREHASHED_ECDSA',
+         f'webcpp::crypto: WebCrypto has no prehash mode: {prehash} run on a backend that has it; '
+         f'on this one pass the message. The backends that have it: {prehashed}.'),
+        ('ASYNCHRONOUS_LACKS_PREHASHED_ECDSA',
+         f'webcpp::crypto: a backend that completes by itself has no prehash mode: {prehash} run '
+         f'on a backend that has it; on this one pass the message. The backends that have it: '
+         f'{prehashed}.'),
+        ('BROWSER_LACKS_ED25519_PUBLIC_KEY_TO_X25519',
+         'webcpp::crypto: WebCrypto has no map from Ed25519 to X25519: a public key\'s '
+         'to_x25519<Backend>() runs on a backend that has it. The backends that have it: '
+         f'{to_x25519}.'),
+        ('BROWSER_LACKS_GCM_INCREMENTAL',
+         'webcpp::crypto: WebCrypto\'s AES-GCM is one-shot: seal and open the whole message, or '
+         f'use a backend that has the incremental open. The backends that have it: {incremental}.'),
+        ('BROWSER_LACKS_HPKE_CHACHA20_POLY1305',
+         'webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use '
+         'hpke::backends<backends::browser, N> with N a backend that has it for the cipher. The '
+         f'backends that have it: {cipher}.'),
+    ]
+
+
+KEYPAIR_TYPE = re.compile(r'^([a-z0-9_:]+)::([a-z0-9_]*keypair)<\{backend\}>$')
+
+
+def refused_keypair_families(data: Data) -> List[Tuple[Data, str, str]]:
+    """The key-pair families WebCrypto lacks: each family without the browser among its backends
+    whose type is a key pair's template of its backend, with the template's namespace under
+    webcpp::crypto and its name, for detail::family_refuses_backend_v (review 11 fix N3)."""
+    found: List[Tuple[Data, str, str]] = []
+    for family in data['families']:
+        if 'browser' in family['backends']:
+            continue
+        for entry in family['names']:
+            matched = KEYPAIR_TYPE.match(entry.get('type') or '')
+            if matched and (matched.group(1), matched.group(2)) not in [
+                    (namespace, name) for _, namespace, name in found]:
+                found.append((family, matched.group(1), matched.group(2)))
+    return found
+
+
+def asynchronous_refusals(data: Data) -> List[str]:
+    """The families refused on a backend that completes by itself (design D6): those the browser's
+    backend lacks whose capability is a construction ASYNCHRONOUS_REFUSED names."""
+    return [family['name'] for family in data['families']
+            if 'browser' not in family['backends']
+            and any(capability.get('concept') in ASYNCHRONOUS_REFUSED
+                    for capability in family.get('capabilities', []))]
+
+
+def asynchronous_refusal(data: Data, family: Data) -> Tuple[str, str]:
+    """The refusal of a family on the browser's backend and on another backend that completes by
+    itself: one message, its list of the backends that have it have_list's, as the family's own
+    refusal of the browser names them (refusal)."""
+    concept = next(capability['concept'] for capability in family['capabilities']
+                   if capability.get('concept') in ASYNCHRONOUS_REFUSED)
+    what, seals = ASYNCHRONOUS_REFUSED[concept]
+    gcm = ', on which only AES-GCM seals and opens' if seals else ''
+    have = have_list(data, family)
+    title = family['title']
+    return (f'webcpp::crypto: WebCrypto has no {title}: no form of {what}, synchronous or '
+            f'asynchronous, runs on the browser\'s backend{gcm}. The backends that have it: '
+            f'{have}.',
+            f'webcpp::crypto: a backend that completes by itself has no {title}: no form of '
+            f'{what}, synchronous or asynchronous, runs on it. The backends that have it: '
+            f'{have}.')
 
 
 def others_of(data: Data, family: Data, target: str, backend: str) -> List[str]:
     """The backends other than backend that have a family on a target when the program is built,
     in crypto.json's order of backends: a cell decided at run time is not one a program can be
-    sure to get."""
+    sure to get, and a cell that needs the family's default (`needs_default`, the browser's P-256,
+    whose points BearSSL checks) is no way around linking it."""
     return [other for other in tags_of(data)
             if other != backend and other in family['backends']
-            and not family['backends'][other].get('runtime')
+            and family['backends'][other].get('runtime') is not True
+            and not family['backends'][other].get('needs_default')
             and target in cell_targets(data, family, other)]
 
 
@@ -1177,8 +1482,10 @@ def needs(data: Data, family: Data, target: str, backend: str) -> str:
     """What a program that uses a family's default without linking it needs (design D32): the
     Jamfile line that links it, the family's alias /webcpp/crypto//<family>-default (which
     default_aliases writes), and, where another backend has the family on the target, the type
-    that names the first of them (others_of) in the family's shown name; then, as every message
-    of a backend not linked, what a build without b2 defines and links. The text holds on every
+    that names the first of them (others_of) in the family's shown name, or, where the others there
+    are no way around it (decided at run time, or needing the default), that none replaces it and
+    the list that says why; then, as every message of a backend not linked, what a build without
+    b2 defines and links. The text holds on every
     target where the default is that backend, so that one message test checks it on each."""
     facts = data['backends'][backend]
     head = (f'webcpp::crypto: {possessive(family["title"])} default backend on this target is '
@@ -1189,8 +1496,15 @@ def needs(data: Data, family: Data, target: str, backend: str) -> str:
     without = (f'(without b2: define WEBCPP_CRYPTO_HAS_{backend.upper()}=1 and '
                f'{facts["without_b2"]})')
     others = others_of(data, family, target, backend)
-    if not others:
+    present = [other for other in family['backends']
+               if other != backend and target in cell_targets(data, family, other)]
+    if not others and not present:
         return f'{head}, and the one backend that has it there. {add} {without}'
+    if not others:
+        # Another backend has the family there, and none replaces the default: each is decided at
+        # run time or needs the default linked beside it, which the list says.
+        return (f'{head}, and no other backend there replaces it. {add} The backends that have '
+                f'it: {have_list(data, family)}. {without}')
     shown = next(entry for entry in family['names'] if entry['name'] == family['shown'])
     named = shown['type'].replace('{backend}', f'backends::{others[0]}')
     return (f'{head}. {add} or name another backend in the type, as in {named}. The backends '
@@ -1394,13 +1708,11 @@ def capabilities_test(data: Data) -> str:
                 tag = tag_of(family, entry['name'])
                 trait = (f'crypto::supports_v<algorithm<families::{family["name"]}, {tag}>, '
                          f'backends::{backend}>')
-                if not present:
+                if not present or entry['name'] not in cell_algorithms(family, backend):
                     out.append(f'static_assert(!{trait});')
                     continue
                 out += [opening(targets), f'static_assert({trait});', '#else',
                         f'static_assert(!{trait});', '#endif']
-                if entry is family['names'][-1]:
-                    out += capability_cells(family, backend, targets)
                 if 'type' not in entry:
                     # A family of free functions names no type a program makes.
                     continue
@@ -1410,6 +1722,9 @@ def capabilities_test(data: Data) -> str:
                          f'    BOOST_TEST((webcpp::test::made<{algorithm}, '
                          f'families::{family["name"]}, {tag}, backends::{backend}>()));',
                          '#endif']
+            # A present cell's capabilities follow all of its names, whatever their order.
+            if present:
+                out += capability_cells(family, backend, targets)
     for backend in tags:
         for trait, _ in SECRET_KEY_TRAITS:
             value = '' if trait_of(data, backend, trait) else '!'
@@ -1842,8 +2157,11 @@ def facts_page(data: Data, matrix: Matrix) -> str:
     suites: List[str] = []
     for backend in libraries(data):
         facts = data['backends'][backend]
-        named.append([facts['title'], code(facts['jamfile']), names(facts['header']),
-                      ', '.join(matrix.targets_of(backend))])
+        # A backend without a tested cell yet shows the targets its row declares, so that the
+        # cell is never blank.
+        targets = ', '.join(matrix.targets_of(backend)) or \
+            ', '.join(facts['targets']) + ' (no operation yet)'
+        named.append([facts['title'], code(facts['jamfile']), names(facts['header']), targets])
         rows.append([facts['title'], marked(facts['library']), facts['licence'],
                      marked(facts['own_api']), marked(cite(data, facts['allocation']))])
         if 'own_suite' in facts:
@@ -2011,8 +2329,10 @@ def size_rows(data: Data) -> List[Tuple[str, Data, str, str]]:
     """The rows of the size matrix after the baseline's, in crypto.json's order: per cell of a
     family, (family, backend), the program <family>_<backend> of the family's fixed operation,
     `measured`, then one <family>_<backend>_<operation> per entry of its `sized_operations`.
-    Each is (program, family, backend, the operation's text). A family without `measured` and two
-    rows of one program name are faults."""
+    Each is (program, family, backend, the operation's text), a cell's own `measured` and
+    `sized_operations` replacing the family's texts where it measures another operation. A family
+    without `measured`, a cell's text that is no text or that names an operation the family does
+    not size, and two rows of one program name are faults."""
     rows: List[Tuple[str, Data, str, str]] = []
     for family in data['families']:
         if not isinstance(family.get('measured'), str):
@@ -2023,11 +2343,22 @@ def size_rows(data: Data) -> List[Tuple[str, Data, str, str]]:
                 isinstance(text, str) for text in operations.values()):
             raise Fault(f'crypto.json: the family {family["name"]}\'s sized_operations is not an '
                         'object of operation names and their texts')
-        for backend in family['backends']:
+        for backend, entry in family['backends'].items():
+            # A cell that refuses the family's fixed operation measures another, which it names
+            # (the browser's P-256 signs a message: WebCrypto has no prehashed form).
+            measured = entry.get('measured', family['measured'])
+            if not isinstance(measured, str):
+                raise Fault(f'crypto.json: the cell {family["name"]} on {backend} has a measured '
+                            'that is no text')
+            own = entry.get('sized_operations', {})
+            unknown = [operation for operation in own if operation not in operations]
+            if unknown:
+                raise Fault(f'crypto.json: the cell {family["name"]} on {backend} names the sized '
+                            f'operation {unknown[0]}, which the family does not size')
             cell = f'{family["name"]}_{backend}'
-            rows.append((cell, family, backend, family['measured']))
+            rows.append((cell, family, backend, measured))
             for operation, text in operations.items():
-                rows.append((f'{cell}_{operation}', family, backend, text))
+                rows.append((f'{cell}_{operation}', family, backend, own.get(operation, text)))
     names = [row[0] for row in rows]
     for name in names:
         if names.count(name) > 1 or name == 'baseline':
@@ -2639,6 +2970,7 @@ def llms(data: Data, matrix: Matrix, library: Path) -> str:
             backends = '; '.join(
                 f'{data["backends"][backend]["title"]} ({data["backends"][backend]["jamfile"]}) '
                 f'on {", ".join(matrix.supported[(operation["id"], backend)])}'
+                f'{matrix.plain_note(operation["id"], backend)}'
                 for backend in matrix.backends_of(operation['id'])
                 if (operation['id'], backend) in matrix.supported)
             out.append(f'- [{operation["api"]}]({page}#{operation["section"]}): '
@@ -2718,6 +3050,7 @@ def generate(root: Path, library: Path) -> Dict[Path, str]:
     matrix = Matrix(data, declared, refusals)
     check_families(data, declared)
     check_backend_sources(data, sorted(path.name for path in (library / 'src').glob('*.c')))
+    check_projects_built(library)
     check_msvc_twins(library)
     check_user_globals(library)
     check_header_free(data, library)

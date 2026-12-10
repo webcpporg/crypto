@@ -18,6 +18,10 @@
 // - Errors: a short seed completes with invalid_input_size and an empty key pair; a changed
 //   ciphertext with authentication_failed; a setup with a short pre-shared key with
 //   invalid_key_size and an empty context, which refuses with invalid_state.
+// - Composed (design D11) on the opaque backend that completes by itself, for the key pairs, with
+//   ChaCha20-Poly1305 on libsodium and AES-128-GCM on BearSSL: the recipient made by
+//   async_generate, then the setups, contexts and single-shot calls in every mode round trip, and
+//   a cancellation of a setup completes once with operation_aborted and an empty context.
 
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/backends/bearssl.hpp>
@@ -26,9 +30,16 @@
 #include <webcpp/crypto/public_key_encryption/hpke.hpp>
 #include <webcpp/test/exit_status.hpp>
 
+#include "backends/opaque.hpp"
+
 #include <webcpp/asio/as_tuple.hpp>
 #include <webcpp/asio/awaitable.hpp>
+#include <webcpp/asio/bind_allocator.hpp>
+#include <webcpp/asio/bind_cancellation_slot.hpp>
+#include <webcpp/asio/cancellation_signal.hpp>
+#include <webcpp/asio/cancellation_type.hpp>
 #include <webcpp/asio/co_spawn.hpp>
+#include <webcpp/asio/error.hpp>
 #include <webcpp/asio/io_context.hpp>
 #include <webcpp/asio/this_coro.hpp>
 #include <webcpp/asio/use_awaitable.hpp>
@@ -40,6 +51,8 @@
 #include <array>
 #include <cstdint>
 #include <exception>
+#include <memory>
+#include <optional>
 #include <span>
 #include <utility>
 #include <vector>
@@ -59,6 +72,17 @@ using sodium_suite =
 using bearssl_suite =
     hpke::suite<hpke::key_encapsulation::p256_hkdf_sha256, hpke::key_derivation::hkdf_sha512,
                 hpke::cipher::aes128_gcm, crypto::backends::bearssl>;
+
+/** X25519 on the opaque backend that completes by itself, ChaCha20-Poly1305 on libsodium. */
+using opaque_x25519_suite = hpke::suite<
+    hpke::key_encapsulation::x25519_hkdf_sha256, hpke::key_derivation::hkdf_sha256,
+    hpke::cipher::chacha20_poly1305,
+    hpke::backends<webcpp::test::opaque_backend::opaque_async, crypto::backends::sodium>>;
+/** P-256 on the opaque backend that completes by itself, AES-128-GCM on BearSSL. */
+using opaque_p256_suite = hpke::suite<
+    hpke::key_encapsulation::p256_hkdf_sha256, hpke::key_derivation::hkdf_sha512,
+    hpke::cipher::aes128_gcm,
+    hpke::backends<webcpp::test::opaque_backend::opaque_async, crypto::backends::bearssl>>;
 
 /**
  * The bytes of a text, at compile time.
@@ -179,6 +203,361 @@ asio::awaitable<void> single_shot_round_trip() {
     auto const [code] = co_await receiver.async_open(executor, test_associated_data, ciphertext,
                                                      opened, asio::as_tuple(asio::use_awaitable));
     BOOST_TEST(code == crypto::error::authentication_failed);
+}
+
+/**
+ * The composed operations on a suite whose key pairs complete by themselves: the recipient and the
+ * sender made by async_generate, then every mode's setups, contexts and single-shot calls.
+ */
+template <class Suite>
+asio::awaitable<void> composed_round_trip() {
+    using keypair = Suite::recipient_keypair_type;
+    auto const executor = co_await asio::this_coro::executor;
+    auto const recipient = co_await crypto::async_generate<keypair>(executor, asio::use_awaitable);
+    auto const sender_keys =
+        co_await crypto::async_generate<keypair>(executor, asio::use_awaitable);
+    auto const recipient_public_key = *recipient.public_key();
+    auto const sender_public_key = *sender_keys.public_key();
+    hpke::pre_shared_key const pre_shared_key{.key = test_psk_key, .id = test_psk_id};
+
+    auto sender = co_await hpke::async_begin_sending<Suite>(executor, recipient_public_key,
+                                                            test_info, asio::use_awaitable);
+    std::vector<std::uint8_t> ciphertext(test_plaintext.size() + Suite::tag_size);
+    co_await sender.async_seal(executor, test_associated_data, test_plaintext, ciphertext,
+                               asio::use_awaitable);
+    auto receiver = co_await Suite::async_begin_receiving(
+        executor, sender.encapsulated_key(), recipient, test_info, asio::use_awaitable);
+    std::vector<std::uint8_t> opened(test_plaintext.size());
+    co_await receiver.async_open(executor, test_associated_data, ciphertext, opened,
+                                 asio::use_awaitable);
+    BOOST_TEST(std::ranges::equal(opened, test_plaintext));
+    auto const sent_secret = sender.template export_secret<32>(test_info);
+    auto const received_secret = receiver.template export_secret<32>(test_info);
+    BOOST_TEST(sent_secret.has_value() && received_secret.has_value() &&
+               std::ranges::equal(sent_secret->bytes(), received_secret->bytes()));
+
+    auto key = co_await hpke::async_seal<Suite>(executor, recipient_public_key, test_info,
+                                                test_associated_data, test_plaintext, ciphertext,
+                                                pre_shared_key, sender_keys, asio::use_awaitable);
+    std::ranges::fill(opened, std::uint8_t{0});
+    co_await hpke::async_open<Suite>(executor, key, recipient, test_info, test_associated_data,
+                                     ciphertext, opened, pre_shared_key, sender_public_key,
+                                     asio::use_awaitable);
+    BOOST_TEST(std::ranges::equal(opened, test_plaintext));
+
+    key =
+        co_await Suite::async_seal(executor, recipient_public_key, test_info, test_associated_data,
+                                   test_plaintext, ciphertext, sender_keys, asio::use_awaitable);
+    ciphertext.back() ^= 0x01U;
+    auto const [code] = co_await Suite::async_open(
+        executor, key, recipient, test_info, test_associated_data, ciphertext, opened,
+        sender_public_key, asio::as_tuple(asio::use_awaitable));
+    BOOST_TEST(code == crypto::error::authentication_failed);
+    BOOST_TEST(std::ranges::all_of(opened, [](std::uint8_t byte) { return byte == 0; }));
+}
+
+/**
+ * A composed setup cancelled at once completes once with operation_aborted and an empty context,
+ * for each cancellation type.
+ */
+template <class Suite>
+void composed_cancelled(asio::io_context& context) {
+    using keypair = Suite::recipient_keypair_type;
+    std::optional<keypair> recipient;
+    crypto::async_generate<keypair>(context.get_executor(),
+                                    [&recipient](boost::system::error_code code, keypair made) {
+                                        BOOST_TEST(!code);
+                                        recipient.emplace(std::move(made));
+                                    });
+    context.restart();
+    context.run();  // lint-run: the test's event loop
+    if (!BOOST_TEST(recipient.has_value())) {
+        return;
+    }
+    for (auto const type : {
+             asio::cancellation_type::terminal,
+             asio::cancellation_type::partial,
+             asio::cancellation_type::total,
+         }) {
+        asio::cancellation_signal signal;
+        int calls = 0;
+        boost::system::error_code seen;
+        bool empty = false;
+        hpke::async_begin_sending<Suite>(
+            context.get_executor(), *recipient->public_key(), std::span(test_info),
+            asio::bind_cancellation_slot(signal.slot(), [&](boost::system::error_code code,
+                                                            Suite::sender_context_type made) {
+                ++calls;
+                seen = code;
+                std::vector<std::uint8_t> output(1 + Suite::tag_size);
+                empty =
+                    made.seal({}, std::span<std::uint8_t const>(test_plaintext).first(1), output)
+                        .error() == crypto::error::invalid_state;
+            }));
+        signal.emit(type);
+        context.restart();
+        context.run();  // lint-run: the test's event loop
+        BOOST_TEST_EQ(calls, 1);
+        BOOST_TEST(seen == asio::error::operation_aborted);
+        BOOST_TEST(empty);
+    }
+}
+
+/** The allocations a counting allocator holds now, across its copies. */
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-non-const-global-variables): the allocators' shared count
+std::size_t live_allocations = 0;
+
+/** An allocator that counts its live allocations (design D11: the state's, freed before the
+    handler runs). */
+template <class T>
+struct counting_allocator {
+    using value_type = T;
+    counting_allocator() noexcept = default;
+
+    template <class U>
+    // NOLINTNEXTLINE(google-explicit-constructor,misc-explicit-constructor): an allocator converts
+    counting_allocator(counting_allocator<U> const& /*other*/) noexcept {}
+
+    T* allocate(std::size_t count) {
+        ++live_allocations;
+        return std::allocator<T>{}.allocate(count);
+    }
+
+    void deallocate(T* pointer, std::size_t count) noexcept {
+        --live_allocations;
+        std::allocator<T>{}.deallocate(pointer, count);
+    }
+
+    template <class U>
+    bool operator==(counting_allocator<U> const& /*other*/) const noexcept {
+        return true;
+    }
+};
+
+/** What one composed call's handler saw. */
+struct seen_completion {
+    int calls = 0;
+    boost::system::error_code code;
+    bool empty = false;
+    std::size_t live_in_handler = 0;
+};
+
+/**
+ * Every between-step cancellation of one composed call (Review Focus 5): the call run without a
+ * cancellation counts its steps, k, each one `run_one` on the opaque backend and the native
+ * cipher (each computes at its initiation and posts one completion); then, for each n below k
+ * and each cancellation type, the call is started, run for n steps, cancelled and run to its end.
+ * It completes once with operation_aborted and its empty value, its state freed before the
+ * handler runs; the call cancelled after its k steps has already completed, with its value.
+ * `start(executor, bind, seen)` starts the call with `bind(handler)` as its handler, a handler that
+ * records what it saw into `seen`.
+ */
+template <class Start>
+void cancelled_between_steps(asio::io_context& context, Start start) {
+    std::size_t steps = 0;
+    {
+        seen_completion seen;
+        start(
+            context.get_executor(),
+            [](auto handler) {
+                return asio::bind_allocator(counting_allocator<void>{}, std::move(handler));
+            },
+            seen);
+        context.restart();
+        while (seen.calls == 0) {
+            if (context.run_one() == 0) {  // lint-run: one step of the call at a time, counted
+                break;
+            }
+            ++steps;
+        }
+        BOOST_TEST_EQ(seen.calls, 1);
+        BOOST_TEST(!seen.code);
+        BOOST_TEST(!seen.empty);
+        BOOST_TEST_EQ(seen.live_in_handler, 0U);
+        BOOST_TEST_GE(steps, 2U);
+    }
+    for (std::size_t after = 0; after < steps; ++after) {
+        for (auto const type : {
+                 asio::cancellation_type::terminal,
+                 asio::cancellation_type::partial,
+                 asio::cancellation_type::total,
+             }) {
+            asio::cancellation_signal signal;
+            seen_completion seen;
+            start(
+                context.get_executor(),
+                [&signal](auto handler) {
+                    return asio::bind_cancellation_slot(
+                        signal.slot(),
+                        asio::bind_allocator(counting_allocator<void>{}, std::move(handler)));
+                },
+                seen);
+            context.restart();
+            for (std::size_t step = 0; step < after; ++step) {
+                context.run_one();  // lint-run: one step of the call
+            }
+            signal.emit(type);
+            context.run();  // lint-run: the call to its end
+            if (!BOOST_TEST_EQ(seen.calls, 1) ||
+                !BOOST_TEST(seen.code == asio::error::operation_aborted) ||
+                !BOOST_TEST(seen.empty)) {
+                BOOST_LIGHTWEIGHT_TEST_OSTREAM << "  cancelled after " << after << " of " << steps
+                                               << " steps: " << seen.code.message() << "\n";
+            }
+            BOOST_TEST_EQ(seen.live_in_handler, 0U);
+        }
+        BOOST_TEST_EQ(live_allocations, 0U);
+    }
+}
+
+/**
+ * Review Focus 5 on the opaque backend: every between-step cancellation of the composed setups
+ * and single-shot calls, in base and auth modes.
+ */
+template <class Suite>
+void composed_between_steps(asio::io_context& context) {
+    using keypair = Suite::recipient_keypair_type;
+    std::optional<keypair> recipient;
+    std::optional<keypair> sender_keys;
+    auto const keep = [](std::optional<keypair>& into) {
+        return [&into](boost::system::error_code code, keypair made) {
+            BOOST_TEST(!code);
+            into.emplace(std::move(made));
+        };
+    };
+    crypto::async_generate<keypair>(context.get_executor(), keep(recipient));
+    crypto::async_generate<keypair>(context.get_executor(), keep(sender_keys));
+    context.restart();
+    context.run();  // lint-run: the test's event loop
+    if (!BOOST_TEST(recipient.has_value() && sender_keys.has_value())) {
+        return;
+    }
+    auto const recipient_public_key = *recipient->public_key();
+    auto const sender_public_key = *sender_keys->public_key();
+    // The encapsulated key and a ciphertext, both modes, for the receiving calls.
+    std::optional<typename Suite::sender_context_type> base_sender;
+    std::optional<typename Suite::sender_context_type> auth_sender;
+    hpke::async_begin_sending<Suite>(
+        context.get_executor(), recipient_public_key, std::span(test_info),
+        [&base_sender](boost::system::error_code code, Suite::sender_context_type made) {
+            BOOST_TEST(!code);
+            base_sender.emplace(std::move(made));
+        });
+    hpke::async_begin_sending<Suite>(
+        context.get_executor(), recipient_public_key, std::span(test_info), *sender_keys,
+        [&auth_sender](boost::system::error_code code, Suite::sender_context_type made) {
+            BOOST_TEST(!code);
+            auth_sender.emplace(std::move(made));
+        });
+    context.restart();
+    context.run();  // lint-run: the test's event loop
+    if (!BOOST_TEST(base_sender.has_value() && auth_sender.has_value())) {
+        return;
+    }
+    std::vector<std::uint8_t> base_ciphertext(test_plaintext.size() + Suite::tag_size);
+    std::vector<std::uint8_t> auth_ciphertext(test_plaintext.size() + Suite::tag_size);
+    BOOST_TEST(
+        base_sender->seal(test_associated_data, test_plaintext, base_ciphertext).has_value());
+    BOOST_TEST(
+        auth_sender->seal(test_associated_data, test_plaintext, auth_ciphertext).has_value());
+    auto const base_key = base_sender->encapsulated_key();
+    auto const auth_key = auth_sender->encapsulated_key();
+
+    auto const context_empty = [](auto& made) {
+        std::vector<std::uint8_t> output(1 + Suite::tag_size);
+        return made.seal({}, std::span<std::uint8_t const>(test_plaintext).first(1), output)
+                   .error() == crypto::error::invalid_state;
+    };
+    auto const receiver_empty = [](auto& made) {
+        std::vector<std::uint8_t> output(1);
+        std::vector<std::uint8_t> const ciphertext(1 + Suite::tag_size);
+        return made.open({}, ciphertext, output).error() == crypto::error::invalid_state;
+    };
+    // The single-shot calls' outputs, which an aborted call leaves untouched or zeroed, never
+    // written.
+    std::vector<std::uint8_t> output(test_plaintext.size() + Suite::tag_size);
+    auto const output_unwritten = [&output] {
+        return std::ranges::all_of(output, [](std::uint8_t byte) { return byte == 0xa5; }) ||
+               std::ranges::all_of(output, [](std::uint8_t byte) { return byte == 0; });
+    };
+    std::vector<std::uint8_t> plaintext_output(test_plaintext.size());
+    auto const plaintext_unwritten = [&plaintext_output] {
+        return std::ranges::all_of(plaintext_output,
+                                   [](std::uint8_t byte) { return byte == 0xa5; }) ||
+               std::ranges::all_of(plaintext_output, [](std::uint8_t byte) { return byte == 0; });
+    };
+    auto const sending = [&](auto&&... mode) {
+        return [&, &... mode = mode](auto const& executor, auto bind, seen_completion& seen) {
+            hpke::async_begin_sending<Suite>(
+                executor, recipient_public_key, std::span(test_info), mode...,
+                bind([&seen, &context_empty](boost::system::error_code code,
+                                             Suite::sender_context_type made) {
+                    seen = seen_completion{
+                        1,
+                        code,
+                        context_empty(made),
+                        live_allocations,
+                    };
+                }));
+        };
+    };
+    cancelled_between_steps(context, sending());
+    cancelled_between_steps(context, sending(*sender_keys));
+    auto const receiving = [&](auto const& key, auto&&... mode) {
+        return [&, &... mode = mode](auto const& executor, auto bind, seen_completion& seen) {
+            hpke::async_begin_receiving<Suite>(
+                executor, key, *recipient, std::span(test_info), mode...,
+                bind([&seen, &receiver_empty](boost::system::error_code code,
+                                              Suite::recipient_context_type made) {
+                    seen = seen_completion{
+                        1,
+                        code,
+                        receiver_empty(made),
+                        live_allocations,
+                    };
+                }));
+        };
+    };
+    cancelled_between_steps(context, receiving(base_key));
+    cancelled_between_steps(context, receiving(auth_key, sender_public_key));
+    auto const sealing = [&](auto&&... mode) {
+        return [&, &... mode = mode](auto const& executor, auto bind, seen_completion& seen) {
+            std::ranges::fill(output, std::uint8_t{0xa5});
+            hpke::async_seal<Suite>(
+                executor, recipient_public_key, std::span(test_info),
+                std::span(test_associated_data), std::span(test_plaintext), std::span(output),
+                mode...,
+                bind([&seen, &output_unwritten](boost::system::error_code code,
+                                                Suite::encapsulated_key_type /*key*/) {
+                    seen = seen_completion{
+                        1,
+                        code,
+                        code ? output_unwritten() : false,
+                        live_allocations,
+                    };
+                }));
+        };
+    };
+    cancelled_between_steps(context, sealing());
+    cancelled_between_steps(context, sealing(*sender_keys));
+    auto const opening = [&](auto const& key, auto const& ciphertext, auto&&... mode) {
+        return [&, &... mode = mode](auto const& executor, auto bind, seen_completion& seen) {
+            std::ranges::fill(plaintext_output, std::uint8_t{0xa5});
+            hpke::async_open<Suite>(
+                executor, key, *recipient, std::span(test_info), std::span(test_associated_data),
+                std::span(ciphertext), std::span(plaintext_output), mode...,
+                bind([&seen, &plaintext_unwritten](boost::system::error_code code) {
+                    seen = seen_completion{
+                        1,
+                        code,
+                        code ? plaintext_unwritten() : false,
+                        live_allocations,
+                    };
+                }));
+        };
+    };
+    cancelled_between_steps(context, opening(base_key, base_ciphertext));
+    cancelled_between_steps(context, opening(auth_key, auth_ciphertext, sender_public_key));
 }
 
 /** Runs a coroutine to its end on the context, which it must reach without an exception. */
@@ -308,5 +687,11 @@ int main() {
     asio::io_context context;
     suite_cases<sodium_suite>(context);
     suite_cases<bearssl_suite>(context);
+    run_coroutine(context, composed_round_trip<opaque_x25519_suite>());
+    run_coroutine(context, composed_round_trip<opaque_p256_suite>());
+    composed_cancelled<opaque_x25519_suite>(context);
+    composed_cancelled<opaque_p256_suite>(context);
+    composed_between_steps<opaque_x25519_suite>(context);
+    composed_between_steps<opaque_p256_suite>(context);
     return webcpp::test::exit_status(boost::report_errors());
 }

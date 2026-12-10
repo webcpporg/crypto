@@ -8,7 +8,7 @@
 // capability table's refusal, which names the backends that have it.
 
 // clang-format off
-// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).}}
+// expected-error@webcpp/crypto/curves/p256.hpp:* {{webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked).}}
 // clang-format on
 
 #include <webcpp/crypto/curves/p256.hpp>

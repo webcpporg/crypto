@@ -69,7 +69,8 @@ A backend may keep its keys: the secret is a handle inside the backend, as a
 hardware token's or the browser's non-extractable key is, and its bytes never
 leave it or enter it. `exports_secret_keys_v<Backend>` says whether a secret
 key's bytes leave the backend, and `imports_secret_keys_v<Backend>` whether
-they enter it; both are `true` for every backend crypto ships:
+they enter it. Both are `true` for every backend crypto ships but the browser's,
+whose secrets enter WebCrypto and never leave it (<<crypto-browser-keys>>):
 
 include::generated/secret-key-traits.adoc[]
 

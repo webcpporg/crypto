@@ -43,6 +43,12 @@ The fix: Natively the block cipher's default is OpenSSL: add `+/webcpp/crypto//a
 
 The fix: On WASI the block cipher's default is ctaes: add `+/webcpp/crypto//aes_block-default+`, which links `+/third_party//ctaes+` there, or, with OpenSSL linked, name it in the type, as in `+aes256<backends::openssl>+`.
 
+|`+aes_block_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no AES block cipher. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name a native backend that has the raw AES block, as in `+aes256<backends::openssl>+`, or its default, and link its library; on the browser's backend, AES runs inside `+gcm<aes256<backends::browser>>+` alone.
+
 |`+aes_on_bearssl+`
 |native, wasip2
 |`+webcpp::crypto: ciphers::aes256<backends::bearssl>: BearSSL exports AES only inside its modes, with no block cipher. Name a backend that exports it, as in ciphers::aes256<backends::ctaes> or ciphers::aes256<backends::openssl>, and add its library to the program's Jamfile.+`
@@ -69,7 +75,7 @@ The fix: Give `+agree+` the peer's typed public key of the key pair's own curve 
 
 |`+apply_keystream_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for ChaCha20: WebCrypto has no ChaCha20, so neither its `+apply_keystream+` nor its `+async_apply_keystream+` completes on the browser's backend.
 
@@ -99,13 +105,13 @@ The fix: As `+agree_free_wrong_peer+`: give `+async_agree+` the peer's typed pub
 
 |`+async_apply_keystream_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for ChaCha20's `+async_apply_keystream+`, free or member.
 
 |`+async_authenticate_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+async_authenticate+`, static or free.
 
@@ -123,7 +129,7 @@ The fix: Give the AEAD or the secret box a static member `+async_from_key+`, as 
 
 |`+async_from_key_chacha20_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for `+async_from_key+`: WebCrypto has no ChaCha20, so no form of the raw stream cipher runs on the browser's backend.
 
@@ -135,7 +141,7 @@ The fix: Give `+async_from_key+` an AEAD, a stream cipher or a secret box; make 
 
 |`+async_from_key_secretbox_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no XSalsa20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for the secret box's `+async_from_key+`: WebCrypto has no secret box.
 
@@ -147,7 +153,7 @@ The fix: Give the stream cipher a `+noexcept+` default constructor that makes an
 
 |`+async_from_key_xchacha+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no XChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for `+async_from_key+`: WebCrypto has no XChaCha20-Poly1305, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.
 
@@ -165,13 +171,13 @@ The fix: Include `+<webcpp/crypto/async.hpp>+`, which defines the asynchronous m
 
 |`+async_open_box_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no X25519-XSalsa20-Poly1305 box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for the crypto_box: WebCrypto has no crypto_box, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.
 
 |`+async_open_xchacha+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no XChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for `+async_open+`, or open with AES-GCM on the browser's backend: WebCrypto has no XChaCha20-Poly1305.
 
@@ -183,13 +189,13 @@ The fix: Call the box form, `+secret_key_encryption::async_seal(executor, box, n
 
 |`+async_seal_box_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no XSalsa20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for the secret box: WebCrypto has no secret box, so no form of it runs on the browser's backend, where only AES-GCM seals and opens.
 
 |`+async_seal_member_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no XChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: As `+async_seal_xchacha+`: name a native backend, such as `+backends::sodium+`, for XChaCha20-Poly1305's `+async_seal+`.
 
@@ -211,7 +217,7 @@ The fix: As `+async_seal_removed+`: call crypto::secret_key_encryption::aead::as
 
 |`+async_seal_xchacha+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no XChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for `+async_seal+`, or seal with AES-GCM on the browser's backend: WebCrypto has no XChaCha20-Poly1305.
 
@@ -223,7 +229,7 @@ The fix: Give `+async_sign+` the message itself with `+crypto::signing_schemes::
 
 |`+async_sign_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: a backend that completes by itself has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer run on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`: `+async_sign+` under `+crypto::signing_schemes::eddsa_prehashed+` runs on a native backend.
 
@@ -247,7 +253,7 @@ The fix: As `+sign_x25519+`: give `+async_sign+` an Ed25519 key pair, which sign
 
 |`+async_verify_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+async_verify+`, static or free.
 
@@ -259,7 +265,7 @@ The fix: Give `+async_verify+` with `+crypto::signing_schemes::eddsa+` the publi
 
 |`+async_verify_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: a backend that completes by itself has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer run on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: As `+verify_eddsa_prehashed_asynchronous_backend+`: `+async_verify+` under `+crypto::signing_schemes::eddsa_prehashed+`, free and member, runs on a native backend.
 
@@ -301,7 +307,7 @@ The fix: Call `+crypto::verify+` for a key the asynchronous family lacks (secp25
 
 |`+authenticate_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for Poly1305: WebCrypto has no Poly1305, so neither its `+authenticate+`, static or free, nor its asynchronous forms run on the browser's backend.
 
@@ -337,6 +343,156 @@ The fix: The secret boxes', the boxes' and the sealed boxes' default is libsodiu
 
 The fix: Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20poly1305+`, or use `+public_key_encryption::box+` or `+public_key_encryption::box_xchacha20poly1305+`.
 
+|`+box_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no X25519-XSalsa20-Poly1305 box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name libsodium, `+basic_box<families::box_xsalsa20poly1305, backends::sodium>+`, or the default, `+box+`, and link it beside /webcpp/crypto//browser.
+
+|`+box_xchacha_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no X25519-XChaCha20-Poly1305 box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name libsodium, `+basic_box<families::box_xchacha20poly1305, backends::sodium>+`, or the default, `+box_xchacha20poly1305+`, and link it beside /webcpp/crypto//browser.
+
+|`+browser_async_main_thread_context+`
+|emscripten
+|`+webcpp::crypto: the browser's asynchronous calls need an io_context's executor: WebCrypto's promise settles on the JavaScript event loop, which an io_context run on the calling thread returns to; pass that io_context's executor, not a main_thread_context's or a thread_pool's.+`
+
+The fix: Pass the executor of the `+io_context+` run on the calling thread: WebCrypto's promise settles on the JavaScript event loop, which the run of that `+io_context+` returns to; the executor of a `+main_thread_context+` cannot await it.
+
+|`+browser_from_secret_without_default+`
+|emscripten
+|`+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+
+The fix: Add `+/webcpp/crypto//ed25519-default+` to the program's Jamfile: a browser key pair imported with `+from_secret+` has its public key computed by Ed25519's native default backend, libsodium, from the seed already in WebAssembly memory. `+generate+` needs no such line.
+
+|`+browser_from_secret_without_default_x25519+`
+|emscripten
+|`+webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+
+The fix: Add `+/webcpp/crypto//x25519-default+` to the program's Jamfile: a browser X25519 key pair imported with `+from_secret+` has its public key computed by X25519's native default backend, libsodium. `+generate+` needs no such line.
+
+|`+browser_generate_without_default_p256+`
+|emscripten
+|`+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+
+The fix: Add `+/webcpp/crypto//p256-default+` to the program's Jamfile: a browser P-256 key pair's `+generate+` draws its scalar and computes its public key on P-256's native default backend, BearSSL, before WebCrypto imports it.
+
+|`+browser_not_linked+`
+|emscripten
+|`+webcpp::crypto: the backend browser is used and not linked. In the program's Jamfile, add /webcpp/crypto//browser beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BROWSER=1 and link with --js-library src/browser/webcrypto.js, --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY)+`
+
+The fix: Add `+/webcpp/crypto//browser+` to the program's Jamfile beside `+/webcpp/crypto//crypto+`: it links crypto's JavaScript and defines what the header checks.
+
+|`+browser_off_emscripten+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: backends::browser is WebCrypto in a browser or node, on Emscripten only; on this target use the family's default backend+`
+
+The fix: Use `+backends::browser+` on Emscripten only; on another target name the family's default backend, or another backend the target has.
+
+|`+browser_p256_without_default+`
+|emscripten
+|`+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+
+The fix: Add `+/webcpp/crypto//p256-default+` to the program's Jamfile: a browser P-256 key's point is checked, decompressed and computed from an imported or generated scalar by P-256's native default backend, BearSSL, in WebAssembly memory. Every browser key of the family needs the line, a public key's `+from_bytes+` and `+generate+` included.
+
+|`+browser_pem_pkcs8_encode_p256+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
+
+The fix: Encode the public key instead (`+spki+`, or its PEM), or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its `+pem(pkcs8)+` cannot be written; a PEM PKCS#8 decodes into a browser key pair.
+
+|`+browser_pkcs8_encode_ed25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
+
+The fix: Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`+from_secret+` under the format's name) and never encoded. Where the program must keep the key, keep its seed and import it.
+
+|`+browser_pkcs8_encode_p256+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
+
+The fix: Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`+from_secret+` under the format's name) and never encoded. Where the program must keep the key, keep its scalar and import it.
+
+|`+browser_pkcs8_encode_x25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
+
+The fix: Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`+from_secret+` under the format's name) and never encoded. Where the program must keep the key, keep its secret key and import it.
+
+|`+browser_prehashed_signer+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer run on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Stream the message into `+curves::ed25519::prehashed_signer+` on a native backend (libsodium's), or sign the message itself with `+crypto::signing_schemes::eddsa+` on the browser's backend.
+
+|`+browser_public_key_to_x25519+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no map from Ed25519 to X25519: a public key's to_x25519<Backend>() runs on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Convert the public key on a backend that has the map, `+public_key.to_x25519<backends::sodium>()+` or the default, `+to_x25519()+`, and link libsodium beside /webcpp/crypto//browser.
+
+|`+browser_raw_encode_ed25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its secret keys (crypto::exports_secret_keys_v is false for it): secret(), the private formats (pkcs8, pem(pkcs8), a key pair's raw) and every call that hands out a secret key's bytes are not available. Generate the key on a backend that exports secret keys and import it with from_secret where you must keep its secret+`
+
+The fix: Encode the public key's `+raw+` instead, or keep the key pair itself: a key pair's `+raw+` is its secret key, which never leaves WebCrypto on the browser.
+
+|`+browser_secret_ed25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so Ed25519's secret(), which needs crypto::capabilities::ed25519_export, is not available on it.+`
+
+The fix: Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the seed, draw it, keep it, and import it with `+from_secret+`.
+
+|`+browser_secret_p256+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so P-256's secret(), which needs crypto::capabilities::p256_export, is not available on it.+`
+
+The fix: Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the scalar, draw it, keep it, and import it with `+from_secret+`.
+
+|`+browser_secret_x25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so X25519's secret(), which needs crypto::capabilities::x25519_export, is not available on it.+`
+
+The fix: Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the secret key, draw it, keep it, and import it with `+from_secret+`.
+
+|`+browser_sign_ed25519_prehashed+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer run on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: As `+sign_eddsa_prehashed_asynchronous_backend+`, on the browser's backend itself: sign the message with `+crypto::signing_schemes::eddsa+`, or the digest with a key pair of a native backend.
+
+|`+browser_sign_p256_prehashed+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no prehash mode: crypto::signing_schemes::prehashed's sign, verify, async_sign and async_verify of P-256's ECDSA run on a backend that has it; on this one pass the message. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).+`
+
+The fix: Pass the message on the browser's backend, which hashes it with SHA-256 as WebCrypto's ECDSA does, in either form; or sign and verify the digest with a key pair of a native backend.
+
+|`+browser_to_x25519+`
+|emscripten
+|`+webcpp::crypto: this backend keeps its keys: no secret key leaves it (crypto::exports_secret_keys_v is false), so an Ed25519 key pair's to_x25519(), which needs crypto::capabilities::ed25519_to_x25519, is not available on it.+`
+
+The fix: Make the X25519 key pair on the browser itself, `+curves::x25519::basic_keypair<backends::browser>::generate()+`, beside the Ed25519 one: a browser key's secret never leaves WebCrypto, and WebCrypto converts no key. Where one seed must give both, convert on a native backend, libsodium's.
+
+|`+browser_verify_ed25519_prehashed+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer run on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Verify an Ed25519ph signature with a public key of a native backend (libsodium's), or verify the message itself under `+crypto::signing_schemes::eddsa+` on the browser's backend.
+
+|`+browser_verify_p256_prehashed+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no prehash mode: crypto::signing_schemes::prehashed's sign, verify, async_sign and async_verify of P-256's ECDSA run on a backend that has it; on this one pass the message. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).+`
+
+The fix: Verify the message on the browser's backend, which hashes it with SHA-256 as WebCrypto's ECDSA does, in either form; or verify the digest with a public key of a native backend.
+
+|`+chacha20_async_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+
+The fix: Name a native backend that has ChaCha20, as in `+chacha20<backends::sodium>+`, or its default, `+chacha20<>+`, and link its library beside /webcpp/crypto//browser.
+
 |`+chacha20_capability_missing+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: this backend has ChaCha20 but not crypto::capabilities::chacha20: the stream cipher is not available on it.+`
@@ -361,6 +517,12 @@ The fix: Include the backend's header the message names, as `+<webcpp/crypto/bac
 
 The fix: Name the family `+families::chacha20+`, or use the alias `+ciphers::chacha20<Backend>+`; an AEAD's family seals through `+ciphers::chacha20_poly1305+`.
 
+|`+chacha20_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+
+The fix: Name a native backend that has ChaCha20, as in `+chacha20<backends::sodium>+`, or its default, `+chacha20<>+`, and link its library beside /webcpp/crypto//browser.
+
 |`+chacha20_on_ctaes+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: ctaes has no ChaCha20. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
@@ -372,6 +534,12 @@ The fix: Name a backend that has ChaCha20, as in `+chacha20<backends::bearssl>+`
 |`+webcpp::crypto: ChaCha20 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a backend of `+webcpp::crypto::backends+` that has ChaCha20, as `+backends::sodium+`, or leave the backend out for the family's default: `+chacha20<>+`.
+
+|`+chacha_async_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+
+The fix: Name a native backend that has ChaCha20-Poly1305, as in `+chacha20_poly1305<backends::sodium>+`, or its default, `+chacha20_poly1305<>+`, and link its library beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.
 
 |`+chacha_default_not_linked+`
 |native, wasip2, wasip3
@@ -389,11 +557,23 @@ The fix: The ChaCha20-Poly1305 AEADs' default is libsodium on every target: add 
 
 The fix: Include the backend's header the message names, as `+<webcpp/crypto/backends/bearssl.hpp>+`, and add its library, as `+/third_party//bearssl+`.
 
+|`+chacha_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+
+The fix: Name a native backend that has ChaCha20-Poly1305, as in `+chacha20_poly1305<backends::sodium>+`, or its default, `+chacha20_poly1305<>+`, and link its library beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.
+
 |`+chacha_on_ctaes+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: ctaes has no ChaCha20-Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a backend that has ChaCha20-Poly1305, as in `+chacha20_poly1305<backends::bearssl>+`, or its default, `+chacha20_poly1305<>+`, and link its library.
+
+|`+chacha_original_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no original ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name libsodium, `+chacha20_poly1305_original<backends::sodium>+`, or the default, `+chacha20_poly1305_original<>+`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.
 
 |`+chacha_unknown_backend+`
 |native, wasip2, wasip3
@@ -495,7 +675,7 @@ The fix: Include `+<webcpp/crypto/curves/ed25519/formats.hpp>+`, which registers
 
 |`+ed25519_on_bearssl+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+|`+webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).+`
 
 The fix: Leave the backend out, as in `+curves::ed25519::keypair+`, or name `+backends::sodium+`, and add `+/third_party//sodium+`.
 
@@ -510,6 +690,12 @@ The fix: Name `+crypto::verification_policies::canonical+` after the scheme, Ed2
 |`+webcpp::crypto: Ed25519ph is defined over SHA-512 (RFC 8032 section 5.1); name curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>.+`
 
 The fix: Name `+curves::ed25519::prehashed_signer<webcpp::hash::sha2_512>+`: RFC 8032 defines Ed25519ph over SHA-512.
+
+|`+ellswift_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no ElligatorSwift. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out: ElligatorSwift is libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.
 
 |`+ellswift_other_backend+`
 |native, wasip2
@@ -567,13 +753,13 @@ The fix: List `+crypto::formats::default_form_t+` in each `+detail::forms_of+` s
 
 |`+from_key_chacha20_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_key+` of ChaCha20.
 
 |`+from_key_chacha20_poly1305_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for ChaCha20-Poly1305: WebCrypto has no ChaCha20-Poly1305, so neither its `+from_key+` nor its `+async_from_key+` completes on the browser's backend; there, use AES-GCM.
 
@@ -585,21 +771,33 @@ The fix: Poly1305 has no object and no `+from_key+`: call `+authenticators::poly
 
 |`+from_key_secretbox_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no XSalsa20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: As `+seal_secretbox_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_key+` of the secret box.
 
 |`+from_keys_box_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no X25519-XSalsa20-Poly1305 box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: As `+seal_box_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_keys+` of the crypto_box.
 
 |`+gcm_default_openssl_not_linked+`
 |native
-|`+webcpp::crypto: AES-GCM's default backend on this target is OpenSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::bearssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_OPENSSL=1 and link libcrypto)+`
+|`+webcpp::crypto: AES-GCM's default backend on this target is OpenSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::bearssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time). (without b2: define WEBCPP_CRYPTO_HAS_OPENSSL=1 and link libcrypto)+`
 
 The fix: Natively the default is OpenSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/webcpp/crypto//openssl+` there, or name BearSSL in the type, as in `+gcm<aes256<backends::bearssl>>+`.
+
+|`+gcm_engine_without_capability+`
+|native
+|`+webcpp::crypto: this backend has AES-GCM but neither crypto::capabilities::gcm nor crypto::capabilities::gcm_one_shot: the cipher is not available on it.+`
+
+The fix: Specialise AES-GCM's engine with one of its forms, the incremental members of `+crypto::capabilities::gcm+` or the one-shot seal and open of `+crypto::capabilities::gcm_one_shot+`, or name a backend that has AES-GCM.
+
+|`+gcm_incremental_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto's AES-GCM is one-shot: seal and open the whole message, or use a backend that has the incremental open. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+
+The fix: Seal and open the whole message with `+seal+` and `+open+`, or their `+async_+` forms: WebCrypto's AES-GCM is one-shot. For the incremental members, name a native backend in the type, as in `+gcm<aes256<backends::bearssl>>+`.
 
 |`+gcm_on_ctaes+`
 |native, wasip2, wasip3
@@ -619,11 +817,17 @@ The fix: Call the synchronous operation the message names, or build with threads
 
 The fix: As `+heavy_without_threads+`.
 
-|`+hpke_async_asynchronous_backend+`
-|native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no HPKE; the asynchronous HPKE calls run on a native backend.+`
+|`+hpke_chacha_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use hpke::backends<backends::browser, N> with N a backend that has it for the cipher. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten).+`
 
-The fix: WebCrypto has no HPKE: name a native backend for the suite, as `+hpke::suite<..., backends::sodium>+`, or call the synchronous forms.
+The fix: WebCrypto has no ChaCha20-Poly1305: name the browser for the keys and libsodium for the cipher, `+hpke::backends<backends::browser, backends::sodium>+`, or choose an AES-GCM cipher.
+
+|`+hpke_chacha_on_browser_cipher+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: use hpke::backends<backends::browser, N> with N a backend that has it for the cipher. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten).+`
+
+The fix: WebCrypto has no ChaCha20-Poly1305: name a native backend for the cipher, as `+hpke::backends<backends::browser, backends::sodium>+`, or choose an AES-GCM cipher.
 
 |`+hpke_ciphers_type_as_cipher+`
 |native, wasip2, wasip3
@@ -642,6 +846,12 @@ The fix: A context is moved, never copied: a copy would reuse its nonces. Keep o
 |`+webcpp::crypto: an export-only HPKE suite only exports: it has no seal or open. Call export_secret, or name a cipher that seals (hpke::cipher::aes128_gcm, aes256_gcm or chacha20_poly1305).+`
 
 The fix: As `+hpke_seal_export_only+`: an export-only suite's contexts only export.
+
+|`+hpke_derive_on_kept_keys+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend keeps its keys: no secret key enters it (crypto::imports_secret_keys_v is false), so async_derive_from_seed is not available on it; make a key with async_generate.+`
+
+The fix: A backend that keeps its keys takes no secret key: make the recipient's key pair with `+async_generate+`, or name a backend that imports secret keys for the suite's key pairs.
 
 |`+hpke_export_length+`
 |native, wasip2, wasip3
@@ -678,6 +888,12 @@ The fix: Give the recipient the sender's public key, `+sender_keypair.public_key
 |`+webcpp::crypto: an export-only HPKE suite only exports: it has no seal or open. Call export_secret, or name a cipher that seals (hpke::cipher::aes128_gcm, aes256_gcm or chacha20_poly1305).+`
 
 The fix: An export-only suite only exports: call `+begin_sending+` and `+export_secret+`, or name a cipher that seals, `+hpke::cipher::aes128_gcm+`, `+aes256_gcm+` or `+chacha20_poly1305+`.
+
+|`+hpke_seam_on_kept_keys+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: this backend keeps its keys: the test seam's ephemeral seed cannot enter it.+`
+
+The fix: The test seam imports an ephemeral key derived from a seed: run it on a backend that imports secret keys, such as the browser's or a native one.
 
 |`+hpke_sending_sender_public_key+`
 |native, wasip2, wasip3
@@ -743,11 +959,47 @@ The fix: Give the key pair's decode with a memory resource a text for `+crypto::
 
 The fix: Decode a secp256k1 key pair, with or without a memory resource, from one of its formats: `+crypto::formats::raw+`, its secret key, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; an SPKI holds a public key, which `+crypto::curves::secp256k1::public_key::decode(crypto::formats::spki, bytes)+` gives.
 
+|`+kx_async_from_secret_other_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: bearssl has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Call the synchronous from_secret of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
+
+|`+kx_async_generate_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Call the synchronous generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`: kx has no asynchronous form, and WebCrypto has no crypto_kx.
+
+|`+kx_async_generate_other_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: bearssl has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Call the synchronous generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
+
+|`+kx_async_two_forms_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Call the synchronous from_secret and generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`: kx has no asynchronous form, and WebCrypto has no crypto_kx.
+
+|`+kx_async_two_forms_other_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: bearssl has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Call the synchronous from_secret and generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
+
 |`+kx_default_not_linked+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: crypto_kx's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//kx-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//kx-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 The fix: Add `+/webcpp/crypto//kx-default+`, which links `+/third_party//sodium+` on every target.
+
+|`+kx_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no crypto_kx. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name libsodium, `+kx_keypair<backends::sodium>+`, or the default, `+kx_keypair<>+`, and link it beside /webcpp/crypto//browser.
 
 |`+label_lookup_by_value+`
 |native, wasip2
@@ -791,6 +1043,12 @@ The fix: Call musig::generate_nonce: crypto spells out the names libsecp256k1 ab
 
 The fix: As `+musig_nonce_gen_removed+`.
 
+|`+musig_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no MuSig2. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out: MuSig2 is libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.
+
 |`+musig_other_backend+`
 |native, wasip2
 |`+webcpp::crypto: bearssl has no MuSig2. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
@@ -799,7 +1057,7 @@ The fix: Name `+backends::secp256k1+`, or leave the backend out: `+curves::secp2
 
 |`+no_backend_wasm+`
 |wasip2, wasip3
-|`+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+|`+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
 
 The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/third_party//bearssl+` there, or, with OpenSSL linked, name it in the type, as in `+gcm<aes256<backends::openssl>>+`.
 
@@ -843,7 +1101,7 @@ The fix: Make the key pair with `+generate+` on a backend that keeps its keys, w
 
 |`+open_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for ChaCha20-Poly1305: WebCrypto has no ChaCha20-Poly1305, so neither its `+open+` nor its `+async_open+` completes on the browser's backend; there, use AES-GCM.
 
@@ -873,7 +1131,7 @@ The fix: Name `+/webcpp/crypto//openssl+`, which builds OpenSSL 3.5.9; without b
 
 |`+openssl_only_on_wasi+`
 |wasip2, wasip3
-|`+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+|`+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::openssl>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
 
 The fix: On WASI the default is BearSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/third_party//bearssl+` there, or, with OpenSSL linked, name it in the type, as in `+gcm<aes256<backends::openssl>>+`.
 
@@ -885,7 +1143,7 @@ The fix: Add `+/webcpp/crypto//p256-default+`, which links `+/third_party//bears
 
 |`+p256_on_sodium+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).+`
+|`+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked).+`
 
 The fix: Leave the backend out, as in `+curves::p256::keypair+`, or name `+backends::bearssl+`, and add `+/third_party//bearssl+`.
 
@@ -963,6 +1221,12 @@ The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that
 
 The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that keeps it, or make the key pair on a backend whose secret is in the program, BearSSL, to encode it in `+crypto::formats::pkcs8+`, `+crypto::formats::raw+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; its public key's formats are available on every backend.
 
+|`+poly1305_async_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+
+The fix: Name a native backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library beside /webcpp/crypto//browser.
+
 |`+poly1305_default_not_linked+`
 |native, wasip2, wasip3
 |`+webcpp::crypto: Poly1305's default backend on this target is libsodium, which is not linked. Add /webcpp/crypto//poly1305-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//poly1305-default ; or name another backend in the type, as in authenticators::poly1305<backends::openssl>. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
@@ -980,6 +1244,12 @@ The fix: Include the backend's header the message names, as `+<webcpp/crypto/bac
 |`+webcpp::crypto: bearssl has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: Name a backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library: BearSSL's Poly1305 is inside its ChaCha20-Poly1305 alone, which derives the key itself.
+
+|`+poly1305_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+
+The fix: Name a native backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library beside /webcpp/crypto//browser.
 
 |`+poly1305_on_ctaes+`
 |native, wasip2, wasip3
@@ -1075,7 +1345,7 @@ The fix: Call the box form, `+secret_key_encryption::seal(box, nonce, data)+` or
 
 |`+seal_box_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no X25519-XSalsa20-Poly1305 box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for the crypto_box: WebCrypto has no crypto_box, so neither its `+seal+` nor its `+async_seal+` completes on the browser's backend.
 
@@ -1105,15 +1375,63 @@ The fix: As `+seal_removed_call+`: call crypto::secret_key_encryption::aead::sea
 
 |`+seal_secretbox_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret box or crypto_box: no form of them, synchronous or asynchronous, runs on the browser's backend; name a native backend for them. On the browser's backend only AES-GCM seals and opens.+`
+|`+webcpp::crypto: a backend that completes by itself has no XSalsa20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for the secret box: WebCrypto has no secret box, so neither its `+seal+` nor its `+async_seal+` completes on the browser's backend; there, use AES-GCM.
+
+|`+sealed_box_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no X25519-XSalsa20-Poly1305 sealed box. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name libsodium, `+basic_sealed_box<backends::sodium>+`, or the default, and link it beside /webcpp/crypto//browser.
+
+|`+secp256k1_async_agree_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous `+agree+`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.
+
+|`+secp256k1_async_from_secret_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous `+from_secret+`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.
+
+|`+secp256k1_async_generate_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous `+generate+`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.
+
+|`+secp256k1_async_generate_other_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: bearssl has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous generate: BearSSL has no secp256k1, and secp256k1 has no asynchronous form.
+
+|`+secp256k1_async_sign_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call the key pair's synchronous signing function: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.
+
+|`+secp256k1_async_two_forms_other_backend+`
+|native, wasip2, wasip3
+|`+webcpp::crypto: bearssl has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous from_secret and generate: BearSSL has no secp256k1, and secp256k1 has no asynchronous form.
 
 |`+secp256k1_not_linked+`
 |native, wasip2
 |`+webcpp::crypto: <webcpp/crypto/curves/secp256k1.hpp> needs libsecp256k1, which is not linked. In the program's Jamfile, add /third_party//secp256k1 beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_SECP256K1=1 and link libsecp256k1 built with webcpp's src/canary_secp256k1.c)+`
 
 The fix: Add `+/third_party//secp256k1+`.
+
+|`+secp256k1_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no secp256k1. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out, `+curves::secp256k1::keypair+`, which is libsecp256k1's, and link /third_party//secp256k1 beside /webcpp/crypto//browser.
 
 |`+secp256k1_other_backend+`
 |native, wasip2
@@ -1187,6 +1505,12 @@ The fix: Include `+<webcpp/crypto/secret_key_encryption/secretbox.hpp>+`, the se
 
 The fix: Name `+families::secretbox_xsalsa20poly1305+` or `+families::secretbox_xchacha20poly1305+`, or use `+secret_key_encryption::secretbox<>+` or `+secret_key_encryption::secretbox_xchacha20poly1305<>+`; an AEAD is `+ciphers::basic_chacha20_poly1305+`, as in `+ciphers::xchacha20_poly1305<>+`.
 
+|`+secretbox_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no XSalsa20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name libsodium, `+secretbox<backends::sodium>+`, or the default, `+secretbox<>+`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.
+
 |`+secretbox_removed+`
 |native, wasip2, wasip3
 |`+no member named 'secretbox' in namespace 'webcpp::crypto::ciphers'+`
@@ -1202,6 +1526,12 @@ The fix: Name `+crypto::secret_key_encryption::secretbox+` and `+secretbox_xchac
 `+no template named 'secretbox_xchacha20poly1305' in namespace 'webcpp::crypto::ciphers'; did you mean 'webcpp::crypto::secret_key_encryption::secretbox_xchacha20poly1305'?+`
 
 The fix: As `+secretbox_removed+`: name `+crypto::secret_key_encryption::secretbox<>+` and `+secretbox_xchacha20poly1305<>+`, the names clang offers.
+
+|`+secretbox_xchacha_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no XChaCha20-Poly1305 secret box: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name libsodium, `+secretbox_xchacha20poly1305<backends::sodium>+`, or the default, `+secretbox_xchacha20poly1305<>+`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.
 
 |`+sign_asynchronous_backend+`
 |native, wasip2, wasip3
@@ -1229,7 +1559,7 @@ The fix: Sign the message itself with `+crypto::signing_schemes::eddsa+`, RFC 80
 
 |`+sign_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: a backend that completes by itself has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer run on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Sign under `+crypto::signing_schemes::eddsa_prehashed+` with a key pair of a native backend: WebCrypto has no Ed25519ph; on the browser's backend, sign the message with `+crypto::signing_schemes::eddsa+`.
 
@@ -1317,6 +1647,12 @@ The fix: As `+sign_p256_digest_48+`: give `+crypto::signing_schemes::ecdsa_sha25
 
 The fix: Sign with an Ed25519 key pair, a `+crypto::signing_keypair+`: an X25519 key pair agrees and does not sign. One Ed25519 key pair can do both: `+to_x25519()+` gives the X25519 key pair that agrees.
 
+|`+silent_payments_on_browser+`
+|emscripten
+|`+webcpp::crypto: browser has no BIP 352 silent payments. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
+
+The fix: Leave the backend out: silent payments are libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.
+
 |`+silent_payments_other_backend+`
 |native, wasip2
 |`+webcpp::crypto: bearssl has no BIP 352 silent payments. The backends that have it: secp256k1 (native, wasip2, wasip3, emscripten).+`
@@ -1361,7 +1697,7 @@ The fix: Verify Ed25519 and Ed25519ph under `+crypto::verification_policies::can
 
 |`+verify_eddsa_prehashed_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify run on a native backend.+`
+|`+webcpp::crypto: a backend that completes by itself has no Ed25519ph: crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and async_verify, and curves::ed25519::prehashed_signer run on a backend that has it. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
 
 The fix: Verify under `+crypto::signing_schemes::eddsa_prehashed+` on a native backend, `+crypto::verify+` and the key's `+verify+` alike: WebCrypto has no Ed25519ph; on the browser's backend, verify a signature of the message with `+crypto::signing_schemes::eddsa+`.
 
@@ -1433,7 +1769,7 @@ The fix: Give a P-256 key a `+curves::p256::ecdsa_signature+`, made from the 64 
 
 |`+verify_poly1305_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.+`
+|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
 
 The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+verify+`, static or free.
 
@@ -1518,6 +1854,12 @@ The fix: Include `+<webcpp/crypto/curves/x25519/formats.hpp>+`, which registers 
 `+no matching conversion for functional-style cast+`
 
 The fix: Make the key pair with `+curves::x25519::keypair::from_secret(secret)+`, then call its `+public_key()+`, and its `+agree+` with the peer's `+curves::x25519::public_key+` from `+from_bytes+`; the free functions over bytes are gone, with no alias. The `+x25519::public_key(secret)+` half pins clang's generic "no matching conversion for functional-style cast", since `+public_key+` now names the type.
+
+|`+xchacha_on_browser+`
+|emscripten
+|`+webcpp::crypto: WebCrypto has no XChaCha20-Poly1305: no form of it, synchronous or asynchronous, runs on the browser's backend, on which only AES-GCM seals and opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+
+The fix: Name libsodium, `+xchacha20_poly1305<backends::sodium>+`, or the default, `+xchacha20_poly1305<>+`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.
 
 |`+xonly_default_constructed+`
 |native, wasip2, wasip3
@@ -1930,7 +2272,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/ed25519_default_not_l
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+** `+webcpp::crypto: Ed25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//ed25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//ed25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 `+ed25519_on_bearssl_on_emscripten+`:: A program for Emscripten that names BearSSL, which has no Ed25519, in an Ed25519 key pair's type. The fix: As `+ed25519_on_bearssl+`.
 +
@@ -1944,7 +2286,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/ed25519_on_bearssl_on
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten).+`
+** `+webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).+`
 
 `+ed25519_unknown_policy_on_emscripten+`:: A program for Emscripten that names a policy of its own after the scheme in Ed25519's `+crypto::verify+`. The fix: As `+ed25519_unknown_policy+`.
 +
@@ -2062,7 +2404,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/no_backend_on_emscrip
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+** `+webcpp::crypto: AES-GCM's default backend on this target is BearSSL, which is not linked. Add /webcpp/crypto//gcm-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//gcm-default ; or name another backend in the type, as in ciphers::gcm<ciphers::aes256<backends::browser>>. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), browser (emscripten, aes192_gcm at run time). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
 
 `+openssl_memory_on_emscripten+`:: The memory option of the OpenSSL backend set in a build for Emscripten. The fix: Remove `+<define>WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE+` from the WebAssembly build: give that build a project of its own, without the define and OpenSSL, naming `+/third_party//bearssl+`. On WebAssembly the backend is BearSSL, which allocates nothing.
 +
@@ -2104,7 +2446,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/p256_default_not_link
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and the one backend that has it there. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
+** `+webcpp::crypto: P-256's default backend on this target is BearSSL, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//p256-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//p256-default ; The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked). (without b2: define WEBCPP_CRYPTO_HAS_BEARSSL=1 and link BearSSL built with webcpp's src/canary_bearssl.c)+`
 
 `+p256_on_sodium_on_emscripten+`:: A program for Emscripten that names libsodium, which has no P-256, in a P-256 key pair's type. The fix: As `+p256_on_sodium+`.
 +
@@ -2118,7 +2460,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/p256_on_sodium_on_ems
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten).+`
+** `+webcpp::crypto: sodium has no P-256. The backends that have it: bearssl (native, wasip2, wasip3, emscripten), browser (emscripten, with bearssl linked).+`
 
 `+sodium_not_linked_on_emscripten+`:: A program for Emscripten that names libsodium and links none. The fix: Add `+/third_party//sodium+` to the program's sources.
 +
@@ -2146,7 +2488,7 @@ include::{webcpp-root}/tools/test/fixtures/crypto_jamfiles/x25519_default_not_li
 On each target, the build's output contains:
 +
 * emscripten:
-** `+webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and the one backend that has it there. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+** `+webcpp::crypto: X25519's default backend on this target is libsodium, which is not linked, and no other backend there replaces it. Add /webcpp/crypto//x25519-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//x25519-default ; The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at link time; its text is MSVC's own, the same instruction in MSVC's words, and two files compiled with different settings stop the link with LNK2038.
 
@@ -2358,6 +2700,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Name `+families::box_xsalsa20poly1305+` or `+families::box_xchacha20poly1305+`, or use `+public_key_encryption::box+` or `+public_key_encryption::box_xchacha20poly1305+`.
 
+|`+browser_off_emscripten+`
+|the compile
+|Use `+backends::browser+` on Emscripten only; on another target name the family's default backend, or another backend the target has.
+
 |`+canary_ctaes_missing+`
 |the link
 |Link `+/third_party//ctaes+`.
@@ -2566,6 +2912,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |Natively the default is OpenSSL: add `+/webcpp/crypto//gcm-default+`, which links `+/webcpp/crypto//openssl+` there, or name BearSSL in the type, as in `+gcm<aes256<backends::bearssl>>+`.
 
+|`+gcm_engine_without_capability+`
+|the compile
+|Specialise AES-GCM's engine with one of its forms, the incremental members of `+crypto::capabilities::gcm+` or the one-shot seal and open of `+crypto::capabilities::gcm_one_shot+`, or name a backend that has AES-GCM.
+
 |`+gcm_on_ctaes+`
 |the compile
 |Name `+gcm<aes256<backends::bearssl>>+` or `+gcm<aes256<backends::openssl>>+`, or use `+aes256_gcm+` with its default linked.
@@ -2578,10 +2928,6 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |the compile
 |As `+heavy_without_threads+`.
 
-|`+hpke_async_asynchronous_backend+`
-|the compile
-|WebCrypto has no HPKE: name a native backend for the suite, as `+hpke::suite<..., backends::sodium>+`, or call the synchronous forms.
-
 |`+hpke_ciphers_type_as_cipher+`
 |the compile
 |Name the cipher by its HPKE tag, `+hpke::cipher::aes128_gcm+`, which wraps `+ciphers::aes128_gcm+`.
@@ -2593,6 +2939,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+hpke_context_seal_export_only+`
 |the compile
 |As `+hpke_seal_export_only+`: an export-only suite's contexts only export.
+
+|`+hpke_derive_on_kept_keys+`
+|the compile
+|A backend that keeps its keys takes no secret key: make the recipient's key pair with `+async_generate+`, or name a backend that imports secret keys for the suite's key pairs.
 
 |`+hpke_export_length+`
 |the compile
@@ -2617,6 +2967,10 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+hpke_seal_export_only+`
 |the compile
 |An export-only suite only exports: call `+begin_sending+` and `+export_secret+`, or name a cipher that seals, `+hpke::cipher::aes128_gcm+`, `+aes256_gcm+` or `+chacha20_poly1305+`.
+
+|`+hpke_seam_on_kept_keys+`
+|the compile
+|The test seam imports an ephemeral key derived from a seed: run it on a backend that imports secret keys, such as the browser's or a native one.
 
 |`+hpke_sending_sender_public_key+`
 |the compile
@@ -2657,6 +3011,18 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+keypair_decode_resource_spki+`
 |the compile
 |Decode a secp256k1 key pair, with or without a memory resource, from one of its formats: `+crypto::formats::raw+`, its secret key, `+crypto::formats::pkcs8+` or `+crypto::formats::pem(crypto::formats::pkcs8)+`; an SPKI holds a public key, which `+crypto::curves::secp256k1::public_key::decode(crypto::formats::spki, bytes)+` gives.
+
+|`+kx_async_from_secret_other_backend+`
+|the compile
+|Call the synchronous from_secret of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
+
+|`+kx_async_generate_other_backend+`
+|the compile
+|Call the synchronous generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
+
+|`+kx_async_two_forms_other_backend+`
+|the compile
+|Call the synchronous from_secret and generate of a kx key pair on libsodium, `+kx_keypair<backends::sodium>+` or the default, `+kx_keypair<>+`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.
 
 |`+kx_default_not_linked+`
 |the compile
@@ -2881,6 +3247,14 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 |`+seal_secretbox_asynchronous_backend+`
 |the compile
 |Name a native backend, such as `+backends::sodium+`, for the secret box: WebCrypto has no secret box, so neither its `+seal+` nor its `+async_seal+` completes on the browser's backend; there, use AES-GCM.
+
+|`+secp256k1_async_generate_other_backend+`
+|the compile
+|Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous generate: BearSSL has no secp256k1, and secp256k1 has no asynchronous form.
+
+|`+secp256k1_async_two_forms_other_backend+`
+|the compile
+|Leave the backend out, `+curves::secp256k1::keypair+`, libsecp256k1's, and call its synchronous from_secret and generate: BearSSL has no secp256k1, and secp256k1 has no asynchronous form.
 
 |`+secp256k1_not_linked+`
 |the compile

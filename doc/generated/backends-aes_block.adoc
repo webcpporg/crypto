@@ -27,6 +27,11 @@ The backends of `+ciphers::aes128+`, `+aes192+`, `+aes256+`, from the test progr
 |`+/third_party//ctaes+`
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+aes_ctaes+`, `+agreement_aes+`, `+quic_rfc9001_bearssl+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|refused at compile time (`+aes_block_on_browser+`)
 |===
 
 `+aes128<>+`, `+aes192<>+` and `+aes256<>+` name the default backend; `+gcm<aes256<>>+` names AES-GCM's. The default per target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

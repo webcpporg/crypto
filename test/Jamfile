@@ -9,6 +9,12 @@ project : requirements <library>/webcpp/crypto//crypto ;
 import regex ;
 import webcpp ;
 
+# Cobalt's rules for co_main, in the module crypto-cobalt (test/cobalt.jam).
+import modules ;
+path-constant CRYPTO_COBALT_DIRECTORY : . ;
+modules.load crypto-cobalt : cobalt.jam : $(CRYPTO_COBALT_DIRECTORY) ;
+import crypto-cobalt ;
+
 webcpp.targets native wasip2 wasip3 emscripten ;
 
 # Every test runs with exceptions on and off (DESIGN, 2026-10-10 "every
@@ -40,6 +46,7 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
   crypto/detail/backend/asynchronous.hpp crypto/detail/backend/concepts.hpp
   crypto/detail/backend/secp256k1.hpp
   crypto/detail/windows.hpp crypto/detail/families.hpp crypto/detail/rfc8410.hpp
+  crypto/detail/rfc5915.hpp crypto/detail/ed25519_canonical.hpp
   crypto/supports.hpp crypto/detail/capabilities.hpp crypto/detail/defaults.hpp
   crypto/detail/async_access.hpp crypto/ciphers/aead.hpp
   crypto/ciphers/chacha20_poly1305.hpp
@@ -64,6 +71,17 @@ webcpp.headers-alone crypto : ../include : crypto.hpp crypto/config.hpp
 # webcpp::asio on every target.
 webcpp.headers-alone crypto : ../include : crypto/detail/heavy.hpp crypto/async.hpp
   : <library>/webcpp/asio//asio ;
+# The browser's headers, which exist on Emscripten only. BearSSL, ctaes,
+# libsecp256k1 and libsodium are linked too, and webcpp::asio, so that every
+# public header Emscripten builds compiles with these options (the lint's
+# aggregate translation unit of Emscripten, tools/lint/compile_commands.py), as
+# backends/openssl.hpp's options are on the other targets.
+webcpp.headers-alone crypto : ../include : crypto/detail/browser/suspension.hpp
+    crypto/detail/browser/envelope.hpp crypto/backends/browser.hpp
+  : <library>/webcpp/crypto//browser <library>/third_party//bearssl
+    <library>/third_party//ctaes <library>/third_party//secp256k1
+    <library>/third_party//sodium <library>/webcpp/asio//asio
+  : emscripten ;
 
 # The backend BearSSL's header and the default backend's, and P-256's, with
 # BearSSL linked, on every target.
@@ -86,14 +104,15 @@ webcpp.headers-alone crypto : ../include
   : crypto/ciphers/aes_block.hpp crypto/backends/ctaes.hpp
   : <library>/third_party//ctaes ;
 # The backend libsodium's header alone, and Ed25519's, X25519's, their key
-# formats', crypto_kx's, the boxes' and the sealed boxes' with it, with
-# libsodium linked, on every target (PEM's compiles alone without it, in the
-# first list).
+# formats', crypto_kx's, the boxes', the sealed boxes' and the browser's public
+# keys' (target-independent, computed by libsodium) with it, with libsodium
+# linked, on every target (PEM's compiles alone without it, in the first list).
 webcpp.headers-alone crypto : ../include
   : crypto/backends/sodium.hpp crypto/curves/ed25519.hpp crypto/curves/x25519.hpp
     crypto/curves/ed25519/formats.hpp crypto/curves/x25519/formats.hpp
     crypto/key_exchange/kx.hpp crypto/public_key_encryption/box.hpp
     crypto/public_key_encryption/sealed_box.hpp
+    crypto/detail/browser/public_keys.hpp
   : <library>/third_party//sodium ;
 # libsecp256k1's headers compile alone only with its library, which defines
 # WEBCPP_CRYPTO_HAS_SECP256K1 (without it, each stops with its message).
@@ -204,10 +223,12 @@ crypto-run async_stream_cipher_openssl : async_stream_cipher_test.cpp
   : native wasip2 wasip3 ;
 # HPKE's asynchronous forms on libsodium (X25519, ChaCha20-Poly1305) and on
 # BearSSL (P-256, AES-128-GCM), every target: setups, contexts and single-shot
-# calls in a coroutine, member and free, never inline, errors.
+# calls in a coroutine, member and free, never inline, errors. Its composed
+# operations instantiate more sections than an object of MSVC holds without
+# /bigobj (C1128 on 14.3), as beast's tests and idna's vectors need it.
 crypto-run hpke_async : hpke_async_test.cpp
   : <library>/third_party//sodium <library>/third_party//bearssl
-    <library>/webcpp/asio//asio ;
+    <library>/webcpp/asio//asio <toolset>msvc:<cxxflags>/bigobj ;
 # Ed25519's and X25519's asynchronous functions on libsodium, every target:
 # RFC 8032's and RFC 7748's cases, a changed byte, a generated key pair, a
 # refused seed, a weak peer key, a coroutine.
@@ -369,8 +390,11 @@ crypto-run timing_coverage_openssl : timing_coverage_openssl_test.cpp
   : <library>/webcpp/crypto//openssl <library>/webcpp/asio//asio : native wasip2 wasip3 ;
 crypto-run timing_coverage_ctaes : timing_coverage_ctaes_test.cpp
   : <library>/third_party//ctaes <library>/webcpp/asio//asio ;
+# libsodium's: 48,785 sections of MSVC 14.3's object, 75% of the 65,279 an
+# object holds without /bigobj; /bigobj before a case more makes it C1128.
 crypto-run timing_coverage_sodium : timing_coverage_sodium_test.cpp
-  : <library>/third_party//sodium <library>/webcpp/asio//asio ;
+  : <library>/third_party//sodium <library>/webcpp/asio//asio
+    <toolset>msvc:<cxxflags>/bigobj ;
 crypto-run timing_coverage_secp256k1 : timing_coverage_secp256k1_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//xkcp <library>/webcpp/asio//asio ;
 # The specification's scenarios on libsodium's Ed25519: a thread whose DIT is
@@ -581,6 +605,7 @@ crypto-run secp256k1_xonly_key : secp256k1_xonly_key_test.cpp
   : <library>/third_party//secp256k1 <library>/third_party//bips <library>/webcpp//boost_json ;
 
 build-project messages ;
+build-project browser ;
 
 # The generic layer on the mock backend (support/mock_backend.hpp), whose checks
 # (support/*_checks.hpp) every real backend's test runs as well.
@@ -768,6 +793,12 @@ crypto-run ed25519ph_sodium : ed25519ph_sodium_test.cpp
 # moved over, ended and destroyed: optimised, every call inlined, as secret's.
 crypto-run ed25519_wipe_sodium : ed25519_wipe_sodium_test.cpp
   : <library>/third_party//sodium $(OPTIMISED) <inlining>full ;
+# detail::ed25519_canonical, the checks before the browser's Ed25519 verify
+# (design D7), on every target: its boundaries, speccheck's twelve cases and
+# Wycheproof's EdDSA file beside libsodium's strict verification.
+crypto-run ed25519_canonical : ed25519_canonical_test.cpp
+  : <library>/third_party//sodium <library>/third_party//ed25519-speccheck
+    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
 # The twelve Ed25519 edge cases of "Taming the many EdDSAs" (design D31):
 # each backend's raw verdict and strict's against meta/ed25519_cases.json, read
 # at run time from the directory WEBCPP_TEST_CRYPTO_META gives, quoted as
@@ -1052,6 +1083,7 @@ crypto-run capabilities : capabilities_test.cpp
 crypto-run capabilities_emscripten : capabilities_test.cpp
   : <library>/third_party//bearssl <library>/third_party//ctaes
     <library>/third_party//secp256k1 <library>/third_party//sodium
+    <library>/webcpp/crypto//browser
   : emscripten ;
 
 # supports_v, supports_capability_v and the secret-key traits with no backend's
@@ -1242,3 +1274,355 @@ crypto-run opaque_backend : opaque_backend_test.cpp
   : <library>/third_party//bearssl <library>/third_party//sodium
     <library>/webcpp/asio//asio
   : native wasip2 wasip3 emscripten ;
+
+# The browser backend's tests, on Emscripten only (design D15): each in four
+# builds, under JSPI and under Asyncify (webcpp-suspend), with exceptions on
+# and off; the Asyncify builds are also collected in .asyncify, the lane
+# asyncify's list (Task 12).
+.asyncify = ;
+rule browser-run ( name : sources + : requirements * )
+{
+    crypto-run $(name) : $(sources) : $(requirements) : emscripten ;
+    crypto-run $(name)_asyncify : $(sources) : $(requirements) <webcpp-suspend>asyncify
+      : emscripten ;
+    .asyncify += $(name)_asyncify $(name)_asyncify_no_exceptions ;
+}
+
+# Where the stack can suspend (design D4, D5; Review Focus 1): in main, while
+# main waits in run, in a handler of the run, and after main returned, with
+# browser_entries.mjs as the JavaScript events (a post-js, and a dependency so
+# that an edit of it relinks); the export listed for suspension is in
+# JSPI_EXPORTS under JSPI and called through ccall under Asyncify.
+path-constant CRYPTO_TEST_DIRECTORY : . ;
+rule browser-suspension-run ( name : requirements * )
+{
+    browser-run $(name) : browser_suspension_test.cpp
+      : <library>/webcpp/crypto//browser
+        <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs\""
+        <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall,cwrap
+        <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=allowed_from_event
+        $(requirements) ;
+}
+browser-suspension-run browser_suspension ;
+# The same where the program owns Module's hooks (review I2): a post-js of its
+# own assigns preRun and onRuntimeInitialized, and a
+# build whose INCOMING_MODULE_JS_API leaves both out, so that Emscripten never
+# reads them.
+browser-suspension-run browser_suspension_late_hooks
+  : <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_late_hooks.mjs\""
+    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_late_hooks.mjs ;
+browser-suspension-run browser_suspension_narrow_module_api
+  : <linkflags>-sINCOMING_MODULE_JS_API=postRun,print,printErr,arguments,thisProgram ;
+# And where Emscripten wraps the exports once more after Asyncify's own
+# wrappers (-sABORT_ON_WASM_EXCEPTIONS; review m7): main is still known. Such
+# a build aborts at a C++ throw under JavaScript's exception handling, the
+# Asyncify variant's, so the wait inside a catch block is left out of its
+# Asyncify twins; the JSPI twins, whose exceptions are WebAssembly's, keep it.
+browser-suspension-run browser_suspension_abort_on_exceptions
+  : <linkflags>-sABORT_ON_WASM_EXCEPTIONS
+    <webcpp-suspend>asyncify:<define>WEBCPP_TEST_CRYPTO_ABORTS_ON_THROW ;
+# main with its parameters (review 1 fix N1), whose callMain calls an export
+# before main; a build that minifies the exports' names (-O3 at link, in the
+# debug lane too); and Closure Compiler's renaming (review 1 fix N3).
+browser-suspension-run browser_suspension_main_arguments
+  : <define>WEBCPP_TEST_CRYPTO_MAIN_ARGUMENTS ;
+browser-suspension-run browser_suspension_minified
+  : <debug-symbols>off <linkflags>-O3 <linkflags>-sASSERTIONS=0 ;
+browser-suspension-run browser_suspension_closure : <linkflags>-O2 <linkflags>"--closure 1" ;
+# A program without main (--no-entry), whose exports the page calls; and its
+# closure twin, where suspension.js names no main's export that the program
+# does not have (review 2 re-review NF1).
+rule browser-no-entry-run ( name : requirements * )
+{
+    browser-run $(name) : browser_no_entry_test.cpp
+      : <library>/webcpp/crypto//browser <linkflags>--no-entry
+        <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_no_entry.mjs\""
+        <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_no_entry.mjs
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
+        <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=allowed_from_event
+        $(requirements) ;
+}
+browser-no-entry-run browser_no_entry ;
+browser-no-entry-run browser_no_entry_closure : <linkflags>-O2 <linkflags>"--closure 1" ;
+# Two webcpp::crypto modules of one page (review I1; ruling R5): the post-js
+# loads a second instance of the program, a module of its own, while the
+# first one instantiates.
+# The driver starts the first instance's runtime first; the reversed twin, the
+# second's (review 1 fix N4), so that both orders of the restores run.
+rule browser-two-modules-run ( name : requirements * )
+{
+    browser-run $(name) : browser_two_modules_test.cpp
+      : <library>/webcpp/crypto//browser
+        <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_two_modules.mjs\""
+        <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_two_modules.mjs
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall
+        <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=listed_export
+        $(requirements) ;
+}
+browser-two-modules-run browser_two_modules ;
+browser-two-modules-run browser_two_modules_reversed
+  : <linkflags>"--pre-js \"$(CRYPTO_TEST_DIRECTORY)/browser_two_modules_reversed.mjs\""
+    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_two_modules_reversed.mjs ;
+# The static initializer's message (owner decision 2): P-256's generate() before
+# main gives the pinned line in all four builds.
+browser-run browser_static_initializer : browser_static_initializer_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default ;
+
+# The backend before any algorithm (design D1, D3, D6, D8, D9): its tag, the
+# test's own operation through both waits, the cancellations, the key table,
+# handles of 2^31 and above; with pthreads, a key on another thread, an
+# io_context another thread made and a type-erased executor over a
+# thread_pool refused.
+browser-run browser_backend : browser_backend_test.cpp
+  : <library>/webcpp/crypto//browser ;
+browser-run browser_backend_threads : browser_backend_test.cpp
+  : <library>/webcpp/crypto//browser <threading>multi
+    <define>WEBCPP_TEST_CRYPTO_BROWSER_THREADS <linkflags>-sPTHREAD_POOL_SIZE=2 ;
+
+# AES-GCM on the browser (design D2, tasks.md 2.1): the four forms against the
+# specification's cases, Wycheproof's file in both waits, BearSSL's seals, the
+# errors, a destroyed object, a cancelled seal, and a plain export's refusal.
+# The browser's oracle (design D15, R13; the foundation's task 4.4): every
+# algorithm of the browser against the native backends that have it, on
+# Wycheproof's vectors and 200 seeded random cases each; here in node, in the
+# lane browser in headless Chrome (test/browser).
+browser-run browser_oracle : browser/browser_oracle_test.cpp
+  : <library>/webcpp/crypto//browser <library>/third_party//bearssl
+    <library>/third_party//sodium <library>/webcpp/crypto//p256-default
+    <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+    <library>/third_party//wycheproof <library>/third_party//ed25519-speccheck
+    <library>/webcpp//boost_json ;
+
+browser-run browser_gcm : browser_gcm_test.cpp
+  : <library>/webcpp/crypto//browser <library>/third_party//bearssl
+    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+
+# Ed25519 on the browser (design D2, D6, D7, D10; tasks.md 2.2): RFC 8032 in the
+# four forms, libsodium's signatures and verdicts beside the browser's (the
+# speccheck cases and Wycheproof's file), the formats, a runtime without
+# Ed25519, the keys' locks, the public keys' cache, the errors, an off-curve
+# public key, a destroyed key pair, a cancelled sign and a plain export's
+# refusals. ed25519-default computes an imported key pair's public key (owner
+# decision 8).
+browser-run browser_ed25519 : browser_ed25519_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/third_party//ed25519-speccheck <library>/third_party//wycheproof
+    <library>/webcpp//boost_json ;
+
+# X25519 on the browser (design D2, D6, D8, D10; tasks.md 2.3): RFC 7748 in the
+# four forms, libsodium's shared secrets and verdicts beside the browser's
+# (Wycheproof's file, a peer of low order weak_public_key), generated key pairs,
+# the formats, a runtime without X25519, the keys' locks, the public keys'
+# cache, the errors, a destroyed key pair, a cancelled agree and a plain
+# export's refusals. x25519-default computes an imported key pair's public key
+# (owner decision 8).
+browser-run browser_x25519 : browser_x25519_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
+    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+
+# HPKE on the browser (design D11; tasks.md 3): the CFRG file's entries of
+# crypto's suites, synchronously and through the test seam's composed
+# asynchronous setup (ChaCha20-Poly1305 on libsodium beside the browser's
+# keys), a cancelled setup, and a static initializer's cannot_suspend.
+# x25519-default and p256-default compute an imported key pair's public key.
+# One program per key encapsulation and key derivation: one of every suite
+# would exceed WebAssembly's 1 GiB module in a debug build.
+local hpke-browser = <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+  <library>/third_party//sodium <library>/third_party//hpke <library>/webcpp//boost_json ;
+browser-run browser_hpke_x25519_sha256 : browser_hpke_test.cpp
+  : $(hpke-browser) <define>WEBCPP_TEST_HPKE_KEM_ID=0x0020
+    <define>WEBCPP_TEST_HPKE_KDF_ID=0x0001 ;
+browser-run browser_hpke_x25519_sha512 : browser_hpke_test.cpp
+  : $(hpke-browser) <define>WEBCPP_TEST_HPKE_KEM_ID=0x0020
+    <define>WEBCPP_TEST_HPKE_KDF_ID=0x0003 ;
+browser-run browser_hpke_p256_sha256 : browser_hpke_test.cpp
+  : $(hpke-browser) <define>WEBCPP_TEST_HPKE_KEM_ID=0x0010
+    <define>WEBCPP_TEST_HPKE_KDF_ID=0x0001 ;
+browser-run browser_hpke_p256_sha512 : browser_hpke_test.cpp
+  : $(hpke-browser) <define>WEBCPP_TEST_HPKE_KEM_ID=0x0010
+    <define>WEBCPP_TEST_HPKE_KDF_ID=0x0003 ;
+
+# An HPKE context moved while its asynchronous message is in flight asserts
+# (ruling on review 9 M4, N2), the program's assertion handler counting it; and
+# with assertions off, the ruling's behaviour.
+browser-run browser_hpke_moved : browser_hpke_moved_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
+    <define>BOOST_ENABLE_ASSERT_HANDLER ;
+browser-run browser_hpke_moved_asserts_off : browser_hpke_moved_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//x25519-default
+    <define>BOOST_DISABLE_ASSERTS ;
+
+# The browser's cells of the capability table as a program asks them (design
+# D14, R11; tasks.md 2.5): supports_v and supports_capability_v of each family,
+# the secret-key traits, and each cell marked runtime exercised with its
+# algorithm removed from crypto.subtle.
+browser-run browser_capabilities : browser_capabilities_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/webcpp/crypto//x25519-default ;
+
+# A program that links dynamically (-sMAIN_MODULE, design D5, T37), every
+# object position-independent (<webcpp-position-independent>on): AES-256-GCM
+# from main's stack, which suspends under JSPI and refuses (cannot_suspend)
+# under Asyncify, the async_ forms completing in both.
+browser-run browser_main_module : browser_main_module_test.cpp
+  : <library>/webcpp/crypto//browser <webcpp-position-independent>on
+    <linkflags>-sMAIN_MODULE=2
+    <webcpp-suspend>asyncify:<define>WEBCPP_TEST_CRYPTO_ASYNCIFY ;
+# And its release twin under Asyncify with exceptions, in the lane asyncify, as
+# browser_asyncify_stack_release_exceptions_on is: the row holds in release,
+# where a program takes the addresses of other imports than in a debug build.
+webcpp.run browser_main_module_release_exceptions_on : browser_main_module_test.cpp
+  : <library>/webcpp/crypto//browser <webcpp-position-independent>on
+    <linkflags>-sMAIN_MODULE=2 <webcpp-suspend>asyncify
+    <define>WEBCPP_TEST_CRYPTO_ASYNCIFY <variant>release <exception-handling>on
+  : emscripten ;
+.asyncify += browser_main_module_release_exceptions_on ;
+# The other release cells (final review B, R-untested): under JSPI with
+# exceptions on and off, under Asyncify with exceptions off.
+local main-module = <library>/webcpp/crypto//browser <webcpp-position-independent>on
+  <linkflags>-sMAIN_MODULE=2 <variant>release ;
+webcpp.run browser_main_module_release_jspi : browser_main_module_test.cpp
+  : $(main-module) : emscripten ;
+webcpp.run browser_main_module_release_jspi_no_exceptions : browser_main_module_test.cpp
+  : $(main-module) <exception-handling>off : emscripten ;
+webcpp.run browser_main_module_release_no_exceptions : browser_main_module_test.cpp
+  : $(main-module) <webcpp-suspend>asyncify <define>WEBCPP_TEST_CRYPTO_ASYNCIFY
+    <exception-handling>off : emscripten ;
+.asyncify += browser_main_module_release_no_exceptions ;
+
+# The operations the lane sizes builds on the browser (bench/operations.hpp),
+# each checked once.
+browser-run browser_bench_operations : browser_bench_operations_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
+    <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+    <include>../bench ;
+
+# P-256 on the browser (design D2, D6, D7, D8, D10, R8; tasks.md 2.4): RFC 6979
+# in the four forms, low S beside BearSSL's verdicts and signatures, the RFC's
+# high S under each policy, Wycheproof's ECDSA and ECDH files, generated key
+# pairs, the formats, the public key imported when first used, a runtime
+# without ECDSA and ECDH, the keys' locks, the errors, a destroyed key pair, a
+# cancelled agree and a plain export's refusals. p256-default computes an
+# imported scalar's public point (owner decision 8).
+browser-run browser_p256 : browser_p256_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
+    <library>/third_party//wycheproof <library>/webcpp//boost_json ;
+
+# Under JSPI a suspending import suspends on whatever it returns, a thenable
+# which is no Promise and a plain number alike (final review A, N2):
+# suspension.js counts each as a suspension, and main is the running
+# activation again after it (browser_thenable.js; suspension.js).
+crypto-run browser_thenable : browser_thenable_test.cpp
+  : <library>/webcpp/crypto//browser
+    <linkflags>"--js-library \"$(CRYPTO_TEST_DIRECTORY)/browser_thenable.js\""
+    <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_thenable.js
+  : emscripten ;
+
+# Design D8's table on every operation (tasks.md 3.1): each WebCrypto call
+# made to fail with each name the table maps and another, rejected and
+# thrown, in both waits; and a runtime without crypto.subtle
+# (support/browser_faults.hpp).
+browser-run browser_errors : browser_errors_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default ;
+
+# The glue with every buffer at or above 2 GB, which a signed 32-bit number
+# reads as negative: memory growing to 4 GB, 2 GB reserved first, then
+# AES-GCM, Ed25519 and random_device through high buffers.
+browser-run browser_high_memory : browser_high_memory_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <linkflags>-sALLOW_MEMORY_GROWTH=1 <linkflags>-sMAXIMUM_MEMORY=4GB ;
+
+# AES-GCM's refusal of a message past INT_MAX before the check of
+# crypto.subtle (final review A, M2): the message reserved and never touched,
+# memory growing to 4 GB for this program alone, so that browser_errors runs at
+# the default memory.
+browser-run browser_past_int : browser_past_int_test.cpp
+  : <library>/webcpp/crypto//browser
+    <linkflags>-sALLOW_MEMORY_GROWTH=1 <linkflags>-sMAXIMUM_MEMORY=4GB ;
+
+# The keys' cancellation and lifetime (tasks.md 3.1; design D6, D9): each
+# asynchronous operation cancelled by each type, with its key destroyed at once
+# and not; a key destroyed in flight; a moved-from object; with pthreads, the
+# keys used on a worker and a key pair moved there and back.
+browser-run browser_keys : browser_keys_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default ;
+browser-run browser_keys_threads : browser_keys_test.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+    <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+    <threading>multi <define>WEBCPP_TEST_CRYPTO_BROWSER_THREADS <linkflags>-sPTHREAD_POOL_SIZE=2 ;
+
+# The spike's table of entries (tasks.md 3.1; design D5) on crypto's own
+# operations: a static initializer, main's stack and a handler of its run, a
+# plain export and the listed one while main waits and after it returned
+# (browser_entries.mjs, as browser_suspension's); with pthreads, a
+# main_thread_context handler and a worker thread.
+rule browser-entries-run ( name : requirements * )
+{
+    browser-run $(name) : browser_entries_test.cpp
+      : <library>/webcpp/crypto//browser <library>/webcpp/crypto//ed25519-default
+        <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+        <linkflags>"--post-js \"$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs\""
+        <dependency>$(CRYPTO_TEST_DIRECTORY)/browser_entries.mjs
+        <linkflags>-sEXPORTED_RUNTIME_METHODS=ccall,cwrap
+        <webcpp-suspend>jspi:<linkflags>-sJSPI_EXPORTS=allowed_from_event
+        $(requirements) ;
+}
+browser-entries-run browser_entries ;
+browser-entries-run browser_entries_threads
+  : <threading>multi <define>WEBCPP_TEST_CRYPTO_BROWSER_THREADS <linkflags>-sPTHREAD_POOL_SIZE=2 ;
+
+# crypto's asynchronous calls with Cobalt (design D13; tasks.md 4.1): a P-256
+# key pair made, a message signed and verified in coroutines, errors as values
+# (cobalt::as_result) and, with exceptions, as exceptions (cobalt::use_op); a
+# verification of a changed message; on the browser a sign cancelled through
+# its handler's slot and one that loses a cobalt::race to a timer. The
+# browser's backend on Emscripten, P-256's native default elsewhere; with
+# exceptions on and off, as Cobalt's own tests run.
+# Cobalt's rules for co_main: test/cobalt.jam.
+local cobalt-requirements = <library>/webcpp/cobalt//cobalt
+  <library>/webcpp/crypto//p256-default <toolset>emscripten:<library>/webcpp/crypto//browser
+  <conditional>@crypto-cobalt.native-upstream-diagnostic ;
+webcpp.run async_cobalt_exceptions_on : async_cobalt_test.cpp
+  : $(cobalt-requirements) <exception-handling>on
+    <conditional>@crypto-cobalt.native-main-supported
+  : native wasip2 wasip3 emscripten ;
+webcpp.run async_cobalt_exceptions_off : async_cobalt_test.cpp
+  : $(cobalt-requirements) <exception-handling>off
+    <conditional>@crypto-cobalt.native-main-supported
+  : native wasip2 wasip3 emscripten ;
+webcpp.run async_cobalt_exceptions_on_asyncify : async_cobalt_test.cpp
+  : $(cobalt-requirements) <exception-handling>on <webcpp-suspend>asyncify : emscripten ;
+webcpp.run async_cobalt_exceptions_off_asyncify : async_cobalt_test.cpp
+  : $(cobalt-requirements) <exception-handling>off <webcpp-suspend>asyncify : emscripten ;
+.asyncify += async_cobalt_exceptions_on_asyncify async_cobalt_exceptions_off_asyncify ;
+
+# Asyncify's stack under the browser's synchronous calls (design D15): the
+# deepest unwind of P-256's sign, AES-256-GCM's seal and HPKE's begin_sending
+# leaves half of the 8192-byte stack, read as asio's asyncify_stack reads it,
+# in debug and release, exceptions on and off.
+local browser-stack = <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//x25519-default <library>/webcpp/crypto//p256-default
+  <webcpp-suspend>asyncify ;
+webcpp.run browser_asyncify_stack_debug_exceptions_on : browser_asyncify_stack_test.cpp
+  : $(browser-stack) <variant>debug <exception-handling>on : emscripten ;
+webcpp.run browser_asyncify_stack_debug_exceptions_off : browser_asyncify_stack_test.cpp
+  : $(browser-stack) <variant>debug <exception-handling>off : emscripten ;
+webcpp.run browser_asyncify_stack_release_exceptions_on : browser_asyncify_stack_test.cpp
+  : $(browser-stack) <variant>release <exception-handling>on : emscripten ;
+webcpp.run browser_asyncify_stack_release_exceptions_off : browser_asyncify_stack_test.cpp
+  : $(browser-stack) <variant>release <exception-handling>off : emscripten ;
+.asyncify += browser_asyncify_stack_debug_exceptions_on browser_asyncify_stack_debug_exceptions_off
+  browser_asyncify_stack_release_exceptions_on browser_asyncify_stack_release_exceptions_off ;
+
+# The lane asyncify (plan, Task 12): the browser tests' _asyncify twins,
+# which it makes explicit, so that the library's ordinary lanes never build
+# them: <webcpp-suspend>asyncify composes <exception-handling-method>js, a
+# feature only the emscripten toolset defines, which a build with no
+# emscripten configured, such as MSVC's, cannot expand, as asio's and
+# webrtc's lanes asyncify do. It stays the Jamfile's last line, after every
+# browser-run.
+webcpp.lane asyncify : $(.asyncify) : emscripten ;

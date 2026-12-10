@@ -21,5 +21,10 @@ The backends of `+public_key_encryption::hpke::suite+`, from the test programs t
 |libsodium
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
-|native, wasip2, wasip3, emscripten (tested by `+hpke_vectors_default+`, `+hpke+`, `+hpke_async+`, `+hpke_allocation+`, `+timing_coverage_sodium+`)
+|native, wasip2, wasip3, emscripten (tested by `+hpke_vectors_default+`, `+hpke+`, `+hpke_async+`, `+hpke_allocation+`, `+timing_coverage_sodium+`, `+browser_hpke_x25519_sha256+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|emscripten (tested by `+browser_hpke_x25519_sha256+`, `+browser_hpke_x25519_sha512+`, `+browser_hpke_p256_sha256+`, `+browser_hpke_p256_sha512+`); needs `+/webcpp/crypto//x25519-default+` linked for `+derive_from_seed+` on an X25519 suite, as `+p256-default+` on a P-256 suite
 |===

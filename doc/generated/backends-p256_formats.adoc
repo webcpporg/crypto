@@ -22,6 +22,11 @@ The backends of `+codecs::encode+`, `+codecs::decode+`, `+curves::p256::public_k
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
 |refused at compile time (`+p256_on_sodium+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|emscripten (tested by `+browser_p256+`); refused at compile time: the secret encodes (`+browser_pkcs8_encode_p256+`); needs `+/webcpp/crypto//p256-default+` linked
 |===
 
 A call that names no backend takes the family's default on each target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

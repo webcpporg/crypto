@@ -9,9 +9,9 @@
 // checked; clang checks it there.
 //
 // crypto::async_from_key of a secret box, which WebCrypto lacks, on a backend that completes by
-// itself (a stand-in whose detail::asynchronous_backend_v is true) stops with the refusal that
-// sends it to a native backend (design D6), and with that error alone: it fires before any member
-// of the box is named (ruling P12).
+// itself (a stand-in whose detail::asynchronous_backend_v is true) stops with the refusal naming
+// the backends that have it (design D6), and with that error alone: it fires before any member of
+// the box is named (ruling P12).
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.

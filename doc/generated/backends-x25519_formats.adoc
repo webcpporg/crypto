@@ -17,6 +17,11 @@ The backends of `+codecs::encode+`, `+codecs::decode+`, `+curves::x25519::keypai
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+formats_x25519_sodium+`, `+formats_25519_openssl_oracle+`, `+formats_25519_webcrypto_oracle+`, `+allocation_sodium+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|emscripten (tested by `+browser_x25519+`); refused at compile time: the secret encodes (`+browser_pkcs8_encode_x25519+`); needs `+/webcpp/crypto//x25519-default+` linked for the secret decodes
 |===
 
 A call that names no backend takes the family's default on each target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

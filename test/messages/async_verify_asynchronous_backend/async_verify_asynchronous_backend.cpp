@@ -6,14 +6,14 @@
 
 // Poly1305's async_verify, the static member and the free
 // single_use_key_authentication::async_verify, on a backend that completes by itself (a stand-in
-// whose detail::asynchronous_backend_v is true) stops with the refusal that sends it to a native
-// backend (design D15), and with that error alone: the free form meets the refusal through the
+// whose detail::asynchronous_backend_v is true) stops with the refusal naming the backends that
+// have it (design D15), and with that error alone: the free form meets the refusal through the
 // member it calls, and no engine is named (ruling P12).
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each
 // whole text stays on one line.
 // clang-format off
-// expected-error@webcpp/crypto/detail/asynchronous.hpp:* {{webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend; name a native backend for it.}}
+// expected-error@webcpp/crypto/detail/capabilities.hpp:* {{webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).}}
 // clang-format on
 #include <webcpp/crypto/async.hpp>
 #include <webcpp/crypto/authenticators/poly1305.hpp>

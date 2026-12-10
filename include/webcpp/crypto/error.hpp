@@ -120,6 +120,21 @@ enum class error : int {
      * The data is left untouched.
      */
     counter_overflow = 22,
+    /**
+     * A synchronous call on `backends::browser` where the WebAssembly stack cannot suspend: a
+     * static initializer before `main`, a plain export called from a JavaScript event, an export
+     * called while `main` or another export is suspended, a `main_thread_context` handler, a
+     * worker thread, and an export called from JavaScript that `main` called (under JSPI a listed
+     * one; a plain one there throws JSPI's `SuspendError`, out of the detector's sight).
+     *
+     * `detail/browser/suspension.hpp` lists every case out of its sight, per variant.
+     *
+     * Returned before any check of the inputs and any call of WebCrypto; the outputs are left
+     * untouched.
+     */
+    cannot_suspend = 23,
+    /** A key of `backends::browser` used on another thread than the one that made it. */
+    key_on_another_thread = 24,
 };
 
 namespace detail {
@@ -162,6 +177,16 @@ inline const char* message_of(int error_value) noexcept {
         case error::counter_overflow:
             return "the data needs more blocks than the stream cipher's counter has left after "
                    "the initial counter";
+        case error::cannot_suspend:
+            return "this call waits for the browser's WebCrypto, but the WebAssembly stack cannot "
+                   "suspend here (a static initializer before main, a plain export called from a "
+                   "JavaScript event, an export called while main or another export is "
+                   "suspended, an export called from JavaScript that main called, a "
+                   "main_thread_context handler, a worker thread); call it on main's stack or an "
+                   "export listed for suspension, or call its async_ form";
+        case error::key_on_another_thread:
+            return "this key lives in another thread's WebCrypto: use it on the thread that made "
+                   "it";
     }
     return "unknown webcpp.crypto error";
 }

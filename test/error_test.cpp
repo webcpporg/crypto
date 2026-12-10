@@ -45,6 +45,8 @@ int main() {
     BOOST_TEST_EQ(static_cast<int>(error::invalid_ciphertext_size), 20);
     BOOST_TEST_EQ(static_cast<int>(error::message_limit_reached), 21);
     BOOST_TEST_EQ(static_cast<int>(error::counter_overflow), 22);
+    BOOST_TEST_EQ(static_cast<int>(error::cannot_suspend), 23);
+    BOOST_TEST_EQ(static_cast<int>(error::key_on_another_thread), 24);
 
     boost::system::error_code const code = error::authentication_failed;
     BOOST_TEST_EQ(std::string_view(code.category().name()), "webcpp.crypto");
@@ -97,16 +99,30 @@ int main() {
                   "the data needs more blocks than the stream cipher's counter has left after "
                   "the initial counter");
     BOOST_TEST(crypto::make_error_code(error::counter_overflow) == error::counter_overflow);
+    BOOST_TEST_EQ(crypto::make_error_code(error::cannot_suspend).message(),
+                  "this call waits for the browser's WebCrypto, but the WebAssembly stack cannot "
+                  "suspend here (a static initializer before main, a plain export called from a "
+                  "JavaScript event, an export called while main or another export is "
+                  "suspended, an export called from JavaScript that main called, a "
+                  "main_thread_context handler, a worker thread); call it on main's stack or an "
+                  "export listed for suspension, or call its async_ form");
+    BOOST_TEST_EQ(crypto::make_error_code(error::key_on_another_thread).message(),
+                  "this key lives in another thread's WebCrypto: use it on the thread that made "
+                  "it");
+    BOOST_TEST(crypto::make_error_code(error::cannot_suspend).category() ==
+               crypto::error_category());
+    BOOST_TEST(crypto::make_error_code(error::key_on_another_thread) ==
+               error::key_on_another_thread);
 
     // Every defined value has its own message, never the unknown one.
     std::set<std::string> messages;
-    for (int value = 1; value <= 22; ++value) {
+    for (int value = 1; value <= 24; ++value) {
         std::string const text = crypto::error_category().message(value);
         BOOST_TEST(!text.empty());
         BOOST_TEST_NE(text, "unknown webcpp.crypto error");
         messages.insert(text);
     }
-    BOOST_TEST_EQ(messages.size(), 22u);
+    BOOST_TEST_EQ(messages.size(), 24u);
 
     // The guards of the buffer form: a null buffer or a size of 0 writes nothing, a size of 1
     // writes the terminating zero alone, and a message longer than the buffer is cut with one.

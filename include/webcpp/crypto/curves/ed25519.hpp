@@ -186,6 +186,10 @@ template <class Backend, class Policy, class Input>
     using engine = ed25519_engine<families::ed25519, Backend>;
     if constexpr (input_valid_v<signing_schemes::eddsa_t, Input, Backend> &&
                   ed25519_verifying_checked<engine>()) {
+        auto const wait_result = synchronous_wait<Backend>::allowed();
+        if (!wait_result) {
+            return wait_result.error();
+        }
         return engine::verify(key_bytes, message_bytes(message_input), signature_bytes);
     } else {
         // Never compiled into a program: check_input or the helper's assertion stopped the build.
@@ -301,11 +305,11 @@ public:
             std::is_same_v<Scheme, signing_schemes::eddsa_t>,
             "webcpp::crypto: an Ed25519 public key verifies crypto::signing_schemes::eddsa or "
             "crypto::signing_schemes::eddsa_prehashed.");
-        static_assert(!detail::asynchronous_backend_v<Backend>,
+        static_assert(detail::waits_synchronously_v<Backend>,
                       "webcpp::crypto: verify on this backend completes asynchronously: call "
                       "async_verify.");
         if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_t> &&
-                      !detail::asynchronous_backend_v<Backend>) {
+                      detail::waits_synchronously_v<Backend>) {
             if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_t, public_key>()) {
                 return detail::ed25519_verify<Backend, Policy>(
                     detail::checked_signature_bytes<signature, signing_schemes::eddsa_t>(
@@ -482,7 +486,11 @@ public:
     [[nodiscard]] boost::system::result<x25519::public_key> to_x25519() const noexcept {
         secure::timing_guard const timing_scope;
         using engine = detail::ed25519_engine<families::ed25519, Backend>;
-        if constexpr (detail::specialized_engine_v<engine>) {
+        if constexpr (std::is_same_v<Backend, backends::browser>) {
+            // An algorithm WebCrypto lacks: the text names the backends that have it (T108).
+            static_assert(detail::backend::ed25519_to_x25519<engine>,
+                          WEBCPP_CRYPTO_DETAIL_BROWSER_LACKS_ED25519_PUBLIC_KEY_TO_X25519);
+        } else if constexpr (detail::specialized_engine_v<engine>) {
             static_assert(detail::backend::ed25519_to_x25519<engine>,
                           "webcpp::crypto: this backend has Ed25519 but not "
                           "crypto::capabilities::ed25519_to_x25519: a public key's to_x25519() is "
@@ -592,10 +600,10 @@ public:
     [[nodiscard]] static boost::system::result<basic_keypair> from_secret(
         std::span<std::uint8_t const> seed_bytes) noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(!detail::asynchronous_backend_v<Backend>,
+        static_assert(detail::waits_synchronously_v<Backend>,
                       "webcpp::crypto: from_secret on this backend completes asynchronously: call "
                       "async_from_secret.");
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
+        if constexpr (!detail::waits_synchronously_v<Backend>) {
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
@@ -618,6 +626,10 @@ public:
                 // Never compiled into a program: an assertion above stopped the build.
                 return error::backend_failure;
             } else {
+                auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+                if (!wait_result) {
+                    return wait_result.error();
+                }
                 if (seed_bytes.size() != seed_size) {
                     return error::invalid_key_size;
                 }
@@ -642,13 +654,17 @@ public:
      */
     [[nodiscard]] static boost::system::result<basic_keypair> generate() noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(!detail::asynchronous_backend_v<Backend>,
+        static_assert(detail::waits_synchronously_v<Backend>,
                       "webcpp::crypto: generate on this backend completes asynchronously: call "
                       "async_generate.");
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
+        if constexpr (!detail::waits_synchronously_v<Backend>) {
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
+            auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+            if (!wait_result) {
+                return wait_result.error();
+            }
             return generated();
         }
     }
@@ -828,30 +844,41 @@ public:
         secure::timing_guard const timing_scope;
         if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t> &&
                       detail::asynchronous_backend_v<Backend>) {
+            // The build's one error: nothing after it is compiled, so neither the input's check,
+            // which refuses a digest on such a backend, nor the engine speaks beside it.
             detail::refuse_ed25519ph_on_asynchronous_backend<Backend>();
-        }
-        constexpr bool known_scheme = std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
-                                      std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>;
-        static_assert(known_scheme,
-                      "webcpp::crypto: an Ed25519 key signs with crypto::signing_schemes::eddsa or "
-                      "crypto::signing_schemes::eddsa_prehashed.");
-        static_assert(!detail::asynchronous_backend_v<Backend> ||
-                          std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>,
-                      "webcpp::crypto: sign on this backend completes asynchronously: call "
-                      "async_sign.");
-        if constexpr (known_scheme && !detail::asynchronous_backend_v<Backend>) {
-            detail::check_input<Scheme, Input, Backend>();
-            if constexpr (!detail::input_valid_v<Scheme, Input, Backend>) {
-                // Never compiled into a program: check_input stopped the build.
-                return error::backend_failure;
-            } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
-                return signed_digest(signing_input.digest);
-            } else {
-                return signed_message(detail::message_bytes(signing_input));
-            }
-        } else {
-            // Never compiled into a program: an assertion above stopped the build.
+            // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
+        } else {
+            constexpr bool known_scheme =
+                std::is_same_v<Scheme, signing_schemes::eddsa_t> ||
+                std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>;
+            static_assert(
+                known_scheme,
+                "webcpp::crypto: an Ed25519 key signs with crypto::signing_schemes::eddsa or "
+                "crypto::signing_schemes::eddsa_prehashed.");
+            static_assert(detail::waits_synchronously_v<Backend> ||
+                              std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>,
+                          "webcpp::crypto: sign on this backend completes asynchronously: call "
+                          "async_sign.");
+            if constexpr (known_scheme && detail::waits_synchronously_v<Backend>) {
+                detail::check_input<Scheme, Input, Backend>();
+                auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+                if (!wait_result) {
+                    return wait_result.error();
+                }
+                if constexpr (!detail::input_valid_v<Scheme, Input, Backend>) {
+                    // Never compiled into a program: check_input stopped the build.
+                    return error::backend_failure;
+                } else if constexpr (std::is_same_v<Scheme, signing_schemes::eddsa_prehashed_t>) {
+                    return signed_digest(signing_input.digest);
+                } else {
+                    return signed_message(detail::message_bytes(signing_input));
+                }
+            } else {
+                // Never compiled into a program: an assertion above stopped the build.
+                return error::backend_failure;
+            }
         }
     }
 
@@ -1324,10 +1351,10 @@ template <class Backend = default_backend_t<families::ed25519>, class Policy, cl
     [[maybe_unused]] Policy verification_policy, Signature const& signature_value,
     Input const& message_input, curves::ed25519::public_key const& public_key) noexcept {
     secure::timing_guard const timing_scope;
-    static_assert(!detail::asynchronous_backend_v<Backend>,
+    static_assert(detail::waits_synchronously_v<Backend>,
                   "webcpp::crypto: verify on this backend completes asynchronously: call "
                   "async_verify.");
-    if constexpr (!detail::asynchronous_backend_v<Backend>) {
+    if constexpr (detail::waits_synchronously_v<Backend>) {
         if constexpr (detail::check_policy<Policy, signing_schemes::eddsa_t,
                                            curves::ed25519::public_key>()) {
             auto const key_bytes = public_key.bytes();
@@ -1615,11 +1642,31 @@ struct ed25519_engine {
     static void reset(Arguments&&... /*arguments*/) noexcept {}
 };
 
+/**
+ * Stops the build for Ed25519ph's engine on a backend whose header does not specialise it: on a
+ * backend that completes by itself, WebCrypto's, with the refusal that says WebCrypto has no
+ * Ed25519ph (`prehashed_signer` names the engine before any member asks, and the browser has
+ * Ed25519, so the family's refusal would say its header is not included); on any other, with the
+ * family's refusal.
+ *
+ * @tparam Backend The backend.
+ * @return True, once the build has not stopped.
+ */
+template <class Backend>
+consteval bool ed25519ph_engine_refused() noexcept {
+    if constexpr (asynchronous_backend_v<Backend>) {
+        refuse_ed25519ph_on_asynchronous_backend<Backend>();
+    } else {
+        WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend);
+    }
+    return true;
+}
+
 /** Ed25519ph's engine on a backend whose header does not specialise it (see @ref ed25519_engine).
  */
 template <class Name, class Backend>
 struct ed25519ph_engine {
-    WEBCPP_CRYPTO_DETAIL_REFUSE_ED25519(Backend);
+    static_assert(ed25519ph_engine_refused<Backend>());
 
     /** Never called; fails closed. */
     template <class... Arguments>

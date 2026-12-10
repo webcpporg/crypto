@@ -29,6 +29,7 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/detail/async_access.hpp>
+#include <webcpp/crypto/detail/asynchronous.hpp>
 #include <webcpp/crypto/detail/backend/p256.hpp>
 #include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/curve_of.hpp>
@@ -236,29 +237,36 @@ template <class Backend, class Policy, class Input>
     check_input<signing_schemes::ecdsa_sha256_t, Input, Backend>();
     using engine = p_curve_engine<families::p256, Backend>;
     constexpr bool prehashed = is_prehashed_v<Input>;
-    if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend> &&
-                  p256_verifying_checked<engine, prehashed>()) {
-        if (!p256_policy_admits<Policy>(signature_bytes)) {
-            return error::invalid_signature;
-        }
-        if constexpr (!prehashed && backend::p256_ecdsa_message_verifying<engine>) {
-            return engine::verify_message(point_bytes, message_bytes(signing_input),
-                                          signature_bytes);
-        } else {
-            std::array<std::uint8_t, curves::p256::digest_size> digest_bytes{};
-            if constexpr (prehashed) {
-                std::ranges::copy(signing_input.digest, digest_bytes.begin());
-            } else {
-                digest_bytes = sha256_of(message_bytes(signing_input));
-            }
-            if (!engine::verify(point_bytes, digest_bytes, signature_bytes)) {
+    // Nested tests, so that an input check_input refused never names p256_verifying_checked, whose
+    // assertion would be a second error (review 7 m1): a && in one condition instantiates both;
+    // nested rather than chained, whose two refusals would be clones of one branch.
+    if constexpr (input_valid_v<signing_schemes::ecdsa_sha256_t, Input, Backend>) {
+        if constexpr (p256_verifying_checked<engine, prehashed>()) {
+            if (!p256_policy_admits<Policy>(signature_bytes)) {
                 return error::invalid_signature;
             }
-            return {};
+            if constexpr (!prehashed && backend::p256_ecdsa_message_verifying<engine>) {
+                return engine::verify_message(point_bytes, message_bytes(signing_input),
+                                              signature_bytes);
+            } else {
+                std::array<std::uint8_t, curves::p256::digest_size> digest_bytes{};
+                if constexpr (prehashed) {
+                    std::ranges::copy(signing_input.digest, digest_bytes.begin());
+                } else {
+                    digest_bytes = sha256_of(message_bytes(signing_input));
+                }
+                if (!engine::verify(point_bytes, digest_bytes, signature_bytes)) {
+                    return error::invalid_signature;
+                }
+                return {};
+            }
+        } else {
+            // Never compiled into a program: an assertion of p256_verifying_checked stopped the
+            // build.
+            return error::invalid_signature;
         }
     } else {
-        // Never compiled into a program: check_input or an assertion of p256_verifying_checked
-        // stopped the build.
+        // Never compiled into a program: check_input stopped the build.
         return error::invalid_signature;
     }
 }
@@ -462,12 +470,16 @@ public:
             std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>,
             "webcpp::crypto: a P-256 public key verifies crypto::signing_schemes::ecdsa_sha256.");
         static_assert(
-            !detail::asynchronous_backend_v<Backend>,
+            detail::waits_synchronously_v<Backend>,
             "webcpp::crypto: verify on this backend completes asynchronously: call async_verify.");
         if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> &&
-                      !detail::asynchronous_backend_v<Backend>) {
+                      detail::waits_synchronously_v<Backend>) {
             if constexpr (detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
                                                basic_public_key>()) {
+                auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+                if (!wait_result) {
+                    return wait_result.error();
+                }
                 return detail::p256_verify<Backend, Policy>(
                     detail::checked_signature_bytes<ecdsa_signature,
                                                     signing_schemes::ecdsa_sha256_t>(
@@ -652,10 +664,10 @@ public:
     [[nodiscard]] static boost::system::result<basic_keypair> from_secret(
         std::span<std::uint8_t const> secret_scalar) noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(!detail::asynchronous_backend_v<Backend>,
+        static_assert(detail::waits_synchronously_v<Backend>,
                       "webcpp::crypto: from_secret on this backend completes asynchronously: call "
                       "async_from_secret.");
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
+        if constexpr (!detail::waits_synchronously_v<Backend>) {
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
@@ -678,6 +690,10 @@ public:
                 // Never compiled into a program: an assertion above stopped the build.
                 return error::backend_failure;
             } else {
+                auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+                if (!wait_result) {
+                    return wait_result.error();
+                }
                 if (secret_scalar.size() != secret_key_size) {
                     return error::invalid_key_size;
                 }
@@ -706,13 +722,17 @@ public:
      */
     [[nodiscard]] static boost::system::result<basic_keypair> generate() noexcept {
         secure::timing_guard const timing_scope;
-        static_assert(!detail::asynchronous_backend_v<Backend>,
+        static_assert(detail::waits_synchronously_v<Backend>,
                       "webcpp::crypto: generate on this backend completes asynchronously: call "
                       "async_generate.");
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
+        if constexpr (!detail::waits_synchronously_v<Backend>) {
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
+            auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+            if (!wait_result) {
+                return wait_result.error();
+            }
             return generated();
         }
     }
@@ -883,12 +903,16 @@ public:
             std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t>,
             "webcpp::crypto: a P-256 key signs with crypto::signing_schemes::ecdsa_sha256.");
         static_assert(
-            !detail::asynchronous_backend_v<Backend>,
+            detail::waits_synchronously_v<Backend>,
             "webcpp::crypto: sign on this backend completes asynchronously: call async_sign.");
         if constexpr (std::is_same_v<Scheme, signing_schemes::ecdsa_sha256_t> &&
-                      !detail::asynchronous_backend_v<Backend>) {
+                      detail::waits_synchronously_v<Backend>) {
             detail::check_input<Scheme, Input, Backend>();
             if constexpr (detail::input_valid_v<Scheme, Input, Backend>) {
+                auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+                if (!wait_result) {
+                    return wait_result.error();
+                }
                 if constexpr (detail::is_prehashed_v<Input>) {
                     return signed_digest(signing_input.digest);
                 } else {
@@ -949,12 +973,16 @@ public:
         basic_public_key<Backend> const& peer_key) const noexcept {
         secure::timing_guard const timing_scope;
         static_assert(
-            !detail::asynchronous_backend_v<Backend>,
+            detail::waits_synchronously_v<Backend>,
             "webcpp::crypto: agree on this backend completes asynchronously: call async_agree.");
-        if constexpr (detail::asynchronous_backend_v<Backend>) {
+        if constexpr (!detail::waits_synchronously_v<Backend>) {
             // Never compiled into a program: the assertion above stopped the build.
             return error::backend_failure;
         } else {
+            auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+            if (!wait_result) {
+                return wait_result.error();
+            }
             return agreed(peer_key);
         }
     }
@@ -1039,15 +1067,17 @@ private:
                 "webcpp::crypto: this backend has P-256 but neither "
                 "crypto::capabilities::p256_generate nor crypto::capabilities::p256_import: "
                 "generate has no way to make a key on it.");
+            // A runtime without the backend's algorithms refuses before the draw (the browser's
+            // without WebCrypto: not_supported, not the generator's failure).
+            auto const drawable = detail::synchronous_wait<Backend>::drawable();
+            if (!drawable) {
+                return drawable.error();
+            }
             secure::secret<secret_key_size> scalar_bytes;
-            random_device random_source;  // lint-world: the scalar
-            do {
-                if (!random_source.fill(scalar_bytes.writable())) {
-                    // The generator's not_supported (an Emscripten audio worklet) is the same
-                    // failure for a key pair: one error to handle.
-                    return error::entropy_unavailable;
-                }
-            } while (!detail::p_curve_scalar_valid(scalar_bytes.bytes(), traits::order));
+            auto const drawn = drawn_scalar(scalar_bytes);
+            if (!drawn) {
+                return drawn.error();
+            }
             if constexpr (!detail::secret_keys_enter_v<engine, Backend> ||
                           !detail::capability_usable_v<engine,
                                                        detail::backend::p256_import<engine>>) {
@@ -1057,6 +1087,22 @@ private:
                 return from_secret(scalar_bytes.bytes());
             }
         }
+    }
+
+    // A fresh scalar from the system's generator, drawn until it is below the group order (a draw
+    // is refused about once in 2^32): the work of generate, and of a backend's asynchronous
+    // generation that imports it (detail::async_access).
+    [[nodiscard]] static boost::system::result<void> drawn_scalar(
+        secure::secret<secret_key_size>& scalar_bytes) noexcept {
+        random_device random_source;  // lint-world: the scalar
+        do {
+            if (!random_source.fill(scalar_bytes.writable())) {
+                // The generator's not_supported (an Emscripten audio worklet) is the same failure
+                // for a key pair: one error to handle.
+                return error::entropy_unavailable;
+            }
+        } while (!detail::p_curve_scalar_valid(scalar_bytes.bytes(), traits::order));
+        return {};
     }
 
     // The work of agree, which holds the guard, and of a backend's asynchronous agreement.
@@ -1196,11 +1242,15 @@ template <class Backend, class Policy, class Signature, class Input>
     curves::p256::basic_public_key<Backend> const& public_key) noexcept {
     secure::timing_guard const timing_scope;
     static_assert(
-        !detail::asynchronous_backend_v<Backend>,
+        detail::waits_synchronously_v<Backend>,
         "webcpp::crypto: verify on this backend completes asynchronously: call async_verify.");
-    if constexpr (!detail::asynchronous_backend_v<Backend>) {
+    if constexpr (detail::waits_synchronously_v<Backend>) {
         if constexpr (detail::check_policy<Policy, signing_schemes::ecdsa_sha256_t,
                                            curves::p256::basic_public_key<Backend>>()) {
+            auto const wait_result = detail::synchronous_wait<Backend>::allowed();
+            if (!wait_result) {
+                return wait_result.error();
+            }
             return detail::p256_verify<Backend, Policy>(
                 detail::checked_signature_bytes<curves::p256::ecdsa_signature,
                                                 signing_schemes::ecdsa_sha256_t>(signature_value),

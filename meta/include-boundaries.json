@@ -32,6 +32,20 @@
             ],
             "must-not-include": ["webcpp/codecs"],
             "why": "only the formats headers register into codecs: formats.hpp and each curve's formats.hpp include a codecs header, and no other header of crypto includes one: a curve's own header never includes its formats header (design D2), and the convenience header reaches codecs through formats.hpp and the curves' formats headers it includes, never directly, so that a program that includes a curve's header and not its formats header compiles no codecs (design R32)"
+        },
+        {
+            "headers": [
+                "include/webcpp/crypto.hpp",
+                "include/webcpp/crypto/*.hpp",
+                "include/webcpp/crypto/*/*.hpp",
+                "include/webcpp/crypto/*/*/*.hpp"
+            ],
+            "except": [
+                "include/webcpp/crypto/detail/browser/*.hpp",
+                "include/webcpp/crypto/backends/browser.hpp"
+            ],
+            "must-not-include": ["emscripten.h"],
+            "why": "only the browser backend's headers include <emscripten.h> (design D1): detail/browser/*.hpp and backends/browser.hpp, which exist on Emscripten only; every other header of crypto compiles on every target, and the few that reach Emscripten on its target (the entropy source's EM_ASM) include only the header they need"
         }
     ]
 }

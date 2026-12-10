@@ -8,6 +8,12 @@ project : requirements <library>/webcpp/crypto//crypto ;
 
 import webcpp ;
 
+# Cobalt's rules for co_main, in the module crypto-cobalt (test/cobalt.jam).
+import modules ;
+path-constant CRYPTO_COBALT_DIRECTORY : ../test ;
+modules.load crypto-cobalt : cobalt.jam : $(CRYPTO_COBALT_DIRECTORY) ;
+import crypto-cobalt ;
+
 webcpp.targets native wasip2 wasip3 emscripten ;
 
 # The guide's secp256k1 program: BIP340's first vector signed and verified, then
@@ -207,6 +213,43 @@ webcpp.example async_seal.cpp : <library>/webcpp/asio//asio
   <library>/webcpp/crypto//gcm-default ;
 webcpp.example async_sign.cpp : <library>/webcpp/asio//asio
   <library>/webcpp/crypto//ed25519-default ;
+
+# crypto's asynchronous calls with Cobalt (design D13): a P-256 key pair made, a
+# message signed and verified in coroutines, errors as values and, with
+# exceptions, as exceptions; on Emscripten on the browser's WebCrypto, elsewhere
+# on P-256's native default.
+local async-cobalt = <library>/webcpp/cobalt//cobalt
+  <library>/webcpp/crypto//p256-default <toolset>emscripten:<library>/webcpp/crypto//browser
+  <conditional>@crypto-cobalt.native-upstream-diagnostic ;
+webcpp.example async_cobalt.cpp : $(async-cobalt) ;
+# Its twins (final review B, I3): with exceptions off, where Cobalt's main has
+# them (crypto-cobalt.native-main-supported), and on Emscripten under Asyncify,
+# with exceptions on and off; each prints the same .expected.
+webcpp.example-named async_cobalt_no_exceptions : async_cobalt.cpp : $(async-cobalt)
+  <exception-handling>off <conditional>@crypto-cobalt.native-main-supported ;
+webcpp.example-named async_cobalt_asyncify : async_cobalt.cpp : $(async-cobalt)
+  <toolset>emscripten:<webcpp-suspend>asyncify : emscripten ;
+webcpp.example-named async_cobalt_asyncify_no_exceptions : async_cobalt.cpp : $(async-cobalt)
+  <toolset>emscripten:<webcpp-suspend>asyncify <exception-handling>off : emscripten ;
+
+# The browser beside native backends (design D12), on Emscripten alone: P-256
+# on WebCrypto and on BearSSL, each signature verified on the other, the public
+# keys carried as raw bytes; secp256k1 on libsecp256k1; ChaCha20-Poly1305 on
+# its native default; AES-256-GCM on WebCrypto.
+local browser-and-native = <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//p256-default <library>/third_party//secp256k1
+  <library>/webcpp/crypto//chacha20_poly1305-default ;
+webcpp.example browser_and_native.cpp : $(browser-and-native) : emscripten ;
+# Its twins (spec scenario "A page with both"; final review B, I3): under
+# Asyncify, whose exit status reaches node through the path the guide shows,
+# and with exceptions off, under both variants; each prints the same
+# .expected.
+webcpp.example-named browser_and_native_no_exceptions : browser_and_native.cpp
+  : $(browser-and-native) <exception-handling>off : emscripten ;
+webcpp.example-named browser_and_native_asyncify : browser_and_native.cpp
+  : $(browser-and-native) <toolset>emscripten:<webcpp-suspend>asyncify : emscripten ;
+webcpp.example-named browser_and_native_asyncify_no_exceptions : browser_and_native.cpp
+  : $(browser-and-native) <toolset>emscripten:<webcpp-suspend>asyncify <exception-handling>off : emscripten ;
 
 # One operation's four forms (design D9): P-256's key pair made, a message
 # signed and the signature verified by the member, its free form, the

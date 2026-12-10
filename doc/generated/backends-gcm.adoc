@@ -27,6 +27,11 @@ The backends of `+ciphers::gcm+`, `+aes128_gcm+`, `+aes256_gcm+`, from the test 
 |`+/third_party//ctaes+`
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
 |refused at compile time (`+gcm_on_ctaes+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|emscripten (tested by `+browser_gcm+`, `+browser_capabilities+`); refused at compile time: the incremental seal and open (`+gcm_incremental_on_browser+`)
 |===
 
 `+aes128_gcm+` and `+aes256_gcm+` name the default backend. The default per target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

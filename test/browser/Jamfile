@@ -1,0 +1,163 @@
+# Copyright (c) 2026 WebCpp.org
+#
+# Distributed under the Boost Software License, Version 1.0. (See
+# accompanying file LICENSE_1_0.txt or copy at
+# https://www.boost.org/LICENSE_1_0.txt)
+
+# crypto's own lane browser (design D15, R13; the foundation's task 4.4), in
+# headless Chromium and Firefox, webcpp::webrtc's interop lane its model: each
+# program is built in both suspension variants (webcpp.variants), with
+# exceptions and without, and run.mjs opens page.html, which loads it through
+# webcpp::asio's loader, once per variant in each browser (a drive per browser,
+# _chrome and _firefox; a browser without JSPI runs Asyncify alone, its JSPI a
+# printed run-time cell):
+#
+#   browser_oracle      every algorithm of the browser against the native
+#                       backends that have it on Emscripten, on Wycheproof's
+#                       vectors, embedded in the program, and 200 seeded random
+#                       cases each
+#   browser_worklet     every form in an AudioWorkletGlobalScope, which has no
+#                       WebCrypto, reports not_supported as a value
+#   browser_throughput  operations per second on the browser and on the native
+#                       backends in WebAssembly, a table for the guide
+#
+#   b2 toolset=emscripten libs/crypto/test/browser//browser
+#
+# Playwright is pinned by package.json and package-lock.json (npm ci here);
+# Chromium is the Chrome that CHROME names, else, on macOS, the newest Chromium
+# in Playwright's cache; Firefox is the one FIREFOX names, else the build
+# Playwright pins (npx playwright install firefox).
+
+import webcpp ;
+
+webcpp.targets emscripten ;
+
+webcpp.original node ;
+
+# The Wycheproof files the oracle reads, embedded at /wycheproof, the directory
+# WEBCPP_TEST_WYCHEPROOF names in its build, since the page has no file system.
+path-constant CRYPTO_BROWSER_WYCHEPROOF : ../../../../third_party/libs/wycheproof/testvectors_v1 ;
+path-constant CRYPTO_BROWSER_NODE_TEST : ../../../../tools/node-test/include ;
+# speccheck's twelve Ed25519 cases ("Taming the many EdDSAs"), embedded at
+# /speccheck, the directory WEBCPP_TEST_ED25519_SPECCHECK names, as
+# third_party//ed25519-speccheck names its own directory in node:
+# small-order and non-canonical keys and points, whose verdict in Chromium is
+# crypto's own (final review B, I1).
+path-constant CRYPTO_BROWSER_SPECCHECK : ../../../../third_party/libs/ed25519-speccheck ;
+.oracle-files = aes_gcm_test.json ed25519_test.json x25519_test.json
+  ecdsa_secp256r1_sha256_p1363_test.json ;
+.oracle = <library>/webcpp/crypto//browser <library>/third_party//bearssl
+  <library>/third_party//sodium <library>/webcpp/crypto//p256-default
+  <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+  <library>/webcpp//boost_json <include>$(CRYPTO_BROWSER_NODE_TEST)
+  <define>"\"WEBCPP_TEST_WYCHEPROOF=\\\"/wycheproof\\\"\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/aes_gcm_test.json@/wycheproof/testvectors_v1/aes_gcm_test.json\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/ed25519_test.json@/wycheproof/testvectors_v1/ed25519_test.json\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/x25519_test.json@/wycheproof/testvectors_v1/x25519_test.json\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_WYCHEPROOF)/ecdsa_secp256r1_sha256_p1363_test.json@/wycheproof/testvectors_v1/ecdsa_secp256r1_sha256_p1363_test.json\""
+  <define>"\"WEBCPP_TEST_ED25519_SPECCHECK=\\\"/speccheck\\\"\""
+  <linkflags>"--embed-file \"$(CRYPTO_BROWSER_SPECCHECK)/cases.json@/speccheck/cases.json\""
+  <dependency>$(CRYPTO_BROWSER_WYCHEPROOF)/$(.oracle-files)
+  <dependency>$(CRYPTO_BROWSER_SPECCHECK)/cases.json ;
+
+.drives = ;
+
+# A drive's timeout, in seconds, which run.mjs also takes (--timeout): it bounds
+# each variant's page so that every page together has at most nine tenths of it.
+.timeout = 240 ;
+
+# The lane's preparation (firefox-image): on macOS, the Playwright image the
+# _firefox drives run in (container.mjs), pulled by digest outside any drive's
+# bound, so that the lane is one green b2 command on a fresh Mac; elsewhere
+# nothing. It runs on every build of a _firefox drive, to check the image is
+# here; a drive never pulls it. Explicit: a build of this directory (crypto's
+# test directory builds it) on any other lane needs neither node nor docker.
+make firefox-image.prepared : prepare_image.mjs container.mjs : @prepare-image ;
+always firefox-image.prepared ;
+alias firefox-image : firefox-image.prepared ;
+explicit firefox-image.prepared firefox-image ;
+actions prepare-image
+{
+    node "$(>[1])" && echo prepared > "$(<)"
+}
+
+# The drives of `target`, one per browser, which open `page` and expect the line
+# `expected`; `arguments` go to run.mjs too, and `requirements` to the drives.
+rule drives ( name : target : page : expected : arguments * : requirements * )
+{
+    for local browser in chrome firefox
+    {
+        local engine = chromium ;
+        local prepared ;
+        if $(browser) = firefox
+        {
+            engine = firefox ;
+            prepared = <dependency>firefox-image.prepared ;
+        }
+        webcpp.drive $(name)_$(browser) : .//$(target)
+          : <dependency>$(target).variants.json <dependency>$(page) $(prepared)
+            <webcpp-drive-timeout>$(.timeout) $(requirements)
+          : run.mjs : --browser $(engine) --timeout $(.timeout)
+            --manifest $(target).variants.json --page $(page) --expected $(expected)
+            $(arguments) --program : emscripten ;
+        .drives += $(name)_$(browser) ;
+    }
+}
+
+# A program of the lane and its drive, for each of the two twins, exceptions
+# on and off: the program in both variants and the drive that opens `page` and
+# expects the line `expected`.
+rule program ( name : source : expected : page : requirements * )
+{
+    for local twin in "" _no_exceptions
+    {
+        local handling = on ;
+        if $(twin) = _no_exceptions
+        {
+            handling = off ;
+        }
+        webcpp.variants $(name)$(twin) : $(source)
+          : $(requirements) <exception-handling>$(handling) ;
+        drives $(name)$(twin) : $(name)$(twin) : $(page) : $(expected) ;
+    }
+}
+
+program browser_oracle : browser_oracle_test.cpp : "browser oracle: ok" : page.html
+  : $(.oracle) ;
+
+# The throughput page (the foundation's task 4.4): each operation of each
+# algorithm on the browser and on libsodium and BearSSL compiled to WebAssembly,
+# in the same page, operations per second; run.mjs writes each browser's table,
+# browser_throughput_chromium.md and browser_throughput_firefox.md beside the
+# program's manifest, for the guide. Release builds alone: published
+# measurements are release builds' (the program stops a debug build). Measured,
+# never judged: the drive checks every row is there.
+.throughput = <library>/webcpp/crypto//browser <library>/third_party//bearssl
+  <library>/third_party//sodium <library>/webcpp/crypto//p256-default
+  <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+  <include>$(CRYPTO_BROWSER_NODE_TEST) <variant>release ;
+webcpp.variants browser_throughput : browser_throughput.cpp : $(.throughput) ;
+drives browser_throughput : browser_throughput : page.html : "browser throughput: ok"
+  : --table browser_throughput.md : <variant>release ;
+
+# The audio worklet (the foundation's task 4.4): in an AudioWorkletGlobalScope,
+# which has no WebCrypto, every form reports not_supported as a value;
+# page_worklet.html runs the program in the worklet, in each variant.
+# Emscripten's runtime takes the worklet's scope, neither a window nor a
+# worker, for a shell: the program is linked for it too, and takes its
+# WebAssembly from the page (wasmBinary), since a worklet cannot fetch.
+.worklet = <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
+  <library>/webcpp/crypto//ed25519-default <library>/webcpp/crypto//x25519-default
+  <include>$(CRYPTO_BROWSER_NODE_TEST) <linkflags>-sENVIRONMENT=web,worker,shell
+  <linkflags>-sINCOMING_MODULE_JS_API=wasmBinary,print,printErr ;
+program browser_worklet : browser_worklet.cpp : "browser worklet: ok" : page_worklet.html
+  : $(.worklet) ;
+
+# run.mjs's container (container.mjs): on macOS the _firefox drives run in the
+# Playwright image pinned by digest; a docker missing or not running fails them.
+# The drive gives run_test.mjs a program it does not use.
+webcpp.drive run_container : .//browser_worklet
+  : <dependency>container.mjs <webcpp-drive-timeout>60 : run_test.mjs : emscripten ;
+.drives += run_container ;
+
+webcpp.lane browser : $(.drives) : emscripten ;

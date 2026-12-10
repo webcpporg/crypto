@@ -8,7 +8,7 @@
 // capability table's refusal, which names the backends that have it.
 
 // clang-format off
-// expected-error@webcpp/crypto/curves/ed25519.hpp:* {{webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten).}}
+// expected-error@webcpp/crypto/curves/ed25519.hpp:* {{webcpp::crypto: bearssl has no Ed25519. The backends that have it: sodium (native, wasip2, wasip3, emscripten), browser (emscripten, at run time).}}
 // clang-format on
 
 #include <webcpp/crypto/curves/ed25519.hpp>

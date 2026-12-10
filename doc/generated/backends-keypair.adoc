@@ -17,6 +17,11 @@ The backends of `+curves::secp256k1::keypair+`, from the test programs that run 
 |`+/third_party//secp256k1+`
 |`+<webcpp/crypto/backends/secp256k1.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+secp256k1+`, `+secp256k1_generate+`, `+secp256k1_bip340+`, `+secp256k1_xonly_tweak+`, `+secp256k1_xonly_key+`, `+secp256k1_ecdh+`, `+secp256k1_recovery+`)
+
+|the browser's WebCrypto
+|`+/webcpp/crypto//browser+`
+|`+<webcpp/crypto/backends/browser.hpp>+`
+|refused at compile time (`+secp256k1_on_browser+`)
 |===
 
 A call that names no backend takes the family's default on each target, whatever the program links, as <<crypto-backends-defaults>> gives it with its reasons and tests:

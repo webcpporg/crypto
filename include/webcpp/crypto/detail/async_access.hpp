@@ -11,6 +11,12 @@
 
 #include <webcpp/crypto/detail/defaults.hpp>
 
+#include <boost/system/result.hpp>
+
+#include <cstddef>
+#include <cstdint>
+#include <span>
+
 namespace webcpp::crypto {
 
 /**
@@ -110,6 +116,99 @@ struct async_access {
     [[nodiscard]] static auto signed_digest(Keypair const& key_pair,
                                             Digest const& digest_bytes) noexcept {
         return key_pair.signed_digest(digest_bytes);
+    }
+
+    /**
+     * A P-256 key pair's fresh scalar, drawn from the system's generator until it is below the
+     * group order, as `generate` draws it: the work an asynchronous engine runs for
+     * `generate<Keypair>` on a backend that imports the scalar it draws (design R9 of
+     * browser-backend).
+     *
+     * @tparam Keypair A P-256 key pair.
+     * @tparam Scalar `secure::secret<32>`.
+     * @param scalar_bytes The scalar, written.
+     * @return Nothing; `entropy_unavailable`.
+     */
+    template <class Keypair, class Scalar>
+    [[nodiscard]] static boost::system::result<void> drawn_scalar(Scalar& scalar_bytes) noexcept {
+        return Keypair::drawn_scalar(scalar_bytes);
+    }
+
+    /**
+     * A P-256 key pair's signature made low S, in constant time, as `sign` makes the engine's: the
+     * work an asynchronous engine runs on the signature its backend gave.
+     *
+     * @tparam Keypair A P-256 key pair.
+     * @tparam Bytes The signature's 64 bytes, `std::array`, normalized in place.
+     * @param signature_bytes r then s.
+     * @return The signature, S low.
+     */
+    template <class Keypair, class Bytes>
+    [[nodiscard]] static auto low_s_signature(Bytes& signature_bytes) noexcept {
+        return Keypair::low_s_signature(signature_bytes);
+    }
+
+    /**
+     * An AEAD's guards of a message, in the documented order (the state, the nonce, the tag, the
+     * lengths), none reading a byte of the spans: what an asynchronous engine checks before it
+     * starts the backend's operation, so that a refusal leaves the data untouched.
+     *
+     * @tparam Aead `ciphers::gcm<Cipher>`.
+     * @param aead The AEAD.
+     * @param nonce_bytes The nonce.
+     * @param associated_data_bytes The associated data.
+     * @param byte_count The message's size.
+     * @param tag_bytes The tag's size: `Aead::tag_size` for a seal.
+     * @return Nothing, or the guard's error.
+     */
+    template <class Aead>
+    [[nodiscard]] static boost::system::result<void> guard_message(
+        Aead const& aead, std::span<std::uint8_t const> nonce_bytes,
+        std::span<std::uint8_t const> associated_data_bytes, std::size_t byte_count,
+        std::size_t tag_bytes) noexcept {
+        return aead.guard_message(nonce_bytes, associated_data_bytes, byte_count, tag_bytes);
+    }
+
+    /**
+     * An AEAD's engine state, which an asynchronous engine reads at the start of an operation and
+     * fills when an import settles.
+     *
+     * @tparam Aead `ciphers::gcm<Cipher>`.
+     * @param aead The AEAD.
+     * @return Its engine's state.
+     */
+    template <class Aead>
+    [[nodiscard]] static auto& engine_state(Aead& aead) noexcept {
+        return aead.state_;
+    }
+
+    /**
+     * Marks an AEAD keyed, once an asynchronous engine filled its state with a key.
+     *
+     * @tparam Aead `ciphers::gcm<Cipher>`.
+     * @param aead The AEAD, its state keyed.
+     */
+    template <class Aead>
+    static void mark_keyed(Aead& aead) noexcept {
+        aead.keyed_ = true;
+    }
+
+    /**
+     * Marks an X25519 key pair keyed once an asynchronous engine filled its state, its public key
+     * copied from the state as the synchronous forms copy it: the key pair keeps its own.
+     *
+     * @tparam Keypair `curves::x25519::basic_keypair<Backend>`.
+     * @param key_pair The key pair, its state keyed.
+     * @return Nothing, or the engine's error, the key pair left unkeyed.
+     */
+    template <class Keypair>
+    [[nodiscard]] static boost::system::result<void> mark_keyed_with_public(
+        Keypair& key_pair) noexcept {
+        auto const copied = Keypair::engine::public_key(key_pair.state_, key_pair.public_bytes_);
+        if (copied) {
+            key_pair.keyed_ = true;
+        }
+        return copied;
     }
 };
 

@@ -15,9 +15,11 @@
 # and OpenSSL (memcheck alone for OpenSSL's), Poly1305's authenticate and verify
 # on libsodium and OpenSSL (memcheck alone for OpenSSL's), ctaes's from_key,
 # encrypt and decrypt, constant_time_equal, is_all_zero, erase_secret, secret's
-# wipe, libsodium's Ed25519, X25519 and its key pair's wipe, three AEADs, two
-# secret boxes, two boxes, the sealed box and kx from a seed and from a key pair
-# (its own branches on a verdict listed in sodium_verdicts.supp), libsecp256k1's
+# wipe, libsodium's Ed25519, the browser's Ed25519 public key of a seed, X25519
+# public key of a secret key and P-256 public point of a scalar (its helpers,
+# built natively), X25519 and its key pair's wipe, three AEADs, two secret
+# boxes, two boxes, the sealed box and kx from a seed and from a key pair (its
+# own branches on a verdict listed in sodium_verdicts.supp), libsecp256k1's
 # own ctime_tests.c, and webcpp's code around libsecp256k1: the key pair's
 # making and secret(), signatures and x-only tweak, ECDH in three forms (agree,
 # agree_hashed and agree_point), the secret key's tweaks, PKCS#8,

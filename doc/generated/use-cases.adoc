@@ -27,6 +27,32 @@
 `+/webcpp/asio//asio+`
 |<<crypto-async,[.keep]`+async_sign.cpp+`>>
 
+|Sign and verify with P-256 in Cobalt coroutines, on the browser's WebCrypto or natively
+|`+async_generate+`, `+async_sign+`, `+async_verify+` with `+cobalt::use_op+` and `+cobalt::as_result+`
+|the browser's on Emscripten, with `/webcpp/crypto//browser` linked there alone; the default of P-256 elsewhere
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//p256-default+` +
+`+/webcpp/cobalt//cobalt+`
+|<<crypto-async-cobalt,[.keep]`+async_cobalt.cpp+`>>
+
+|Keep a key the page's own scripts cannot read, in the browser's WebCrypto, and sign, agree or seal with it
+|`+curves::p256::basic_keypair<backends::browser>+`, `+ciphers::gcm<ciphers::aes256<backends::browser>>+`, their four forms
+|the browser's WebCrypto, on Emscripten
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//browser+` +
+`+/webcpp/crypto//p256-default+`
+|<<crypto-browser-keys,[.keep]`+browser_and_native.cpp+`>>
+
+|Use the browser's WebCrypto beside native backends in one Emscripten program, public keys crossing as bytes
+|a backend in each type; `+codecs::encode(formats::raw, public_key)+` and `+codecs::decode+` across them
+|the browser's for P-256 and AES-GCM; libsecp256k1; the default of ChaCha20-Poly1305
+|`+/webcpp/crypto//crypto+` +
+`+/webcpp/crypto//browser+` +
+`+/webcpp/crypto//p256-default+` +
+`+/webcpp/crypto//chacha20_poly1305-default+` +
+`+/third_party//secp256k1+`
+|<<crypto-browser-and-native,[.keep]`+browser_and_native.cpp+`>>
+
 |Generate a session token, a password-reset link or an API key
 |`+random_device::fill+`
 |the system's generator

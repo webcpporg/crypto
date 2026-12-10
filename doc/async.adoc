@@ -102,8 +102,9 @@ with SHA-256, as WebCrypto's `+sign({name: "ECDSA", hash: "SHA-256"}, ...)+`
 hashes and signs in one call
 (link:https://www.w3.org/TR/WebCryptoAPI/#ecdsa-operations[W3C, ECDSA's
 operations]), or `+crypto::signing_schemes::prehashed{digest}+`, signed as given. WebCrypto has no
-prehash mode, so a backend that completes by itself, as the browser's will
-(<<crypto-async-webcrypto>>), refuses the marker at compile time. The signature
+prehash mode, so the browser's backend (<<crypto-browser>>), as any
+backend that completes by itself, refuses the marker at compile time, naming the
+backends that have it. The signature
 is r then s, 64 bytes, WebCrypto's form, low S as `sign` gives it, verified
 under `crypto::verification_policies::low_s_only` or `any_s` as the synchronous
 call is (<<crypto-p256-ecdsa>>); one of another size completes `async_verify`
@@ -116,12 +117,15 @@ The AEADs and boxes WebCrypto lacks (ChaCha20-Poly1305 and its forms, the secret
 boxes, crypto_box) have their asynchronous seal, open and from_key on a native
 backend alone, so that a program sealing in an event loop writes one shape for
 every AEAD, and so do the raw ChaCha20 and Poly1305, which WebCrypto lacks too.
-On a backend that completes by itself, as the browser's will
-(<<crypto-async-webcrypto>>), no form of them runs, synchronous or asynchronous:
-only AES-GCM seals and opens there, and any other stops the build with a message
-that says so and names a native backend. The other algorithms of crypto that
-WebCrypto lacks (secp256k1) have no asynchronous function: naming one stops the
-build with a message that names the synchronous function to call. The texts and
+On the browser's backend (<<crypto-browser>>), as on any backend that
+completes by itself, no form of them runs, synchronous or asynchronous: only
+AES-GCM seals and opens there, and any other stops the build with a message that
+says so and names the native backends that have it. The other algorithms of
+crypto that WebCrypto lacks (secp256k1, crypto_kx) have no asynchronous
+function: with the family's own backend (libsecp256k1, libsodium), naming one
+stops the build with a message that names the synchronous function to call; with
+any other backend, the browser's or a native one, the family's own refusal,
+which names the backends that have it, is the one message. The texts and
 fixes are in <<crypto-jamfile-messages>>. The synchronous functions are as cheap
 as these, and are called inside a handler.
 
@@ -156,7 +160,7 @@ follows the rules of <<crypto-async-heavy>>.
 Each runs, by default, on the synchronous function's backend: the default of
 its family (<<crypto-backends-defaults>>), on every target, Emscripten
 included. The browser's WebCrypto is a backend of its own, which a program
-names in the type where it wants it (<<crypto-async-webcrypto>>); it is never
+names in the type where it wants it (<<crypto-browser>>); it is never
 a default, so that one program gives the same bytes on every target.
 
 [#crypto-async-cheap]
@@ -201,7 +205,13 @@ between the executor and the completion token: `hpke::async_begin_sending<Suite>
 recipient_public_key, application_info, token)` completes with the sender's
 context, and `sender.async_seal(executor, associated_data, plaintext,
 ciphertext, token)` with the seal's code (<<crypto-hpke>>). WebCrypto has no
-HPKE: on the browser's backend they stop the build.
+HPKE: on the browser's backend each is one composed operation over its steps'
+asynchronous forms, which completes once, passes a cancellation to the step in
+flight, ends with `operation_aborted` on one that arrives between steps, and
+wipes and frees its state, every intermediate secret in it, before its handler
+runs. A context must not move, nor have another context moved or assigned into
+it, while its own asynchronous message is in flight: a debug build asserts, and
+with assertions off a context in flight is left to its message.
 
 *The completion's value on an error.* A value that is a keyed object or a
 secret has no meaning when the call failed, and the completion gives the
@@ -250,6 +260,28 @@ exception; a program built without exceptions reads errors with a callback or
 with the completion queued destroys the handler without calling it and gives
 its storage back, as Asio does for any operation: a `use_future` future then
 reports a broken promise.
+
+[#crypto-async-cobalt]
+==== With Cobalt
+
+In the browser, write asynchronous code with Cobalt. A `co_await` of an
+`async_` function reads as the synchronous call it replaces, keeps the page's
+event loop and the program's other coroutines running while WebCrypto works,
+and reports errors as exceptions (`cobalt::use_op`) or as values
+(`cobalt::as_result`). The synchronous forms also work on the browser backend,
+by suspending the whole WebAssembly stack until the browser answers: simpler
+where nothing else must run meanwhile, and refused where the stack cannot
+suspend. The same program runs natively and on WASI on P-256's default:
+
+[source]
+----
+include::{examples}/async_cobalt.cpp[tag=program,indent=0]
+----
+
+[listing]
+----
+include::{examples}/async_cobalt.expected[]
+----
 
 [#crypto-async-heavy]
 === The heavy functions on another thread
@@ -332,13 +364,12 @@ allocator when it has one.
 [#crypto-async-webcrypto]
 === The browser's WebCrypto
 
-This section is for a later version. A program built with Emscripten will
-reach WebCrypto (`crypto.subtle`) as a backend named in the type of an
-asynchronous function, `backends::browser`: nothing of it compiled into the
-program, the key held by the browser, and a completion that arrives when the
-browser's promise settles. The functions of this page are the shape it plugs
-into: the same names, the same completions, the same errors, so that a program
-written against them today runs on it unchanged where the browser has the
-algorithm. In this version every asynchronous function runs on a synchronous
-backend, on every target, Emscripten included; naming a backend that is not
-built stops the build as it does for the synchronous functions.
+On Emscripten, the browser's WebCrypto is a backend of its own,
+`backends::browser`, which a program names in the type where it wants it: every
+function of this page whose algorithm the browser has (AES-GCM, Ed25519,
+X25519, P-256 and HPKE over them) runs on it, with the same names, completions
+and errors, the completion arriving when the browser's promise settles; the
+others (ChaCha20-Poly1305, secretbox, box, kx, secp256k1) refuse it at compile
+time. Its
+chapter, <<crypto-browser>>, says what it has, how its synchronous forms wait,
+where they cannot, and how it sits beside native backends in one program.

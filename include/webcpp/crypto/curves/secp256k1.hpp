@@ -379,14 +379,6 @@ template <class Input>
 }
 
 /**
- * Whether `Backend` is libsecp256k1, the one backend of `curves::secp256k1`.
- *
- * @tparam Backend The backend a function or the key pair names.
- */
-template <class Backend>
-inline constexpr bool secp256k1_backend = std::is_same_v<Backend, backends::secp256k1>;
-
-/**
  * The refusal of `Backend` by a function of the secp256k1 family `Family`: empty for
  * libsecp256k1, the families' one backend; for any other, a specialisation per family whose body
  * is the family's generated refusal (`detail/capabilities.hpp`, design D33), which names the
@@ -398,9 +390,10 @@ inline constexpr bool secp256k1_backend = std::is_same_v<Backend, backends::secp
  *
  * @tparam Family The family's tag, `families::secp256k1` or one of its modules'.
  * @tparam Backend The backend a function or the key pair names.
- * @tparam Accepted Whether `Backend` is libsecp256k1.
+ * @tparam Accepted Whether the family has `Backend` on this target: `family_lacks_backend_v`
+ * false, the one predicate of every key-pair family WebCrypto lacks (review 11 fix 4).
  */
-template <class Family, class Backend, bool Accepted = secp256k1_backend<Backend>>
+template <class Family, class Backend, bool Accepted = !family_lacks_backend_v<Family, Backend>>
 struct secp256k1_refusal {};
 
 /**
@@ -424,6 +417,17 @@ struct secp256k1_refusal<families::secp256k1, Backend, false> {
  */
 template <class Family, class Backend>
 inline constexpr bool secp256k1_refuses_others = sizeof(secp256k1_refusal<Family, Backend>) != 0;
+
+/**
+ * The refusal of a secp256k1 key pair's backend other than libsecp256k1 (detail::keypair_refusal).
+ *
+ * @tparam Backend The backend.
+ */
+template <class Backend>
+struct keypair_refusal<curves::secp256k1::basic_keypair<Backend>> {
+    /** The family's refusal, asserting where it is instantiated. */
+    using type = secp256k1_refusal<families::secp256k1, Backend, false>;
+};
 
 inline bool secp256k1_ecdsa_signature_tag::is_low_s(
     std::span<std::uint8_t const, 64> signature_bytes) noexcept {
@@ -1206,7 +1210,14 @@ private:
  */
 template <class Backend = default_backend_t<families::secp256k1>>
 class basic_keypair {
-    static_assert(webcpp::crypto::detail::secp256k1_refuses_others<families::secp256k1, Backend>);
+    // On a backend secp256k1 lacks (detail::family_lacks_backend_v, the predicate
+    // detail::family_refuses_backend_v is generated from) the family's refusal, naming
+    // libsecp256k1, stops the build where the key pair is named; an asynchronous function given
+    // one instantiates the same type (detail::keypair_refusal).
+    static_assert(
+        sizeof(std::conditional_t<
+               webcpp::crypto::detail::family_lacks_backend_v<families::secp256k1, Backend>,
+               typename webcpp::crypto::detail::keypair_refusal<basic_keypair>::type, char>) != 0);
 
 public:
     /** The backend. */

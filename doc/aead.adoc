@@ -71,22 +71,21 @@ Jamfile (<<crypto-async>>):
 |===
 
 *On the web and natively.* AES-GCM is the one AEAD browsers' WebCrypto has.
-On a native backend, and on every backend of this version, its four forms all
-run, the asynchronous ones completing through the event loop. On the browser's
-backend, once it is built (<<crypto-async-webcrypto>>), its seal and open are
-asynchronous alone, and each synchronous form stops the build naming its
-`async_` form. The other AEADs of `ciphers` and the boxes have their
+On every backend its four forms all run, the asynchronous ones completing
+through the event loop; on the browser's backend (<<crypto-browser>>) the
+synchronous ones wait by suspending the WebAssembly stack, where it can
+suspend. The other AEADs of `ciphers` and the boxes have their
 asynchronous forms too, on a native backend, so that a program that seals in
 an event loop writes one shape for every AEAD; on the browser's backend no form
 of them runs, synchronous or asynchronous, and each stops the build with one
-text:
+text, which names the backends that have it; ChaCha20-Poly1305's:
 
 [listing]
 ----
-webcpp::crypto: WebCrypto has no ChaCha20-Poly1305, XChaCha20-Poly1305, secret
-box or crypto_box: no form of them, synchronous or asynchronous, runs on the
-browser's backend; name a native backend for them. On the browser's backend
-only AES-GCM seals and opens.
+webcpp::crypto: WebCrypto has no ChaCha20-Poly1305: no form of it, synchronous
+or asynchronous, runs on the browser's backend, on which only AES-GCM seals and
+opens. The backends that have it: sodium (native, wasip2, wasip3, emscripten),
+bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).
 ----
 
 include::generated/backends-gcm.adoc[]

@@ -1,0 +1,16 @@
+# Copyright (c) 2026 WebCpp.org
+#
+# Distributed under the Boost Software License, Version 1.0. (See
+# accompanying file LICENSE_1_0.txt or copy at
+# https://www.boost.org/LICENSE_1_0.txt)
+
+project : requirements <library>/webcpp/crypto//crypto ;
+
+import webcpp ;
+
+# On Emscripten with pthreads, where main_thread_context exists (design D9).
+# Not on MSVC: the refusal is Emscripten's alone (the browser's backend and
+# main_thread_context exist there only).
+webcpp.compile-diagnostic browser_async_main_thread_context
+  : browser_async_main_thread_context.cpp
+  : <library>/webcpp/crypto//browser <threading>multi : emscripten ;

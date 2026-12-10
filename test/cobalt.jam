@@ -1,0 +1,35 @@
+# Copyright (c) 2026 WebCpp.org
+#
+# Distributed under the Boost Software License, Version 1.0. (See
+# accompanying file LICENSE_1_0.txt or copy at
+# https://www.boost.org/LICENSE_1_0.txt)
+#
+# Cobalt's rules for a program with Boost.Cobalt's co_main, copied from
+# Cobalt's test Jamfile, which crypto's test and example Jamfiles load as the
+# module crypto-cobalt (design D13; tasks.md 4.1).
+import feature ;
+import webcpp-target ;
+
+# MSVC rejects Boost's co_main promise natively without exceptions, as it has
+# no exception hook: the program is not built there.
+rule native-main-supported ( properties * )
+{
+    if [ webcpp-target.target-of $(properties) ] = native
+      && <exception-handling>off in $(properties)
+      && [ feature.get-values <toolset> : $(properties) ] = msvc
+    {
+        return <build>no ;
+    }
+}
+
+# clang warns of the same promise natively without exceptions: the warning
+# stays one, not an error.
+rule native-upstream-diagnostic ( properties * )
+{
+    if [ webcpp-target.target-of $(properties) ] = native
+      && <exception-handling>off in $(properties)
+      && [ feature.get-values <toolset> : $(properties) ] = clang
+    {
+        return <cxxflags>-Wno-error=coroutine-missing-unhandled-exception ;
+    }
+}

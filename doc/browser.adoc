@@ -1,0 +1,580 @@
+// Copyright (c) 2026 WebCpp.org
+//
+// Distributed under the Boost Software License, Version 1.0. (See
+// accompanying file LICENSE_1_0.txt or copy at
+// https://www.boost.org/LICENSE_1_0.txt)
+
+[#crypto-browser]
+== The browser's WebCrypto
+
+Every browser, and node, has a cryptography library of its own: WebCrypto
+(`crypto.subtle`, https://www.w3.org/TR/WebCryptoAPI/[W3C]). It runs in the
+runtime's native code, it keeps its keys outside the page's memory, and it
+costs the program nothing to ship. On Emscripten, crypto reaches it as a backend
+of its own, `crypto::backends::browser`, which a program names in a type where
+it wants WebCrypto: `curves::p256::basic_keypair<backends::browser>::generate()`
+makes a key pair in WebCrypto, and
+`ciphers::gcm<ciphers::aes256<backends::browser>>::from_key(key)` an AES-GCM
+key there.
+
+The program's Jamfile names `/webcpp/crypto//browser`, and its source includes
+`<webcpp/crypto/backends/browser.hpp>` with `<webcpp/crypto/async.hpp>`, since
+the backend needs webcpp::asio, which `<webcpp/crypto.hpp>` does not bring. The
+header exists on Emscripten alone: elsewhere it stops the build with
+"webcpp::crypto: backends::browser is WebCrypto in a browser or node, on
+Emscripten only; on this target use the family's default backend". The browser
+is never a family's default (<<crypto-backends-defaults>>), so that a program
+gives the same bytes on every target unless it asks for WebCrypto by name.
+
+Some of the work on a browser key is done in {cpp} by the family's native
+default, whose line the program links beside `/webcpp/crypto//browser`: a P-256
+key's public point is computed and checked by BearSSL, so every P-256 key of the
+browser, made by `generate`, `from_secret` or a public key's `from_bytes`, needs
+`/webcpp/crypto//p256-default`; an Ed25519 or X25519 key made from its secret
+(`from_secret`, and a private format's decode, which is `from_secret`) has its
+public key computed by libsodium, and needs `/webcpp/crypto//ed25519-default` or
+`/webcpp/crypto//x25519-default`, while `generate` lets WebCrypto compute it. A
+program without the line stops the build with a message that names it.
+
+Use it for a key that must never be readable by the page's own code, a
+passkey-like identity or a session key that a script injected into the page
+must not steal: a browser key pair is a non-extractable `CryptoKey`, and its
+secret never enters WebAssembly memory once imported
+(<<crypto-browser-keys>>). Use it too where speed matters: in Chromium,
+WebCrypto's native code is faster than a C library compiled to WebAssembly in
+every operation measured, from about 1.2 times (Ed25519's signing) to 8 times
+(AES-GCM's seal) (<<crypto-browser-measured>>). Use a native backend for what WebCrypto lacks,
+in the same program (<<crypto-browser-and-native>>).
+
+[#crypto-browser-what]
+=== What it has
+
+[cols="3,3,3",options="header"]
+|===
+| Type | Operations | WebCrypto
+
+| `ciphers::gcm<ciphers::aes128<backends::browser>>`, `aes256`
+| `from_key`, `seal`, `open`, one-shot and in place; a runtime may refuse a
+nonce of fewer than 12 bytes (<<crypto-browser-errors>>)
+| `+importKey("raw", ..., "AES-GCM")+`, `encrypt`, `decrypt`
+
+| `ciphers::gcm<ciphers::aes192<backends::browser>>`
+| as above, where the runtime has 192-bit AES: Chromium refuses such keys, and
+`from_key` is then `errc::not_supported`, before a key byte is read (a run-time
+cell, <<crypto-browser-errors>>)
+| as above
+
+| `curves::ed25519::basic_keypair<backends::browser>`
+| `generate`, `from_secret`, `public_key()`, `sign(eddsa, message)`; `crypto::verify` under `canonical`
+| `generateKey`, `importKey("pkcs8")`, `sign("Ed25519")`, `verify`
+
+| `curves::x25519::basic_keypair<backends::browser>`
+| `generate`, `from_secret`, `public_key()`, `agree(peer)`
+| `generateKey`, `importKey("pkcs8")`, `deriveBits("X25519")`
+
+| `curves::p256::basic_keypair<backends::browser>`
+| `generate`, `from_secret`, `public_key()`, `sign(ecdsa_sha256, message)`, `agree(peer)`
+| the scalar imported twice, as `ECDSA` and as `ECDH` (<<crypto-browser-keys>>), `sign`, `deriveBits("ECDH")`
+
+| `curves::p256::basic_public_key<backends::browser>`
+| `verify(ecdsa_sha256, policy, signature, message)`, the policy `low_s_only` or `any_s`
+| `importKey("raw")`, `verify`
+
+| HPKE suites over the above
+| every form (<<crypto-browser-hpke>>)
+| composed from the above
+|===
+
+Each has its four forms, the synchronous member and free function and their
+`async_` forms (<<crypto-browser-forms>>). Everything else keeps its native
+backends, and naming the browser for it stops the build with a message that
+names the backends that have it: secp256k1, ChaCha20-Poly1305 and its forms,
+the secret boxes, crypto_box and the sealed box, kx, the raw ChaCha20 and AES
+block, Poly1305, Ed25519ph, P-256's prehashed signatures
+(`signing_schemes::prehashed`), and GCM's incremental seal and open, since
+WebCrypto's AES-GCM is one-shot. The texts and fixes are in
+<<crypto-jamfile-messages>>; the capability tables of each chapter show the
+browser's column.
+
+Beside the native backends (<<crypto-backends-facts>>), the browser's is one
+line, `/webcpp/crypto//browser`, and one header,
+`<webcpp/crypto/backends/browser.hpp>`; it builds no C library, reaches
+`crypto.subtle` through crypto's own JavaScript library, copies each operation's
+inputs into JavaScript memory and its result back, and keeps its keys as
+`CryptoKey` objects of the runtime, outside the program's memory.
+
+[#crypto-browser-forms]
+=== The four forms, and how they wait
+
+WebCrypto answers every call with a promise. crypto gives each operation of
+the browser the same four forms as on every backend (<<crypto-curves-four-forms>>),
+the same arguments, bytes, errors and refusals; the forms differ only in how
+they wait for the promise:
+
+* *The `async_` forms* (<<crypto-async>>) start WebCrypto's call at the
+initiation and complete through the program's event loop when its promise
+settles, never inside the call. Their executor is the executor of an `io_context` (or of a
+strand on one): its run on the calling thread delivers the completion, and
+the promise's result lives in that thread's JavaScript realm. With pthreads,
+an `io_context` another thread made, which webcpp::asio runs only on that
+thread, completes there with `errc::invalid_argument`, posted, before any
+WebCrypto call: the promise would live in the calling thread's realm, which
+that thread cannot reach. Another kind of
+executor, the one of a `main_thread_context` or a type-erased one that is not
+an `io_context` executor, stops the build where it is concrete and completes with
+`errc::invalid_argument` where it is not. A cancellation through the
+handler's slot completes at once with `operation_aborted`, the outputs zeroed,
+and lets the browser's promise settle into nothing.
+* *The synchronous forms* return the value, as on a native backend, by
+suspending the whole WebAssembly stack until the browser answers. They need a
+build that can suspend: JSPI (`-sJSPI`) or Asyncify (`-sASYNCIFY`), which
+`/webcpp/crypto//browser` links through webcpp::asio's suspension variant
+(link:{webcpp-libs}/asio/{webcpp-page}#asio-building-variants[asio's "The two
+suspension variants"]); and a call site where the stack can suspend
+(<<crypto-browser-suspend>>), else they give `error::cannot_suspend` at run
+time. While a synchronous call waits, the program's other handlers wait too;
+only the browser's event loop runs, and the events it delivers are posted to
+the `io_context` for later. A synchronous call made inside a `catch` block
+works in both variants, and stops the program's progress the same way.
+
+In the browser, write asynchronous code with Cobalt. A `co_await` of an
+`async_` function reads as the synchronous call it replaces, keeps the page's
+event loop and the program's other coroutines running while WebCrypto works,
+and reports errors as exceptions (`cobalt::use_op`) or as values
+(`cobalt::as_result`). The synchronous forms also work on the browser backend,
+by suspending the whole WebAssembly stack until the browser answers: simpler
+where nothing else must run meanwhile, and refused where the stack cannot
+suspend.
+
+The example of <<crypto-async-cobalt>> is that program: on Emscripten its key
+pair is the browser's, elsewhere P-256's native default, with one source and
+the Jamfile line `<toolset>emscripten:<library>/webcpp/crypto//browser`.
+
+A program that moves from a native backend to the browser keeps its
+synchronous calls and gains one requirement, a build that can suspend. One
+case does not move by itself: on Emscripten, AES-GCM's default is not linked
+(BearSSL would have run on every target), and its refusal offers
+`ciphers::gcm<ciphers::aes256<backends::browser>>`, whose synchronous forms
+then need the same build that can suspend.
+
+[#crypto-browser-suspend]
+=== Where the stack can suspend
+
+A synchronous form first asks whether the WebAssembly activation it runs in
+can suspend, before it reads its inputs or calls WebCrypto. Where it cannot, it
+returns `error::cannot_suspend`, its outputs untouched, whose `message()` is
+"this call waits for the browser's WebCrypto, but the WebAssembly stack cannot
+suspend here (a static initializer before main, a plain export called from a
+JavaScript event, an export called while main or another export is suspended,
+an export called from JavaScript that main called, a main_thread_context
+handler, a worker thread); call it on main's stack or an export listed for
+suspension, or call its async_ form". The detector is
+crypto's JavaScript library `src/browser/suspension.js`, which counts the
+module's own activations, one per instance of a modularized factory, so that
+two modules on one page never mix their counts.
+
+[cols="2,3,3",options="header"]
+|===
+| Call site | JSPI | Asyncify
+
+| the stack of `main`, `main` running alone
+| suspends
+| suspends
+
+| an export listed for suspension (`-sJSPI_EXPORTS`, or `+ccall(..., {async: true})+` or `+cwrap(..., {async: true})+` under Asyncify), called while nothing else of the module runs or waits
+| suspends
+| suspends
+
+| a static initializer, before `main`
+| `cannot_suspend`
+| `cannot_suspend`
+
+| a plain export called from a JavaScript event, a timer, a `main_thread_context` handler
+| `cannot_suspend`
+| `cannot_suspend`
+
+| an export called while `main` or another export is suspended
+| `cannot_suspend`: the module's activations share one C stack, which JSPI does not switch
+| `cannot_suspend`: Asyncify runs one suspension at a time
+
+| an export called from JavaScript that a running `main` or export called (an `EM_ASM` block, an `EM_JS` function, a library function)
+| an export listed for suspension: `cannot_suspend`; a plain export: not seen, and JSPI's `SuspendError` (below)
+| `cannot_suspend`: Asyncify cannot unwind through that JavaScript
+
+| a worker thread (a pthread)
+| `cannot_suspend`; the `async_` forms work with an `io_context` run on that worker
+| as JSPI
+
+| the stack of `main` in a program that links dynamically (`-sMAIN_MODULE`, every object built with `<webcpp-position-independent>on`)
+| suspends (tested: `browser_main_module`, debug and release, exceptions on and off)
+| `cannot_suspend`: the runtime finds `main` by name, not as the export the detector knows, the outputs untouched; the `async_` forms are unchanged (tested: `browser_main_module`, debug and release, exceptions on and off)
+|===
+
+The same rule holds for a synchronous decode of a private format on a browser
+key (<<crypto-browser-formats>>), which imports. A program without `main`
+(`--no-entry`) has no stack of `main`, and suspends in the exports it lists.
+
+*What the detector cannot see.* Three call sites are taken as suspendable when
+they are not, and a program avoids them:
+
+* under JSPI, a plain export, not listed for suspension, called synchronously
+from JavaScript that a running `main` or export called (an `EM_ASM` block, an
+`EM_JS` function, a library function): the JavaScript frames between make the stack
+unsuspendable, and the call fails with JSPI's `SuspendError`;
+* under Asyncify, a function that JavaScript calls through a function pointer
+(a `dynCall_*` export, embind's or the program's) while `main` or another
+export runs: its activation looks like the exception handling's own calls,
+which Asyncify unwinds through;
+* in both variants, the short window after a call that may suspend returns
+(a promising export under JSPI, a `ccall` with `async: true` under Asyncify),
+until its promise settles a microtask or two later: a plain export that a
+microtask of that run calls meanwhile is taken as suspendable.
+
+webcpp::asio documents its own undetected calls the same way
+(link:{webcpp-libs}/asio/{webcpp-page}#asio-run-callers[asio's "Who may call
+it"]).
+
+[#crypto-browser-keys]
+=== The keys
+
+Every key of the browser is a `CryptoKey` in a table of crypto's JavaScript
+library (`src/browser/webcrypto.js`), named in {cpp} by a 32-bit handle that is
+never given twice while the table holds what it names. The {cpp} object keeps the
+handle, the thread that made the key and, for a key pair, the public key's
+bytes, which `public_key()` and every public format read without calling
+WebCrypto.
+
+* *Never extractable.* Ed25519's and X25519's `generate()` call `generateKey`
+with the private key non-extractable. `from_secret(bytes)` checks the bytes as
+the native backends do, computes the public key in {cpp}, writes the key's PKCS#8
+into a `secure::secret` and imports it non-extractable; the {cpp} buffer is wiped,
+and the JavaScript copy is zeroed when the import settles.
+`exports_secret_keys_v<backends::browser>` is false: `secret()` and the private
+encodes stop the build (<<crypto-browser-formats>>).
+* *P-256 holds two keys.* WebCrypto binds a key to one algorithm, ECDSA or
+ECDH, and crypto's P-256 key pair both signs and agrees: `generate()` draws the
+scalar with `random_device` (the browser's `crypto.getRandomValues`), imports it
+twice and wipes it, and `from_secret` imports twice.
+* *Move-only, and safe to destroy.* `move` takes the handle and leaves the
+source without a key (`invalid_state`); the destructor deletes the table's
+entry. An operation in flight keeps its `CryptoKey` in its JavaScript closure,
+so a key pair destroyed during an `async_` call still completes it.
+* *Bound to its thread.* A `CryptoKey` lives in the realm of the thread that
+made it: used on another pthread, a key gives `error::key_on_another_thread`
+before any call. Moved back to its thread, it works again.
+* *Public keys are imported lazily.* A public key decoded from bytes is kept in
+{cpp}, checked as BearSSL checks it, and imported into WebCrypto at its first
+`verify` or `agree`, once: a key received only to be stored or compared never
+reaches WebCrypto.
+
+A program may move a native secret into the browser in plain sight,
+`basic_keypair<backends::browser>::from_secret(native.secret())`; nothing moves
+a browser key's secret out.
+
+[#crypto-browser-formats]
+=== Formats on browser keys
+
+The value codecs (<<crypto-key-formats>>) work on a browser key as its capabilities
+allow:
+
+* *Public formats*, `raw`, `spki`, `pem(spki)` and P-256's point forms, of a
+browser key pair's `public_key()` and of `p256::basic_public_key<backends::browser>`,
+are computed in {cpp} from the kept bytes, synchronously, with no WebCrypto call.
+* *Private decodes*, `+codecs::decode<K>(formats::pkcs8, ...)+`, `pem(pkcs8)` and
+a key pair's `raw`, are `from_secret` under a format's name: they import, so
+they suspend in the synchronous form and refuse with `cannot_suspend` where the
+stack cannot (<<crypto-browser-suspend>>).
+* *Private encodes*, `codecs::encode(formats::pkcs8, key_pair)`, `pem(pkcs8)`,
+a key pair's `raw`, and `secret()`, stop the build: a browser key's secret
+never leaves WebCrypto.
+
+[#crypto-browser-signatures]
+=== Signatures and their policies
+
+The verification policies (<<crypto-curves-signatures>>) keep their meaning on
+the browser, checked in {cpp} on public bytes before WebCrypto runs:
+
+* *Ed25519's `canonical`*: S below the group's order, the encodings of A and R
+canonical and not of small order, compared with libsodium's list; a signature
+that fails is `invalid_signature` without a WebCrypto call, so every runtime
+gives crypto's verdict, Chromium included, which does not refuse a small-order
+A by itself. Ed25519's signing is deterministic: the browser's signature equals
+libsodium's byte for byte.
+* *P-256's `low_s_only`* refuses an S above half the group's order before
+WebCrypto, as on every backend; `any_s` is WebCrypto's own verification.
+* *P-256's signing* is WebCrypto's ECDSA, which is randomized: the browser's
+signature of a message differs from BearSSL's (RFC 6979's, deterministic) for
+the same key and message, and both verify everywhere. crypto makes it low S,
+as every ECDSA signature of crypto is.
+
+[#crypto-browser-errors]
+=== Errors
+
+A browser operation fails with the same values as a native one
+(<<crypto-errors>>). WebCrypto's errors map as follows:
+
+[cols="2,2,2,2,2",options="header"]
+|===
+| Operation | `OperationError` | `NotSupportedError` | `DataError`, `InvalidAccessError` | other
+
+| `open`
+| `authentication_failed`, the data zeroed
+| `not_supported`
+| `invalid_input_size`
+| `backend_failure`
+
+| `seal`
+| `backend_failure`, the data zeroed
+| `not_supported`
+| `invalid_input_size`
+| `backend_failure`
+
+| X25519's `agree`
+| `weak_public_key` (an all-zero shared secret)
+| `not_supported`
+| `invalid_public_key`
+| `backend_failure`
+
+| P-256's `agree`
+| `backend_failure`
+| `not_supported`
+| `invalid_public_key`
+| `backend_failure`
+
+| `verify`
+| `invalid_signature`
+| `not_supported`
+| `invalid_signature` for a `DataError`, `backend_failure` for an `InvalidAccessError`
+| `backend_failure`
+
+| `from_key`, `from_secret`, P-256's `generate`
+| `not_supported` (AES-192 in Chromium)
+| `not_supported`
+| `invalid_key_size`, `invalid_secret_key`
+| `backend_failure`
+
+| Ed25519's and X25519's `generate`
+| `not_supported`
+| `not_supported`
+| `backend_failure`
+| `backend_failure`
+
+| `sign`
+| `backend_failure`
+| `not_supported`
+| `backend_failure`
+| `backend_failure`
+|===
+
+A runtime may also refuse a size of AES-GCM's nonce, with an `OperationError`:
+Chromium and Firefox take nonces of 1 to 128 bytes, as crypto does, and Node
+26.7.0 refuses those of fewer than 12. `seal` then gives `backend_failure` and
+`open` gives `authentication_failed`, as for a message that was changed, the data
+zeroed in both: a nonce of 12 bytes is the portable choice.
+
+Two errors belong to the browser alone: `cannot_suspend`
+(<<crypto-browser-suspend>>) and `key_on_another_thread`
+(<<crypto-browser-keys>>). A runtime without `crypto.subtle` gives
+`errc::not_supported` from every form, before anything is drawn or copied: an
+insecure context, whose `crypto` has `getRandomValues` alone, or an audio
+worklet, whose scope has no `crypto` at all. In an audio worklet the `fill` of
+`random_device` gives `errc::not_supported` too, its output zeroed
+(<<crypto-entropy>>); in an insecure context it draws from `getRandomValues`
+and succeeds. A page whose own code replaced `globalThis.crypto` by a getter
+that throws gets `not_supported` from every form as well, and
+`error::entropy_unavailable` from `fill`: no JavaScript exception ever crosses
+crypto's {cpp} frames.
+
+[#crypto-browser-hpke]
+=== HPKE on the browser
+
+A suite whose backend is the browser's,
+`hpke::suite<K, D, hpke::cipher::aes128_gcm, backends::browser>`, `aes256_gcm`
+or `export_only` (<<crypto-hpke>>), has every form. Its key pairs are browser
+key pairs, the ephemeral one generated by WebCrypto; the labeled HKDF runs in
+{cpp} on webcpp::hash's HKDF over the shared secret; the context's AEAD is a
+browser AES-GCM. `derive_from_seed` computes the secret key in {cpp} and imports
+it. The synchronous forms wait at each browser step; the `async_` forms are one
+composed operation over the steps' `async_` forms, which completes once, passes
+a cancellation to the step in flight and wipes every intermediate secret before
+its handler runs. WebCrypto has no ChaCha20-Poly1305: a ChaCha20-Poly1305 suite
+names `hpke::backends<backends::browser, N>` with a native `N` for the cipher,
+the key pairs on WebCrypto. The CFRG's test vectors run on the browser for
+every mode of the suites over X25519 and P-256.
+
+[#crypto-browser-and-native]
+=== Beside native backends
+
+A type names its backend and the browser is never a default, so one program on
+Emscripten writes the browser where it wants WebCrypto and a native backend
+everywhere else:
+
+* *Public keys cross as their bytes* (`formats::raw`): a browser signature
+verifies on BearSSL and BearSSL's on the browser.
+* *Key pairs never cross*, since the browser's cannot export.
+* *An agreement* takes the peer's public key of the same curve on its own
+backend type: the peer's bytes are decoded into
+`p256::basic_public_key<backends::browser>` for a browser key pair.
+* *What WebCrypto lacks* (secp256k1, ChaCha20-Poly1305) keeps its native
+backend in the same program, and naming the browser for it stops the build with
+a message naming the backends that have it.
+* *The build* names `/webcpp/crypto//browser` beside the native libraries the
+program uses; a program that never names the browser links nothing of it.
+
+[listing]
+----
+exe page : page.cpp /webcpp/crypto//crypto /webcpp/crypto//browser
+    /webcpp/crypto//p256-default /webcpp/crypto//chacha20_poly1305-default
+    /third_party//secp256k1 /webcpp//node-test ;
+----
+
+The program ends through `webcpp::test::exit_status`, from webcpp's node
+support (`/webcpp//node-test`), which webcpp's examples link: under Asyncify, a
+`main` that suspended loses the value it returns, so the status reaches node
+through the support. A program outside webcpp's test support whose exit status
+matters ends with `std::exit` instead
+(link:{webcpp-libs}/asio/{webcpp-page}#asio-building-exit-status[asio's "The
+exit status"]).
+
+[source]
+----
+include::{examples}/browser_and_native.cpp[tag=program,indent=0]
+----
+
+[listing]
+----
+include::{examples}/browser_and_native.expected[]
+----
+
+[#crypto-browser-measured]
+=== Size and speed
+
+What a page downloads, the two examples, `async_cobalt`
+(<<crypto-async-cobalt>>) and `browser_and_native` (above), built in release
+with exceptions on, each in both variants, in bytes of WebAssembly (the own
+lane `sizes`, the table `crypto_browser` of `test/sizes/Jamfile`; Emscripten
+6.0.11, 2026-12-08). Asyncify's instrumentation grows every function that may
+reach a suspension:
+
+[cols="3,2,2,2",options="header"]
+|===
+| Program | JSPI | Asyncify | Asyncify / JSPI
+| `async_cobalt` | 231,897 | 457,622 | 1.97
+| `browser_and_native` | 275,854 | 333,767 | 1.21
+|===
+
+What each operation of the browser adds to a program, against a baseline that
+links nothing of crypto, is in the size matrix of <<crypto-backends-sizes>>,
+measured by the same lane.
+
+Asyncify also unwinds the stack into a buffer of its own at each suspension.
+The deepest unwind of a synchronous browser call, measured by the own lane
+`asyncify` (`browser_asyncify_stack_test`) over P-256's `sign`, AES-256-GCM's
+`seal` and HPKE's `begin_sending`, is 128 to 164 bytes in release; a debug
+build's worst case, 1,316 bytes (HPKE, exceptions on), is the bound the test
+holds against half of the 8,192-byte stack webcpp::asio gives Asyncify (link:{webcpp-libs}/asio/{webcpp-page}#asio-building-asyncify-stack[asio's
+"Asyncify's stack"]).
+
+How fast, in operations per second, each operation of the browser and of the
+native backend that has it compiled to WebAssembly, in the same page, through
+the synchronous forms, each repeated for a quarter of a second (the own lane
+`browser`, its program `browser_throughput`, release, 2026-12-07, an Apple M5 Max under
+macOS 27). A reference that decides nothing, as every measurement of this page
+(<<crypto-backends-sizes>>).
+
+[cols="2,2,3,2,2",options="header"]
+|===
+| Algorithm | Operation | Backend | Chromium 156, JSPI | Chromium 156, Asyncify
+
+| AES-256-GCM | seal 16 KiB | the browser's WebCrypto | 81,224 | 84,764
+| AES-256-GCM | seal 16 KiB | BearSSL, WebAssembly | 9,880 | 10,348
+| Ed25519 | sign 64 bytes | the browser's WebCrypto | 73,300 | 75,488
+| Ed25519 | verify 64 bytes | the browser's WebCrypto | 37,620 | 41,476
+| Ed25519 | sign 64 bytes | libsodium, WebAssembly | 57,472 | 63,316
+| Ed25519 | verify 64 bytes | libsodium, WebAssembly | 20,844 | 24,620
+| X25519 | agree | the browser's WebCrypto | 54,296 | 55,144
+| X25519 | agree | libsodium, WebAssembly | 25,152 | 27,776
+| P-256 | ECDSA sign 64 bytes | the browser's WebCrypto | 33,940 | 33,556
+| P-256 | ECDSA verify 64 bytes | the browser's WebCrypto | 16,464 | 16,301
+| P-256 | ECDH | the browser's WebCrypto | 20,764 | 20,276
+| P-256 | ECDSA sign 64 bytes | BearSSL, WebAssembly | 6,072 | 6,144
+| P-256 | ECDSA verify 64 bytes | BearSSL, WebAssembly | 3,062 | 3,074
+| P-256 | ECDH | BearSSL, WebAssembly | 5,604 | 5,630
+|===
+
+Firefox 148, Playwright's build, has no JSPI and runs Asyncify alone. Its table
+was measured in Docker on the same Mac, in Playwright's Linux image under
+Docker Desktop (Linux arm64 in a virtual machine), not on a native Firefox: its
+numbers compare its own rows, never a Chromium row.
+
+[cols="2,2,3,2",options="header"]
+|===
+| Algorithm | Operation | Backend | Firefox 148, Asyncify, in Docker
+
+| AES-256-GCM | seal 16 KiB | the browser's WebCrypto | 10,668
+| AES-256-GCM | seal 16 KiB | BearSSL, WebAssembly | 745
+| Ed25519 | sign 64 bytes | the browser's WebCrypto | 9,216
+| Ed25519 | verify 64 bytes | the browser's WebCrypto | 8,888
+| Ed25519 | sign 64 bytes | libsodium, WebAssembly | 4,708
+| Ed25519 | verify 64 bytes | libsodium, WebAssembly | 1,812
+| X25519 | agree | the browser's WebCrypto | 11,100
+| X25519 | agree | libsodium, WebAssembly | 2,032
+| P-256 | ECDSA sign 64 bytes | the browser's WebCrypto | 9,184
+| P-256 | ECDSA verify 64 bytes | the browser's WebCrypto | 5,625
+| P-256 | ECDH | the browser's WebCrypto | 6,472
+| P-256 | ECDSA sign 64 bytes | BearSSL, WebAssembly | 448
+| P-256 | ECDSA verify 64 bytes | BearSSL, WebAssembly | 226
+| P-256 | ECDH | BearSSL, WebAssembly | 426
+|===
+
+The lane writes each browser's table beside the program's manifest,
+`browser_throughput_chromium.md` and `browser_throughput_firefox.md`.
+
+[#crypto-browser-lanes]
+=== How it is tested
+
+* *Node, every Emscripten lane.* Each algorithm's four forms against the native
+backend's results (byte for byte where deterministic, by cross-verification
+where not), Wycheproof's files, WebCrypto's errors and the run-time cells with
+an algorithm removed, the suspension detector's every call site, the keys'
+lifetimes and threads, the formats and HPKE, with exceptions on and off, under
+JSPI and, in the own lane `asyncify`, under Asyncify.
+* *Real browsers, the own lane `browser`.* `browser_oracle` compares every
+algorithm of the browser with the native backends that have it, on every
+vector of Wycheproof's files (AES-GCM's at every IV size, 108, 103 and 105
+vectors per key size; Ed25519's 151, and speccheck's twelve small-order and
+non-canonical cases, so that Chromium's verdict on a small-order public key is
+pinned; X25519's 518 through the four forms of `agree`; P-256's 241 of 262, the
+rest signatures of sizes no parser accepts) and on 200 seeded random inputs
+each. `browser_worklet` runs every form in an
+audio worklet, whose scope has no WebCrypto, and expects `not_supported`.
+`browser_throughput` measures the tables above. Each runs, under both variants,
+in Chromium on a developer's machine (the lanes run locally) and in
+chrome-headless-shell in CI (the Chrome action of `library.yml`), and in Firefox,
+Asyncify alone, in both; on macOS
+Firefox runs in Playwright's Linux image, which the lane's target
+`firefox-image` pulls, so that the lane needs Docker running there.
+
+What no lane covers, and where each nearby cell is covered (final review B,
+I2):
+
+* *Release builds of the functional tests.* The lanes build debug. Release runs
+only `browser_main_module` (both variants, exceptions on and off),
+`browser_asyncify_stack` (Asyncify), the throughput programs and the sizes
+lane, which builds its programs and never runs them.
+* *Real browsers, beyond the oracle, the worklet and the throughput.* Workers
+(pthreads), `-sMAIN_MODULE`, HPKE, the suspension table, the keys' lifetimes,
+cancellation and the error table run under node alone, in every Emscripten
+lane.
+* *Firefox under JSPI.* Firefox 148 has no JSPI: the lane prints the run-time
+cell and runs Asyncify alone there.
+* *The audio worklet in release.* Debug alone, both variants, exceptions on and
+off.
+* *The throughput programs with exceptions off.* `browser_throughput` builds
+release with exceptions on alone, under both variants; the operations it times
+run with exceptions off in the functional tests, under node, and in the oracle
+and the worklet in the browsers.
+* *An export through `ccall` with `async: true` in a program that links
+dynamically.* Not tested; the guide makes no claim about it.
+* *The examples in a real browser.* `browser_and_native` and `async_cobalt`
+run under node, under both variants, with exceptions on and off.

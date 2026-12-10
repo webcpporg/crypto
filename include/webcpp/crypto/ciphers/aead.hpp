@@ -263,9 +263,9 @@ public:
             return error::backend_failure;
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
-                // WebCrypto has no such construction: the refusal names a native backend (design
-                // D6).
-                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                // WebCrypto has no such construction: the refusal names the backends that have it
+                // (design D6).
+                detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {
                 if (key_bytes.size() != key_size) {
@@ -380,9 +380,9 @@ public:
             return error::backend_failure;
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
-                // WebCrypto has no such construction: the refusal names a native backend (design
-                // D6).
-                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                // WebCrypto has no such construction: the refusal names the backends that have it
+                // (design D6).
+                detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {
                 auto const guard_result =
@@ -456,9 +456,9 @@ public:
             return error::backend_failure;
         } else {
             if constexpr (detail::asynchronous_backend_v<Backend>) {
-                // WebCrypto has no such construction: the refusal names a native backend (design
-                // D6).
-                detail::refuse_aead_on_asynchronous_backend<Backend>();
+                // WebCrypto has no such construction: the refusal names the backends that have it
+                // (design D6).
+                detail::refuse_on_asynchronous_backend<Family, Backend>();
                 return error::backend_failure;
             } else {
                 auto const guard_result = guard_message(nonce_bytes, associated_data_bytes,

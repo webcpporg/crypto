@@ -90,4 +90,37 @@ webcpp.program-sizes crypto : baseline : gcm_bearssl aes_block_ctaes secp256k1_s
 webcpp.program-sizes crypto_openssl : baseline : gcm_openssl aes_block_openssl
   chacha20_poly1305_openssl chacha20_openssl poly1305_openssl : native wasip2 wasip3 ;
 
-webcpp.lane sizes : crypto.sizes.md crypto_openssl.sizes.md : native wasip2 wasip3 emscripten ;
+# The browser's cells (design D14), on Emscripten alone: a table of their own,
+# whose baseline links nothing of the browser, so that a cell holds the
+# backend's JavaScript and webcpp::asio, which it needs. P-256 signs and
+# verifies a message there, since WebCrypto has no prehashed form (the cell's
+# own measured texts in crypto.json).
+webcpp.link gcm_browser : gcm_browser.cpp : <library>/webcpp/crypto//browser : emscripten ;
+webcpp.link ed25519_browser : ed25519_browser.cpp : <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//ed25519-default : emscripten ;
+webcpp.link x25519_browser : x25519_browser.cpp : <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//x25519-default : emscripten ;
+webcpp.link p256_browser : p256_browser.cpp : <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//p256-default : emscripten ;
+webcpp.link p256_browser_verify_ecdsa : p256_browser_verify_ecdsa.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default : emscripten ;
+webcpp.link p256_browser_ecdh_x : p256_browser_ecdh_x.cpp : <library>/webcpp/crypto//browser
+  <library>/webcpp/crypto//p256-default : emscripten ;
+webcpp.program-sizes crypto_browser_cells : baseline : gcm_browser ed25519_browser
+  x25519_browser p256_browser p256_browser_verify_ecdsa p256_browser_ecdh_x : emscripten ;
+
+# The browser's two examples on Emscripten (design D15): each in both
+# suspension variants, JSPI against Asyncify, a table of their own; release
+# builds alone, as every size table. The guide shows them (doc/browser.adoc).
+webcpp.variants browser-async_cobalt : ../../example/async_cobalt.cpp
+  : <library>/webcpp/cobalt//cobalt <library>/webcpp/crypto//p256-default
+    <library>/webcpp/crypto//browser <include>../../../../tools/node-test/include ;
+webcpp.variants browser-browser_and_native : ../../example/browser_and_native.cpp
+  : <library>/webcpp/crypto//browser <library>/webcpp/crypto//p256-default
+    <library>/third_party//secp256k1 <library>/webcpp/crypto//chacha20_poly1305-default
+    <include>../../../../tools/node-test/include ;
+webcpp.size-table crypto_browser : browser-async_cobalt browser-browser_and_native ;
+
+webcpp.lane sizes : crypto.sizes.md crypto_openssl.sizes.md crypto_browser_cells.sizes.md
+  crypto_browser.sizes.md
+  : native wasip2 wasip3 emscripten ;

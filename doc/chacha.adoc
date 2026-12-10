@@ -239,10 +239,10 @@ nonce, data, initial_counter, token)`, the object made by `C::async_from_key` or
 `crypto::async_from_key<C>` (<<crypto-async>>). The four give the same bytes and
 the same errors (<<crypto-curves-four-forms>>).
 
-*The browser.* WebCrypto has no ChaCha20: on a backend that completes by
-itself, as the browser's will (<<crypto-async-webcrypto>>), no form runs,
-synchronous or asynchronous, and the build stops with a message that names a
-native backend (<<crypto-jamfile-messages>>). On Emscripten the default,
+*The browser.* WebCrypto has no ChaCha20: on the browser's backend
+(<<crypto-browser>>), as on any backend that completes by itself, no
+form runs, synchronous or asynchronous, and the build stops with a message that
+names the backends that have it (<<crypto-jamfile-messages>>). On Emscripten the default,
 libsodium compiled to WebAssembly, runs every form.
 
 [#crypto-chacha20-guards]

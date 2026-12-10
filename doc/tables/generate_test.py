@@ -34,6 +34,8 @@ Usage: generate_test.py [<case>...]. The doc build runs it before generate.py --
 from __future__ import annotations
 
 import io
+import json
+import re
 import sys
 import tempfile
 from contextlib import redirect_stderr
@@ -169,6 +171,74 @@ def test_a_backend_says_why_it_is_missing_elsewhere(_: Path) -> None:
     assert matrix.targets('memory', 'openssl') == (
         'native; not on wasip2, emscripten: config.hpp refuses it'), matrix.targets('memory',
                                                                                    'openssl')
+
+
+def test_a_backend_s_refused_parts_and_needs_are_written_on_its_row(_: Path) -> None:
+    # A backend that runs an operation but refuses some of its parts at compile time (the
+    # browser's secret(), its digest input), or needs another library linked beside it (the
+    # browser's P-256 needs p256-default), says so on the row the pages, the matrix and llms.txt
+    # show (review 7 I3); each part names the message test that refuses it.
+    data = {'targets': ['native', 'emscripten'], 'elsewhere': {'refused': 'refused'},
+            'families': [{'name': 'p256', 'default': [{'backend': 'bearssl',
+                                                         'targets': ['native', 'emscripten']}]}],
+            'operations': [{'id': 'keys', 'backends': {'browser': {
+                'tests': ['k'], 'needs': {'alias': 'p256-default'},
+                'refuses': [{'what': '`secret()`', 'test': 'secret_refused'},
+                            {'what': 'the private encodes', 'test': 'encode_refused'}]}}}]}
+    refusals = {'secret_refused': (['no'], ['emscripten']),
+                'encode_refused': (['no'], ['emscripten'])}
+    matrix = generate.Matrix(data, {'k': ['emscripten']}, refusals)
+    words = ('; refused at compile time: `+secret()+` (`+secret_refused+`), the private encodes '
+             '(`+encode_refused+`); needs `+/webcpp/crypto//p256-default+` linked')
+    assert matrix.note('keys', 'browser') == words, matrix.note('keys', 'browser')
+    assert matrix.targets('keys', 'browser') == 'emscripten' + words, matrix.targets('keys',
+                                                                                     'browser')
+    assert matrix.describe('keys', 'browser') == (
+        'emscripten (tested by `+k+`)' + words), matrix.describe('keys', 'browser')
+    # llms.txt says it with the names between backticks.
+    assert matrix.plain_note('keys', 'browser') == (
+        '; refused at compile time: `secret()` (`secret_refused`), the private encodes '
+        '(`encode_refused`); needs `/webcpp/crypto//p256-default` linked'), matrix.plain_note(
+            'keys', 'browser')
+    assert matrix.note('keys', 'native') == ''
+    # A library that some functions alone need names them after it, whatever their number (review
+    # 7 fix n1: "the secret decodes needs" read wrong).
+    for which in ('`from_secret`', 'the secret decodes'):
+        data['operations'][0]['backends']['browser']['needs']['for'] = which
+        matrix = generate.Matrix(data, {'k': ['emscripten']}, refusals)
+        assert matrix.plain_note('keys', 'browser').endswith(
+            f'; needs `/webcpp/crypto//p256-default` linked for {which}'), matrix.plain_note(
+                'keys', 'browser')
+    data['operations'][0]['backends']['browser']['refuses'][1]['test'] = 'unknown'
+    try:
+        generate.Matrix(data, {'k': ['emscripten']}, refusals)
+    except generate.Fault as fault:
+        assert 'keys on browser refuses the private encodes by unknown' in str(fault), fault
+    else:
+        raise AssertionError('a refused part whose test no message test declares was read')
+
+
+def test_a_needed_library_is_a_default_s_alias(_: Path) -> None:
+    # A backend's `needs` names an alias of build.jam's block of the defaults' aliases, one per
+    # family with a default: a name that is none (a typo) is a fault, not a page that names a
+    # target the build does not have (review 7 fix).
+    data = {'targets': ['native', 'emscripten'], 'elsewhere': {},
+            'families': [{'name': 'p256', 'default': [{'backend': 'bearssl',
+                                                         'targets': ['native', 'emscripten']}]},
+                         {'name': 'nothing', 'default': []}],
+            'operations': [{'id': 'keys', 'backends': {'browser': {
+                'tests': ['k'], 'needs': {'alias': 'p256-default'}}}}]}
+    generate.Matrix(data, {'k': ['emscripten']}, {})
+    for wrong in ('p265-default', 'nothing-default', 'p256'):
+        data['operations'][0]['backends']['browser']['needs']['alias'] = wrong
+        try:
+            generate.Matrix(data, {'k': ['emscripten']}, {})
+        except generate.Fault as fault:
+            assert f'keys on browser needs /webcpp/crypto//{wrong}, which is no alias' in str(
+                fault), fault
+            assert 'p256-default' in str(fault), fault
+        else:
+            raise AssertionError(f'a needed library {wrong} that is no alias was read')
 
 
 def test_a_reason_elsewhere_is_openssl_s_alone(_: Path) -> None:
@@ -470,6 +540,22 @@ def a_library_fault(check, library: Path, wanted: str) -> None:
         raise AssertionError(f'no fault: {wanted}')
 
 
+def test_a_test_directory_its_parent_never_builds_is_refused(scratch: Path) -> None:
+    # A directory of test/messages or test/msvc whose parent Jamfile names no build-project of
+    # it is never built, its test never run: six message tests went unbuilt that way.
+    written(scratch, 'test/messages/Jamfile', 'build-project a ;\n')
+    written(scratch, 'test/messages/a/Jamfile', 'webcpp.compile a : a.cpp : : native ;\n')
+    written(scratch, 'test/messages/b/Jamfile', 'webcpp.compile b : b.cpp : : native ;\n')
+    written(scratch, 'test/msvc/Jamfile', '')
+    a_library_fault(generate.check_projects_built, scratch,
+                    'test/messages/b: no build-project b in test/messages/Jamfile')
+    written(scratch, 'test/messages/Jamfile', 'build-project a ;\nbuild-project b ;\n')
+    generate.check_projects_built(scratch)
+    written(scratch, 'test/msvc/c/Jamfile', 'webcpp.compile-fail c : app.cpp : : native ;\n')
+    a_library_fault(generate.check_projects_built, scratch,
+                    'test/msvc/c: no build-project c in test/msvc/Jamfile')
+
+
 def test_a_message_test_without_its_msvc_twin_is_refused(scratch: Path) -> None:
     diagnostic = 'import webcpp ;\nwebcpp.compile-diagnostic {0} : {0}.cpp : : native ;\n'
     written(scratch, 'test/messages/a/Jamfile', diagnostic.format('a'))
@@ -664,11 +750,134 @@ def test_a_cell_lists_known_capabilities_its_use_operations_among_them(_: Path) 
     data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_import')
     a_fault(data, {'ed25519': EVERY_TARGET},
             'the family ed25519 lists a capability of sodium twice')
+    # A cell that lists some of an algorithm's uses and not the others is a fault: supports_v
+    # would count the algorithm absent though the cell claims part of it.
     data = small_table()
+    data['families'][0]['capabilities'].append(
+        {'name': 'ed25519_verifying', 'kind': 'use', 'text': 'verifying', 'engines': [ENGINE]})
+    data['families'][0]['backends']['sodium']['capabilities'].append('ed25519_verifying')
     data['families'][0]['backends']['sodium']['capabilities'].remove('ed25519_signing')
     a_fault(data, {'ed25519': EVERY_TARGET},
             'the family ed25519 claims sodium, whose cell has none of ed25519_signing: '
             'supports_v counts the use operations of ed25519')
+    # A cell with no use of any of the family's algorithms claims nothing a program can use.
+    data = small_table()
+    data['families'][0]['backends']['sodium']['capabilities'].remove('ed25519_signing')
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 claims sodium, whose cell has the use operations of none of its '
+            'algorithms')
+
+
+def prehashed() -> generate.Data:
+    """The small table with a second algorithm, Ed25519ph, whose one use is its own, as
+    crypto.json's Ed25519 family: libsodium's cell lists it, and a second backend, BearSSL, has
+    Ed25519 alone, as the browser's WebCrypto lacks Ed25519ph."""
+    data = small_table()
+    family = data['families'][0]
+    family['names'].append({'name': 'ed25519ph', 'title': 'Ed25519ph',
+                            'type': 'curves::ed25519::prehashed_signer<{backend}>'})
+    family['capabilities'][3]['names'] = ['ed25519']
+    family['capabilities'].append(
+        {'name': 'ed25519ph', 'kind': 'use', 'text': 'signing a digest', 'names': ['ed25519ph'],
+         'engines': ['ed25519_engine<tags::ed25519ph, {backend}>']})
+    family['backends']['sodium']['capabilities'].append('ed25519ph')
+    family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': ['emscripten']}
+    data['operations'][0]['backends']['bearssl'] = {'tests': ['ed25519']}
+    family['shown'] = 'ed25519'
+    return data
+
+
+def test_a_cell_may_lack_an_algorithm_whose_uses_it_lists_none_of(_: Path) -> None:
+    # A cell has the algorithms whose every use it lists: BearSSL's has Ed25519 and not
+    # Ed25519ph, and the header and the generated test say so cell by cell.
+    data = prehashed()
+    family = data['families'][0]
+    generate.check_capabilities(data)
+    assert generate.cell_algorithms(family, 'sodium') == ['ed25519', 'ed25519ph']
+    assert generate.cell_algorithms(family, 'bearssl') == ['ed25519']
+    header = generate.capabilities_header(data)
+    assert ('inline constexpr bool supported<families::ed25519, families::ed25519, '
+            'backends::bearssl> = true;') in header, header
+    assert 'supported<families::ed25519, tags::ed25519ph, backends::bearssl>' not in header, (
+        header)
+    assert ('inline constexpr bool supported<families::ed25519, tags::ed25519ph, '
+            'backends::sodium> = true;') in header, header
+    test = generate.capabilities_test(data)
+    assert ('static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, '
+            'backends::bearssl>);\n') in test, test
+    assert ('static_assert(crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, '
+            'backends::sodium>);\n') in test, test
+
+
+def test_a_cell_s_run_time_names_its_own_algorithms(_: Path) -> None:
+    # `runtime` is true, false, or the list of the cell's algorithms decided at run time (the
+    # browser's AES-192), which a refusal names after the targets.
+    data = prehashed()
+    family = data['families'][0]
+    family['backends']['sodium']['runtime'] = ['ed25519ph']
+    generate.check_capabilities(data)
+    assert generate.runtime_words(family['backends']['sodium']) == ', ed25519ph at run time'
+    assert generate.runtime_words({'runtime': True}) == ', at run time'
+    assert generate.runtime_words({'runtime': False}) == ''
+    assert generate.runtime_words({}) == ''
+    assert ('sodium (native, wasip2, wasip3, emscripten, ed25519ph at run time)'
+            ) in generate.have_list(data, family), generate.have_list(data, family)
+    for wrong in ([], ['ed448'], 'yes', 1):
+        family['backends']['sodium']['runtime'] = wrong
+        a_fault(data, {'ed25519': EVERY_TARGET},
+                'the family ed25519 gives sodium a runtime that is neither true, false nor a '
+                'list of the algorithms its cell has')
+    # An algorithm the cell does not have is not one of its run-time algorithms.
+    family['backends']['sodium']['runtime'] = False
+    family['backends']['bearssl']['runtime'] = ['ed25519ph']
+    a_fault(data, {'ed25519': EVERY_TARGET}, 'the family ed25519 gives bearssl a runtime that')
+
+
+def test_a_cell_that_needs_the_default_is_never_offered_in_its_place(_: Path) -> None:
+    # The browser's P-256 needs BearSSL's, the family's default, linked: a refusal of the default
+    # never offers it in the default's place, as a cell at run time is never offered.
+    data = two_backends()
+    family = data['families'][0]
+    family['backends'] = {'sodium': {'capabilities': list(CELL), 'targets': 'all'},
+                          'bearssl': {'capabilities': list(CELL), 'targets': ['native'],
+                                      'needs_default': True}}
+    data['operations'][0]['backends']['bearssl'] = {'tests': ['ed25519']}
+    assert generate.others_of(data, family, 'native', 'sodium') == [], (
+        generate.others_of(data, family, 'native', 'sodium'))
+    # It is named, with what it needs (review 7 I2, m3): the default is not the only backend there.
+    text = generate.needs(data, family, 'native', 'sodium')
+    assert 'one backend that has it' not in text, text
+    assert ('which is not linked, and no other backend there replaces it. Add '
+            '/webcpp/crypto//ed25519-default') in text, text
+    assert ('The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl '
+            '(native, with sodium linked).') in text, text
+    # Where the cell is not, the default is the one backend that has the family.
+    assert 'and the one backend that has it there' in generate.needs(data, family, 'wasip2',
+                                                                     'sodium')
+    assert 'with sodium linked' in generate.have_list(data, family)
+    family['backends']['bearssl']['needs_default'] = False
+    assert generate.others_of(data, family, 'native', 'sodium') == ['bearssl']
+    family['backends']['bearssl']['needs_default'] = 'yes'
+    a_fault(data, {'ed25519': EVERY_TARGET},
+            'the family ed25519 gives bearssl a needs_default that is neither true nor false')
+
+
+def test_a_browser_test_is_a_program_and_its_asyncify_twin(scratch: Path) -> None:
+    # browser-run declares a program on Emscripten and its Asyncify twin, whatever the Jamfile's
+    # targets; a table may cite either.
+    written(scratch, 'test/Jamfile', (
+        'webcpp.targets native wasip2 ;\ncrypto-run a : a.cpp ;\n'
+        'browser-run b : b_test.cpp : <library>/webcpp/crypto//browser ;\n'))
+    found = generate.tests(scratch)
+    assert found == {'a': ['native', 'wasip2'], 'b': ['emscripten'],
+                     'b_asyncify': ['emscripten']}, found
+    written(scratch, 'test/Jamfile', 'if $(x)\n{\n    browser-run b : b_test.cpp ;\n}\n')
+    try:
+        generate.tests(scratch)
+    except generate.Fault as fault:
+        assert 'browser-run' in str(fault) and 'inside a block' in str(fault), fault
+    else:
+        raise AssertionError('a browser test inside an if was read')
 
 
 def two_forms() -> generate.Data:
@@ -964,7 +1173,9 @@ def test_the_other_backend_a_refusal_names_is_chosen_as_stated(_: Path) -> None:
     # A backend that has the family only at run time is never offered in its place.
     family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': 'all', 'runtime': True}
     text = generate.needs(data, family, 'native', 'sodium')
-    assert 'and the one backend that has it there' in text, text
+    assert 'and no other backend there replaces it' in text, text
+    assert 'bearssl (native, wasip2, wasip3, emscripten, at run time)' in text, text
+    assert 'one backend that has it' not in text, text
     assert 'name another backend' not in text, text
     # A family whose default has another backend must say which name its refusal shows.
     family['backends']['bearssl'] = {'capabilities': list(CELL), 'targets': 'all'}
@@ -1249,6 +1460,31 @@ def test_a_cell_the_backend_does_not_have_says_so(_: Path) -> None:
             '|not on this target\n'
             '|not on this target\n'
             '|not on this target\n') in page, page
+
+
+def test_a_cell_s_own_measured_operation_replaces_the_family_s(_: Path) -> None:
+    # A backend that refuses the family's fixed operation measures another, which its cell names:
+    # the browser's P-256 signs a message, since WebCrypto has no prehashed form, where BearSSL's
+    # signs a digest. A cell's own text replaces the family's, for its fixed operation and for
+    # each of its sized operations; another cell keeps the family's. A cell's text that is not a
+    # string, or that names an operation the family does not size, is a fault.
+    data = sized_table()
+    family = data['families'][0]
+    family['sized_operations'] = {'verify': 'verification of a 32-byte message'}
+    family['backends']['sodium']['measured'] = 'signature of a 64-byte message'
+    family['backends']['sodium']['sized_operations'] = {
+        'verify': 'verification of a 64-byte message'}
+    rows = generate.size_rows(data)
+    assert ('ed25519_sodium', family, 'sodium', 'signature of a 64-byte message') in rows, rows
+    assert ('ed25519_sodium_verify', family, 'sodium',
+            'verification of a 64-byte message') in rows, rows
+    family['backends']['sodium']['sized_operations'] = {'other': 'what no program measures'}
+    a_sizes_fault('crypto.json: the cell ed25519 on sodium names the sized operation other, '
+                  'which the family does not size', [lane_table('native', {'baseline': 0})], data)
+    family['backends']['sodium']['sized_operations'] = {}
+    family['backends']['sodium']['measured'] = 7
+    a_sizes_fault('crypto.json: the cell ed25519 on sodium has a measured that is no text',
+                  [lane_table('native', {'baseline': 0})], data)
 
 
 def a_sizes_fault(wanted: str, tables: list[generate.Data],
@@ -2212,6 +2448,103 @@ def test_a_case_defined_and_not_listed_is_found(_: Path) -> None:
     assert unlisted_cases(names, [test_listed, test_forgotten]) == []
 
 
+def test_an_asynchronous_refusal_names_the_list_the_browser_s_refusal_names(_: Path) -> None:
+    # T106: the refusal of a construction on a backend that completes by itself names the backends
+    # that have the family, the same list as the family's own refusal of the browser in the
+    # primary engine's refusals, both read back from the header generate.py writes.
+    data = json.loads((HERE / 'crypto.json').read_text(encoding='utf-8'))
+    header = generate.capabilities_header(data)
+    families = generate.asynchronous_refusals(data)
+    assert {'chacha20_poly1305', 'chacha20', 'poly1305', 'secretbox_xsalsa20poly1305',
+            'box_xsalsa20poly1305'} <= set(families), families
+    # The sealed box has no asynchronous form: its primary engine's refusal speaks (review 11 M2).
+    assert 'sealed_box' not in families, families
+    browser = '::webcpp::crypto::backends::browser'
+    for name in families:
+        start = header.index(f'struct asynchronous_refusal<families::{name}, Backend> {{')
+        body = header[start:header.index('};', start)]
+        texts = re.findall(r'"(webcpp::crypto: [^"]*)"', body)
+        assert len(texts) == 2, (name, texts)
+        # The family's primary macro alone: from its #define to its first line that does not
+        # continue, so that no other family's macro or this family's asynchronous refusal, further
+        # down, is ever read in its place.
+        primary = header.index(f'#define WEBCPP_CRYPTO_DETAIL_REFUSE_{name.upper()}(Backend)')
+        lines = header[primary:].split('\n')
+        macro = '\n'.join(lines[:next(index for index, line in enumerate(lines)
+                                      if not line.endswith('\\')) + 1])
+        refusal = re.search(rf'static_assert\(!std::is_same_v<Backend, {re.escape(browser)}>, '
+                            r'"(webcpp::crypto: [^"]*)"\)', macro)
+        assert refusal, (name, macro)
+        listed = refusal.group(1).split('The backends that have it: ')[1]
+        for text in texts:
+            assert text.split('The backends that have it: ')[1] == listed, (name, text, listed)
+
+
+def test_what_webcrypto_lacks_within_an_algorithm_names_the_backends_that_have_it(_: Path) -> None:
+    # T108: Ed25519ph, P-256's prehashed input, AES-GCM's incremental open and ChaCha20-Poly1305
+    # as an HPKE suite's cipher, each refused on the browser's backend with the backends that have
+    # it, read from crypto.json, never the browser itself.
+    data = json.loads((HERE / 'crypto.json').read_text(encoding='utf-8'))
+    header = generate.capabilities_header(data)
+    texts = dict(re.findall(r'#define WEBCPP_CRYPTO_DETAIL_([A-Z0-9_]+) "([^"]*)"', header))
+    expected = {
+        'BROWSER_LACKS_ED25519PH': generate.operation_have_list(data, 'ed25519ph'),
+        'ASYNCHRONOUS_LACKS_ED25519PH': generate.operation_have_list(data, 'ed25519ph'),
+        'BROWSER_LACKS_PREHASHED_ECDSA': generate.operation_have_list(data, 'p256_ecdsa'),
+        'ASYNCHRONOUS_LACKS_PREHASHED_ECDSA': generate.operation_have_list(data, 'p256_ecdsa'),
+    }
+    for name, listed in expected.items():
+        assert texts[name].endswith(f'The backends that have it: {listed}.'), (name, texts[name])
+        assert 'browser (' not in listed, (name, listed)
+    assert expected['BROWSER_LACKS_ED25519PH'].startswith('sodium ('), expected
+    assert expected['BROWSER_LACKS_PREHASHED_ECDSA'].startswith('bearssl ('), expected
+    # An Ed25519 public key's conversion to X25519: ed25519_to_x25519's backends, libsodium.
+    converted = texts['BROWSER_LACKS_ED25519_PUBLIC_KEY_TO_X25519'].split(
+        'The backends that have it: ')[1]
+    assert re.findall(r'(\w+) \(', converted) == ['sodium'], converted
+    # AES-GCM's incremental open: the gcm capability's backends, BearSSL and OpenSSL.
+    incremental = texts['BROWSER_LACKS_GCM_INCREMENTAL'].split('The backends that have it: ')[1]
+    assert re.findall(r'(\w+) \(', incremental) == ['bearssl', 'openssl'], incremental
+    # The cipher's backends: those of ChaCha20-Poly1305 that run HPKE, libsodium and BearSSL.
+    cipher = texts['BROWSER_LACKS_HPKE_CHACHA20_POLY1305'].split('The backends that have it: ')[1]
+    assert re.findall(r'(\w+) \(', cipher) == ['sodium', 'bearssl'], cipher
+
+
+def test_each_key_pair_family_webcrypto_lacks_defers_to_its_refusal(_: Path) -> None:
+    # Review 11 fixes N3, 3 (C1) and 4: family_refuses_backend_v is generated for every key-pair
+    # family without the browser in crypto.json, from family_lacks_backend_v, the one predicate
+    # its key pair's class refuses on, so that the trait is true only where naming the key pair
+    # gives the family's refusal: never a silent asynchronous call on a backend without it.
+    data = json.loads((HERE / 'crypto.json').read_text(encoding='utf-8'))
+    header = generate.capabilities_header(data)
+    assert ('inline constexpr bool family_lacks_backend_v = !supported<Family, Family, Backend>;'
+            in header), 'no family_lacks_backend_v'
+    for family, namespace, name in generate.refused_keypair_families(data):
+        family_name = family['name']
+        assert (f'inline constexpr bool family_refuses_backend_v<{namespace}::{name}<Backend>> =\n'
+                f'    family_lacks_backend_v<families::{family_name}, Backend>;') in header
+        # The class refuses where it is named on the predicate itself, and its header names the
+        # refusal's type, keypair_refusal, which an asynchronous function instantiates too, so
+        # that it refuses even if the class stopped (review 11 fix 4, m2 and m3).
+        declaring = (HERE.parent.parent / 'include' / family['header'].strip('<>')).read_text(
+            encoding='utf-8')
+        assert f'family_lacks_backend_v<families::{family_name}, Backend>' in declaring, (
+            family_name)
+        assert f'struct keypair_refusal<{namespace}::{name}<Backend>>' in declaring, family_name
+    assert [entry[0]['name'] for entry in generate.refused_keypair_families(data)] == [
+        'secp256k1', 'kx'], generate.refused_keypair_families(data)
+    data['families'].append({'name': 'ed448', 'title': 'Ed448', 'backends': {'openssl': {}},
+                             'names': [{'name': 'ed448', 'title': 'Ed448',
+                                        'type': 'curves::ed448::basic_keypair<{backend}>'},
+                                       {'name': 'ed448', 'title': 'Ed448 again',
+                                        'type': 'curves::ed448::basic_keypair<{backend}>'}]})
+    found = [(family['name'], namespace, name)
+             for family, namespace, name in generate.refused_keypair_families(data)]
+    # A family that names one template twice gets one specialisation (review 11 fix 3, m1).
+    assert found.count(('ed448', 'curves::ed448', 'basic_keypair')) == 1, found
+    assert not any(name in ('ed25519', 'x25519', 'p256') for name, _, _ in found), found
+
+
 CASES: list[Callable[[Path], None]] = [
     test_a_rule_body_declares_nothing,
     test_a_program_inside_an_if_is_a_fault,
@@ -2222,6 +2555,11 @@ CASES: list[Callable[[Path], None]] = [
     test_a_test_of_several_removed_names_lists_each,
     test_a_function_is_read_in_the_header_the_operation_maps_it_to,
     test_a_backend_says_why_it_is_missing_elsewhere,
+    test_an_asynchronous_refusal_names_the_list_the_browser_s_refusal_names,
+    test_what_webcrypto_lacks_within_an_algorithm_names_the_backends_that_have_it,
+    test_each_key_pair_family_webcrypto_lacks_defers_to_its_refusal,
+    test_a_backend_s_refused_parts_and_needs_are_written_on_its_row,
+    test_a_needed_library_is_a_default_s_alias,
     test_a_reason_elsewhere_is_openssl_s_alone,
     test_an_outcome_reads_each_directive,
     test_a_brief_leaves_out_a_line_reference,
@@ -2240,6 +2578,10 @@ CASES: list[Callable[[Path], None]] = [
     test_the_generated_test_asserts_every_cell,
     test_a_family_s_capabilities_are_checked,
     test_a_cell_lists_known_capabilities_its_use_operations_among_them,
+    test_a_cell_may_lack_an_algorithm_whose_uses_it_lists_none_of,
+    test_a_cell_s_run_time_names_its_own_algorithms,
+    test_a_cell_that_needs_the_default_is_never_offered_in_its_place,
+    test_a_browser_test_is_a_program_and_its_asyncify_twin,
     test_a_use_in_either_form_satisfies_the_family_s_use,
     test_a_cell_has_its_uses_in_one_form,
     test_a_backend_s_traits_agree_with_its_cells,
@@ -2268,6 +2610,7 @@ CASES: list[Callable[[Path], None]] = [
     test_sizes_edited_by_hand_are_a_fault,
     test_a_named_operation_is_a_row_under_its_cell,
     test_what_the_size_matrix_cannot_read_is_a_fault,
+    test_a_cell_s_own_measured_operation_replaces_the_family_s,
     test_a_backend_s_size_note_is_written_under_the_table,
     test_a_family_s_measured_constant_time_is_written_per_target,
     test_the_ciphers_table_has_the_columns_of_d19,
@@ -2309,6 +2652,7 @@ CASES: list[Callable[[Path], None]] = [
     test_a_cipher_has_its_own_default_apart_from_the_mode_built_on_it,
     test_a_namespace_table_is_split_into_its_parts,
     test_a_without_b2_text_names_every_c_file_of_the_backend,
+    test_a_test_directory_its_parent_never_builds_is_refused,
     test_a_message_test_without_its_msvc_twin_is_refused,
     test_a_twin_whose_path_windows_refuses_is_refused_and_a_declared_name_counts,
     test_user_globals_includes_the_umbrella_but_its_formats_headers,

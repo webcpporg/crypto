@@ -296,26 +296,37 @@ void check_entry(boost::json::object const& entry, counts& counted) {
     ++counted.modes[mode];
 }
 
+/** The checker of an entry through every path of a native backend: `check_entry`. */
+template <class Suite>
+struct entry_checker {
+    /** Checks one entry. */
+    static void check(boost::json::object const& entry, counts& counted) {
+        check_entry<Suite>(entry, counted);
+    }
+};
+
 /**
- * The suite of an entry's identifiers, by the program's choice of backends: `SuiteOf<K, D, C>`.
+ * The suite of an entry's identifiers, by the program's choice of backends: `SuiteOf<K, D, C>`,
+ * checked by `Checker<Suite>::check`.
  */
-template <template <class, class, class> class SuiteOf, class KeyEncapsulation, class KeyDerivation>
+template <template <class, class, class> class SuiteOf, template <class> class Checker,
+          class KeyEncapsulation, class KeyDerivation>
 void by_cipher(boost::json::object const& entry, counts& counted) {
     switch (entry.at("aead_id").as_int64()) {
         case 0x0001:
-            check_entry<SuiteOf<KeyEncapsulation, KeyDerivation, hpke::cipher::aes128_gcm>>(
+            Checker<SuiteOf<KeyEncapsulation, KeyDerivation, hpke::cipher::aes128_gcm>>::check(
                 entry, counted);
             break;
         case 0x0002:
-            check_entry<SuiteOf<KeyEncapsulation, KeyDerivation, hpke::cipher::aes256_gcm>>(
+            Checker<SuiteOf<KeyEncapsulation, KeyDerivation, hpke::cipher::aes256_gcm>>::check(
                 entry, counted);
             break;
         case 0x0003:
-            check_entry<SuiteOf<KeyEncapsulation, KeyDerivation, hpke::cipher::chacha20_poly1305>>(
-                entry, counted);
+            Checker<SuiteOf<KeyEncapsulation, KeyDerivation,
+                            hpke::cipher::chacha20_poly1305>>::check(entry, counted);
             break;
         case 0xFFFF:
-            check_entry<SuiteOf<KeyEncapsulation, KeyDerivation, hpke::cipher::export_only>>(
+            Checker<SuiteOf<KeyEncapsulation, KeyDerivation, hpke::cipher::export_only>>::check(
                 entry, counted);
             break;
         default: BOOST_ERROR("an AEAD RFC 9180 does not define"); break;
@@ -323,21 +334,25 @@ void by_cipher(boost::json::object const& entry, counts& counted) {
 }
 
 /** The key derivation of an entry. */
-template <template <class, class, class> class SuiteOf, class KeyEncapsulation>
+template <template <class, class, class> class SuiteOf, template <class> class Checker,
+          class KeyEncapsulation>
 void by_key_derivation(boost::json::object const& entry, counts& counted) {
     if (entry.at("kdf_id").as_int64() == 0x0001) {
-        by_cipher<SuiteOf, KeyEncapsulation, hpke::key_derivation::hkdf_sha256>(entry, counted);
+        by_cipher<SuiteOf, Checker, KeyEncapsulation, hpke::key_derivation::hkdf_sha256>(entry,
+                                                                                         counted);
     } else {
-        by_cipher<SuiteOf, KeyEncapsulation, hpke::key_derivation::hkdf_sha512>(entry, counted);
+        by_cipher<SuiteOf, Checker, KeyEncapsulation, hpke::key_derivation::hkdf_sha512>(entry,
+                                                                                         counted);
     }
 }
 
 /**
  * Every entry of the file whose key encapsulation is 0x0010 or 0x0020 and key derivation 0x0001
- * or 0x0003, checked on the suites `SuiteOf` names; the others are skipped by declaration (crypto
- * has no P-521 or X448).
+ * or 0x0003, checked by `Checker` (by default `check_entry`) on the suites `SuiteOf` names; the
+ * others are skipped by declaration (crypto has no P-521 or X448).
  */
-template <template <class, class, class> class SuiteOf>
+template <template <class, class, class> class SuiteOf,
+          template <class> class Checker = entry_checker>
 counts check_file() {
     counts counted;
     auto const text = read_file(std::string(WEBCPP_TEST_HPKE) + "/test-vectors.json");
@@ -354,9 +369,11 @@ counts check_file() {
             continue;
         }
         if (kem_id == 0x0020) {
-            by_key_derivation<SuiteOf, hpke::key_encapsulation::x25519_hkdf_sha256>(entry, counted);
+            by_key_derivation<SuiteOf, Checker, hpke::key_encapsulation::x25519_hkdf_sha256>(
+                entry, counted);
         } else if (kem_id == 0x0010) {
-            by_key_derivation<SuiteOf, hpke::key_encapsulation::p256_hkdf_sha256>(entry, counted);
+            by_key_derivation<SuiteOf, Checker, hpke::key_encapsulation::p256_hkdf_sha256>(entry,
+                                                                                           counted);
         }
     }
     return counted;

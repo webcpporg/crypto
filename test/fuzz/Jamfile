@@ -99,6 +99,13 @@ crypto-fuzz ed25519_pkcs8 : <library>/third_party//sodium ;
 crypto-fuzz ed25519_pem_spki : <library>/third_party//sodium ;
 crypto-fuzz ed25519_pem_pkcs8 : <library>/third_party//sodium ;
 
+# Ed25519's canonical checks (detail/ed25519_canonical.hpp, design D7), against
+# a plain reference and libsodium's strict verification, seeded with the twelve
+# cases of ed25519-speccheck, RFC 8032 section 7.1's first test and that test
+# with S at L and with R at p, one a file, each the signature, the public key
+# and the message in that order, and an empty input.
+crypto-fuzz ed25519_canonical : <library>/third_party//sodium ;
+
 # X25519's decoders (curves/x25519/formats.hpp), on libsodium, each seeded with
 # RFC 7748 section 6.1's Alice, Wycheproof's x25519_asn_test.json and
 # x25519_pem_test.json (the first case, another curve's SPKI, a PKCS#8 without
@@ -160,9 +167,10 @@ crypto-fuzz secp256k1_pem_pkcs8 : <library>/third_party//secp256k1 ;
 
 webcpp.lane fuzz : toy_pem_spki_fuzz base58_with_checksum_fuzz ed25519_raw_fuzz
     ed25519_spki_fuzz ed25519_pkcs8_fuzz ed25519_pem_spki_fuzz ed25519_pem_pkcs8_fuzz
-    x25519_raw_fuzz x25519_spki_fuzz x25519_pkcs8_fuzz x25519_pem_spki_fuzz
-    x25519_pem_pkcs8_fuzz p256_raw_fuzz p256_spki_fuzz p256_pkcs8_fuzz p256_der_fuzz
-    p256_pem_spki_fuzz p256_pem_pkcs8_fuzz secp256k1_raw_fuzz secp256k1_xonly_raw_fuzz
-    secp256k1_spki_fuzz secp256k1_pkcs8_fuzz secp256k1_der_fuzz secp256k1_pem_spki_fuzz
+    ed25519_canonical_fuzz x25519_raw_fuzz x25519_spki_fuzz x25519_pkcs8_fuzz
+    x25519_pem_spki_fuzz x25519_pem_pkcs8_fuzz p256_raw_fuzz p256_spki_fuzz
+    p256_pkcs8_fuzz p256_der_fuzz p256_pem_spki_fuzz p256_pem_pkcs8_fuzz
+    secp256k1_raw_fuzz secp256k1_xonly_raw_fuzz secp256k1_spki_fuzz
+    secp256k1_pkcs8_fuzz secp256k1_der_fuzz secp256k1_pem_spki_fuzz
     secp256k1_pem_pkcs8_fuzz
   : native ;

@@ -36,6 +36,7 @@
 #include <webcpp/crypto/config.hpp>
 
 #include <webcpp/crypto/detail/asynchronous.hpp>
+#include <webcpp/crypto/detail/capabilities.hpp>
 #include <webcpp/crypto/detail/signature.hpp>
 #include <webcpp/hash/algorithms.hpp>  // webcpp::hash::sha2_256, ECDSA's hash of a message
 
@@ -710,9 +711,14 @@ constexpr void check_input() noexcept {
             "SHA-256's: crypto::signing_schemes::prehashed{digest} of a std::array<std::uint8_t, "
             "32>.");
     } else if constexpr (!signs_prehashed_v<Backend>) {
-        static_assert(refused_v<Input>,
-                      "webcpp::crypto: this backend cannot sign or verify a digest (WebCrypto has "
-                      "no prehash mode): pass the message.");
+        // The texts name the backends that have the prehash mode (T108), generated in
+        // detail/capabilities.hpp: WebCrypto's words on the browser's backend.
+        if constexpr (std::is_same_v<Backend, backends::browser>) {
+            static_assert(refused_v<Input>, WEBCPP_CRYPTO_DETAIL_BROWSER_LACKS_PREHASHED_ECDSA);
+        } else {
+            static_assert(refused_v<Input>,
+                          WEBCPP_CRYPTO_DETAIL_ASYNCHRONOUS_LACKS_PREHASHED_ECDSA);
+        }
     }
 }
 
@@ -722,16 +728,20 @@ constexpr void check_input() noexcept {
  *
  * Every function of the scheme, `sign` and `verify`, member and free, and their asynchronous
  * forms, calls it first after its guard, before any engine is named, so that its text is the
- * build's one message and is written once.
+ * build's one message and is written once; `curves::ed25519::prehashed_signer`, which names its
+ * engine as a member, reaches it through that engine's primary template.
  *
  * @tparam Backend The backend that completes by itself, which makes the refusal dependent.
  */
 template <class Backend>
 constexpr void refuse_ed25519ph_on_asynchronous_backend() noexcept {
-    static_assert(refused_v<Backend>,
-                  "webcpp::crypto: WebCrypto has no Ed25519ph: "
-                  "crypto::signing_schemes::eddsa_prehashed's sign, verify, async_sign and "
-                  "async_verify run on a native backend.");
+    // The texts name the backends that have Ed25519ph (T108), generated in
+    // detail/capabilities.hpp: WebCrypto's words on the browser's backend.
+    if constexpr (std::is_same_v<Backend, backends::browser>) {
+        static_assert(refused_v<Backend>, WEBCPP_CRYPTO_DETAIL_BROWSER_LACKS_ED25519PH);
+    } else {
+        static_assert(refused_v<Backend>, WEBCPP_CRYPTO_DETAIL_ASYNCHRONOUS_LACKS_ED25519PH);
+    }
 }
 
 /**

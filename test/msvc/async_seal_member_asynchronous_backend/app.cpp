@@ -9,8 +9,8 @@
 // the same program does not compile on MSVC, whose text is not checked; clang checks it there.
 //
 // The member async_seal of XChaCha20-Poly1305, which WebCrypto lacks, on a backend that completes
-// by itself (a stand-in whose detail::asynchronous_backend_v is true) stops with the refusal that
-// sends it to a native backend (design D6), and with that error alone: no engine is reached. The
+// by itself (a stand-in whose detail::asynchronous_backend_v is true) stops with the refusal naming
+// the backends that have it (design D6), and with that error alone: no engine is reached. The
 // object is a parameter, since making one would run the stand-in's engine.
 
 // clang's -verify reads a directive from one comment line: wrapped, it checks nothing, so each

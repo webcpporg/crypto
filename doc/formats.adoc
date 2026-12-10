@@ -488,13 +488,14 @@ include::{examples}/key_formats.expected[]
 [#crypto-key-formats-webcrypto]
 ==== Keys that live in WebCrypto
 
-Encoding and decoding are synchronous: they read bytes the program holds. A
-backend whose key pairs live in a WebCrypto `CryptoKey` (the asynchronous
-family's browser backend, <<crypto-async-webcrypto>>) holds no secret bytes, and
-a non-extractable key has none to give. The private formats, a key pair's
-`raw`, `pkcs8` and `pem(pkcs8)`, have no value codec for such a backend, and
-`codecs::encode` says so, naming WebCrypto's `exportKey`; its public key keeps
-`raw`, `spki` and `pem(spki)`, computed from the public key the backend keeps.
+Encoding reads bytes the program holds. The browser's backend
+(<<crypto-browser-formats>>) keeps its key pairs in non-extractable WebCrypto
+`CryptoKey` objects and holds no secret bytes: its private encodes, a key
+pair's `raw`, `pkcs8` and `pem(pkcs8)`, and `secret()`, stop the build with the
+text of every backend that keeps its secret keys
+(`crypto::exports_secret_keys_v` is false), and its public key keeps `raw`,
+`spki` and `pem(spki)`, computed from the public key it keeps. Its private
+decodes import, as `from_secret` does.
 
 [#crypto-key-formats-jwk]
 ==== Deferred: JWK and PKCS#8 version 2

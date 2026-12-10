@@ -1,7 +1,7 @@
 {
     "comment": "The data of crypto's generated tables and of llms.txt; doc/tables/generate.py reads it with the test Jamfiles, the message tests and the superproject's Jamfile fixtures, and writes doc/generated/, doc/llms.txt, include/webcpp/crypto/detail/capabilities.hpp, include/webcpp/crypto/detail/defaults.hpp and test/capabilities_test.cpp. The capability table is `families`: per family its algorithms, the targets on which each backend has it (each claimed only where a test of the family's operations on that backend runs), constant time per target where it differs from the backend's own `constant_time` (X25519 on wasip2, an open finding, and natively without arm64's DIT, the cause of both), with `constant_time_checker` naming the checker, or the list of checkers, that measured it where that is not every checker of the target, and the default per target, one whatever the program links (design D32), with its reason and the tests that fix it (a row of some of `compilers` restates its target's default for them, with a reason of their own, and each compiler of a target has one row), from which come include/webcpp/crypto/detail/defaults.hpp and the refusal that says what a program whose default is not linked needs; a backend with `targets`, where it is built, is a tag of `backends`. Each family lists its `capabilities` (design D5, D7), each a tag of `capabilities`, of a `kind` (`import`, `generate`, `public`, `export`, `use`, which `supports_v` counts, or `auxiliary`), its `text`, what it gives a program in a program's terms, which its tag's comment says (no internal name: design D10), the concept of `detail::backend` it names (its `concept`, else its name), which the generated test alone writes, its `engines` with `{backend}` for the backend, the `arguments` the concept takes after the engine, the `names` of the algorithms whose use it is where not all, and the forms it may stand for, `either`, each of a `form` of its own (P-256's `digest` and `message`); each backend's cell lists the capabilities its engines have, one cell per capability, the use operations of each algorithm among them, in one form at least: a cell that signs a digest and verifies a message alone is refused. capabilities_test checks the cells against the engines both ways. The capabilities are those of the shipped backends: the system's generator (`entropy_source`) and the asynchronous concepts (`async_*`) get theirs with the first backend of the table that has them, part B's browser backend; the test-only opaque backend is outside the table (design R6). A backend row's `exports_secret_keys` and `imports_secret_keys`, true unless the row says false, are `exports_secret_keys_v` and `imports_secret_keys_v`, which a cell's export and import capabilities agree with. A name in a text is written between backticks, as Markdown writes code: the tables show it as code and llms.txt keeps the backticks. A comparison table's cell {speed:<family>} or {constant_time:<family>} is written from doc/performance.json or from the family's `constant_time`, and each cell of a column a namespace lists in `cited` cites a source or begins with \"none\". `checkers` names the constant-time lane's checkers; one of `unjudged_checkers` prints what it measures and judges nothing, so a table gives it no result: dudect of the program `dudect_bearssl` (BearSSL, ctaes, `secure::constant_time_equal` and hash's Base58Check) on a WASI target, which judges none of its cases there by the owner's decision of 2026-12-04, as their timing under wasmtime follows the runner's processor. Edit this file, then run python3 libs/crypto/doc/tables/generate.py; the doc build runs it with --check.",
     "page": "https://webcpporg.github.io/libs/crypto/",
-    "llms": "Cryptographic primitives for C++20 on native, wasip2, wasip3 and Emscripten: AES-GCM, the AES block cipher, secp256k1 (BIP 340 Schnorr, ECDSA and recoverable signatures, ECDH, tweaks, ElligatorSwift, MuSig2, silent payments), Ed25519 and Ed25519ph (RFC 8032), X25519 (RFC 7748), their keys in SPKI, PKCS#8 (RFC 8410) and PEM, P-256 key pairs, ECDSA and ECDH on BearSSL, libsodium's crypto_kx, the ChaCha20-Poly1305 AEADs, libsodium's secret boxes, boxes and sealed boxes, a random_device on the system's generator, each over a widely used, reviewed C library (BearSSL, OpenSSL, ctaes, libsecp256k1, libsodium) that the program names in its Jamfile. Hashing and HMAC are Boost.Hash2's; HKDF and password hashing are webcpp::hash's; the constant-time comparison, the erasure of a buffer and secret<N> are webcpp::secure's. Every failure is a boost::system::result value. Protocols (Bitcoin, Ethereum, Nostr) belong to domain libraries built on these primitives.",
+    "llms": "Cryptographic primitives for C++20 on native, wasip2, wasip3 and Emscripten: AES-GCM, the AES block cipher, secp256k1 (BIP 340 Schnorr, ECDSA and recoverable signatures, ECDH, tweaks, ElligatorSwift, MuSig2, silent payments), Ed25519 and Ed25519ph (RFC 8032), X25519 (RFC 7748), their keys in SPKI, PKCS#8 (RFC 8410) and PEM, P-256 key pairs, ECDSA and ECDH on BearSSL, libsodium's crypto_kx, the ChaCha20-Poly1305 AEADs, libsodium's secret boxes, boxes and sealed boxes, a random_device on the system's generator, each over a widely used, reviewed C library (BearSSL, OpenSSL, ctaes, libsecp256k1, libsodium) that the program names in its Jamfile, and, on Emscripten, the browser's WebCrypto as a backend of its own for AES-GCM, Ed25519, X25519 and P-256, its keys never leaving it. Hashing and HMAC are Boost.Hash2's; HKDF and password hashing are webcpp::hash's; the constant-time comparison, the erasure of a buffer and secret<N> are webcpp::secure's. Every failure is a boost::system::result value. Protocols (Bitcoin, Ethereum, Nostr) belong to domain libraries built on these primitives.",
     "targets": ["native", "wasip2", "wasip3", "emscripten"],
     "compilers": {"clang": "Clang", "gcc": "GCC", "msvc": "MSVC"},
     "checkers": {"memcheck": "Valgrind's memcheck (Linux)", "msan": "MemorySanitizer (Linux, clang)", "dudect": "dudect (judged; on a runner GitHub hosts, by two of three runs)", "dudect_printed": "dudect (printed, not judged: under wasmtime its timing follows the runner's processor)"},
@@ -218,6 +218,22 @@
                 "programs": ["sign", "box", "box2", "box7", "box8", "box_easy", "box_easy2", "box_seal", "secretbox", "secretbox2", "secretbox7", "secretbox8", "secretbox_easy", "secretbox_easy2", "xchacha20", "aead_chacha20poly1305", "aead_chacha20poly13052", "aead_xchacha20poly1305", "kx", "scalarmult", "ed25519_convert", "codecs"]
             }
         },
+        "browser": {
+            "title": "the browser's WebCrypto",
+            "library": "the browser's or node's Web Cryptography API (`crypto.subtle`), reached on Emscripten through crypto's JavaScript library (src/browser/webcrypto.js); nothing is built",
+            "licence": "the runtime's",
+            "header": "<webcpp/crypto/backends/browser.hpp>",
+            "jamfile": "/webcpp/crypto//browser",
+            "targets": ["emscripten"],
+            "exports_secret_keys": false,
+            "imports_secret_keys": true,
+            "own_api": "`crypto.subtle`, through crypto's JavaScript library, whose promises always fulfil; embind carries the promise an `async_` form awaits",
+            "allocation": "each operation copies its inputs into JavaScript memory and its result back; its keys are `CryptoKey` objects of the runtime, outside the program's memory",
+            "constant_time": "the runtime's: WebCrypto states no constant-time property, and webcpp's lane measures none of its operations",
+            "constant_time_sources": [],
+            "without_b2": "link with --js-library src/browser/webcrypto.js and --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY",
+            "size_note": "its cells hold what a program pays to reach WebCrypto at all, crypto's JavaScript library, webcpp::asio and embind, beside the operation's own code: the baseline links none of them. Each key pair's cell, made from a secret, also holds the family's native default, which computes the public key the program keeps: libsodium for Ed25519 and X25519, BearSSL for P-256. Its P-256 rows sign and verify a message, which WebCrypto hashes inside, since it has no prehashed form. The cells are JSPI builds: Asyncify instruments every function that may reach a suspension and grows a program more, 1.21 to 1.97 times its JSPI size for the browser chapter's two examples."
+        },
         "system": {
             "title": "the system's generator",
             "jamfile": "/webcpp/crypto//crypto",
@@ -269,7 +285,8 @@
             "backends": {
                 "bearssl": {"tests": ["async_gcm"]},
                 "openssl": {"tests": ["async_gcm_openssl"]},
-                "sodium": {"tests": ["async_aead"]}
+                "sodium": {"tests": ["async_aead"]},
+                "browser": {"tests": ["browser_gcm"]}
             }
         },
         {
@@ -284,7 +301,8 @@
             "backends": {
                 "bearssl": {"tests": ["async_stream_cipher"]},
                 "openssl": {"tests": ["async_stream_cipher_openssl"]},
-                "sodium": {"tests": ["async_stream_cipher", "stream_cipher_shape"]}
+                "sodium": {"tests": ["async_stream_cipher", "stream_cipher_shape"]},
+                "browser": {"refused": "chacha20_async_on_browser"}
             }
         },
         {
@@ -297,7 +315,8 @@
             "what": "Ed25519's asynchronous from_secret, generate, sign and verify with `crypto::signing_schemes::eddsa`, and on a native backend with `crypto::signing_schemes::eddsa_prehashed` (Ed25519ph, which WebCrypto lacks), each completing through a post to the executor the call gives, with any Asio completion token.",
             "section": "crypto-async",
             "backends": {
-                "sodium": {"tests": ["async_25519", "async_post"]}
+                "sodium": {"tests": ["async_25519", "async_post"]},
+                "browser": {"tests": ["browser_ed25519"], "needs": {"alias": "ed25519-default", "for": "`async_from_secret`"}}
             }
         },
         {
@@ -311,7 +330,8 @@
             "what": "X25519's asynchronous from_secret, generate and agree, of a key pair and a peer's `curves::x25519::public_key`, each completing through a post to the executor the call gives, with any Asio completion token.",
             "section": "crypto-async",
             "backends": {
-                "sodium": {"tests": ["async_25519"]}
+                "sodium": {"tests": ["async_25519"]},
+                "browser": {"tests": ["browser_x25519"], "needs": {"alias": "x25519-default", "for": "`async_from_secret`"}}
             }
         },
         {
@@ -325,7 +345,8 @@
             "what": "P-256's asynchronous from_secret, generate, ECDSA sign and verify with `crypto::signing_schemes::ecdsa_sha256`, of a message hashed with SHA-256 or `crypto::signing_schemes::prehashed{digest}`, and ECDH's raw x, each completing through a post to the executor the call gives, with any Asio completion token.",
             "section": "crypto-async",
             "backends": {
-                "bearssl": {"tests": ["async_p256"]}
+                "bearssl": {"tests": ["async_p256"]},
+                "browser": {"tests": ["browser_p256"], "refuses": [{"what": "a `prehashed{digest}` input to async_sign", "test": "browser_sign_p256_prehashed"}, {"what": "and to async_verify", "test": "browser_verify_p256_prehashed"}], "needs": {"alias": "p256-default"}}
             }
         },
         {
@@ -351,7 +372,8 @@
             "backends": {
                 "openssl": {"tests": ["aes_openssl", "agreement_aes", "quic_rfc9001_openssl"]},
                 "ctaes": {"tests": ["aes_ctaes", "agreement_aes", "quic_rfc9001_bearssl"]},
-                "bearssl": {"refused": "aes_on_bearssl"}
+                "bearssl": {"refused": "aes_on_bearssl"},
+                "browser": {"refused": "aes_block_on_browser"}
             }
         },
         {
@@ -371,7 +393,8 @@
                                       "agreement_gcm_portable", "quic_rfc9001_bearssl"]},
                 "openssl": {"tests": ["gcm_openssl", "gcm_wycheproof_openssl", "agreement_gcm",
                                       "agreement_gcm_portable", "quic_rfc9001_openssl"]},
-                "ctaes": {"refused": "gcm_on_ctaes"}
+                "ctaes": {"refused": "gcm_on_ctaes"},
+                "browser": {"tests": ["browser_gcm", "browser_capabilities"], "refuses": [{"what": "the incremental seal and open", "test": "gcm_incremental_on_browser"}]}
             }
         },
         {
@@ -383,7 +406,8 @@
             "header": "<webcpp/crypto/curves/secp256k1.hpp>",
             "what": "A secp256k1 key pair: made from its 32-byte secret key, which `secret()` gives back, or drawn from `random_device`; its public key, a `curves::secp256k1::public_key`, and its x-only key, a `curves::secp256k1::xonly_public_key`, with the parity of its y; `sign(crypto::signing_schemes::schnorr, message)` (BIP 340, its auxiliary randomness drawn or given), `sign(crypto::signing_schemes::ecdsa_sha256, input)` (hedged too), `sign(crypto::signing_schemes::ecdsa_sha256_recoverable, input)` and Ethereum's `sign(crypto::signing_schemes::ecdsa_keccak256_recoverable, input)`, the input a message hashed inside (with Keccak-256 for Ethereum's, which needs `/third_party//xkcp`) or `crypto::signing_schemes::prehashed{digest}`; ECDH in three forms, `agree` (the shared x), `agree_hashed` and `agree_point`, each with a peer's `public_key`; and the x-only tweak.",
             "section": "crypto-secp256k1",
-            "backends": {"secp256k1": {"tests": ["secp256k1", "secp256k1_generate", "secp256k1_bip340", "secp256k1_xonly_tweak", "secp256k1_xonly_key", "secp256k1_ecdh", "secp256k1_recovery"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1", "secp256k1_generate", "secp256k1_bip340", "secp256k1_xonly_tweak", "secp256k1_xonly_key", "secp256k1_ecdh", "secp256k1_recovery"]},
+                         "browser": {"refused": "secp256k1_on_browser"}}
         },
         {
             "id": "verify",
@@ -443,7 +467,8 @@
             "section": "crypto-ed25519",
             "backends": {
                 "sodium": {"tests": ["ed25519_sodium", "oracle_25519"]},
-                "bearssl": {"refused": "ed25519_on_bearssl"}
+                "bearssl": {"refused": "ed25519_on_bearssl"},
+                "browser": {"tests": ["browser_ed25519", "browser_capabilities"], "refuses": [{"what": "`secret()`", "test": "browser_secret_ed25519"}, {"what": "`to_x25519()`", "test": "browser_to_x25519"}], "needs": {"alias": "ed25519-default", "for": "`from_secret`"}}
             }
         },
         {
@@ -458,7 +483,8 @@
             "section": "crypto-ed25519",
             "backends": {
                 "sodium": {"tests": ["ed25519_sodium", "oracle_25519"]},
-                "bearssl": {"refused": "ed25519_on_bearssl"}
+                "bearssl": {"refused": "ed25519_on_bearssl"},
+                "browser": {"tests": ["browser_ed25519"], "refuses": [{"what": "`to_x25519()`", "test": "browser_to_x25519"}]}
             }
         },
         {
@@ -471,7 +497,7 @@
             "header": "<webcpp/crypto/curves/ed25519.hpp>",
             "what": "Verifies an Ed25519 signature with a public key alone, `crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical, signature, message, public_key)`, or an Ed25519ph one, `crypto::verify(crypto::signing_schemes::eddsa_prehashed, crypto::verification_policies::canonical, signature, crypto::signing_schemes::prehashed{digest}, public_key)`, under the policy `canonical`, the only one Ed25519 takes: libsodium's rules, which refuse non-canonical encodings and keys of small order.",
             "section": "crypto-ed25519",
-            "backends": {"sodium": {"tests": ["ed25519_sodium", "ed25519_wycheproof_sodium", "ed25519_speccheck", "oracle_25519"]}}
+            "backends": {"sodium": {"tests": ["ed25519_sodium", "ed25519_wycheproof_sodium", "ed25519_speccheck", "oracle_25519"]}, "browser": {"tests": ["browser_ed25519"], "refuses": [{"what": "the Ed25519ph form", "test": "browser_verify_ed25519_prehashed"}]}}
         },
         {
             "id": "ed25519ph",
@@ -482,7 +508,7 @@
             "header": "<webcpp/crypto/curves/ed25519.hpp>",
             "what": "Ed25519ph (RFC 8032), the streaming form of the scheme `crypto::signing_schemes::eddsa_prehashed`: a message given in pieces, hashed with SHA-512, then signed with a key pair or verified with `verify(crypto::verification_policies::canonical, signature, public_key)`, the signature `sign(crypto::signing_schemes::eddsa_prehashed, crypto::signing_schemes::prehashed{digest})` gives of its SHA-512.",
             "section": "crypto-ed25519",
-            "backends": {"sodium": {"tests": ["ed25519ph_sodium"]}}
+            "backends": {"sodium": {"tests": ["ed25519ph_sodium"]}, "browser": {"refused": "browser_prehashed_signer"}}
         },
         {
             "id": "ed25519_to_x25519",
@@ -494,7 +520,8 @@
             "header": "<webcpp/crypto/curves/ed25519.hpp>",
             "what": "Converts an Ed25519 key pair to an X25519 key pair of its backend, and an Ed25519 public key to an X25519 public key (the birational map), refusing a key of small order or not canonical with `invalid_public_key`: the free form of both members, `to_x25519()`, synchronous on every backend.",
             "section": "crypto-x25519",
-            "backends": {"sodium": {"tests": ["ed25519_sodium", "x25519_sodium"]}}
+            "backends": {"sodium": {"tests": ["ed25519_sodium", "x25519_sodium"]},
+                         "browser": {"refused": "browser_public_key_to_x25519"}}
         },
         {
             "id": "x25519_keypair",
@@ -508,7 +535,7 @@
             "header": "<webcpp/crypto/curves/x25519.hpp>",
             "what": "An X25519 key pair (RFC 7748): made from its 32-byte secret key, which `secret()` gives back, or drawn from `random_device`; its public key, a `curves::x25519::public_key`, computed once; and `agree(peer)`, the 32-byte shared secret with a peer's public key, a `secure::secret<32>`, refused with `weak_public_key` when it is all zero (a peer key of low order).",
             "section": "crypto-x25519",
-            "backends": {"sodium": {"tests": ["x25519_sodium", "x25519_wycheproof_sodium", "oracle_25519"]}}
+            "backends": {"sodium": {"tests": ["x25519_sodium", "x25519_wycheproof_sodium", "oracle_25519"]}, "browser": {"tests": ["browser_x25519", "browser_capabilities"], "refuses": [{"what": "`secret()`", "test": "browser_secret_x25519"}], "needs": {"alias": "x25519-default", "for": "`from_secret`"}}}
         },
         {
             "id": "x25519_public_key",
@@ -519,7 +546,7 @@
             "header": "<webcpp/crypto/curves/x25519.hpp>",
             "what": "An X25519 public key, its 32 bytes, which a key pair's `agree` takes: made from bytes with only their size checked, since a key of low order is `agree`'s refusal, `weak_public_key`.",
             "section": "crypto-x25519",
-            "backends": {"sodium": {"tests": ["x25519_sodium", "oracle_25519"]}}
+            "backends": {"sodium": {"tests": ["x25519_sodium", "oracle_25519"]}, "browser": {"tests": ["browser_x25519"]}}
         },
         {
             "id": "ed25519_public_formats",
@@ -543,7 +570,7 @@
             "header": "<webcpp/crypto/curves/ed25519/formats.hpp>",
             "what": "Ed25519's key pair and signature formats as codecs value codecs, on the key pair's backend: a key pair's `formats::raw` (its seed), `formats::pkcs8` (RFC 8410's version 1, 48 bytes) and `formats::pem(formats::pkcs8)`, secret; a signature's `formats::raw` (64 bytes); the forms OpenSSL and WebCrypto write, the DER decoded strictly: any other bytes are `invalid_encoding`, and an input longer than the pair's bound (32 bytes, 48 for a PKCS#8, 64 for a signature's `raw`) is `codecs::error::input_too_long`, as a PEM's payload is.",
             "section": "crypto-key-formats",
-            "backends": {"sodium": {"tests": ["formats_ed25519_sodium", "formats_25519_openssl_oracle", "formats_25519_webcrypto_oracle", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["formats_ed25519_sodium", "formats_25519_openssl_oracle", "formats_25519_webcrypto_oracle", "allocation_sodium"]}, "browser": {"tests": ["browser_ed25519"], "refuses": [{"what": "the secret encodes", "test": "browser_pkcs8_encode_ed25519"}], "needs": {"alias": "ed25519-default", "for": "the secret decodes"}}}
         },
         {
             "id": "x25519_public_formats",
@@ -567,7 +594,7 @@
             "header": "<webcpp/crypto/curves/x25519/formats.hpp>",
             "what": "X25519's key pair formats as codecs value codecs, on the key pair's backend: a key pair's `formats::raw` (its secret key), `formats::pkcs8` (RFC 8410's version 1, 48 bytes) and `formats::pem(formats::pkcs8)`, secret; the forms OpenSSL and WebCrypto write, the DER decoded strictly: any other bytes are `invalid_encoding`, and an input longer than the pair's bound (32 bytes, 48 for a PKCS#8) is `codecs::error::input_too_long`, as a PEM's payload is.",
             "section": "crypto-key-formats",
-            "backends": {"sodium": {"tests": ["formats_x25519_sodium", "formats_25519_openssl_oracle", "formats_25519_webcrypto_oracle", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["formats_x25519_sodium", "formats_25519_openssl_oracle", "formats_25519_webcrypto_oracle", "allocation_sodium"]}, "browser": {"tests": ["browser_x25519"], "refuses": [{"what": "the secret encodes", "test": "browser_pkcs8_encode_x25519"}], "needs": {"alias": "x25519-default", "for": "the secret decodes"}}}
         },
         {
             "id": "kx_keypair",
@@ -578,7 +605,7 @@
             "header": "<webcpp/crypto/key_exchange/kx.hpp>",
             "what": "libsodium's `crypto_kx` on X25519's typed keys: a key pair that holds an X25519 key pair, taken as is, derived from a 32-byte seed as libsodium does (BLAKE2b-256 of the seed) or drawn from `random_device`, and the two session keys of a client or a server, each a `secure::secret<32>`, from the peer's X25519 public key; a peer key of low order is refused with `weak_public_key`.",
             "section": "crypto-kx",
-            "backends": {"sodium": {"tests": ["kx_sodium", "kx_wipe_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["kx_sodium", "kx_wipe_sodium", "allocation_sodium"]}, "browser": {"refused": "kx_on_browser"}}
         },
         {
             "id": "chacha20_poly1305",
@@ -600,7 +627,8 @@
                                       "agreement_chacha_portable", "agreement_chacha_portable_emscripten"]},
                 "openssl": {"tests": ["chacha_openssl", "chacha_wycheproof_openssl", "allocation_openssl",
                                       "openssl_error_queue", "agreement_chacha", "agreement_chacha_portable"]},
-                "ctaes": {"refused": "chacha_on_ctaes"}
+                "ctaes": {"refused": "chacha_on_ctaes"},
+                "browser": {"refused": "chacha_on_browser"}
             }
         },
         {
@@ -615,7 +643,7 @@
             "what": "The original ChaCha20-Poly1305, authenticated encryption in place with an 8-byte nonce a counter numbers.",
             "section": "crypto-chacha",
             "default": "`chacha20_poly1305_original<>` names the default backend.",
-            "backends": {"sodium": {"tests": ["chacha_original_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["chacha_original_sodium", "allocation_sodium"]}, "browser": {"refused": "chacha_original_on_browser"}}
         },
         {
             "id": "xchacha20_poly1305",
@@ -629,7 +657,7 @@
             "what": "XChaCha20-Poly1305, authenticated encryption in place with a 24-byte nonce safe to draw at random.",
             "section": "crypto-chacha",
             "default": "`xchacha20_poly1305<>` names the default backend.",
-            "backends": {"sodium": {"tests": ["xchacha_sodium", "chacha_wycheproof_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["xchacha_sodium", "chacha_wycheproof_sodium", "allocation_sodium"]}, "browser": {"refused": "xchacha_on_browser"}}
         },
         {
             "id": "chacha20",
@@ -654,7 +682,8 @@
                 "openssl": {"tests": ["chacha20_openssl", "allocation_openssl", "timing_coverage_openssl",
                                       "agreement_chacha20", "agreement_chacha20_portable",
                                       "chacha20_nip44_openssl"]},
-                "ctaes": {"refused": "chacha20_on_ctaes"}
+                "ctaes": {"refused": "chacha20_on_ctaes"},
+                "browser": {"refused": "chacha20_on_browser"}
             }
         },
         {
@@ -690,7 +719,8 @@
                                       "allocation_openssl", "timing_coverage_openssl",
                                       "agreement_poly1305", "composition_rfc8439"]},
                 "bearssl": {"refused": "poly1305_on_bearssl"},
-                "ctaes": {"refused": "poly1305_on_ctaes"}
+                "ctaes": {"refused": "poly1305_on_ctaes"},
+                "browser": {"refused": "poly1305_on_browser"}
             }
         },
         {
@@ -703,7 +733,8 @@
             "section": "crypto-single-use-key-authentication",
             "backends": {
                 "sodium": {"tests": ["authenticator_concepts", "poly1305_sodium", "timing_coverage_sodium"]},
-                "openssl": {"tests": ["poly1305_openssl", "timing_coverage_openssl"]}
+                "openssl": {"tests": ["poly1305_openssl", "timing_coverage_openssl"]},
+                "browser": {"refused": "poly1305_on_browser"}
             }
         },
         {
@@ -717,7 +748,8 @@
             "section": "crypto-async",
             "backends": {
                 "sodium": {"tests": ["async_authenticator", "timing_coverage_sodium"]},
-                "openssl": {"tests": ["async_authenticator_openssl", "timing_coverage_openssl"]}
+                "openssl": {"tests": ["async_authenticator_openssl", "timing_coverage_openssl"]},
+                "browser": {"refused": "poly1305_async_on_browser"}
             }
         },
         {
@@ -731,7 +763,7 @@
             "what": "NaCl's and libsodium's `crypto_secretbox`, XSalsa20-Poly1305: authenticated encryption in place under a 32-byte key, with a 24-byte nonce safe to draw at random and no associated data, an `authenticated_box` whose free forms are `secret_key_encryption::seal` and `open`.",
             "section": "crypto-secretbox",
             "default": "`secretbox<>` names the default backend.",
-            "backends": {"sodium": {"tests": ["secretbox_sodium", "box_sodium", "allocation_sodium", "aead_concepts"]}}
+            "backends": {"sodium": {"tests": ["secretbox_sodium", "box_sodium", "allocation_sodium", "aead_concepts"]}, "browser": {"refused": "secretbox_on_browser"}}
         },
         {
             "id": "secretbox_xchacha20poly1305",
@@ -744,7 +776,7 @@
             "what": "libsodium's `crypto_secretbox_xchacha20poly1305`: the secret box with XChaCha20 in place of XSalsa20.",
             "section": "crypto-secretbox",
             "default": "`secretbox_xchacha20poly1305<>` names the default backend.",
-            "backends": {"sodium": {"tests": ["secretbox_sodium", "box_sodium", "allocation_sodium", "aead_concepts"]}}
+            "backends": {"sodium": {"tests": ["secretbox_sodium", "box_sodium", "allocation_sodium", "aead_concepts"]}, "browser": {"refused": "secretbox_xchacha_on_browser"}}
         },
         {
             "id": "box",
@@ -756,7 +788,7 @@
             "what": "NaCl's and libsodium's `crypto_box`: X25519 agrees a key once per pair of keys, from the own X25519 key pair and the peer's X25519 public key, refusing a peer key of small order, then XSalsa20-Poly1305 seals and opens each message in place, with a 24-byte nonce safe to draw at random.",
             "section": "crypto-box",
             "default": "`box` names the default backend.",
-            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}, "browser": {"refused": "box_on_browser"}}
         },
         {
             "id": "box_xchacha20poly1305",
@@ -768,7 +800,7 @@
             "what": "libsodium's `crypto_box_curve25519xchacha20poly1305`: the box with XChaCha20 in place of XSalsa20.",
             "section": "crypto-box",
             "default": "`box_xchacha20poly1305` names the default backend.",
-            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}, "browser": {"refused": "box_xchacha_on_browser"}}
         },
         {
             "id": "sealed_box",
@@ -780,7 +812,7 @@
             "what": "libsodium's sealed boxes, `crypto_box_seal`: anonymous encryption to an X25519 public key under a key pair drawn per message, 48 bytes longer than the message, which only the recipient's X25519 key pair opens.",
             "section": "crypto-sealed-box",
             "default": "`sealed_box` names the default backend.",
-            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}}
+            "backends": {"sodium": {"tests": ["box_sodium", "allocation_sodium"]}, "browser": {"refused": "sealed_box_on_browser"}}
         },
         {
             "id": "hpke",
@@ -788,10 +820,10 @@
             "namespace": "public_key_encryption",
             "api": "public_key_encryption::hpke::suite",
             "header": "<webcpp/crypto/public_key_encryption/hpke.hpp>",
-            "what": "RFC 9180's HPKE composed from crypto's X25519 or P-256 agreement, webcpp::hash's HKDF over pieces and crypto's AES-GCM or ChaCha20-Poly1305: suites as types, the mode following from the arguments (base, psk, auth, auth_psk), contexts that seal and open in order and export secrets, single-shot `seal` and `open`, and `derive_from_seed`, RFC 9180's DeriveKeyPair; every RFC 9180 test vector of those suites passes and OpenSSL's HPKE agrees; no backend of its own, no size cap, no allocation.",
+            "what": "RFC 9180's HPKE composed from crypto's X25519 or P-256 agreement, webcpp::hash's HKDF over pieces and crypto's AES-GCM or ChaCha20-Poly1305: suites as types, the mode following from the arguments (base, psk, auth, auth_psk), contexts that seal and open in order and export secrets, single-shot `seal` and `open`, and `derive_from_seed`, RFC 9180's DeriveKeyPair; every RFC 9180 test vector of those suites passes and OpenSSL's HPKE agrees; no backend of its own, no size cap, no allocation in the synchronous forms; on the browser each asynchronous setup or single-shot call allocates its state through the handler's associated allocator and frees it before the handler runs.",
             "section": "crypto-hpke",
             "default": "A suite that names no backend takes each family's default: the curve's for the key pairs, the cipher's for the AEAD.",
-            "backends": {"sodium": {"tests": ["hpke_vectors_default", "hpke", "hpke_async", "hpke_allocation", "timing_coverage_sodium"]}, "bearssl": {"tests": ["hpke_vectors_bearssl", "hpke_async", "hpke_allocation", "timing_coverage_bearssl"]}}
+            "backends": {"sodium": {"tests": ["hpke_vectors_default", "hpke", "hpke_async", "hpke_allocation", "timing_coverage_sodium", "browser_hpke_x25519_sha256"]}, "bearssl": {"tests": ["hpke_vectors_bearssl", "hpke_async", "hpke_allocation", "timing_coverage_bearssl"]}, "browser": {"tests": ["browser_hpke_x25519_sha256", "browser_hpke_x25519_sha512", "browser_hpke_p256_sha256", "browser_hpke_p256_sha512"], "needs": {"alias": "x25519-default", "for": "`derive_from_seed` on an X25519 suite, as `p256-default` on a P-256 suite"}}}
         },
         {
             "id": "recovery",
@@ -850,7 +882,7 @@
             "header": "<webcpp/crypto/curves/secp256k1/ellswift.hpp>",
             "what": "A public key written as 64 bytes that look random, and BIP 324's key exchange of two such encodings.",
             "section": "crypto-secp256k1-ellswift",
-            "backends": {"secp256k1": {"tests": ["secp256k1_ellswift"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1_ellswift"]}, "browser": {"refused": "ellswift_on_browser"}}
         },
         {
             "id": "musig",
@@ -861,7 +893,7 @@
             "header": "<webcpp/crypto/curves/secp256k1/musig.hpp>",
             "what": "BIP 327's MuSig2: many signers' keys aggregated into one, and their two rounds into one BIP 340 signature, each secret nonce consumed by its partial signature.",
             "section": "crypto-secp256k1-musig",
-            "backends": {"secp256k1": {"tests": ["secp256k1_musig", "secp256k1_musig_entropy"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1_musig", "secp256k1_musig_entropy"]}, "browser": {"refused": "musig_on_browser"}}
         },
         {
             "id": "silent_payments",
@@ -873,7 +905,7 @@
             "header": "<webcpp/crypto/curves/secp256k1/silent_payments.hpp>",
             "what": "BIP 352's silent payments: the sender's outputs to a reusable address of a scan and a spend key, the recipient's labels, and its scan of a transaction's outputs.",
             "section": "crypto-secp256k1-silent-payments",
-            "backends": {"secp256k1": {"tests": ["secp256k1_silent_payments"]}}
+            "backends": {"secp256k1": {"tests": ["secp256k1_silent_payments"]}, "browser": {"refused": "silent_payments_on_browser"}}
         },
         {
             "id": "p256_keypair",
@@ -887,7 +919,8 @@
             "section": "crypto-p256-keys",
             "backends": {
                 "bearssl": {"tests": ["p256_keys_bearssl", "p256_openssl_oracle", "p256_webcrypto_oracle", "allocation_bearssl"]},
-                "sodium": {"refused": "p256_on_sodium"}
+                "sodium": {"refused": "p256_on_sodium"},
+                "browser": {"tests": ["browser_p256"], "refuses": [{"what": "`secret()`", "test": "browser_secret_p256"}], "needs": {"alias": "p256-default"}}
             }
         },
         {
@@ -903,7 +936,8 @@
             "section": "crypto-p256-keys",
             "backends": {
                 "bearssl": {"tests": ["p256_keys_bearssl", "p256_openssl_oracle", "p256_webcrypto_oracle", "allocation_bearssl"]},
-                "sodium": {"refused": "p256_on_sodium"}
+                "sodium": {"refused": "p256_on_sodium"},
+                "browser": {"tests": ["browser_p256"], "needs": {"alias": "p256-default"}}
             }
         },
         {
@@ -920,7 +954,8 @@
             "section": "crypto-p256-ecdsa",
             "backends": {
                 "bearssl": {"tests": ["p256_ecdsa_bearssl", "p256_wycheproof_bearssl", "p256_openssl_oracle", "p256_webcrypto_oracle", "allocation_bearssl"]},
-                "sodium": {"refused": "p256_on_sodium"}
+                "sodium": {"refused": "p256_on_sodium"},
+                "browser": {"tests": ["browser_p256"], "refuses": [{"what": "a `prehashed{digest}` input to sign", "test": "browser_sign_p256_prehashed"}, {"what": "and to verify", "test": "browser_verify_p256_prehashed"}], "needs": {"alias": "p256-default"}}
             }
         },
         {
@@ -934,7 +969,8 @@
             "section": "crypto-p256-ecdh",
             "backends": {
                 "bearssl": {"tests": ["p256_ecdh_bearssl", "p256_openssl_oracle", "p256_webcrypto_oracle", "allocation_bearssl"]},
-                "sodium": {"refused": "p256_on_sodium"}
+                "sodium": {"refused": "p256_on_sodium"},
+                "browser": {"tests": ["browser_p256"], "needs": {"alias": "p256-default"}}
             }
         },
         {
@@ -949,7 +985,8 @@
             "section": "crypto-p256-formats",
             "backends": {
                 "bearssl": {"tests": ["p256_formats_bearssl", "p256_openssl_oracle", "p256_webcrypto_oracle", "allocation_bearssl"]},
-                "sodium": {"refused": "p256_on_sodium"}
+                "sodium": {"refused": "p256_on_sodium"},
+                "browser": {"tests": ["browser_p256"], "refuses": [{"what": "the secret encodes", "test": "browser_pkcs8_encode_p256"}], "needs": {"alias": "p256-default"}}
             }
         }
     ],
@@ -974,11 +1011,13 @@
                 {"targets": ["emscripten"], "backend": "bearssl", "tests": ["default_bearssl", "default_backend_all_linked_emscripten"], "why": "the only AES-GCM backend there: webcpp does not build OpenSSL for Emscripten"}
             ],
             "capabilities": [
-                {"name": "gcm", "kind": "use", "text": "AES-GCM's `seal` and `open`, with a 128-, 192- or 256-bit key", "engines": ["gcm_engine<{backend}, 16>", "gcm_engine<{backend}, 24>", "gcm_engine<{backend}, 32>"]}
+                {"name": "gcm", "kind": "use", "form": "incremental", "text": "AES-GCM's `seal` and `open`, and the incremental members, with a 128-, 192- or 256-bit key", "engines": ["gcm_engine<{backend}, 16>", "gcm_engine<{backend}, 24>", "gcm_engine<{backend}, 32>"], "either": ["gcm_one_shot"]},
+                {"name": "gcm_one_shot", "kind": "use", "form": "one-shot", "text": "AES-GCM's `seal` and `open` of a whole message alone, with a 128-, 192- or 256-bit key", "engines": ["gcm_engine<{backend}, 16>", "gcm_engine<{backend}, 24>", "gcm_engine<{backend}, 32>"], "either": ["gcm"]}
             ],
             "backends": {
                 "bearssl": {"capabilities": ["gcm"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
-                "openssl": {"capabilities": ["gcm"], "targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "seal alone: its open branches on the verdict inside OpenSSL"}
+                "openssl": {"capabilities": ["gcm"], "targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "seal alone: its open branches on the verdict inside OpenSSL"},
+                "browser": {"capabilities": ["gcm_one_shot"], "targets": "all", "runtime": ["aes192_gcm"]}
             }
         },
         {
@@ -1065,7 +1104,8 @@
                 {"name": "ed25519ph", "kind": "use", "text": "Ed25519ph, signing and verifying a SHA-512 digest", "engines": ["ed25519ph_engine<tags::ed25519ph, {backend}>"], "arguments": ["ed25519_engine<families::ed25519, {backend}>"], "names": ["ed25519ph"]}
             ],
             "backends": {
-                "sodium": {"capabilities": ["ed25519_import", "ed25519_public", "ed25519_export", "ed25519_signing", "ed25519_verifying", "ed25519_to_x25519", "ed25519ph"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}}
+                "sodium": {"capabilities": ["ed25519_import", "ed25519_public", "ed25519_export", "ed25519_signing", "ed25519_verifying", "ed25519_to_x25519", "ed25519ph"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}},
+                "browser": {"capabilities": ["ed25519_import", "ed25519_generate", "ed25519_public", "ed25519_signing", "ed25519_verifying"], "targets": "all", "runtime": true}
             }
         },
         {
@@ -1089,7 +1129,8 @@
                 {"name": "x25519_agreement", "kind": "use", "text": "`agree` of an X25519 key pair with a peer's public key", "engines": ["x25519_engine<families::x25519, {backend}>"]}
             ],
             "backends": {
-                "sodium": {"capabilities": ["x25519_import", "x25519_public", "x25519_export", "x25519_agreement"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "constant_time_checker": {"native": "dudect"}, "constant_time": {"native": "nothing found with arm64's DIT (data-independent timing) bit set, which webcpp sets around every call on 64-bit ARM under macOS, iOS, Linux, Android and Windows where the CPU has it, as Apple requires of constant-time code ({apple-dit}); the lane's dudect sets nothing itself and measures what a program gets: |t| 1.8 to 2.8 against the threshold 10 (2026-11-21, five runs), while its `dudect_planted`, an early-exit scan of the secret key run inside the same guard, reads |t| 66.72 and 65.53 (2026-11-21): DIT does not hide a leak. Without DIT, dudect times `agree` with an all-zero secret key against random ones at |t| 6.7 to 14.5 (2026-11-19) and 4.3 to 7.8 (2026-11-21, three runs): about one nanosecond in 15 µs. Each on an Apple M5 Max, from a release build. libsodium does not set DIT, and webcpp sets nothing on x86 or WebAssembly", "wasip2": "an open finding, its cause measured: dudect times `agree` with an all-zero secret key against random ones at |t| 13 to 32 (2026-11-18; a fixed key against another fixed key: 22.9) and 107 to 260 (2026-11-19), and 25.25 in the lane on 2026-11-21, against the threshold 10, under wasmtime 47 on an Apple M5 Max, from a release build. The cause is Apple silicon's DIT (data-independent timing), which wasmtime does not set ({apple-dit}): with DIT set in wasmtime's main thread, an experiment and not the lane, the same case reads |t| 1.5 to 2.1; no branch on a secret was found in the WebAssembly or in wasmtime's compiled code. The lane cannot set DIT from inside the WebAssembly, so it prints this value on wasip2 without judging it; the CI's x86-64 run measures it next"}}
+                "sodium": {"capabilities": ["x25519_import", "x25519_public", "x25519_export", "x25519_agreement"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "constant_time_checker": {"native": "dudect"}, "constant_time": {"native": "nothing found with arm64's DIT (data-independent timing) bit set, which webcpp sets around every call on 64-bit ARM under macOS, iOS, Linux, Android and Windows where the CPU has it, as Apple requires of constant-time code ({apple-dit}); the lane's dudect sets nothing itself and measures what a program gets: |t| 1.8 to 2.8 against the threshold 10 (2026-11-21, five runs), while its `dudect_planted`, an early-exit scan of the secret key run inside the same guard, reads |t| 66.72 and 65.53 (2026-11-21): DIT does not hide a leak. Without DIT, dudect times `agree` with an all-zero secret key against random ones at |t| 6.7 to 14.5 (2026-11-19) and 4.3 to 7.8 (2026-11-21, three runs): about one nanosecond in 15 µs. Each on an Apple M5 Max, from a release build. libsodium does not set DIT, and webcpp sets nothing on x86 or WebAssembly", "wasip2": "an open finding, its cause measured: dudect times `agree` with an all-zero secret key against random ones at |t| 13 to 32 (2026-11-18; a fixed key against another fixed key: 22.9) and 107 to 260 (2026-11-19), and 25.25 in the lane on 2026-11-21, against the threshold 10, under wasmtime 47 on an Apple M5 Max, from a release build. The cause is Apple silicon's DIT (data-independent timing), which wasmtime does not set ({apple-dit}): with DIT set in wasmtime's main thread, an experiment and not the lane, the same case reads |t| 1.5 to 2.1; no branch on a secret was found in the WebAssembly or in wasmtime's compiled code. The lane cannot set DIT from inside the WebAssembly, so it prints this value on wasip2 without judging it; the CI's x86-64 run measures it next"}},
+                "browser": {"capabilities": ["x25519_import", "x25519_generate", "x25519_public", "x25519_agreement"], "targets": "all", "runtime": true}
             }
         },
         {
@@ -1410,7 +1451,8 @@
                 {"name": "p256_ecdsa_der", "kind": "auxiliary", "text": "a P-256 ECDSA signature's DER, written and read", "concept": "ecdsa_der", "engines": ["p_curve_engine<families::p256, {backend}>"]}
             ],
             "backends": {
-                "bearssl": {"capabilities": ["p256_import", "p256_public", "p256_export", "p256_point", "p256_ecdsa_signing", "p256_ecdsa_verifying", "p256_ecdh", "p256_ecdsa_der"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}, "lane_note": {"memcheck": "the key pair's making, `sign` of a digest (`crypto::signing_schemes::prehashed`), which makes its signature low S without a branch, then `low_s()` and `is_low_s()` of it, `agree` and the private formats, `pkcs8`, `raw` and `pem(pkcs8)` both ways; BearSSL's own branches on its signing's verdicts listed in `bearssl_verdicts.supp`; nothing found at webcpp's pin f8a2f3d, whose patches submitted upstream close upstream's leak of the nonce's bit length in `sign` that this checker found on 2026-11-21 and the jump on the scalar in P-256's scalar check that it found under `agree` on the x86-64 runner on 2026-12-03, `sign` with its low-S step included (Valgrind 3.22, arm64 Linux container, 2026-12-02; x86-64, `ctgrind` and `ctgrind_space`, 2026-12-04)", "msan": "the same paths as memcheck's; the same leak in `sign` on 2026-11-21 on upstream's BearSSL, nothing at webcpp's pin ae63032, `sign` with its low-S step included (clang 18, arm64 Linux container, 2026-12-02); MemorySanitizer checks the select of P-256's scalar check before the code generator makes it a jump, so the second patch changes nothing it sees", "dudect": "`sign` of a digest and `agree`, each against the key pair's scalar; `sign` with its low-S step judged constant time, |t| 1.70 on Linux and 1.63 natively on an Apple M5 Max (release, one run each, 2026-11-22; provisional, measured again in the final quiet pass)"}}
+                "bearssl": {"capabilities": ["p256_import", "p256_public", "p256_export", "p256_point", "p256_ecdsa_signing", "p256_ecdsa_verifying", "p256_ecdh", "p256_ecdsa_der"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}, "lane_note": {"memcheck": "the key pair's making, `sign` of a digest (`crypto::signing_schemes::prehashed`), which makes its signature low S without a branch, then `low_s()` and `is_low_s()` of it, `agree` and the private formats, `pkcs8`, `raw` and `pem(pkcs8)` both ways; BearSSL's own branches on its signing's verdicts listed in `bearssl_verdicts.supp`; nothing found at webcpp's pin f8a2f3d, whose patches submitted upstream close upstream's leak of the nonce's bit length in `sign` that this checker found on 2026-11-21 and the jump on the scalar in P-256's scalar check that it found under `agree` on the x86-64 runner on 2026-12-03, `sign` with its low-S step included (Valgrind 3.22, arm64 Linux container, 2026-12-02; x86-64, `ctgrind` and `ctgrind_space`, 2026-12-04)", "msan": "the same paths as memcheck's; the same leak in `sign` on 2026-11-21 on upstream's BearSSL, nothing at webcpp's pin ae63032, `sign` with its low-S step included (clang 18, arm64 Linux container, 2026-12-02); MemorySanitizer checks the select of P-256's scalar check before the code generator makes it a jump, so the second patch changes nothing it sees", "dudect": "`sign` of a digest and `agree`, each against the key pair's scalar; `sign` with its low-S step judged constant time, |t| 1.70 on Linux and 1.63 natively on an Apple M5 Max (release, one run each, 2026-11-22; provisional, measured again in the final quiet pass)"}},
+                "browser": {"capabilities": ["p256_import", "p256_public", "p256_point", "p256_ecdsa_message_signing", "p256_ecdsa_message_verifying", "p256_ecdh"], "targets": "all", "runtime": false, "needs_default": true, "measured": "ECDSA signature of a 32-byte message, hashed with SHA-256 inside WebCrypto", "sized_operations": {"verify_ecdsa": "ECDSA verification of a 32-byte message, hashed with SHA-256 inside WebCrypto"}}
             }
         }
     ],
@@ -1544,6 +1586,9 @@
     "use_cases": [
         {"need": "Seal or open a record inside an event loop without waiting", "namespace": "webcpp::crypto", "api": "`secret_key_encryption::aead::async_seal`, `async_open`", "backend": "the default of AES-GCM", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//gcm-default /webcpp/asio//asio", "example": "async_seal", "section": "crypto-async", "operations": ["async_gcm"]},
         {"need": "Sign and verify with Ed25519 in a coroutine", "namespace": "webcpp::crypto", "api": "`async_sign`, `async_verify`", "backend": "the default of Ed25519", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//ed25519-default /webcpp/asio//asio", "example": "async_sign", "section": "crypto-async", "operations": ["async_ed25519"]},
+        {"need": "Sign and verify with P-256 in Cobalt coroutines, on the browser's WebCrypto or natively", "namespace": "webcpp::crypto", "api": "`async_generate`, `async_sign`, `async_verify` with `cobalt::use_op` and `cobalt::as_result`", "backend": "the browser's on Emscripten, with `/webcpp/crypto//browser` linked there alone; the default of P-256 elsewhere", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//p256-default /webcpp/cobalt//cobalt", "example": "async_cobalt", "section": "crypto-async-cobalt", "answers": "crypto-async", "operations": ["async_p256"]},
+        {"need": "Keep a key the page's own scripts cannot read, in the browser's WebCrypto, and sign, agree or seal with it", "namespace": "webcpp::crypto", "api": "`curves::p256::basic_keypair<backends::browser>`, `ciphers::gcm<ciphers::aes256<backends::browser>>`, their four forms", "backend": "the browser's WebCrypto, on Emscripten", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//browser /webcpp/crypto//p256-default", "example": "browser_and_native", "section": "crypto-browser-keys", "operations": ["p256_keypair", "p256_ecdsa", "gcm"]},
+        {"need": "Use the browser's WebCrypto beside native backends in one Emscripten program, public keys crossing as bytes", "namespace": "webcpp::crypto", "api": "a backend in each type; `codecs::encode(formats::raw, public_key)` and `codecs::decode` across them", "backend": "the browser's for P-256 and AES-GCM; libsecp256k1; the default of ChaCha20-Poly1305", "jamfile": "/webcpp/crypto//crypto /webcpp/crypto//browser /webcpp/crypto//p256-default /webcpp/crypto//chacha20_poly1305-default /third_party//secp256k1", "example": "browser_and_native", "section": "crypto-browser-and-native", "operations": ["p256_keypair", "p256_public_key", "chacha20_poly1305"]},
         {"need": "Generate a session token, a password-reset link or an API key", "namespace": "webcpp::crypto", "api": "`random_device::fill`", "backend": "the system's generator", "jamfile": "/webcpp/crypto//crypto", "example": "reset_token", "section": "crypto-entropy"},
         {"need": "Draw an unbiased number in a range, such as a six-digit code", "namespace": "webcpp::crypto", "api": "`random_device` with `std::uniform_int_distribution`", "backend": "the system's generator", "jamfile": "/webcpp/crypto//crypto", "example": "reset_token", "section": "crypto-entropy"},
         {"need": "Check a webhook's or an API's HMAC signature", "namespace": "webcpp::crypto", "api": "`secure::constant_time_equal`, with Boost.Hash2's `hmac`", "backend": "none", "jamfile": "/webcpp/crypto//crypto", "example": "constant_time_equal_hmac", "section": "crypto-constant-time-equal"},
@@ -1830,6 +1875,29 @@
         "agree_asynchronous_backend": "Call `async_agree` on a backend that completes by itself: its synchronous forms cannot wait for it.",
         "x25519_asynchronous_backend": "Call `async_from_secret`, `async_generate` or `async_agree` on a backend that completes by itself: an X25519 key pair's synchronous forms cannot wait for it.",
         "opaque_async_synchronous": "Call `async_generate`, `async_sign` or `async_agree` on a backend that completes by itself: a P-256 or X25519 key pair's synchronous forms cannot wait for it.",
+        "browser_off_emscripten": "Use `backends::browser` on Emscripten only; on another target name the family's default backend, or another backend the target has.",
+        "browser_not_linked": "Add `/webcpp/crypto//browser` to the program's Jamfile beside `/webcpp/crypto//crypto`: it links crypto's JavaScript and defines what the header checks.",
+        "gcm_engine_without_capability": "Specialise AES-GCM's engine with one of its forms, the incremental members of `crypto::capabilities::gcm` or the one-shot seal and open of `crypto::capabilities::gcm_one_shot`, or name a backend that has AES-GCM.",
+        "gcm_incremental_on_browser": "Seal and open the whole message with `seal` and `open`, or their `async_` forms: WebCrypto's AES-GCM is one-shot. For the incremental members, name a native backend in the type, as in `gcm<aes256<backends::bearssl>>`.",
+        "browser_to_x25519": "Make the X25519 key pair on the browser itself, `curves::x25519::basic_keypair<backends::browser>::generate()`, beside the Ed25519 one: a browser key's secret never leaves WebCrypto, and WebCrypto converts no key. Where one seed must give both, convert on a native backend, libsodium's.",
+        "browser_secret_ed25519": "Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the seed, draw it, keep it, and import it with `from_secret`.",
+        "browser_pkcs8_encode_ed25519": "Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`from_secret` under the format's name) and never encoded. Where the program must keep the key, keep its seed and import it.",
+        "browser_secret_x25519": "Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the secret key, draw it, keep it, and import it with `from_secret`.",
+        "browser_pkcs8_encode_x25519": "Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`from_secret` under the format's name) and never encoded. Where the program must keep the key, keep its secret key and import it.",
+        "browser_secret_p256": "Keep the key pair itself: a browser key pair's secret key never leaves WebCrypto. Where the program must keep the scalar, draw it, keep it, and import it with `from_secret`.",
+        "browser_pkcs8_encode_p256": "Encode the public key instead, or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its PKCS#8 is decoded (`from_secret` under the format's name) and never encoded. Where the program must keep the key, keep its scalar and import it.",
+        "browser_pem_pkcs8_encode_p256": "Encode the public key instead (`spki`, or its PEM), or keep the key pair itself: a browser key pair's secret key never leaves WebCrypto, so its `pem(pkcs8)` cannot be written; a PEM PKCS#8 decodes into a browser key pair.",
+        "browser_raw_encode_ed25519": "Encode the public key's `raw` instead, or keep the key pair itself: a key pair's `raw` is its secret key, which never leaves WebCrypto on the browser.",
+        "browser_prehashed_signer": "Stream the message into `curves::ed25519::prehashed_signer` on a native backend (libsodium's), or sign the message itself with `crypto::signing_schemes::eddsa` on the browser's backend.",
+        "browser_sign_ed25519_prehashed": "As `sign_eddsa_prehashed_asynchronous_backend`, on the browser's backend itself: sign the message with `crypto::signing_schemes::eddsa`, or the digest with a key pair of a native backend.",
+        "browser_sign_p256_prehashed": "Pass the message on the browser's backend, which hashes it with SHA-256 as WebCrypto's ECDSA does, in either form; or sign and verify the digest with a key pair of a native backend.",
+        "browser_verify_ed25519_prehashed": "Verify an Ed25519ph signature with a public key of a native backend (libsodium's), or verify the message itself under `crypto::signing_schemes::eddsa` on the browser's backend.",
+        "browser_verify_p256_prehashed": "Verify the message on the browser's backend, which hashes it with SHA-256 as WebCrypto's ECDSA does, in either form; or verify the digest with a public key of a native backend.",
+        "browser_from_secret_without_default": "Add `/webcpp/crypto//ed25519-default` to the program's Jamfile: a browser key pair imported with `from_secret` has its public key computed by Ed25519's native default backend, libsodium, from the seed already in WebAssembly memory. `generate` needs no such line.",
+        "browser_from_secret_without_default_x25519": "Add `/webcpp/crypto//x25519-default` to the program's Jamfile: a browser X25519 key pair imported with `from_secret` has its public key computed by X25519's native default backend, libsodium. `generate` needs no such line.",
+        "browser_generate_without_default_p256": "Add `/webcpp/crypto//p256-default` to the program's Jamfile: a browser P-256 key pair's `generate` draws its scalar and computes its public key on P-256's native default backend, BearSSL, before WebCrypto imports it.",
+        "browser_p256_without_default": "Add `/webcpp/crypto//p256-default` to the program's Jamfile: a browser P-256 key's point is checked, decompressed and computed from an imported or generated scalar by P-256's native default backend, BearSSL, in WebAssembly memory. Every browser key of the family needs the line, a public key's `from_bytes` and `generate` included.",
+        "browser_async_main_thread_context": "Pass the executor of the `io_context` run on the calling thread: WebCrypto's promise settles on the JavaScript event loop, which the run of that `io_context` returns to; the executor of a `main_thread_context` cannot await it.",
         "opaque_keys_kept": "Make the key pair with `generate` on a backend that keeps its keys, which no secret key enters or leaves, and keep the key pair itself: `crypto::imports_secret_keys_v` and `crypto::exports_secret_keys_v` name the backends that take and give secret bytes, through `from_secret`, `secret()` and a key pair's private formats.",
         "opaque_async_from_secret": "Make the key pair with `async_generate` on a backend that keeps its keys: no secret key enters it, so it has no `async_from_secret`; `crypto::imports_secret_keys_v` names the backends that take one.",
         "opaque_async_engine_missing": "Name, for the operation, a backend that completes by itself and whose engine has its asynchronous form, or a synchronous backend, which every `async_*` function takes; when `crypto::supports_v` says the backend has the operation, the error is a defect of the backend, not of the program: report it.",
@@ -1934,7 +2002,41 @@
         "hpke_context_copied": "A context is moved, never copied: a copy would reuse its nonces. Keep one context per stream and `std::move` it.",
         "hpke_span_as_pre_shared_key": "Write the pre-shared key with its id, `hpke::pre_shared_key{key, id}`.",
         "hpke_export_length": "An export is 1 to `Suite::max_export_size` bytes (255 times the hash size); for a length known at run time, `export_secret(purpose, output)`.",
-        "hpke_async_asynchronous_backend": "WebCrypto has no HPKE: name a native backend for the suite, as `hpke::suite<..., backends::sodium>`, or call the synchronous forms.",
+        "hpke_chacha_on_browser": "WebCrypto has no ChaCha20-Poly1305: name the browser for the keys and libsodium for the cipher, `hpke::backends<backends::browser, backends::sodium>`, or choose an AES-GCM cipher.",
+        "hpke_derive_on_kept_keys": "A backend that keeps its keys takes no secret key: make the recipient's key pair with `async_generate`, or name a backend that imports secret keys for the suite's key pairs.",
+        "hpke_seam_on_kept_keys": "The test seam imports an ephemeral key derived from a seed: run it on a backend that imports secret keys, such as the browser's or a native one.",
+        "secp256k1_async_from_secret_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call its synchronous `from_secret`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.",
+        "secp256k1_async_generate_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call its synchronous `generate`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.",
+        "secp256k1_async_sign_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call the key pair's synchronous signing function: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.",
+        "secp256k1_async_agree_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call its synchronous `agree`: secp256k1 has no asynchronous form, and WebCrypto has no secp256k1.",
+        "chacha_async_on_browser": "Name a native backend that has ChaCha20-Poly1305, as in `chacha20_poly1305<backends::sodium>`, or its default, `chacha20_poly1305<>`, and link its library beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "chacha20_async_on_browser": "Name a native backend that has ChaCha20, as in `chacha20<backends::sodium>`, or its default, `chacha20<>`, and link its library beside /webcpp/crypto//browser.",
+        "xchacha_on_browser": "Name libsodium, `xchacha20_poly1305<backends::sodium>`, or the default, `xchacha20_poly1305<>`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "chacha_original_on_browser": "Name libsodium, `chacha20_poly1305_original<backends::sodium>`, or the default, `chacha20_poly1305_original<>`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "poly1305_on_browser": "Name a native backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library beside /webcpp/crypto//browser.",
+        "poly1305_async_on_browser": "Name a native backend that has Poly1305, as in `poly1305<backends::sodium>`, or its default, `poly1305<>`, and link its library beside /webcpp/crypto//browser.",
+        "secretbox_on_browser": "Name libsodium, `secretbox<backends::sodium>`, or the default, `secretbox<>`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "secretbox_xchacha_on_browser": "Name libsodium, `secretbox_xchacha20poly1305<backends::sodium>`, or the default, `secretbox_xchacha20poly1305<>`, and link it beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "box_on_browser": "Name libsodium, `basic_box<families::box_xsalsa20poly1305, backends::sodium>`, or the default, `box`, and link it beside /webcpp/crypto//browser.",
+        "box_xchacha_on_browser": "Name libsodium, `basic_box<families::box_xchacha20poly1305, backends::sodium>`, or the default, `box_xchacha20poly1305`, and link it beside /webcpp/crypto//browser.",
+        "sealed_box_on_browser": "Name libsodium, `basic_sealed_box<backends::sodium>`, or the default, and link it beside /webcpp/crypto//browser.",
+        "kx_on_browser": "Name libsodium, `kx_keypair<backends::sodium>`, or the default, `kx_keypair<>`, and link it beside /webcpp/crypto//browser.",
+        "aes_block_on_browser": "Name a native backend that has the raw AES block, as in `aes256<backends::openssl>`, or its default, and link its library; on the browser's backend, AES runs inside `gcm<aes256<backends::browser>>` alone.",
+        "ellswift_on_browser": "Leave the backend out: ElligatorSwift is libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
+        "musig_on_browser": "Leave the backend out: MuSig2 is libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
+        "silent_payments_on_browser": "Leave the backend out: silent payments are libsecp256k1's; link /third_party//secp256k1 beside /webcpp/crypto//browser.",
+        "browser_public_key_to_x25519": "Convert the public key on a backend that has the map, `public_key.to_x25519<backends::sodium>()` or the default, `to_x25519()`, and link libsodium beside /webcpp/crypto//browser.",
+        "kx_async_generate_on_browser": "Call the synchronous generate of a kx key pair on libsodium, `kx_keypair<backends::sodium>` or the default, `kx_keypair<>`: kx has no asynchronous form, and WebCrypto has no crypto_kx.",
+        "kx_async_generate_other_backend": "Call the synchronous generate of a kx key pair on libsodium, `kx_keypair<backends::sodium>` or the default, `kx_keypair<>`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.",
+        "kx_async_from_secret_other_backend": "Call the synchronous from_secret of a kx key pair on libsodium, `kx_keypair<backends::sodium>` or the default, `kx_keypair<>`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.",
+        "secp256k1_async_generate_other_backend": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call its synchronous generate: BearSSL has no secp256k1, and secp256k1 has no asynchronous form.",
+        "kx_async_two_forms_other_backend": "Call the synchronous from_secret and generate of a kx key pair on libsodium, `kx_keypair<backends::sodium>` or the default, `kx_keypair<>`, and link libsodium: BearSSL has no crypto_kx, and kx has no asynchronous form.",
+        "secp256k1_async_two_forms_other_backend": "Leave the backend out, `curves::secp256k1::keypair`, libsecp256k1's, and call its synchronous from_secret and generate: BearSSL has no secp256k1, and secp256k1 has no asynchronous form.",
+        "kx_async_two_forms_on_browser": "Call the synchronous from_secret and generate of a kx key pair on libsodium, `kx_keypair<backends::sodium>` or the default, `kx_keypair<>`: kx has no asynchronous form, and WebCrypto has no crypto_kx.",
+        "chacha_on_browser": "Name a native backend that has ChaCha20-Poly1305, as in `chacha20_poly1305<backends::sodium>`, or its default, `chacha20_poly1305<>`, and link its library beside /webcpp/crypto//browser; or, on the browser's backend, seal with AES-GCM.",
+        "chacha20_on_browser": "Name a native backend that has ChaCha20, as in `chacha20<backends::sodium>`, or its default, `chacha20<>`, and link its library beside /webcpp/crypto//browser.",
+        "secp256k1_on_browser": "Leave the backend out, `curves::secp256k1::keypair`, which is libsecp256k1's, and link /third_party//secp256k1 beside /webcpp/crypto//browser.",
+        "hpke_chacha_on_browser_cipher": "WebCrypto has no ChaCha20-Poly1305: name a native backend for the cipher, as `hpke::backends<backends::browser, backends::sodium>`, or choose an AES-GCM cipher.",
         "hpke_ciphers_type_as_cipher": "Name the cipher by its HPKE tag, `hpke::cipher::aes128_gcm`, which wraps `ciphers::aes128_gcm`."
     },
     "formats": {

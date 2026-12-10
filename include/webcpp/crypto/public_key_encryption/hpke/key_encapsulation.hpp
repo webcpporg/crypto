@@ -370,18 +370,17 @@ private:
 };
 
 /**
- * RFC 9180's `DeriveKeyPair` for X25519 (section 7.1.3): `dkp_prk = LabeledExtract("",
- * "dkp_prk", seed)`, the secret key `LabeledExpand(dkp_prk, "sk", "", 32)`, kept unclamped
- * (ruling R7).
+ * RFC 9180's `DeriveKeyPair` for X25519 (section 7.1.3), its secret key alone: `dkp_prk =
+ * LabeledExtract("", "dkp_prk", seed)`, the secret key `LabeledExpand(dkp_prk, "sk", "", 32)`, kept
+ * unclamped (ruling R7). The asynchronous derivation imports it with `async_from_secret`.
  *
  * @tparam KeyEncapsulation The key encapsulation.
- * @tparam Backend The key pair's backend.
  * @param seed At least `secret_key_size` bytes, checked by the caller.
- * @return The key pair; `backend_failure`.
+ * @return The secret key; `backend_failure`.
  */
-template <class KeyEncapsulation, class Backend>
-[[nodiscard]] boost::system::result<hpke_keypair_t<KeyEncapsulation, Backend>> hpke_derive_x25519(
-    std::span<std::uint8_t const> seed) noexcept {
+template <class KeyEncapsulation>
+[[nodiscard]] boost::system::result<secure::secret<KeyEncapsulation::secret_key_size>>
+hpke_derived_x25519_secret(std::span<std::uint8_t const> seed) noexcept {
     using key_derivation = KeyEncapsulation::key_derivation_type;
     constexpr auto dkp_prk_label = hpke_label("dkp_prk");
     constexpr auto sk_label = hpke_label("sk");
@@ -397,24 +396,24 @@ template <class KeyEncapsulation, class Backend>
     if (!expanded) {
         return expanded.error();
     }
-    return hpke_keypair_t<KeyEncapsulation, Backend>::from_secret(secret_key.bytes());
+    return secret_key;
 }
 
 /**
- * RFC 9180's `DeriveKeyPair` for P-256 (section 7.1.3): the first of 256 candidates
- * `LabeledExpand(dkp_prk, "candidate", I2OSP(counter, 1), 32)` that is neither zero nor at least
- * the group order. Whether a candidate is valid is marked public: it reveals only that an event
- * of probability 2^-32 happened (design D10).
+ * RFC 9180's `DeriveKeyPair` for P-256 (section 7.1.3), its secret key alone: the first of 256
+ * candidates `LabeledExpand(dkp_prk, "candidate", I2OSP(counter, 1), 32)` that is neither zero nor
+ * at least the group order. Whether a candidate is valid is marked public: it reveals only that an
+ * event of probability 2^-32 happened (design D10). The asynchronous derivation imports it with
+ * `async_from_secret`.
  *
  * @tparam KeyEncapsulation The key encapsulation.
- * @tparam Backend The key pair's backend.
  * @param seed At least `secret_key_size` bytes, checked by the caller.
- * @return The key pair; `invalid_secret_key` when no candidate of 256 is valid (RFC 9180's
+ * @return The secret key; `invalid_secret_key` when no candidate of 256 is valid (RFC 9180's
  * `DeriveKeyPairError`); `backend_failure`.
  */
-template <class KeyEncapsulation, class Backend>
-[[nodiscard]] boost::system::result<hpke_keypair_t<KeyEncapsulation, Backend>> hpke_derive_p256(
-    std::span<std::uint8_t const> seed) noexcept {
+template <class KeyEncapsulation>
+[[nodiscard]] boost::system::result<secure::secret<KeyEncapsulation::secret_key_size>>
+hpke_derived_p256_secret(std::span<std::uint8_t const> seed) noexcept {
     using key_derivation = KeyEncapsulation::key_derivation_type;
     constexpr auto dkp_prk_label = hpke_label("dkp_prk");
     constexpr auto candidate_label = hpke_label("candidate");
@@ -434,10 +433,47 @@ template <class KeyEncapsulation, class Backend>
         }
         // P-256's bitmask is 0xff: the candidate is used whole.
         if (p_curve_scalar_valid(candidate.bytes(), p_curve_traits<families::p256>::order)) {
-            return hpke_keypair_t<KeyEncapsulation, Backend>::from_secret(candidate.bytes());
+            return candidate;
         }
     }
     return error::invalid_secret_key;
+}
+
+/**
+ * RFC 9180's `DeriveKeyPair`'s secret key for a key encapsulation: X25519's or P-256's.
+ *
+ * @tparam KeyEncapsulation The key encapsulation.
+ * @param seed At least `secret_key_size` bytes, checked by the caller.
+ * @return The secret key; the derivation's errors.
+ */
+template <class KeyEncapsulation>
+[[nodiscard]] boost::system::result<secure::secret<KeyEncapsulation::secret_key_size>>
+hpke_derived_secret(std::span<std::uint8_t const> seed) noexcept {
+    if constexpr (KeyEncapsulation::id == 0x0020) {
+        return hpke_derived_x25519_secret<KeyEncapsulation>(seed);
+    } else {
+        return hpke_derived_p256_secret<KeyEncapsulation>(seed);
+    }
+}
+
+/**
+ * RFC 9180's `DeriveKeyPair` (section 7.1.3): the secret key `hpke_derived_secret` gives, imported
+ * on the backend.
+ *
+ * @tparam KeyEncapsulation The key encapsulation.
+ * @tparam Backend The key pair's backend.
+ * @param seed At least `secret_key_size` bytes, checked by the caller.
+ * @return The key pair; the derivation's errors; `from_secret`'s.
+ */
+template <class KeyEncapsulation, class Backend>
+[[nodiscard]] boost::system::result<hpke_keypair_t<KeyEncapsulation, Backend>> hpke_derive(
+    std::span<std::uint8_t const> seed) noexcept {
+    auto const secret_key = hpke_derived_secret<KeyEncapsulation>(seed);
+    if (!secret_key) {
+        return secret_key.error();
+    }
+    return hpke_keypair_t<KeyEncapsulation, Backend>::from_secret(
+        secret_key.unsafe_value().bytes());
 }
 
 }  // namespace webcpp::crypto::detail
@@ -500,7 +536,7 @@ struct x25519_hkdf_sha256 {
         if (seed.size() < secret_key_size) {
             return error::invalid_input_size;
         }
-        return detail::hpke_derive_x25519<x25519_hkdf_sha256, Backend>(seed);
+        return detail::hpke_derive<x25519_hkdf_sha256, Backend>(seed);
     }
 };
 
@@ -558,7 +594,7 @@ struct p256_hkdf_sha256 {
         if (seed.size() < secret_key_size) {
             return error::invalid_input_size;
         }
-        return detail::hpke_derive_p256<p256_hkdf_sha256, Backend>(seed);
+        return detail::hpke_derive<p256_hkdf_sha256, Backend>(seed);
     }
 };
 

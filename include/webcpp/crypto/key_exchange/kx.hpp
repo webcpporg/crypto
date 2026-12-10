@@ -125,6 +125,15 @@ template <class Backend = default_backend_t<families::kx>>
 class kx_keypair {
     using engine = detail::kx_engine<families::kx, Backend>;
     using access = detail::x25519_access;
+    // On a backend without crypto_kx (detail::family_lacks_backend_v, the predicate
+    // detail::family_refuses_backend_v is generated from) the engine is instantiated with the
+    // class: its primary's refusal, which names the backends that have crypto_kx, stops the build
+    // where the key pair is named, as secp256k1's key pair does, so that an asynchronous function
+    // given one defers to it. On a backend with crypto_kx the X25519 check below speaks, so each
+    // backend gets one message.
+    static_assert(
+        sizeof(std::conditional_t<detail::family_lacks_backend_v<families::kx, Backend>,
+                                  typename detail::keypair_refusal<kx_keypair>::type, char>) != 0);
 
 public:
     /** The family, for `supports_v`. */
@@ -376,6 +385,18 @@ struct kx_engine {
     [[nodiscard]] static boost::system::result<void> server(Arguments&&... /*arguments*/) noexcept {
         return error::backend_failure;
     }
+};
+
+/**
+ * The refusal of a kx key pair's backend without crypto_kx: the engine's primary, whose refusal
+ * names the backends that have it (detail::keypair_refusal).
+ *
+ * @tparam Backend The backend.
+ */
+template <class Backend>
+struct keypair_refusal<key_exchange::kx_keypair<Backend>> {
+    /** The engine, refusing where it is instantiated. */
+    using type = kx_engine<families::kx, Backend>;
 };
 
 }  // namespace webcpp::crypto::detail

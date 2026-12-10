@@ -11,11 +11,15 @@
 //   open give the specification's ciphertext, tag and plaintext. Its six AES-192 cases pass
 //   wherever the runtime's own WebCrypto imports 192-bit keys (node: runtime_imports_aes192),
 //   and give not_supported at each form of from_key only where it does not (Chrome, or node made
-//   to refuse them, which the test runs too).
+//   to refuse them, which the test runs too). Its 8-byte nonces pass wherever the runtime's own
+//   WebCrypto seals such a nonce (refused_gcm_nonce), and only where it does not (Node 26.7.0, or
+//   node made to refuse nonces under 12 bytes, which the test runs too) give at each form of seal
+//   and open the error design D8 maps the refusal to, data zeroed.
 // - wycheproof: Wycheproof's 316 AES-GCM tests, each through seal and open in both waits: the
 //   valid ones match, the invalid ones give authentication_failed with data zeroed, the empty
 //   and the 257-byte nonces give invalid_nonce_size before WebCrypto, data untouched; only where
-//   WebCrypto refuses 192-bit keys (Chrome, or node made to), those tests are not_supported.
+//   WebCrypto refuses 192-bit keys (Chrome, or node made to), those tests are not_supported; only
+//   where it refuses a nonce's size, as four_forms, the tests of that size fail with D8's errors.
 // - beside_bearssl: messages of every size to 600 bytes, with a 12-byte nonce and trystero's
 //   16-byte one (valid on every backend, 1 to 128 bytes), seal as BearSSL seals and open what
 //   BearSSL sealed.
@@ -137,16 +141,20 @@ std::span<std::uint8_t const> bytes_of(tag_type const& tag) {
     return {tag.data(), tag.size()};
 }
 
-/** One case through each form of from_key, seal and open, for the gcm of its key's size. */
-template <class Gcm>
-void four_forms_case(asio::io_context& context, webcpp::test::gcm_case const& spec) {
-    auto const key = from_hex(spec.key);
-    auto const nonce = from_hex(spec.nonce);
-    auto const associated_data = from_hex(spec.associated_data);
-    auto const plaintext = from_hex(spec.plaintext);
-    auto const ciphertext = from_hex(spec.ciphertext);
-    auto const tag = from_hex(spec.tag);
+/** What the four forms of seal, or of open, gave, each with one of four keys. */
+struct four_outcomes {
+    /** The data after each form: sealed, opened, or what a failure left. */
+    std::array<std::vector<std::uint8_t>, 4> data;
+    /** Each form's error, none where it succeeded. */
+    std::array<boost::system::error_code, 4> codes;
+    /** The tag each seal gave; none of a synchronous form that failed, and of an open. */
+    std::array<std::optional<tag_type>, 4> tags;
+};
 
+/** A key through each form of from_key, or none where one failed, which fails the test. */
+template <class Gcm>
+std::optional<std::array<Gcm, 4>> four_keys(asio::io_context& context,
+                                            std::vector<std::uint8_t> const& key) {
     auto member = Gcm::from_key(key);
     auto free = crypto::from_key<Gcm>(key);
     auto member_async = complete<Gcm>(context, [&](auto const& executor, auto&& token) {
@@ -157,56 +165,123 @@ void four_forms_case(asio::io_context& context, webcpp::test::gcm_case const& sp
     });
     if (!BOOST_TEST(member.has_value()) || !BOOST_TEST(free.has_value()) ||
         !BOOST_TEST(!member_async.code) || !BOOST_TEST(!free_async.code)) {
-        return;
+        return std::nullopt;
     }
-    std::array<Gcm*, 4> const made{&*member, &*free, &*member_async.value, &*free_async.value};
+    return std::array<Gcm, 4>{
+        std::move(*member),
+        std::move(*free),
+        std::move(*member_async.value),
+        std::move(*free_async.value),
+    };
+}
 
-    // seal, by the four forms, each with one of the four keys.
-    std::array<std::vector<std::uint8_t>, 4> data{plaintext, plaintext, plaintext, plaintext};
-    std::array<std::optional<tag_type>, 4> tags{};
-    auto const sealed_member = made[0]->seal(nonce, associated_data, data[0]);
-    auto const sealed_free = aead::seal(*made[1], nonce, associated_data, data[1]);
-    BOOST_TEST(sealed_member.has_value());
-    BOOST_TEST(sealed_free.has_value());
-    if (sealed_member && sealed_free) {
-        tags[0] = *sealed_member;
-        tags[1] = *sealed_free;
-    }
-    auto const sealed_member_async =
-        complete<tag_type>(context, [&](auto const& executor, auto&& token) {
-            made[2]->async_seal(executor, nonce, associated_data, data[2],
-                                std::forward<decltype(token)>(token));
-        });
-    auto const sealed_free_async =
-        complete<tag_type>(context, [&](auto const& executor, auto&& token) {
-            aead::async_seal(executor, *made[3], nonce, associated_data, data[3],
-                             std::forward<decltype(token)>(token));
-        });
-    BOOST_TEST(!sealed_member_async.code);
-    BOOST_TEST(!sealed_free_async.code);
-    tags[2] = sealed_member_async.value;
-    tags[3] = sealed_free_async.value;
-    for (std::size_t form = 0; form < 4; ++form) {
-        BOOST_TEST(same_bytes(data[form], ciphertext));
-        BOOST_TEST(tags[form].has_value() && same_bytes(bytes_of(*tags[form]), tag));
-    }
-
-    // open, by the four forms.
-    BOOST_TEST(made[0]->open(nonce, associated_data, data[0], tag).has_value());
-    BOOST_TEST(aead::open(*made[1], nonce, associated_data, data[1], tag).has_value());
-    auto const opened_member_async =
-        complete_plain(context, [&](auto const& executor, auto&& token) {
-            made[2]->async_open(executor, nonce, associated_data, data[2], tag,
-                                std::forward<decltype(token)>(token));
-        });
-    auto const opened_free_async = complete_plain(context, [&](auto const& executor, auto&& token) {
-        aead::async_open(executor, *made[3], nonce, associated_data, data[3], tag,
+/** `plaintext` sealed by the four forms. */
+template <class Gcm>
+four_outcomes four_seals(asio::io_context& context, std::array<Gcm, 4>& made,
+                         std::vector<std::uint8_t> const& nonce,
+                         std::vector<std::uint8_t> const& associated_data,
+                         std::vector<std::uint8_t> const& plaintext) {
+    four_outcomes sealed;
+    sealed.data.fill(plaintext);
+    auto const member = made[0].seal(nonce, associated_data, sealed.data[0]);
+    auto const free = aead::seal(made[1], nonce, associated_data, sealed.data[1]);
+    auto const member_async = complete<tag_type>(context, [&](auto const& executor, auto&& token) {
+        made[2].async_seal(executor, nonce, associated_data, sealed.data[2],
+                           std::forward<decltype(token)>(token));
+    });
+    auto const free_async = complete<tag_type>(context, [&](auto const& executor, auto&& token) {
+        aead::async_seal(executor, made[3], nonce, associated_data, sealed.data[3],
                          std::forward<decltype(token)>(token));
     });
-    BOOST_TEST(!opened_member_async.code);
-    BOOST_TEST(!opened_free_async.code);
-    for (auto const& opened : data) {
-        BOOST_TEST(same_bytes(opened, plaintext));
+    sealed.codes = {
+        member.error(),
+        free.error(),
+        member_async.code,
+        free_async.code,
+    };
+    if (member) {
+        sealed.tags[0] = *member;
+    }
+    if (free) {
+        sealed.tags[1] = *free;
+    }
+    sealed.tags[2] = member_async.value;
+    sealed.tags[3] = free_async.value;
+    return sealed;
+}
+
+/** `ciphertext` opened by the four forms. */
+template <class Gcm>
+four_outcomes four_opens(asio::io_context& context, std::array<Gcm, 4>& made,
+                         std::vector<std::uint8_t> const& nonce,
+                         std::vector<std::uint8_t> const& associated_data,
+                         std::vector<std::uint8_t> const& ciphertext,
+                         std::vector<std::uint8_t> const& tag) {
+    four_outcomes opened;
+    opened.data.fill(ciphertext);
+    auto const member = made[0].open(nonce, associated_data, opened.data[0], tag);
+    auto const free = aead::open(made[1], nonce, associated_data, opened.data[1], tag);
+    auto const member_async = complete_plain(context, [&](auto const& executor, auto&& token) {
+        made[2].async_open(executor, nonce, associated_data, opened.data[2], tag,
+                           std::forward<decltype(token)>(token));
+    });
+    auto const free_async = complete_plain(context, [&](auto const& executor, auto&& token) {
+        aead::async_open(executor, made[3], nonce, associated_data, opened.data[3], tag,
+                         std::forward<decltype(token)>(token));
+    });
+    opened.codes = {
+        member.error(),
+        free.error(),
+        member_async.code,
+        free_async.code,
+    };
+    return opened;
+}
+
+/**
+ The four forms of seal and of open of a nonce whose size the runtime's WebCrypto refuses: each
+ gives the refusal's error, the data zeroed, and no tag (a zeroed one from the asynchronous seals).
+*/
+void check_refused_nonce(four_outcomes const& sealed, four_outcomes const& opened,
+                         browser::gcm_nonce_refusal const& refusal) {
+    for (std::size_t form = 0; form < 4; ++form) {
+        BOOST_TEST_EQ(sealed.codes[form], refusal.seal);
+        BOOST_TEST(all_zero(sealed.data[form]));
+        BOOST_TEST_EQ(sealed.tags[form].has_value(), form >= 2);
+        BOOST_TEST(!sealed.tags[form] || all_zero(bytes_of(*sealed.tags[form])));
+        BOOST_TEST_EQ(opened.codes[form], refusal.open);
+        BOOST_TEST(all_zero(opened.data[form]));
+    }
+}
+
+/**
+ One case through each form of from_key, seal and open, for the gcm of its key's size; only where
+ the runtime's WebCrypto refuses the nonce's size, each form of seal and open refused.
+*/
+template <class Gcm>
+void four_forms_case(asio::io_context& context, webcpp::test::gcm_case const& spec) {
+    auto const nonce = from_hex(spec.nonce);
+    auto const associated_data = from_hex(spec.associated_data);
+    auto const plaintext = from_hex(spec.plaintext);
+    auto const ciphertext = from_hex(spec.ciphertext);
+    auto const tag = from_hex(spec.tag);
+
+    auto made = four_keys<Gcm>(context, from_hex(spec.key));
+    if (!made) {
+        return;
+    }
+    auto const sealed = four_seals(context, *made, nonce, associated_data, plaintext);
+    auto const opened = four_opens(context, *made, nonce, associated_data, ciphertext, tag);
+    if (auto const refusal = browser::refused_gcm_nonce(nonce.size())) {
+        check_refused_nonce(sealed, opened, *refusal);
+        return;
+    }
+    for (std::size_t form = 0; form < 4; ++form) {
+        BOOST_TEST_EQ(sealed.codes[form], boost::system::error_code{});
+        BOOST_TEST(same_bytes(sealed.data[form], ciphertext));
+        BOOST_TEST(sealed.tags[form].has_value() && same_bytes(bytes_of(*sealed.tags[form]), tag));
+        BOOST_TEST_EQ(opened.codes[form], boost::system::error_code{});
+        BOOST_TEST(same_bytes(opened.data[form], plaintext));
     }
 }
 
@@ -231,7 +306,8 @@ void four_forms_refused(asio::io_context& context, webcpp::test::gcm_case const&
 
 /**
  The specification's 18 cases, in the four forms: the AES-192 ones pass where `aes192_imported`
- (the runtime, or node not made to refuse them, imports 192-bit keys) and are refused where not.
+ (the runtime, or node not made to refuse them, imports 192-bit keys) and are refused where not,
+ and so each case whose nonce's size the runtime's WebCrypto refuses, in the case's seals and opens.
 */
 void four_forms(bool aes192_imported) {
     asio::io_context context;
@@ -312,6 +388,31 @@ void invalid_case(asio::io_context& context, Gcm& keyed,
     BOOST_TEST(all_zero(opens.asynchronous));
 }
 
+/**
+ A test whose nonce's size the runtime's WebCrypto refuses, valid or not: both opens and both seals
+ give the refusal's errors, the data zeroed.
+*/
+template <class Gcm>
+void engine_refused_nonce_case(asio::io_context& context, Gcm& keyed,
+                               webcpp::test::wycheproof_gcm_test const& t,
+                               browser::gcm_nonce_refusal const& refusal) {
+    auto const opens = open_both(context, keyed, t);
+    BOOST_TEST(opens.opened.error() == refusal.open);
+    BOOST_TEST(opens.opened_async.code == refusal.open);
+    BOOST_TEST(all_zero(opens.synchronous));
+    BOOST_TEST(all_zero(opens.asynchronous));
+    auto synchronous = t.message;
+    auto asynchronous = t.message;
+    BOOST_TEST(keyed.seal(t.nonce, t.associated_data, synchronous).error() == refusal.seal);
+    auto const sealed_async = complete<tag_type>(context, [&](auto const& executor, auto&& token) {
+        keyed.async_seal(executor, t.nonce, t.associated_data, asynchronous,
+                         std::forward<decltype(token)>(token));
+    });
+    BOOST_TEST(sealed_async.code == refusal.seal);
+    BOOST_TEST(all_zero(synchronous));
+    BOOST_TEST(all_zero(asynchronous));
+}
+
 /** A valid test: both opens give the message, both seals the ciphertext and the tag. */
 template <class Gcm>
 void valid_case(asio::io_context& context, Gcm& keyed, webcpp::test::wycheproof_gcm_test const& t) {
@@ -351,12 +452,16 @@ void wycheproof_case(asio::io_context& context, webcpp::test::wycheproof_gcm_tes
     if (t.nonce.empty() || t.nonce.size() > Gcm::max_nonce_size) {
         refused_nonce_case(context, *made, t);
         ++(t.nonce.empty() ? counts.empty_iv : counts.over_cap);
+        return;
+    }
+    // Counted by the file's verdict, also where the runtime refuses the nonce's size.
+    ++(t.valid ? counts.valid : counts.invalid);
+    if (auto const refusal = browser::refused_gcm_nonce(t.nonce.size())) {
+        engine_refused_nonce_case(context, *made, t, *refusal);
     } else if (!t.valid) {
         invalid_case(context, *made, t);
-        ++counts.invalid;
     } else {
         valid_case(context, *made, t);
-        ++counts.valid;
     }
 }
 
@@ -364,7 +469,8 @@ void wycheproof_case(asio::io_context& context, webcpp::test::wycheproof_gcm_tes
  Wycheproof's AES-GCM file on the browser; only where WebCrypto refuses 192-bit keys (the runtime
  does not import them, `runtime_imports`, as Chrome; or node made to refuse them with
  `refuse_aes192`), each 192-bit test is not_supported at from_key, and the others pass as
- everywhere; where it imports them every test passes.
+ everywhere; where it imports them every test passes. A test whose nonce's size the runtime's
+ WebCrypto refuses passes when it fails as that refusal does (`engine_refused_nonce_case`).
 */
 void wycheproof(bool runtime_imports, bool refusing_aes192) {
     bool const aes192_imported = runtime_imports && !refusing_aes192;
@@ -399,6 +505,22 @@ void wycheproof(bool runtime_imports, bool refusing_aes192) {
                       316U);
     }
     check_tables_empty();
+}
+
+/**
+ The specification's cases and Wycheproof's file on a runtime made to refuse nonces of fewer than 12
+ bytes, as Node 26.7.0's WebCrypto does, which the probe sees.
+*/
+void short_nonces_refused(bool aes192_imported) {
+    browser::refuse_short_nonces(true);
+    for (std::size_t size = 1; size < 12; ++size) {
+        auto const refusal = browser::refused_gcm_nonce(size);
+        BOOST_TEST(refusal && refusal->seal == crypto::error::backend_failure &&
+                   refusal->open == crypto::error::authentication_failed);
+    }
+    four_forms(aes192_imported);
+    wycheproof(aes192_imported, false);
+    browser::refuse_short_nonces(false);
 }
 
 /** Bytes 0, 1, 2, ... scaled by `step`, for the inputs compared with BearSSL. */
@@ -946,6 +1068,7 @@ int main() {
     browser::refuse_aes192(false);
     wycheproof(aes192_imported, false);
     wycheproof(aes192_imported, true);
+    short_nonces_refused(aes192_imported);
     beside_bearssl();
     errors();
     aes192_at_from_key(aes192_imported);

@@ -13,8 +13,9 @@
 // runtime's refusal of Ed25519, X25519, ECDSA or ECDH, the last key's attributes (a P-256 key
 // pair's two keys among them), the count of the public keys verification and agreement keep
 // imported and of the raw imports webcrypto.js makes, a runtime that checks Ed25519 points at
-// importKey, a runtime whose deriveBits gives zeros without refusing, and whether the runtime is
-// node and imports 192-bit AES keys.
+// importKey, a runtime whose deriveBits gives zeros without refusing, node's refusal of short
+// AES-GCM nonces, and whether the runtime is node, imports 192-bit AES keys and seals an AES-GCM
+// nonce's size.
 
 #ifndef WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
 #define WEBCPP_TEST_CRYPTO_SUPPORT_BROWSER_HPP
@@ -24,10 +25,16 @@
 #endif
 
 #include <webcpp/crypto/detail/browser/suspension.hpp>
+#include <webcpp/crypto/error.hpp>
+
+#include <boost/system/errc.hpp>
+#include <boost/system/error_code.hpp>
 
 #include <emscripten/em_js.h>
 
+#include <cstddef>
 #include <cstdint>
+#include <optional>
 
 // The tests reach webcrypto.js's table, $webcppCrypto, by naming it a dependency of their own
 // JavaScript.
@@ -45,7 +52,10 @@ EM_JS_DEPS(webcpp_crypto_test_browser, "$webcppCrypto");
 // cannot convert (bytes a BigInt), so that settle's own promise rejects; 6 returns a handle the
 // pending table does not hold; 7 fulfils as 0 does, the value given as {bytes}, an operation's
 // object result; 8 fulfils with 1 where the runtime's own crypto.subtle (never webcrypto.js's
-// subtle(), which a test may wrap) imports a 24-byte AES-GCM key, 0 where it refuses.
+// subtle(), which a test may wrap) imports a 24-byte AES-GCM key, 0 where it refuses; 9 fulfils
+// with 0 where the runtime's own crypto.subtle seals with AES-128-GCM under a nonce of value bytes,
+// else with the number of the error it refuses it with: 1 OperationError, 2 NotSupportedError,
+// 3 DataError, 4 InvalidAccessError, -1 another.
 EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
     if (mode === 4) {
         const handle = webcppCrypto.handle();
@@ -57,9 +67,19 @@ EM_JS(int, webcpp_crypto_test_echo, (int value, int mode, int milliseconds), {
     if (mode === 6) {
         return webcppCrypto.handle();
     }
+    const four = (value) => new Uint8Array(new Int32Array([value]).buffer);
     return webcppCrypto.settle(() => {
+        if (mode === 9) {
+            const engine = globalThis.crypto.subtle;
+            const errors = ["", "OperationError", "NotSupportedError", "DataError",
+                            "InvalidAccessError"];
+            return engine
+                .importKey("raw", new Uint8Array(16), {name: "AES-GCM"}, false, ["encrypt"])
+                .then((key) => engine
+                    .encrypt({name: "AES-GCM", iv: new Uint8Array(value)}, key, new Uint8Array(1))
+                    .then(() => four(0), (error) => four(errors.indexOf(error.name))));
+        }
         if (mode === 8) {
-            const four = (value) => new Uint8Array(new Uint32Array([value]).buffer);
             return globalThis.crypto.subtle
                 .importKey("raw", new Uint8Array(24), {name: "AES-GCM"}, false, ["encrypt"])
                 .then(() => four(1), () => four(0));
@@ -290,6 +310,25 @@ EM_JS(void, webcpp_crypto_test_refuse_aes192, (int refusing), {
         };
     } else if (globalThis.__webcppCryptoUnrefused) {
         webcppCrypto.subtle = globalThis.__webcppCryptoUnrefused;
+    }
+});
+// Has the runtime's own crypto.subtle refuse, with an OperationError, an AES-GCM nonce of fewer
+// than 12 bytes, as Node 26.7.0's (OpenSSL 3.5.7) does (refusing 1), or take what it took
+// (refusing 0). It is the engine that refuses, so that the probe (mode 9 of the echo) sees it.
+EM_JS(void, webcpp_crypto_test_refuse_short_nonces, (int refusing), {
+    const engine = globalThis.crypto.subtle;
+    for (const name of ["encrypt", "decrypt"]) {
+        delete engine[name];
+        if (refusing) {
+            const real = engine[name];
+            engine[name] = function(parameters, key, bytes) {
+                if (parameters.name === "AES-GCM" && parameters.iv.byteLength < 12) {
+                    return Promise.reject(new DOMException("a nonce of fewer than 12 bytes",
+                                                           "OperationError"));
+                }
+                return real.call(engine, parameters, key, bytes);
+            };
+        }
     }
 });
 // Whether the key the table took last is an AES-GCM key of `bits` bits, non-extractable, for
@@ -530,6 +569,8 @@ EM_JS(int, webcpp_crypto_test_publics, (), { return webcppCrypto.publics.size; }
 
 namespace webcpp::test::crypto_browser {
 
+namespace crypto = webcpp::crypto;
+
 /** How the test's operation settles. */
 enum class echo_mode : unsigned char {
     /** Fulfils with the value after the timer. */
@@ -550,6 +591,8 @@ enum class echo_mode : unsigned char {
     object_bytes = 7,
     /** Fulfils with 1 where the runtime's own WebCrypto imports a 192-bit AES key, else 0. */
     aes192_probe = 8,
+    /** Fulfils with how the runtime's own WebCrypto refuses an AES-GCM nonce of value bytes. */
+    gcm_nonce_probe = 9,
 };
 
 /** The test's operation, started by webcrypto.js's settle, by its pending promise's handle. */
@@ -667,6 +710,53 @@ inline int envelope_value(std::uint32_t handle) {
 inline bool runtime_imports_aes192() {
     return envelope_value(
                webcpp::crypto::detail::browser::wait(echo(0, echo_mode::aes192_probe))) == 1;
+}
+
+/** What crypto's AES-GCM gives for a nonce whose size the runtime's WebCrypto refuses. */
+struct gcm_nonce_refusal {
+    /** `seal`'s error. */
+    boost::system::error_code seal;
+    /** `open`'s error. */
+    boost::system::error_code open;
+};
+
+/**
+ What crypto's AES-GCM gives for a nonce of `size` bytes, 1 to 128, where this runtime's own
+ WebCrypto refuses that size (Node 26.7.0 refuses fewer than 12 bytes with an `OperationError`),
+ asked of `crypto.subtle` itself, never through crypto's code: design D8's mapping of the error the
+ runtime refused it with. Only where it is not empty may a seal or an open fail for its nonce's
+ size. One operation of webcrypto.js's settle, counted by `calls()`.
+
+ @param size The nonce's size.
+ @return The errors; nothing where the runtime seals the size, where it fails with an error the
+ mapping does not name, and for 12 and 16 bytes, which every runtime must take.
+*/
+inline std::optional<gcm_nonce_refusal> refused_gcm_nonce(std::size_t size) {
+    if (size == 12 || size == 16) {
+        return std::nullopt;
+    }
+    auto const not_supported = make_error_code(boost::system::errc::not_supported);
+    switch (envelope_value(webcpp::crypto::detail::browser::wait(
+        echo(static_cast<int>(size), echo_mode::gcm_nonce_probe)))) {
+        case 1:
+            return gcm_nonce_refusal{
+                .seal = crypto::error::backend_failure,
+                .open = crypto::error::authentication_failed,
+            };
+        case 2: return gcm_nonce_refusal{.seal = not_supported, .open = not_supported};
+        case 3:
+        case 4:
+            return gcm_nonce_refusal{
+                .seal = crypto::error::invalid_input_size,
+                .open = crypto::error::invalid_input_size,
+            };
+        default: return std::nullopt;
+    }
+}
+
+/** Has the runtime refuse AES-GCM nonces under 12 bytes, as Node 26.7.0 does (true). */
+inline void refuse_short_nonces(bool refusing) {
+    webcpp_crypto_test_refuse_short_nonces(refusing ? 1 : 0);
 }
 
 /** Whether the program runs on node, whose WebCrypto has 192-bit AES keys, not in a browser. */

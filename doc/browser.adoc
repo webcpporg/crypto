@@ -54,7 +54,8 @@ in the same program (<<crypto-browser-and-native>>).
 | Type | Operations | WebCrypto
 
 | `ciphers::gcm<ciphers::aes128<backends::browser>>`, `aes256`
-| `from_key`, `seal`, `open`, one-shot and in place
+| `from_key`, `seal`, `open`, one-shot and in place; a runtime may refuse a
+nonce of fewer than 12 bytes (<<crypto-browser-errors>>)
 | `+importKey("raw", ..., "AES-GCM")+`, `encrypt`, `decrypt`
 
 | `ciphers::gcm<ciphers::aes192<backends::browser>>`
@@ -364,6 +365,12 @@ A browser operation fails with the same values as a native one
 | `backend_failure`
 | `backend_failure`
 |===
+
+A runtime may also refuse a size of AES-GCM's nonce, with an `OperationError`:
+Chromium and Firefox take nonces of 1 to 128 bytes, as crypto does, and Node
+26.7.0 refuses those of fewer than 12. `seal` then gives `backend_failure` and
+`open` gives `authentication_failed`, as for a message that was changed, the data
+zeroed in both: a nonce of 12 bytes is the portable choice.
 
 Two errors belong to the browser alone: `cannot_suspend`
 (<<crypto-browser-suspend>>) and `key_on_another_thread`

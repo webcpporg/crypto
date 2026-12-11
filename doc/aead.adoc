@@ -143,9 +143,10 @@ most 2^32^ messages are sealed under one key (NIST SP 800-38D, section 8.3). A
 counter nonce (message 0, 1, 2 ...) is safe until the counter repeats, which it
 must never do, a restart included. Rotate the key before either limit.
 * *Nonces of 1 to 128 bytes; 12 recommended.* A nonce of another size than 12
-bytes is hashed into the first counter block, as every backend does; the cap
-of 128 bytes is OpenSSL's, applied on every backend so that a call succeeds or
-fails the same way everywhere.
+bytes is hashed into the first counter block; the cap of 128 bytes is
+OpenSSL's, applied on every backend. On the browser's backend the runtime may
+still refuse a size in that range, as Node 26.7.0 refuses fewer than 12 bytes
+(<<crypto-browser-errors>>), so 12 bytes is the size that works everywhere.
 * *Keys of 16, 24 or 32 bytes.* A key shared with a browser's WebCrypto is of
 16 or 32 bytes: Chromium refuses 192-bit AES keys
 (link:https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/webcrypto/status.cc[Chromium]).

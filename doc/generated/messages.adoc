@@ -1125,9 +1125,9 @@ The fix: Add `+/webcpp/crypto//openssl+`.
 
 |`+openssl_old+`
 |native, wasip2
-|`+webcpp::crypto: the backend OpenSSL needs OpenSSL 3.0 or later, and the headers found are of an older OpenSSL. In the program's Jamfile, name /webcpp/crypto//openssl, which builds OpenSSL 3.5.9. (without b2: put OpenSSL 3's include/ first)+`
+|`+webcpp::crypto: the backend OpenSSL needs OpenSSL 3.0 or later, and the headers found are of an older OpenSSL. In the program's Jamfile, name /webcpp/crypto//openssl, which builds OpenSSL 3.5.10. (without b2: put OpenSSL 3's include/ first)+`
 
-The fix: Name `+/webcpp/crypto//openssl+`, which builds OpenSSL 3.5.9; without b2, put OpenSSL 3's `+include/+` first.
+The fix: Name `+/webcpp/crypto//openssl+`, which builds OpenSSL 3.5.10; without b2, put OpenSSL 3's `+include/+` first.
 
 |`+openssl_only_on_wasi+`
 |wasip2, wasip3
@@ -3102,7 +3102,7 @@ On MSVC, each case of `test/msvc` is proven to stop the build, at compile or at 
 
 |`+openssl_old+`
 |the compile
-|Name `+/webcpp/crypto//openssl+`, which builds OpenSSL 3.5.9; without b2, put OpenSSL 3's `+include/+` first.
+|Name `+/webcpp/crypto//openssl+`, which builds OpenSSL 3.5.10; without b2, put OpenSSL 3's `+include/+` first.
 
 |`+p256_default_not_linked+`
 |the compile

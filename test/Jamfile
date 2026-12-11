@@ -675,7 +675,7 @@ build-project unused ;
 build-project sizes ;
 build-project ../bench ;
 
-# The backend OpenSSL: the source-built OpenSSL 3.5.9 on native, wasip2 and
+# The backend OpenSSL: the source-built OpenSSL 3.5.10 on native, wasip2 and
 # wasip3 (Task 11); Emscripten has none.
 crypto-run gcm_openssl : gcm_openssl_test.cpp : <library>/webcpp/crypto//openssl
   : native wasip2 wasip3 ;

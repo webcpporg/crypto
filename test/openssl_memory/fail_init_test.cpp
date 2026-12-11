@@ -10,14 +10,14 @@
 // stopped failing gives backend_failure again. No entry is raised before the first from_key, since
 // raising one would run OpenSSL's initialisation first.
 //
-// What follows is OpenSSL 3.5.9's, measured on macOS and Linux (2026-11-17), and pinned so
-// that a pin move that changes it fails here. The failing allocation is the base
-// initialisation's first lock (crypto/init.c:66, reached from from_key's ERR_set_mark), so the
-// base is never initialised:
+// What follows is OpenSSL 3.5's, measured at 3.5.9 on macOS and Linux (2026-11-17) and at 3.5.10
+// on macOS (2026-12-11), and pinned so that a pin move that changes it fails here. The failing
+// allocation is the base initialisation's first lock (crypto/init.c:66, reached from from_key's
+// ERR_set_mark), so the base is never initialised:
 // - the error queue's state cannot be made, so no entry can be raised afterwards and the
 //   queue stays empty whatever from_key does;
 // - OpenSSL never registers its cleanup with atexit, and OPENSSL_cleanup returns at once
-//   (init.c:384), so the blocks the default library context took meanwhile stay live in
+//   (init.c:392), so the blocks the default library context took meanwhile stay live in
 //   the resource until the process ends. The exit check cannot hold here: main returns the
 //   tests' status, and prints the count of those blocks.
 //

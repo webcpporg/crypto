@@ -10,7 +10,7 @@
 // (good and failed) and ChaCha20's apply_keystream, twice on one object, make no call of OpenSSL's
 // allocator, of operator new, nor of the C library's allocator where the target lets a program
 // count it. OpenSSL's allocations are outside the user's allocator (the accepted departure); its
-// count is measured per target on OpenSSL 3.5.9 (native with assembly; MSVC, wasip2 and wasip3
+// count is measured per target on OpenSSL 3.5.10 (native with assembly; MSVC, wasip2 and wasip3
 // without it). Poly1305, which has no object, makes and frees its MAC context in each call (R26):
 // its authenticate and verify (good and failed) allocate through OpenSSL's functions alone
 // (counted and printed), never through operator new, and the C library's allocator, where it is

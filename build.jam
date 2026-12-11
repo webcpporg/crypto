@@ -35,7 +35,7 @@ alias crypto : : : : <include>include <library>/boost//headers
 
 # tag::openssl[]
 # OpenSSL, the backend backends::openssl: the superproject's source-built
-# OpenSSL 3.5.9 (/webcpp/third_party//openssl, static; CODING-GUIDELINES.md
+# OpenSSL 3.5.10 (/webcpp/third_party//openssl, static; CODING-GUIDELINES.md
 # chapter 5 rule 7) with the define the backend's header checks, on native,
 # wasip2 and wasip3. Never a system OpenSSL, never shared.
 rule openssl-linked ( properties * )

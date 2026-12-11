@@ -39,7 +39,7 @@ MSVC), wasip2, wasip3 and Emscripten.
 
 The algorithms are those of widely used, reviewed C libraries, each a backend that a program
 names in its own Jamfile and that webcpp builds from its sources: BearSSL
-(`/third_party//bearssl`), OpenSSL 3.5.9 (`/webcpp/crypto//openssl`, never the system's, refused
+(`/third_party//bearssl`), OpenSSL 3.5.10 (`/webcpp/crypto//openssl`, never the system's, refused
 on Emscripten), ctaes (`/third_party//ctaes`), libsecp256k1 (`/third_party//secp256k1`) and
 libsodium (`/third_party//sodium`). Which operation runs on which backend and target is the
 page's generated table, from the tests that run each. Hashing and HMAC stay with Boost.Hash2.

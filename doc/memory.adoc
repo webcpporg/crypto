@@ -187,7 +187,7 @@ deadlocks on Linux and spins on Windows. Only an OpenSSL built without threads,
 b2's default on macOS and Linux, returns from that failure, and OpenSSL stays
 unusable for the rest of the process: `from_key` gives `backend_failure` from then
 on. When the failing allocation is OpenSSL's base initialisation (with OpenSSL
-3.5.9, its first lock), OpenSSL never registers its cleanup, and
+3.5.10, its first lock), OpenSSL never registers its cleanup, and
 `OPENSSL_cleanup` frees nothing: the blocks it took meanwhile stay in the
 resource until the process ends, and the thread's error queue takes no entry
 from then on. The test `fail_init` pins this on an OpenSSL without threads and

@@ -6,15 +6,15 @@
 
 // HPKE against OpenSSL's (OSSL_HPKE_*, OpenSSL 3.5) as a cross-check, within OpenSSL's limits
 // (design D11): an application_info of at most 1024 bytes; a pre-shared key, its id and an
-// export purpose of 32 to 66 bytes, the id with no zero byte; a plaintext of at least one byte
-// (OSSL_HPKE_seal refuses an empty one, which RFC 9180 allows). crypto runs on libsodium and
+// export purpose of 32 to 66 bytes, the id with no zero byte. crypto runs on libsodium and
 // BearSSL (X25519 on libsodium beside BearSSL's AEADs, P-256 wholly on BearSSL), so that OpenSSL
 // is the other side alone. For each of the 32 suites (two key encapsulations by two key
 // derivations by four ciphers) and each mode, on inputs drawn at random:
 // - derive_from_seed and OSSL_HPKE_keygen, given the same seed, give the same public key;
 // - with the same ephemeral seed (OSSL_HPKE_CTX_set1_ikme and the test seam), both senders give
-//   the same encapsulated key and the same ciphertexts, three in order, and the same exports;
-// - crypto seals and OpenSSL opens, OpenSSL seals and crypto opens, three messages each;
+//   the same encapsulated key and the same ciphertexts, four in order, and the same exports;
+// - crypto seals and OpenSSL opens, OpenSSL seals and crypto opens, four messages each,
+//   the first empty;
 // - both sides export the same secrets; an export-only suite exports only.
 // The specification's case is among them: OpenSSL seals to a key pair crypto's derive_from_seed
 // made, in auth_psk mode, with an info of 1024 bytes, and crypto opens it and exports the same
@@ -107,7 +107,8 @@ struct inputs {
     std::vector<std::uint8_t> ephemeral_seed = random_bytes(32);
     std::vector<std::uint8_t> recipient_seed = random_bytes(32);
     std::vector<std::uint8_t> sender_seed = random_bytes(64);
-    std::array<std::vector<std::uint8_t>, 3> plaintexts{
+    std::array<std::vector<std::uint8_t>, 4> plaintexts{
+        random_bytes(0),
         random_bytes(1),
         random_bytes(17),
         random_bytes(300),

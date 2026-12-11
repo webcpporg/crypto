@@ -5,7 +5,7 @@
 // https://www.boost.org/LICENSE_1_0.txt)
 
 /**
- The backend OpenSSL: OpenSSL 3.5.9 built from `third_party/libs/openssl` by
+ The backend OpenSSL: OpenSSL 3.5.10 built from `third_party/libs/openssl` by
  `/webcpp/crypto//openssl`, static, on native, wasip2 and wasip3; never on Emscripten. It
  serves `ciphers::aes128/192/256<backends::openssl>`, `ciphers::gcm<...<backends::openssl>>`,
  `ciphers::chacha20_poly1305<backends::openssl>`, `ciphers::chacha20<backends::openssl>` and
@@ -43,7 +43,7 @@
 
 #if OPENSSL_VERSION_NUMBER < 0x30000000L
 #error \
-    "webcpp::crypto: the backend OpenSSL needs OpenSSL 3.0 or later, and the headers found are of an older OpenSSL. In the program's Jamfile, name /webcpp/crypto//openssl, which builds OpenSSL 3.5.9. (without b2: put OpenSSL 3's include/ first)"
+    "webcpp::crypto: the backend OpenSSL needs OpenSSL 3.0 or later, and the headers found are of an older OpenSSL. In the program's Jamfile, name /webcpp/crypto//openssl, which builds OpenSSL 3.5.10. (without b2: put OpenSSL 3's include/ first)"
 #else
 
 #include <webcpp/crypto/detail/backend/symmetric.hpp>

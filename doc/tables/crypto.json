@@ -179,19 +179,6 @@
             "constant_time_sources": ["openssl-install", "openssl-aes-core"],
             "size_note": "its cells differ by a few bytes whatever the operation: each fetches its algorithm by name from OpenSSL's default provider ({openssl-fetch}), and a static link brings the provider's algorithms with it, not the operation's alone."
         },
-        "bitcoin_crypto": {
-            "without_b2": "link Bitcoin Core 31.1's crypto archive with src/bitcoin_crypto.cpp, src/aes256_cbc_no_padding.cpp and src/canary_ctaes.c",
-            "title": "Bitcoin Core",
-            "jamfile": "/webcpp/crypto//bitcoin_crypto",
-            "targets": ["native"],
-            "header": "<webcpp/crypto/backends/bitcoin_crypto.hpp>",
-            "library": "Bitcoin Core 31.1 at 9be056a, built from source on macOS and Linux",
-            "licence": "MIT",
-            "own_api": "The adapter keeps Core's types private.",
-            "allocation": "Core 31.1 keeps the cipher state inline.",
-            "constant_time": "No general timing guarantee for this provider",
-            "constant_time_sources": ["bitcoin-core"]
-        },
         "ctaes": {
             "without_b2": "link ctaes.c with webcpp's src/canary_ctaes.c",
             "title": "ctaes",
@@ -204,6 +191,19 @@
             "allocation": "none: the key schedule lives inside the object",
             "constant_time": "by design: bitsliced, no table and no branch on secret data",
             "constant_time_sources": ["ctaes"]
+        },
+        "bitcoin_crypto": {
+            "without_b2": "link Bitcoin Core 31.1's crypto archive with src/bitcoin_crypto.cpp, src/aes256_cbc_no_padding.cpp and src/canary_ctaes.c",
+            "title": "Bitcoin Core",
+            "jamfile": "/webcpp/crypto//bitcoin_crypto",
+            "targets": ["native"],
+            "header": "<webcpp/crypto/backends/bitcoin_crypto.hpp>",
+            "library": "Bitcoin Core 31.1 at 9be056a, built from source on macOS and Linux",
+            "licence": "MIT",
+            "own_api": "The adapter keeps Core's types private.",
+            "allocation": "Core 31.1 keeps the cipher state inline.",
+            "constant_time": "No general timing guarantee for this provider",
+            "constant_time_sources": ["bitcoin-core"]
         },
         "secp256k1": {
             "without_b2": "link libsecp256k1 built with webcpp's src/canary_secp256k1.c",
@@ -1063,9 +1063,9 @@
                 {"name": "aes_block", "kind": "use", "text": "the AES block cipher, one 16-byte block with a 128-, 192- or 256-bit key", "concept": "block_cipher", "engines": ["block_engine<{backend}, 16>", "block_engine<{backend}, 24>", "block_engine<{backend}, 32>"]}
             ],
             "backends": {
-                "bitcoin_crypto": {"capabilities": ["aes_block"], "targets": "all"},
                 "openssl": {"capabilities": ["aes_block"], "targets": "all"},
-                "ctaes": {"capabilities": ["aes_block"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}}
+                "ctaes": {"capabilities": ["aes_block"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
+                "bitcoin_crypto": {"capabilities": ["aes_block"], "targets": "all"}
             }
         },
         {
@@ -1258,10 +1258,10 @@
                 {"name": "chacha20", "kind": "use", "text": "ChaCha20's keystream applied to bytes", "concept": "stream_cipher", "engines": ["stream_engine<families::chacha20, {backend}>"], "arguments": ["families::chacha20"]}
             ],
             "backends": {
-                "bitcoin_crypto": {"capabilities": ["chacha20"], "targets": "all"},
                 "sodium": {"capabilities": ["chacha20"], "targets": "all", "lane": {"native": ["memcheck", "msan"]}},
                 "bearssl": {"capabilities": ["chacha20"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect_printed"]}},
-                "openssl": {"capabilities": ["chacha20"], "targets": "all", "lane": {"native": ["memcheck"]}}
+                "openssl": {"capabilities": ["chacha20"], "targets": "all", "lane": {"native": ["memcheck"]}},
+                "bitcoin_crypto": {"capabilities": ["chacha20"], "targets": "all"}
             }
         },
         {
@@ -1282,9 +1282,9 @@
                 {"name": "poly1305", "kind": "use", "text": "Poly1305's tag of a message under a single-use key, and its verification", "concept": "authenticator", "engines": ["authenticator_engine<families::poly1305, {backend}>"], "arguments": ["families::poly1305"]}
             ],
             "backends": {
-                "bitcoin_crypto": {"capabilities": ["poly1305"], "targets": "all"},
                 "sodium": {"capabilities": ["poly1305"], "targets": "all", "lane": {"native": ["memcheck", "msan", "dudect"], "wasip2": ["dudect"]}, "lane_note": {"memcheck": "`authenticate`, then `verify` with the right tag and with a wrong one, the key, the message and the tags secret; the verdict of `verify` declassified by crypto where it first branches on it", "msan": "the same paths as memcheck's", "dudect": "`authenticate` against its key, the all-zero key against random ones; `verify` against its tag, the right tag with its last byte flipped against it with its first byte flipped, both classes failing: a success and a failure return by different paths, about 0.4 ns apart, which dudect finds and which is public, the verdict being reported"}},
-                "openssl": {"capabilities": ["poly1305"], "targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "`authenticate` and `verify`, as on libsodium"}
+                "openssl": {"capabilities": ["poly1305"], "targets": "all", "lane": {"native": ["memcheck"]}, "lane_note": "`authenticate` and `verify`, as on libsodium"},
+                "bitcoin_crypto": {"capabilities": ["poly1305"], "targets": "all"}
             }
         },
         {

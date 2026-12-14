@@ -26,7 +26,7 @@
 |`+aes_block+`
 |use
 |the AES block cipher, one 16-byte block with a 128-, 192- or 256-bit key
-|OpenSSL, Bitcoin Core, ctaes
+|OpenSSL, ctaes, Bitcoin Core
 
 .13+|secp256k1
 |`+secp256k1_import+`

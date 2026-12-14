@@ -21,15 +21,15 @@
 |`+<webcpp/crypto/backends/openssl.hpp>+`
 |native, wasip2, wasip3
 
-|Bitcoin Core
-|`+/webcpp/crypto//bitcoin_crypto+`
-|`+<webcpp/crypto/backends/bitcoin_crypto.hpp>+`
-|native
-
 |ctaes
 |`+/third_party//ctaes+`
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
 |native, wasip2, wasip3, emscripten
+
+|Bitcoin Core
+|`+/webcpp/crypto//bitcoin_crypto+`
+|`+<webcpp/crypto/backends/bitcoin_crypto.hpp>+`
+|native
 
 |libsecp256k1
 |`+/third_party//secp256k1+`
@@ -75,17 +75,17 @@ The library behind each, and what it costs a program:
 |`+<openssl/*.h>+`
 |`+from_key+` allocates the cipher's context, and each of Poly1305's calls makes and frees its MAC context, through OpenSSL's own allocator, outside the program's resource, unless a native program sets `+WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE+`, which sends every allocation of OpenSSL's in the process to `+openssl_memory_resource()+`; a cipher's message allocates nothing after `+from_key+`
 
-|Bitcoin Core
-|Bitcoin Core 31.1 at 9be056a, built from source on macOS and Linux
-|MIT
-|The adapter keeps Core's types private.
-|Core 31.1 keeps the cipher state inline.
-
 |ctaes
 |ctaes as Bitcoin Core v31.1 ships it (`+src/crypto/ctaes+`), built from source
 |MIT
 |`+<ctaes.h>+`: `+AES128_init+`, `+AES128_encrypt+` and `+AES128_decrypt+`, the same for 192 and 256, on whole blocks
 |none: the key schedule lives inside the object
+
+|Bitcoin Core
+|Bitcoin Core 31.1 at 9be056a, built from source on macOS and Linux
+|MIT
+|The adapter keeps Core's types private.
+|Core 31.1 keeps the cipher state inline.
 
 |libsecp256k1
 |libsecp256k1 v0.8.0, built from source with every module on

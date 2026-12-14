@@ -33,19 +33,19 @@ The fix: As `+aead_template_removed+`: name `+ciphers::basic_chacha20_poly1305+`
 
 |`+aes_block_default_not_linked+`
 |native
-|`+webcpp::crypto: AES block cipher's default backend on this target is OpenSSL, which is not linked. Add /webcpp/crypto//aes_block-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//aes_block-default ; or name another backend in the type, as in ciphers::aes256<backends::ctaes>. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten). (without b2: define WEBCPP_CRYPTO_HAS_OPENSSL=1 and link libcrypto)+`
+|`+webcpp::crypto: AES block cipher's default backend on this target is OpenSSL, which is not linked. Add /webcpp/crypto//aes_block-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//aes_block-default ; or name another backend in the type, as in ciphers::aes256<backends::ctaes>. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten), bitcoin_crypto (native). (without b2: define WEBCPP_CRYPTO_HAS_OPENSSL=1 and link libcrypto)+`
 
 The fix: Natively the block cipher's default is OpenSSL: add `+/webcpp/crypto//aes_block-default+`, which links `+/webcpp/crypto//openssl+` there, or name ctaes in the type, as in `+aes256<backends::ctaes>+`.
 
 |`+aes_block_default_not_linked_wasm+`
 |wasip2, wasip3
-|`+webcpp::crypto: AES block cipher's default backend on this target is ctaes, which is not linked. Add /webcpp/crypto//aes_block-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//aes_block-default ; or name another backend in the type, as in ciphers::aes256<backends::openssl>. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten). (without b2: define WEBCPP_CRYPTO_HAS_CTAES=1 and link ctaes.c with webcpp's src/canary_ctaes.c)+`
+|`+webcpp::crypto: AES block cipher's default backend on this target is ctaes, which is not linked. Add /webcpp/crypto//aes_block-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//aes_block-default ; or name another backend in the type, as in ciphers::aes256<backends::openssl>. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten), bitcoin_crypto (native). (without b2: define WEBCPP_CRYPTO_HAS_CTAES=1 and link ctaes.c with webcpp's src/canary_ctaes.c)+`
 
 The fix: On WASI the block cipher's default is ctaes: add `+/webcpp/crypto//aes_block-default+`, which links `+/third_party//ctaes+` there, or, with OpenSSL linked, name it in the type, as in `+aes256<backends::openssl>+`.
 
 |`+aes_block_on_browser+`
 |emscripten
-|`+webcpp::crypto: browser has no AES block cipher. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten).+`
+|`+webcpp::crypto: browser has no AES block cipher. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten), bitcoin_crypto (native).+`
 
 The fix: Name a native backend that has the raw AES block, as in `+aes256<backends::openssl>+`, or its default, and link its library; on the browser's backend, AES runs inside `+gcm<aes256<backends::browser>>+` alone.
 
@@ -75,7 +75,7 @@ The fix: Give `+agree+` the peer's typed public key of the key pair's own curve 
 
 |`+apply_keystream_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for ChaCha20: WebCrypto has no ChaCha20, so neither its `+apply_keystream+` nor its `+async_apply_keystream+` completes on the browser's backend.
 
@@ -105,13 +105,13 @@ The fix: As `+agree_free_wrong_peer+`: give `+async_agree+` the peer's typed pub
 
 |`+async_apply_keystream_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for ChaCha20's `+async_apply_keystream+`, free or member.
 
 |`+async_authenticate_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+async_authenticate+`, static or free.
 
@@ -129,7 +129,7 @@ The fix: Give the AEAD or the secret box a static member `+async_from_key+`, as 
 
 |`+async_from_key_chacha20_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for `+async_from_key+`: WebCrypto has no ChaCha20, so no form of the raw stream cipher runs on the browser's backend.
 
@@ -253,7 +253,7 @@ The fix: As `+sign_x25519+`: give `+async_sign+` an Ed25519 key pair, which sign
 
 |`+async_verify_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+async_verify+`, static or free.
 
@@ -307,7 +307,7 @@ The fix: Call `+crypto::verify+` for a key the asynchronous family lacks (secp25
 
 |`+authenticate_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a native backend, such as `+backends::sodium+`, for Poly1305: WebCrypto has no Poly1305, so neither its `+authenticate+`, static or free, nor its asynchronous forms run on the browser's backend.
 
@@ -489,7 +489,7 @@ The fix: Verify the message on the browser's backend, which hashes it with SHA-2
 
 |`+chacha20_async_on_browser+`
 |emscripten
-|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a native backend that has ChaCha20, as in `+chacha20<backends::sodium>+`, or its default, `+chacha20<>+`, and link its library beside /webcpp/crypto//browser.
 
@@ -501,7 +501,7 @@ The fix: Name a backend whose ChaCha20 has `+crypto::capabilities::chacha20+`, w
 
 |`+chacha20_default_not_linked+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: ChaCha20's default backend on this target is libsodium, which is not linked. Add /webcpp/crypto//chacha20-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//chacha20-default ; or name another backend in the type, as in ciphers::chacha20<backends::bearssl>. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+|`+webcpp::crypto: ChaCha20's default backend on this target is libsodium, which is not linked. Add /webcpp/crypto//chacha20-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//chacha20-default ; or name another backend in the type, as in ciphers::chacha20<backends::bearssl>. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 The fix: ChaCha20's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//chacha20-default+`, which links `+/third_party//sodium+`, or name another backend in the type, as `+chacha20<backends::bearssl>+`.
 
@@ -519,19 +519,19 @@ The fix: Name the family `+families::chacha20+`, or use the alias `+ciphers::cha
 
 |`+chacha20_on_browser+`
 |emscripten
-|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: WebCrypto has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a native backend that has ChaCha20, as in `+chacha20<backends::sodium>+`, or its default, `+chacha20<>+`, and link its library beside /webcpp/crypto//browser.
 
 |`+chacha20_on_ctaes+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: ctaes has no ChaCha20. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: ctaes has no ChaCha20. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a backend that has ChaCha20, as in `+chacha20<backends::bearssl>+`, or its default, `+chacha20<>+`, and link its library.
 
 |`+chacha20_unknown_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: ChaCha20 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: ChaCha20 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a backend of `+webcpp::crypto::backends+` that has ChaCha20, as `+backends::sodium+`, or leave the backend out for the family's default: `+chacha20<>+`.
 
@@ -753,7 +753,7 @@ The fix: List `+crypto::formats::default_form_t+` in each `+detail::forms_of+` s
 
 |`+from_key_chacha20_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: a backend that completes by itself has no ChaCha20: no form of the raw stream cipher, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), bearssl (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: As `+apply_keystream_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for the `+from_key+` of ChaCha20.
 
@@ -1223,13 +1223,13 @@ The fix: Export the key pair with WebCrypto's `+exportKey+`, on the backend that
 
 |`+poly1305_async_on_browser+`
 |emscripten
-|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a native backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library beside /webcpp/crypto//browser.
 
 |`+poly1305_default_not_linked+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: Poly1305's default backend on this target is libsodium, which is not linked. Add /webcpp/crypto//poly1305-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//poly1305-default ; or name another backend in the type, as in authenticators::poly1305<backends::openssl>. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
+|`+webcpp::crypto: Poly1305's default backend on this target is libsodium, which is not linked. Add /webcpp/crypto//poly1305-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//poly1305-default ; or name another backend in the type, as in authenticators::poly1305<backends::openssl>. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native). (without b2: define WEBCPP_CRYPTO_HAS_SODIUM=1 and link libsodium built with webcpp's src/canary_sodium.c)+`
 
 The fix: Poly1305's default is libsodium on every target: add the family's alias, `+/webcpp/crypto//poly1305-default+`, which links `+/third_party//sodium+`, or name another backend in the type, as `+poly1305<backends::openssl>+`.
 
@@ -1241,25 +1241,25 @@ The fix: Include the backend's header the message names, as `+<webcpp/crypto/bac
 
 |`+poly1305_on_bearssl+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: bearssl has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: bearssl has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library: BearSSL's Poly1305 is inside its ChaCha20-Poly1305 alone, which derives the key itself.
 
 |`+poly1305_on_browser+`
 |emscripten
-|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: WebCrypto has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on the browser's backend. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a native backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library beside /webcpp/crypto//browser.
 
 |`+poly1305_on_ctaes+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: ctaes has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: ctaes has no Poly1305. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a backend that has Poly1305, as in `+poly1305<backends::sodium>+`, or its default, `+poly1305<>+`, and link its library.
 
 |`+poly1305_unknown_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: Poly1305 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: Poly1305 has no backend of that name. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: Name a backend of `+webcpp::crypto::backends+` that has Poly1305, as `+backends::sodium+` or `+backends::openssl+`, or leave the backend out for the family's default: `+poly1305<>+`.
 
@@ -1769,7 +1769,7 @@ The fix: Give a P-256 key a `+curves::p256::ecdsa_signature+`, made from the 64 
 
 |`+verify_poly1305_asynchronous_backend+`
 |native, wasip2, wasip3
-|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3).+`
+|`+webcpp::crypto: a backend that completes by itself has no Poly1305: no form of the single-use key authenticator, synchronous or asynchronous, runs on it. The backends that have it: sodium (native, wasip2, wasip3, emscripten), openssl (native, wasip2, wasip3), bitcoin_crypto (native).+`
 
 The fix: As `+authenticate_asynchronous_backend+`: name a native backend, such as `+backends::sodium+`, for Poly1305's `+verify+`, static or free.
 

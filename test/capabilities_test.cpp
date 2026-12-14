@@ -41,11 +41,11 @@
 #ifdef WEBCPP_CRYPTO_HAS_OPENSSL
 #include <webcpp/crypto/backends/openssl.hpp>
 #endif
-#ifdef WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO
-#include <webcpp/crypto/backends/bitcoin_crypto.hpp>
-#endif
 #ifdef WEBCPP_CRYPTO_HAS_CTAES
 #include <webcpp/crypto/backends/ctaes.hpp>
+#endif
+#ifdef WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO
+#include <webcpp/crypto/backends/bitcoin_crypto.hpp>
 #endif
 #ifdef WEBCPP_CRYPTO_HAS_SECP256K1
 #include <webcpp/crypto/backends/secp256k1.hpp>
@@ -1503,18 +1503,18 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::gcm, backends:
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::openssl>);
 #endif
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::openssl>);
-// AES-GCM on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::bitcoin_crypto>);
 // AES-GCM on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::ctaes>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::ctaes>);
+// AES-GCM on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes128_gcm>, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes192_gcm>, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::gcm, tags::aes256_gcm>, backends::bitcoin_crypto>);
 // AES-GCM on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm, backends::secp256k1>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::gcm_one_shot, backends::secp256k1>);
@@ -1575,27 +1575,6 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::aes_block, bac
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::openssl>);
 #endif
-// AES block cipher on bitcoin_crypto: native.
-#ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
-static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::bitcoin_crypto>);
-#else
-static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::bitcoin_crypto>);
-#endif
-#ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
-static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::bitcoin_crypto>);
-#else
-static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::bitcoin_crypto>);
-#endif
-#ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
-static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::bitcoin_crypto>);
-#else
-static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::bitcoin_crypto>);
-#endif
-#ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
-static_assert(crypto::supports_capability_v<crypto::capabilities::aes_block, backends::bitcoin_crypto>);
-#else
-static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::bitcoin_crypto>);
-#endif
 // AES block cipher on ctaes: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::ctaes>);
@@ -1616,6 +1595,27 @@ static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, 
 static_assert(crypto::supports_capability_v<crypto::capabilities::aes_block, backends::ctaes>);
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::ctaes>);
+#endif
+// AES block cipher on bitcoin_crypto: native.
+#ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
+static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::bitcoin_crypto>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes128>, backends::bitcoin_crypto>);
+#endif
+#ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
+static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::bitcoin_crypto>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes192>, backends::bitcoin_crypto>);
+#endif
+#ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
+static_assert(crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::bitcoin_crypto>);
+#else
+static_assert(!crypto::supports_v<algorithm<families::aes_block, tags::aes256>, backends::bitcoin_crypto>);
+#endif
+#ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
+static_assert(crypto::supports_capability_v<crypto::capabilities::aes_block, backends::bitcoin_crypto>);
+#else
+static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::bitcoin_crypto>);
 #endif
 // AES block cipher on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::aes_block, backends::secp256k1>);
@@ -1662,21 +1662,6 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_rec
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::openssl>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::openssl>);
-// secp256k1 on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::bitcoin_crypto>);
 // secp256k1 on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::ctaes>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::ctaes>);
@@ -1692,6 +1677,21 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_rec
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::ctaes>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::ctaes>);
+// secp256k1 on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_import, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_generate, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_public, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_export, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_point, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_signing, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_verifying, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdsa_forms, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_signing, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_schnorr_verifying, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_recoverable, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ecdh, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_tweak, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::bitcoin_crypto>);
 // secp256k1 on secp256k1: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::secp256k1, families::secp256k1>, backends::secp256k1>);
@@ -1811,17 +1811,6 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x2
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::openssl>);
-// Ed25519 on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::bitcoin_crypto>);
 // Ed25519 on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::ctaes>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::ctaes>);
@@ -1833,6 +1822,17 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x2
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::ctaes>);
+// Ed25519 on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_public, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_export, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_signing, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_verifying, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_to_x25519, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519ph, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::ed25519, families::ed25519>, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::ed25519, tags::ed25519ph>, backends::bitcoin_crypto>);
 // Ed25519 on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_import, backends::secp256k1>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::ed25519_generate, backends::secp256k1>);
@@ -1940,13 +1940,6 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::openssl>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::openssl>);
-// X25519 on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::bitcoin_crypto>);
 // X25519 on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::ctaes>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::ctaes>);
@@ -1954,6 +1947,13 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::ctaes>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::ctaes>);
+// X25519 on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_public, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_export, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_agreement, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::x25519, families::x25519>, backends::bitcoin_crypto>);
 // X25519 on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_import, backends::secp256k1>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::x25519_generate, backends::secp256k1>);
@@ -2021,12 +2021,12 @@ static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backend
 // crypto_kx on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::openssl>);
-// crypto_kx on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::bitcoin_crypto>);
 // crypto_kx on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::ctaes>);
+// crypto_kx on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::bitcoin_crypto>);
 // crypto_kx on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::kx, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::kx, families::kx>, backends::secp256k1>);
@@ -2066,12 +2066,12 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20_poly1
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::openssl>);
 #endif
-// ChaCha20-Poly1305 on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::bitcoin_crypto>);
 // ChaCha20-Poly1305 on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::ctaes>);
+// ChaCha20-Poly1305 on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::bitcoin_crypto>);
 // ChaCha20-Poly1305 on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305, families::chacha20_poly1305>, backends::secp256k1>);
@@ -2095,12 +2095,12 @@ static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original
 // original ChaCha20-Poly1305 on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::openssl>);
-// original ChaCha20-Poly1305 on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::bitcoin_crypto>);
 // original ChaCha20-Poly1305 on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::ctaes>);
+// original ChaCha20-Poly1305 on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::bitcoin_crypto>);
 // original ChaCha20-Poly1305 on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20_poly1305_original, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20_poly1305_original, families::chacha20_poly1305_original>, backends::secp256k1>);
@@ -2124,12 +2124,12 @@ static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, famili
 // XChaCha20-Poly1305 on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::openssl>);
-// XChaCha20-Poly1305 on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::bitcoin_crypto>);
 // XChaCha20-Poly1305 on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::ctaes>);
+// XChaCha20-Poly1305 on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::bitcoin_crypto>);
 // XChaCha20-Poly1305 on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::xchacha20_poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::xchacha20_poly1305, families::xchacha20_poly1305>, backends::secp256k1>);
@@ -2169,6 +2169,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20, back
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::openssl>);
 #endif
+// ChaCha20 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::ctaes>);
+static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::ctaes>);
 // ChaCha20 on bitcoin_crypto: native.
 #ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
 static_assert(crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::bitcoin_crypto>);
@@ -2180,9 +2183,6 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::chacha20, back
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::bitcoin_crypto>);
 #endif
-// ChaCha20 on ctaes: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::ctaes>);
-static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::ctaes>);
 // ChaCha20 on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::chacha20, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::chacha20, families::chacha20>, backends::secp256k1>);
@@ -2214,6 +2214,9 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::poly1305, back
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::openssl>);
 #endif
+// Poly1305 on ctaes: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::ctaes>);
+static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::ctaes>);
 // Poly1305 on bitcoin_crypto: native.
 #ifdef WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE
 static_assert(crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::bitcoin_crypto>);
@@ -2225,9 +2228,6 @@ static_assert(crypto::supports_capability_v<crypto::capabilities::poly1305, back
 #else
 static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::bitcoin_crypto>);
 #endif
-// Poly1305 on ctaes: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::ctaes>);
-static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::ctaes>);
 // Poly1305 on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::poly1305, families::poly1305>, backends::secp256k1>);
@@ -2251,12 +2251,12 @@ static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305
 // XSalsa20-Poly1305 secret box on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::openssl>);
-// XSalsa20-Poly1305 secret box on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::bitcoin_crypto>);
 // XSalsa20-Poly1305 secret box on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::ctaes>);
+// XSalsa20-Poly1305 secret box on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::bitcoin_crypto>);
 // XSalsa20-Poly1305 secret box on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xsalsa20poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xsalsa20poly1305, families::secretbox_xsalsa20poly1305>, backends::secp256k1>);
@@ -2280,12 +2280,12 @@ static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly130
 // XChaCha20-Poly1305 secret box on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::openssl>);
-// XChaCha20-Poly1305 secret box on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::bitcoin_crypto>);
 // XChaCha20-Poly1305 secret box on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::ctaes>);
+// XChaCha20-Poly1305 secret box on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::bitcoin_crypto>);
 // XChaCha20-Poly1305 secret box on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secretbox_xchacha20poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::secretbox_xchacha20poly1305, families::secretbox_xchacha20poly1305>, backends::secp256k1>);
@@ -2309,12 +2309,12 @@ static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, fami
 // X25519-XSalsa20-Poly1305 box on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::openssl>);
-// X25519-XSalsa20-Poly1305 box on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::bitcoin_crypto>);
 // X25519-XSalsa20-Poly1305 box on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::ctaes>);
+// X25519-XSalsa20-Poly1305 box on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::bitcoin_crypto>);
 // X25519-XSalsa20-Poly1305 box on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xsalsa20poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::box_xsalsa20poly1305, families::box_xsalsa20poly1305>, backends::secp256k1>);
@@ -2338,12 +2338,12 @@ static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, fam
 // X25519-XChaCha20-Poly1305 box on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::openssl>);
-// X25519-XChaCha20-Poly1305 box on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::bitcoin_crypto>);
 // X25519-XChaCha20-Poly1305 box on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::ctaes>);
+// X25519-XChaCha20-Poly1305 box on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::bitcoin_crypto>);
 // X25519-XChaCha20-Poly1305 box on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::box_xchacha20poly1305, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::box_xchacha20poly1305, families::box_xchacha20poly1305>, backends::secp256k1>);
@@ -2367,12 +2367,12 @@ static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::seal
 // X25519-XSalsa20-Poly1305 sealed box on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::openssl>);
-// X25519-XSalsa20-Poly1305 sealed box on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::bitcoin_crypto>);
 // X25519-XSalsa20-Poly1305 sealed box on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::ctaes>);
+// X25519-XSalsa20-Poly1305 sealed box on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::bitcoin_crypto>);
 // X25519-XSalsa20-Poly1305 sealed box on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::sealed_box, backends::secp256k1>);
 static_assert(!crypto::supports_v<algorithm<families::sealed_box, families::sealed_box>, backends::secp256k1>);
@@ -2396,12 +2396,12 @@ static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, famili
 // ElligatorSwift on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::openssl>);
-// ElligatorSwift on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::bitcoin_crypto>);
 // ElligatorSwift on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::ctaes>);
+// ElligatorSwift on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_ellswift, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::bitcoin_crypto>);
 // ElligatorSwift on secp256k1: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::secp256k1_ellswift, families::secp256k1_ellswift>, backends::secp256k1>);
@@ -2425,12 +2425,12 @@ static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families:
 // MuSig2 on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::openssl>);
-// MuSig2 on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::bitcoin_crypto>);
 // MuSig2 on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::ctaes>);
+// MuSig2 on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_musig, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::bitcoin_crypto>);
 // MuSig2 on secp256k1: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::secp256k1_musig, families::secp256k1_musig>, backends::secp256k1>);
@@ -2454,12 +2454,12 @@ static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments,
 // BIP 352 silent payments on openssl: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::openssl>);
-// BIP 352 silent payments on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::bitcoin_crypto>);
 // BIP 352 silent payments on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::ctaes>);
+// BIP 352 silent payments on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::secp256k1_silent_payments, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::bitcoin_crypto>);
 // BIP 352 silent payments on secp256k1: native, wasip2, wasip3, emscripten.
 #if defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)
 static_assert(crypto::supports_v<algorithm<families::secp256k1_silent_payments, families::secp256k1_silent_payments>, backends::secp256k1>);
@@ -2539,19 +2539,6 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_me
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::openssl>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::openssl>);
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::openssl>);
-// P-256 on bitcoin_crypto: none.
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::bitcoin_crypto>);
-static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::bitcoin_crypto>);
 // P-256 on ctaes: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::ctaes>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::ctaes>);
@@ -2565,6 +2552,19 @@ static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_me
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::ctaes>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::ctaes>);
 static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::ctaes>);
+// P-256 on bitcoin_crypto: none.
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_public, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_export, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_point, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_signing, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_verifying, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_signing, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_message_verifying, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdh, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_ecdsa_der, backends::bitcoin_crypto>);
+static_assert(!crypto::supports_v<algorithm<families::p256, families::p256>, backends::bitcoin_crypto>);
 // P-256 on secp256k1: none.
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_import, backends::secp256k1>);
 static_assert(!crypto::supports_capability_v<crypto::capabilities::p256_generate, backends::secp256k1>);
@@ -2636,10 +2636,10 @@ static_assert(crypto::exports_secret_keys_v<backends::bearssl>);
 static_assert(crypto::imports_secret_keys_v<backends::bearssl>);
 static_assert(crypto::exports_secret_keys_v<backends::openssl>);
 static_assert(crypto::imports_secret_keys_v<backends::openssl>);
-static_assert(crypto::exports_secret_keys_v<backends::bitcoin_crypto>);
-static_assert(crypto::imports_secret_keys_v<backends::bitcoin_crypto>);
 static_assert(crypto::exports_secret_keys_v<backends::ctaes>);
 static_assert(crypto::imports_secret_keys_v<backends::ctaes>);
+static_assert(crypto::exports_secret_keys_v<backends::bitcoin_crypto>);
+static_assert(crypto::imports_secret_keys_v<backends::bitcoin_crypto>);
 static_assert(crypto::exports_secret_keys_v<backends::secp256k1>);
 static_assert(crypto::imports_secret_keys_v<backends::secp256k1>);
 static_assert(crypto::exports_secret_keys_v<backends::sodium>);
@@ -2687,15 +2687,6 @@ int main() {
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3)) && defined(WEBCPP_CRYPTO_HAS_OPENSSL)
     BOOST_TEST((webcpp::test::made<crypto::ciphers::aes256<backends::openssl>, families::aes_block, tags::aes256, backends::openssl>()));
 #endif
-#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE)) && defined(WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO)
-    BOOST_TEST((webcpp::test::made<crypto::ciphers::aes128<backends::bitcoin_crypto>, families::aes_block, tags::aes128, backends::bitcoin_crypto>()));
-#endif
-#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE)) && defined(WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO)
-    BOOST_TEST((webcpp::test::made<crypto::ciphers::aes192<backends::bitcoin_crypto>, families::aes_block, tags::aes192, backends::bitcoin_crypto>()));
-#endif
-#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE)) && defined(WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO)
-    BOOST_TEST((webcpp::test::made<crypto::ciphers::aes256<backends::bitcoin_crypto>, families::aes_block, tags::aes256, backends::bitcoin_crypto>()));
-#endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_CTAES)
     BOOST_TEST((webcpp::test::made<crypto::ciphers::aes128<backends::ctaes>, families::aes_block, tags::aes128, backends::ctaes>()));
 #endif
@@ -2704,6 +2695,15 @@ int main() {
 #endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_CTAES)
     BOOST_TEST((webcpp::test::made<crypto::ciphers::aes256<backends::ctaes>, families::aes_block, tags::aes256, backends::ctaes>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE)) && defined(WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::aes128<backends::bitcoin_crypto>, families::aes_block, tags::aes128, backends::bitcoin_crypto>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE)) && defined(WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::aes192<backends::bitcoin_crypto>, families::aes_block, tags::aes192, backends::bitcoin_crypto>()));
+#endif
+#if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE)) && defined(WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO)
+    BOOST_TEST((webcpp::test::made<crypto::ciphers::aes256<backends::bitcoin_crypto>, families::aes_block, tags::aes256, backends::bitcoin_crypto>()));
 #endif
 #if (defined(WEBCPP_CRYPTO_DETAIL_TARGET_NATIVE) || defined(WEBCPP_TARGET_WASIP2) || defined(WEBCPP_TARGET_WASIP3) || defined(WEBCPP_TARGET_EMSCRIPTEN)) && defined(WEBCPP_CRYPTO_HAS_SECP256K1)
     BOOST_TEST((webcpp::test::made<crypto::curves::secp256k1::basic_keypair<backends::secp256k1>, families::secp256k1, families::secp256k1, backends::secp256k1>()));

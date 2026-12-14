@@ -23,15 +23,15 @@ The backends of `+authenticators::poly1305+`, from the test programs that run it
 |`+<webcpp/crypto/backends/openssl.hpp>+`
 |native, wasip2, wasip3 (tested by `+poly1305_openssl+`, `+poly1305_openssl_memory_resource+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_poly1305+`, `+composition_rfc8439+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
 
-|Bitcoin Core
-|`+/webcpp/crypto//bitcoin_crypto+`
-|`+<webcpp/crypto/backends/bitcoin_crypto.hpp>+`
-|native (tested by `+bitcoin_crypto+`)
-
 |ctaes
 |`+/third_party//ctaes+`
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
 |refused at compile time (`+poly1305_on_ctaes+`)
+
+|Bitcoin Core
+|`+/webcpp/crypto//bitcoin_crypto+`
+|`+<webcpp/crypto/backends/bitcoin_crypto.hpp>+`
+|native (tested by `+bitcoin_crypto+`)
 
 |libsodium
 |`+/third_party//sodium+`

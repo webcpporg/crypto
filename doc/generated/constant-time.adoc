@@ -25,6 +25,13 @@
 |not measured yet
 |not measured yet
 
+|Bitcoin Core
+|No general timing guarantee for this provider; link:https://github.com/bitcoin/bitcoin/tree/v31.1/src/crypto[Bitcoin Core 31.1 crypto sources]
+|not measured yet
+|not measured yet
+|not measured yet
+|not measured yet
+
 |ctaes
 |by design: bitsliced, no table and no branch on secret data; link:https://github.com/bitcoin/bitcoin/tree/master/src/crypto/ctaes[ctaes, constant-time AES]
 |Valgrind's memcheck (Linux): AES block cipher; MemorySanitizer (Linux, clang): AES block cipher; dudect (judged; on a runner GitHub hosts, by two of three runs): AES block cipher

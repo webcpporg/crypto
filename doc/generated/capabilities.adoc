@@ -26,7 +26,7 @@
 |`+aes_block+`
 |use
 |the AES block cipher, one 16-byte block with a 128-, 192- or 256-bit key
-|OpenSSL, ctaes
+|OpenSSL, Bitcoin Core, ctaes
 
 .13+|secp256k1
 |`+secp256k1_import+`
@@ -189,13 +189,13 @@
 |`+chacha20+`
 |use
 |ChaCha20's keystream applied to bytes
-|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, Bitcoin Core, libsodium
 
 |Poly1305
 |`+poly1305+`
 |use
 |Poly1305's tag of a message under a single-use key, and its verification
-|OpenSSL, libsodium
+|OpenSSL, Bitcoin Core, libsodium
 
 |XSalsa20-Poly1305 secret box
 |`+secretbox_xsalsa20poly1305+`

@@ -13,7 +13,8 @@ webcpp.doc crypto : crypto.adoc ;
 # webcpp::asio's, for async.hpp. It defines the memory option, as a native
 # program that links OpenSSL may, so that it lists the option's declarations:
 # config.hpp leaves each macro a build sets as the build set it.
-webcpp.reference crypto : <library>/webcpp/crypto//openssl <library>/third_party//bearssl
+webcpp.reference crypto : <define>WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO=1
+   <library>/webcpp/crypto//openssl <library>/third_party//bearssl
   <library>/third_party//ctaes <library>/third_party//secp256k1 <library>/third_party//sodium
   <library>/webcpp/asio//asio <define>WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE ;
 

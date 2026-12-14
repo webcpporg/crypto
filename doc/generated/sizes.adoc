@@ -37,6 +37,12 @@ The lane sizes measured on 2026-12-08, at variant=release: native, clang-21 on D
 |not on this target
 |+44,880 B, gzip +15,740 B
 
+|AES block cipher on Bitcoin Core: encryption of one 16-byte block, 256-bit key
+|not measured yet
+|not on this target
+|not on this target
+|not on this target
+
 |AES block cipher on OpenSSL: encryption of one 16-byte block, 256-bit key
 |+3,244,888 B, gzip +1,744,282 B
 |+2,260,268 B, gzip +753,713 B
@@ -127,6 +133,12 @@ The lane sizes measured on 2026-12-08, at variant=release: native, clang-21 on D
 |+14,841 B, gzip +5,255 B
 |+15,046 B, gzip +6,409 B
 
+|ChaCha20 on Bitcoin Core: keystream of 16 KiB
+|not measured yet
+|not on this target
+|not on this target
+|not on this target
+
 |ChaCha20 on libsodium: keystream of 16 KiB
 |+35,768 B, gzip +20,958 B
 |+9,964 B, gzip +3,341 B
@@ -143,6 +155,12 @@ The lane sizes measured on 2026-12-08, at variant=release: native, clang-21 on D
 |+3,244,888 B, gzip +1,744,517 B
 |+2,260,776 B, gzip +753,985 B
 |+2,265,611 B, gzip +754,986 B
+|not on this target
+
+|Poly1305 on Bitcoin Core: tag of 16 KiB
+|not measured yet
+|not on this target
+|not on this target
 |not on this target
 
 |Poly1305 on libsodium: tag of 16 KiB

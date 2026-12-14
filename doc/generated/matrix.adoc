@@ -102,6 +102,11 @@
 |`+aes_openssl+`, `+agreement_aes+`, `+quic_rfc9001_openssl+`
 
 |`+ciphers::aes128+`, `+aes192+`, `+aes256+`
+|Bitcoin Core
+|native
+|`+bitcoin_crypto+`
+
+|`+ciphers::aes128+`, `+aes192+`, `+aes256+`
 |ctaes
 |native, wasip2, wasip3, emscripten
 |`+aes_ctaes+`, `+agreement_aes+`, `+quic_rfc9001_bearssl+`
@@ -337,6 +342,11 @@
 |`+chacha20_openssl+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_chacha20+`, `+agreement_chacha20_portable+`, `+chacha20_nip44_openssl+`
 
 |`+ciphers::chacha20+`
+|Bitcoin Core
+|native
+|`+bitcoin_crypto+`
+
+|`+ciphers::chacha20+`
 |ctaes
 |refused at compile time
 |`+chacha20_on_ctaes+`
@@ -375,6 +385,11 @@
 |OpenSSL
 |native, wasip2, wasip3; not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
 |`+poly1305_openssl+`, `+poly1305_openssl_memory_resource+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_poly1305+`, `+composition_rfc8439+`
+
+|`+authenticators::poly1305+`
+|Bitcoin Core
+|native
+|`+bitcoin_crypto+`
 
 |`+authenticators::poly1305+`
 |ctaes
@@ -661,7 +676,7 @@ The same, by target: the backends each operation runs on.
 |no backend
 
 |`+ciphers::aes128+`, `+aes192+`, `+aes256+`
-|OpenSSL, ctaes
+|OpenSSL, Bitcoin Core, ctaes
 |OpenSSL, ctaes
 |OpenSSL, ctaes
 |ctaes
@@ -793,7 +808,7 @@ The same, by target: the backends each operation runs on.
 |libsodium
 
 |`+ciphers::chacha20+`
-|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, Bitcoin Core, libsodium
 |BearSSL, OpenSSL, libsodium
 |BearSSL, OpenSSL, libsodium
 |BearSSL, libsodium
@@ -805,7 +820,7 @@ The same, by target: the backends each operation runs on.
 |BearSSL, libsodium
 
 |`+authenticators::poly1305+`
-|OpenSSL, libsodium
+|OpenSSL, Bitcoin Core, libsodium
 |OpenSSL, libsodium
 |OpenSSL, libsodium
 |libsodium

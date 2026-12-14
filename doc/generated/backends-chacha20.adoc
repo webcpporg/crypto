@@ -23,6 +23,11 @@ The backends of `+ciphers::chacha20+`, from the test programs that run it:
 |`+<webcpp/crypto/backends/openssl.hpp>+`
 |native, wasip2, wasip3 (tested by `+chacha20_openssl+`, `+allocation_openssl+`, `+timing_coverage_openssl+`, `+agreement_chacha20+`, `+agreement_chacha20_portable+`, `+chacha20_nip44_openssl+`); not on emscripten: `+/webcpp/crypto//openssl+` stops the build there
 
+|Bitcoin Core
+|`+/webcpp/crypto//bitcoin_crypto+`
+|`+<webcpp/crypto/backends/bitcoin_crypto.hpp>+`
+|native (tested by `+bitcoin_crypto+`)
+
 |ctaes
 |`+/third_party//ctaes+`
 |`+<webcpp/crypto/backends/ctaes.hpp>+`

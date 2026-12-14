@@ -93,6 +93,11 @@
 */
 #define WEBCPP_CRYPTO_HAS_CTAES 1
 #pragma pop_macro("WEBCPP_CRYPTO_HAS_CTAES")
+#pragma push_macro("WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO")
+#undef WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO
+/** Defined by `/webcpp/crypto//bitcoin_crypto` for the optional native provider. */
+#define WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO 1
+#pragma pop_macro("WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO")
 #pragma push_macro("WEBCPP_CRYPTO_HAS_SODIUM")
 #undef WEBCPP_CRYPTO_HAS_SODIUM
 /**
@@ -256,6 +261,9 @@ struct bearssl;  // NOLINT(bugprone-forward-declaration-namespace)
 struct openssl;  // NOLINT(bugprone-forward-declaration-namespace)
 /** ctaes as Bitcoin Core ships it, built from its source by `/third_party//ctaes`. */
 struct ctaes;
+
+/** Bitcoin Core's symmetric provider, built by /webcpp/crypto//bitcoin_crypto. */
+struct bitcoin_crypto;
 /** libsecp256k1, built from its sources by `/third_party//secp256k1`. */
 struct secp256k1;
 /** libsodium 1.0.22, built from its sources by `/third_party//sodium`. */

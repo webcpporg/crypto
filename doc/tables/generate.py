@@ -1143,6 +1143,13 @@ def capabilities_header(data: Data) -> str:
             out += doc_comment(f'The capability `{capability["name"]}` of the family '
                                f'{family["title"]}, {CAPABILITY_TEXTS[capability["kind"]]}: '
                                f'{capability["text"]}.') + [f'struct {capability["name"]};', '']
+    # A combined frame and a detached tag are different storage contracts.
+    # Neither this nor unauthenticated CBC selects a default AEAD engine.
+    buffers = data.get('buffer_capabilities', {})
+    for name, facts in buffers.items():
+        if facts['backend'] not in tags_of(data):
+            raise Fault(f'crypto.json: unknown backend for {name}')
+        out += doc_comment(f"{facts['text']}.") + [f'struct {name};', '']
     out += ['}  // namespace webcpp::crypto::capabilities', '']
     out += ['namespace webcpp::crypto::detail {', '',
             '/**',
@@ -1200,6 +1207,11 @@ def capabilities_header(data: Data) -> str:
                 out += [opening(targets), 'template <>',
                         f'inline constexpr bool capability_supported<capabilities::'
                         f'{capability["name"]}, backends::{backend}> = true;', '#endif']
+    for name, facts in buffers.items():
+        backend = facts['backend']
+        out += [opening(data['backends'][backend]['targets']), 'template <>',
+                f'inline constexpr bool capability_supported<capabilities::{name}, '
+                f'backends::{backend}> = true;', '#endif']
     out += ['// clang-format on']
     for trait, kind in SECRET_KEY_TRAITS:
         words = 'leave' if kind == 'export' else 'enter'

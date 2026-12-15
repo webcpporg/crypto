@@ -93,6 +93,11 @@
 */
 #define WEBCPP_CRYPTO_HAS_CTAES 1
 #pragma pop_macro("WEBCPP_CRYPTO_HAS_CTAES")
+#pragma push_macro("WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO")
+#undef WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO
+/** Defined by `/webcpp/crypto//bitcoin_crypto` for the optional native provider. */
+#define WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO 1
+#pragma pop_macro("WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO")
 #pragma push_macro("WEBCPP_CRYPTO_HAS_SODIUM")
 #undef WEBCPP_CRYPTO_HAS_SODIUM
 /**
@@ -246,8 +251,7 @@ namespace single_use_key_authentication {}
 // program that uses both libraries (signing.hpp's SHA-256 is webcpp::hash's) sees both:
 // clang-tidy's bugprone-forward-declaration-namespace then takes a tag this translation unit does
 // not use for a declaration in the wrong namespace. Each library names its own backends on
-// purpose, so the tags hash shares are exempt: bearssl, openssl and sodium, as hash's config.hpp
-// exempts its own.
+// purpose. Both libraries exempt the shared tags bearssl, bitcoin_crypto, openssl and sodium.
 namespace webcpp::crypto::backends {
 
 /** BearSSL, built from its sources by `/third_party//bearssl`. */
@@ -256,6 +260,9 @@ struct bearssl;  // NOLINT(bugprone-forward-declaration-namespace)
 struct openssl;  // NOLINT(bugprone-forward-declaration-namespace)
 /** ctaes as Bitcoin Core ships it, built from its source by `/third_party//ctaes`. */
 struct ctaes;
+
+/** Bitcoin Core's symmetric provider, built by /webcpp/crypto//bitcoin_crypto. */
+struct bitcoin_crypto;  // NOLINT(bugprone-forward-declaration-namespace)
 /** libsecp256k1, built from its sources by `/third_party//secp256k1`. */
 struct secp256k1;
 /** libsodium 1.0.22, built from its sources by `/third_party//sodium`. */

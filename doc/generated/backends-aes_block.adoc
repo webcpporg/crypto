@@ -28,6 +28,11 @@ The backends of `+ciphers::aes128+`, `+aes192+`, `+aes256+`, from the test progr
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
 |native, wasip2, wasip3, emscripten (tested by `+aes_ctaes+`, `+agreement_aes+`, `+quic_rfc9001_bearssl+`)
 
+|Bitcoin Core
+|`+/webcpp/crypto//bitcoin_crypto+`
+|`+<webcpp/crypto/backends/bitcoin_crypto.hpp>+`
+|native (tested by `+bitcoin_crypto+`)
+
 |the browser's WebCrypto
 |`+/webcpp/crypto//browser+`
 |`+<webcpp/crypto/backends/browser.hpp>+`

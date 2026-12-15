@@ -42,6 +42,23 @@
 #define WEBCPP_CRYPTO_SODIUM_COMMIT 77e1ce5
 #endif
 
+#ifdef WEBCPP_CRYPTO_BITCOIN_CRYPTO_CANARY_COMMIT
+#define WEBCPP_CRYPTO_BITCOIN_COMMIT WEBCPP_CRYPTO_BITCOIN_CRYPTO_CANARY_COMMIT
+#else
+#define WEBCPP_CRYPTO_BITCOIN_COMMIT 9be056a
+#endif
+#ifndef WEBCPP_CRYPTO_BITCOIN_CRYPTO_CANARY_CONFIGURATION
+#ifdef WEBCPP_BITCOIN_KERNEL
+#define WEBCPP_CRYPTO_BITCOIN_CRYPTO_CANARY_CONFIGURATION kernel_v1
+#else
+#define WEBCPP_CRYPTO_BITCOIN_CRYPTO_CANARY_CONFIGURATION standalone_v1
+#endif
+#endif
+
+#define WEBCPP_CRYPTO_DETAIL_BITCOIN_CANARY                                   \
+    WEBCPP_CRYPTO_DETAIL_CANARY(bitcoin_crypto, WEBCPP_CRYPTO_BITCOIN_COMMIT, \
+                                WEBCPP_CRYPTO_BITCOIN_CRYPTO_CANARY_CONFIGURATION)
+
 #define WEBCPP_CRYPTO_DETAIL_CANARY_I(name, commit, configuration) \
     webcpp_crypto_##name##_##commit##_##configuration##__add_third_party_##name##_to_your_link
 #define WEBCPP_CRYPTO_DETAIL_CANARY(name, commit, configuration) \

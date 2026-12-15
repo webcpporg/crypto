@@ -107,6 +107,11 @@
 |`+aes_ctaes+`, `+agreement_aes+`, `+quic_rfc9001_bearssl+`
 
 |`+ciphers::aes128+`, `+aes192+`, `+aes256+`
+|Bitcoin Core
+|native
+|`+bitcoin_crypto+`
+
+|`+ciphers::aes128+`, `+aes192+`, `+aes256+`
 |the browser's WebCrypto
 |refused at compile time
 |`+aes_block_on_browser+`
@@ -342,6 +347,11 @@
 |`+chacha20_on_ctaes+`
 
 |`+ciphers::chacha20+`
+|Bitcoin Core
+|native
+|`+bitcoin_crypto+`
+
+|`+ciphers::chacha20+`
 |libsodium
 |native, wasip2, wasip3, emscripten
 |`+chacha20_sodium+`, `+stream_cipher_concepts+`, `+allocation_sodium+`, `+timing_coverage_sodium+`, `+agreement_chacha20+`, `+agreement_chacha20_emscripten+`, `+chacha20_nip44_sodium+`
@@ -380,6 +390,11 @@
 |ctaes
 |refused at compile time
 |`+poly1305_on_ctaes+`
+
+|`+authenticators::poly1305+`
+|Bitcoin Core
+|native
+|`+bitcoin_crypto+`
 
 |`+authenticators::poly1305+`
 |libsodium
@@ -661,7 +676,7 @@ The same, by target: the backends each operation runs on.
 |no backend
 
 |`+ciphers::aes128+`, `+aes192+`, `+aes256+`
-|OpenSSL, ctaes
+|OpenSSL, ctaes, Bitcoin Core
 |OpenSSL, ctaes
 |OpenSSL, ctaes
 |ctaes
@@ -793,7 +808,7 @@ The same, by target: the backends each operation runs on.
 |libsodium
 
 |`+ciphers::chacha20+`
-|BearSSL, OpenSSL, libsodium
+|BearSSL, OpenSSL, Bitcoin Core, libsodium
 |BearSSL, OpenSSL, libsodium
 |BearSSL, OpenSSL, libsodium
 |BearSSL, libsodium
@@ -805,7 +820,7 @@ The same, by target: the backends each operation runs on.
 |BearSSL, libsodium
 
 |`+authenticators::poly1305+`
-|OpenSSL, libsodium
+|OpenSSL, Bitcoin Core, libsodium
 |OpenSSL, libsodium
 |OpenSSL, libsodium
 |libsodium

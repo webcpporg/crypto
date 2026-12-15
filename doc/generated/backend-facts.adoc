@@ -26,6 +26,11 @@
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
 |native, wasip2, wasip3, emscripten
 
+|Bitcoin Core
+|`+/webcpp/crypto//bitcoin_crypto+`
+|`+<webcpp/crypto/backends/bitcoin_crypto.hpp>+`
+|native
+
 |libsecp256k1
 |`+/third_party//secp256k1+`
 |`+<webcpp/crypto/backends/secp256k1.hpp>+`
@@ -75,6 +80,12 @@ The library behind each, and what it costs a program:
 |MIT
 |`+<ctaes.h>+`: `+AES128_init+`, `+AES128_encrypt+` and `+AES128_decrypt+`, the same for 192 and 256, on whole blocks
 |none: the key schedule lives inside the object
+
+|Bitcoin Core
+|Bitcoin Core 31.1 at 9be056a, built from source on macOS and Linux
+|MIT
+|The adapter keeps Core's types private.
+|Core 31.1 keeps the cipher state inline.
 
 |libsecp256k1
 |libsecp256k1 v0.8.0, built from source with every module on

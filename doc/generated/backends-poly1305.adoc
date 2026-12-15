@@ -28,6 +28,11 @@ The backends of `+authenticators::poly1305+`, from the test programs that run it
 |`+<webcpp/crypto/backends/ctaes.hpp>+`
 |refused at compile time (`+poly1305_on_ctaes+`)
 
+|Bitcoin Core
+|`+/webcpp/crypto//bitcoin_crypto+`
+|`+<webcpp/crypto/backends/bitcoin_crypto.hpp>+`
+|native (tested by `+bitcoin_crypto+`)
+
 |libsodium
 |`+/third_party//sodium+`
 |`+<webcpp/crypto/backends/sodium.hpp>+`

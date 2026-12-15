@@ -9,7 +9,7 @@
 // OpenSSL and the type that names ctaes.
 
 // clang-format off
-// expected-error@webcpp/crypto/ciphers/aes.hpp:* {{webcpp::crypto: AES block cipher's default backend on this target is OpenSSL, which is not linked. Add /webcpp/crypto//aes_block-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//aes_block-default ; or name another backend in the type, as in ciphers::aes256<backends::ctaes>. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten). (without b2: define WEBCPP_CRYPTO_HAS_OPENSSL=1 and link libcrypto)}}
+// expected-error@webcpp/crypto/ciphers/aes.hpp:* {{webcpp::crypto: AES block cipher's default backend on this target is OpenSSL, which is not linked. Add /webcpp/crypto//aes_block-default, the default's library on every target, to the program's Jamfile, as in: exe app : app.cpp /webcpp/crypto//crypto /webcpp/crypto//aes_block-default ; or name another backend in the type, as in ciphers::aes256<backends::ctaes>. The backends that have it: openssl (native, wasip2, wasip3), ctaes (native, wasip2, wasip3, emscripten), bitcoin_crypto (native). (without b2: define WEBCPP_CRYPTO_HAS_OPENSSL=1 and link libcrypto)}}
 // clang-format on
 
 #include <webcpp/crypto/ciphers/aes_block.hpp>

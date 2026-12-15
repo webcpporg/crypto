@@ -33,6 +33,19 @@ alias crypto : : : : <include>include <library>/boost//headers
   <target-os>windows:<find-shared-library>bcrypt ;
 # end::crypto[]
 
+# tag::bitcoin_crypto[]
+# The adapter keeps Core's exception mode and private headers out of the caller.
+.bitcoin-usage = <define>WEBCPP_CRYPTO_HAS_BITCOIN_CRYPTO=1
+    <include>../../third_party/libs/bitcoin/src/crypto/ctaes <define>WEBCPP_CRYPTO_HAS_CTAES=1 ;
+lib crypto_bitcoin_bridge : src/bitcoin_crypto.cpp src/aes256_cbc_no_padding.cpp src/canary_ctaes.c
+  : <link>static <exception-handling>on <rtti>on <cxxflags>"-include \"$(WEBCPP_ROOT)/tools/bitcoin/assertions.hpp\""
+    <library>crypto <library>/webcpp/third_party//bitcoin_crypto
+    <cxxflags>"-isystem\"$(WEBCPP_ROOT)/third_party/libs/bitcoin/src\"" $(.bitcoin-usage)
+  : : <library>crypto $(.bitcoin-usage) ;
+alias bitcoin_crypto : crypto_bitcoin_bridge ;
+explicit bitcoin_crypto crypto_bitcoin_bridge ;
+# end::bitcoin_crypto[]
+
 # tag::openssl[]
 # OpenSSL, the backend backends::openssl: the superproject's source-built
 # OpenSSL 3.5.10 (/webcpp/third_party//openssl, static; CODING-GUIDELINES.md

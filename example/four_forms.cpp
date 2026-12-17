@@ -35,7 +35,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -110,7 +110,7 @@ int main() {
         std::printf("failed\n");
         return 1;
     }
-    print("signature", signature->bytes());
+    print_hex("signature", signature->bytes());
     report("sign: free", *free_signature == *signature);
     report("sign: async member", async_signature == *signature);
     report("sign: async free", free_async_signature == *signature);

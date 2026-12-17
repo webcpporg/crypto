@@ -26,7 +26,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first, so that a long value stays readable on a narrow page.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -48,8 +48,8 @@ bool sign_and_verify(secp256k1::keypair const& key, std::span<std::uint8_t const
     if (!public_key || !signature) {
         return false;
     }
-    print("public key", public_key->xonly().bytes());
-    print("signature ", signature->bytes());
+    print_hex("public key", public_key->xonly().bytes());
+    print_hex("signature ", signature->bytes());
     return crypto::verify(crypto::signing_schemes::schnorr,
                           crypto::verification_policies::canonical, *signature, message,
                           *public_key)

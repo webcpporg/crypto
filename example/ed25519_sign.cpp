@@ -36,7 +36,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first, so that a long value stays readable on a narrow page.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -66,8 +66,8 @@ bool sign_whole() {
     if (!public_key || !signature) {
         return false;
     }
-    print("public key", public_key->bytes());
-    print("signature ", signature->bytes());
+    print_hex("public key", public_key->bytes());
+    print_hex("signature ", signature->bytes());
     // The verifier holds the public key, the message and the signature; nothing secret.
     return crypto::verify(crypto::signing_schemes::eddsa, crypto::verification_policies::canonical,
                           *signature, message, *public_key)
@@ -96,8 +96,8 @@ bool sign_in_pieces() {
     if (!public_key || !signature) {
         return false;
     }
-    print("public key", public_key->bytes());
-    print("signature ", signature->bytes());
+    print_hex("public key", public_key->bytes());
+    print_hex("signature ", signature->bytes());
     auto verifying = signer::begin();
     if (!verifying || !verifying->update(first) || !verifying->update(second) ||
         !verifying->verify(crypto::verification_policies::canonical, *signature, *public_key)) {

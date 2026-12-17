@@ -28,7 +28,7 @@ namespace secp256k1 = webcpp::crypto::curves::secp256k1;
 
 namespace {
 
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     std::printf("%s ", name);
     for (std::uint8_t const b : bytes) {
         std::printf("%02x", b);
@@ -77,7 +77,7 @@ int main() {
     if (!output) {
         return 1;
     }
-    print("output key", output->key.bytes());
+    print_hex("output key", output->key.bytes());
     std::printf("parity %d\n", output->parity);
     // Anyone with the internal key checks that the output key commits to it.
     if (!internal_key->verify_tweak(tweak, *output)) {

@@ -1,6 +1,6 @@
 # crypto
 
-crypto gives a C++20 program the cryptographic primitives that Boost does not provide, on every
+crypto gives a C++23 program the cryptographic primitives that Boost does not provide, on every
 target [webcpp](https://github.com/webcpporg/webcpp) has: native (Linux, macOS, Windows with
 MSVC), wasip2, wasip3 and Emscripten.
 

@@ -28,7 +28,7 @@ namespace key_exchange = webcpp::crypto::key_exchange;
 namespace {
 
 // Prints bytes in hex after a name.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     std::printf("%s ", name);
     for (auto const byte : bytes) {
         std::printf("%02x", byte);
@@ -80,16 +80,16 @@ bool client_and_server() {
     if (!client_public || !server_public) {
         return false;
     }
-    print("client public", client_public->bytes());
-    print("server public", server_public->bytes());
+    print_hex("client public", client_public->bytes());
+    print_hex("server public", server_public->bytes());
     auto const client_keys = client->client_session_keys(*server_public);
     auto const server_keys = server->server_session_keys(*client_public);
     if (!client_keys || !server_keys) {
         return false;
     }
     // Printed here only because libsodium's test publishes them; a program never prints a key.
-    print("client rx    ", client_keys->receive.bytes());
-    print("client tx    ", client_keys->transmit.bytes());
+    print_hex("client rx    ", client_keys->receive.bytes());
+    print_hex("client tx    ", client_keys->transmit.bytes());
     return secure::constant_time_equal(client_keys->transmit.bytes(),
                                        server_keys->receive.bytes()) &&
            secure::constant_time_equal(client_keys->receive.bytes(),

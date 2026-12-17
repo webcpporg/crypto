@@ -12,7 +12,7 @@
 :example-caption!:
 :attribute-missing: warn
 
-crypto gives a {cpp}20 program the cryptographic primitives that Boost does not
+crypto gives a {cpp}23 program the cryptographic primitives that Boost does not
 provide, on every target webcpp has: native (Linux, macOS, Windows with MSVC),
 wasip2, wasip3 and Emscripten. It is one of the libraries of
 https://github.com/webcpporg/webcpp[webcpp]. The algorithms are those of

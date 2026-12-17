@@ -27,7 +27,7 @@ namespace x25519 = webcpp::crypto::curves::x25519;
 namespace {
 
 // Prints bytes in hex after a name.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     std::printf("%s ", name);
     for (auto const byte : bytes) {
         std::printf("%02x", byte);
@@ -59,8 +59,8 @@ bool alice_and_bob() {
     if (!alice_public || !bob_public) {
         return false;
     }
-    print("alice public", alice_public->bytes());
-    print("bob public  ", bob_public->bytes());
+    print_hex("alice public", alice_public->bytes());
+    print_hex("bob public  ", bob_public->bytes());
     auto const alice_shared = alice->agree(*bob_public);
     auto const bob_shared = bob->agree(*alice_public);
     if (!alice_shared || !bob_shared) {
@@ -68,7 +68,7 @@ bool alice_and_bob() {
     }
     // Printed here only because RFC 7748 publishes it; a program never prints a shared secret,
     // and derives its keys from it with a KDF.
-    print("shared      ", alice_shared->bytes());
+    print_hex("shared      ", alice_shared->bytes());
     return secure::constant_time_equal(alice_shared->bytes(), bob_shared->bytes());
 }
 
@@ -103,7 +103,7 @@ bool from_ed25519() {
     if (!first_peer || !second_peer) {
         return false;
     }
-    print("converted   ", second_peer->bytes());
+    print_hex("converted   ", second_peer->bytes());
     auto const first_shared = first_x25519->agree(*first_peer);
     auto const second_shared = second_x25519->agree(*second_peer);
     return first_shared && second_shared &&

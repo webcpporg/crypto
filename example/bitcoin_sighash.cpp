@@ -34,7 +34,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first, so that a long value stays readable on a narrow page.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -72,7 +72,7 @@ int main() {
     webcpp::hash::sha2_256 second;
     second.update(once.data(), once.size());
     auto const sighash = second.result();
-    print("sighash", std::span<std::uint8_t const>(sighash.data(), sighash.size()));
+    print_hex("sighash", std::span<std::uint8_t const>(sighash.data(), sighash.size()));
 
     // tag::sign[]
     // The sighash is a SHA-256 digest: marked as one, ECDSA over SHA-256 signs it as given.
@@ -89,7 +89,7 @@ int main() {
     if (!der) {
         return 1;
     }
-    print("der    ", der->view());
+    print_hex("der    ", der->view());
     // end::sighash[]
     std::printf("verified, low S: %s\n", signature->is_low_s() ? "yes" : "no");
     return 0;

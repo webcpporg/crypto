@@ -40,7 +40,7 @@ namespace p256 = webcpp::crypto::curves::p256;
 namespace {
 
 // Prints bytes in hex after a name.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     std::printf("%s ", name);
     for (std::uint8_t const octet : bytes) {
         std::printf("%02x", static_cast<unsigned>(octet));
@@ -90,7 +90,7 @@ int main() {
     }
     std::printf("shared x   both sides agree\n");
     // A real program never prints a shared secret; this one does to show the fixed value.
-    print("x         ", alice_x->bytes());
+    print_hex("x         ", alice_x->bytes());
 
     // tag::derive[]
     // The x is hashed into the key: HKDF-SHA-256 (RFC 5869) with the protocol's salt and info.
@@ -103,7 +103,7 @@ int main() {
         std::printf("failed\n");
         return 1;
     }
-    print("HKDF key  ", key.bytes());
+    print_hex("HKDF key  ", key.bytes());
     return 0;
 }
 

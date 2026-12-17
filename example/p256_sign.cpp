@@ -32,7 +32,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first, so that a long value stays readable on a narrow page.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -73,7 +73,7 @@ int main() {
         std::printf("failed\n");
         return 1;
     }
-    print("signature ", signature->bytes());
+    print_hex("signature ", signature->bytes());
     // Always low S: the RFC's own S is high, and sign gives n - s.
     std::printf("low S      %s\n", signature->is_low_s() ? "yes" : "no");
 
@@ -83,7 +83,7 @@ int main() {
         std::printf("failed\n");
         return 1;
     }
-    print("DER       ", der->view());
+    print_hex("DER       ", der->view());
 
     // The verifier holds the public key, the message and the signature; nothing secret. A digest
     // computed elsewhere is marked as one, crypto::signing_schemes::prehashed{digest}. The policy

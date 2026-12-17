@@ -36,7 +36,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -79,8 +79,8 @@ asio::awaitable<bool> sign_and_verify() {
         std::printf("sign: %s\n", signed_code.message().c_str());
         co_return false;
     }
-    print("public key", public_key->bytes());
-    print("signature ", signature.bytes());
+    print_hex("public key", public_key->bytes());
+    print_hex("signature ", signature.bytes());
     // The verifier holds the public key, the message and the signature; nothing secret.
     auto [verified] = co_await crypto::async_verify(executor, crypto::signing_schemes::eddsa,
                                                     crypto::verification_policies::canonical,

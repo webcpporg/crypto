@@ -40,7 +40,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first, so that a long value stays readable on a narrow page.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -251,15 +251,15 @@ int main() {
         std::printf("failed\n");
         return 1;
     }
-    print("transcript ", *digest);
+    print_hex("transcript ", *digest);
     auto const alice_signature = alice->sign(*digest);
     auto const bob_signature = bob->sign(*digest);
     if (!alice_signature || !bob_signature) {
         std::printf("failed\n");
         return 1;
     }
-    print("alice signs", alice_signature->bytes());
-    print("bob signs  ", bob_signature->bytes());
+    print_hex("alice signs", alice_signature->bytes());
+    print_hex("bob signs  ", bob_signature->bytes());
     std::printf("bob checks alice: %s; alice checks bob: %s\n",
                 text_of(peer::check(*alice_hello, *digest, alice_signature->bytes())),
                 text_of(peer::check(*bob_hello, *digest, bob_signature->bytes())));
@@ -295,7 +295,7 @@ int main() {
     }
     std::printf("session keys agree\n");
     // A real program never prints a key; this one does to show the fixed value.
-    print("session key", alice_key->bytes());
+    print_hex("session key", alice_key->bytes());
     return 0;
 }
 

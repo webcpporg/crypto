@@ -35,7 +35,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first, so that a long value stays readable on a narrow page.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -108,7 +108,7 @@ int main() {
     if (!der) {
         return 1;
     }
-    print("der", der->view());
+    print_hex("der", der->view());
     // end::sign[]
 
     auto const parsed =

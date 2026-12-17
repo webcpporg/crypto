@@ -47,7 +47,7 @@ std::vector<std::uint8_t> bytes_of(std::string_view hex) {
     return bytes;
 }
 
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     std::printf("%s ", name);
     for (std::uint8_t const byte : bytes) {
         std::printf("%02x", byte);
@@ -90,7 +90,7 @@ int main() {
                     }
                     std::array<std::uint8_t, aead_type::tag_size> tag{};
                     std::ranges::copy(digest, tag.begin());
-                    print("tag", tag);
+                    print_hex("tag", tag);
                     // The ciphertext replaced the record, and the tag opens it back.
                     crypto::secret_key_encryption::aead::async_open(
                         loop.get_executor(), *aead, nonce, associated_data, data, tag,

@@ -24,7 +24,7 @@ namespace {
 
 // Prints bytes in hex after a name, 32 bytes (64 digits) to a line, the lines after the first
 // indented under the first, so that a long value stays readable on a narrow page.
-void print(char const* name, std::span<std::uint8_t const> bytes) {
+void print_hex(char const* name, std::span<std::uint8_t const> bytes) {
     int const indent = std::printf("%s ", name);
     for (std::size_t i = 0; i < bytes.size(); ++i) {
         if (i != 0 && i % 32 == 0) {
@@ -59,8 +59,8 @@ int main() {
     std::array<std::uint8_t, p256::public_key_size> const exported = public_key->uncompressed();
     // 65 bytes: the prefix 04, then x and y, 32 bytes each.
     std::printf("public key %02x, then x and y\n", exported[0]);
-    print("x         ", std::span(exported).subspan(1, p256::coordinate_size));
-    print("y         ", std::span(exported).subspan(1 + p256::coordinate_size));
+    print_hex("x         ", std::span(exported).subspan(1, p256::coordinate_size));
+    print_hex("y         ", std::span(exported).subspan(1 + p256::coordinate_size));
     auto const reloaded = p256::keypair::from_secret(kept->bytes());
     auto const reloaded_public = reloaded ? reloaded->public_key() : reloaded.error();
     bool const same = reloaded_public && reloaded_public->uncompressed() == exported;

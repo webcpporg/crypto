@@ -190,7 +190,7 @@ inline std::size_t& other_programs_entries() {
 template <class Suite>
 std::vector<std::uint8_t> diffie_hellman(std::vector<std::uint8_t> const& secret_key,
                                          std::vector<std::uint8_t> const& public_key) {
-    auto const agree = [&]<class Keypair, class PublicKey>() -> std::vector<std::uint8_t> {
+    auto const agree = [&]<class Keypair, class PublicKey> -> std::vector<std::uint8_t> {
         auto const key_pair = Keypair::from_secret(secret_key);
         auto const peer = PublicKey::from_bytes(public_key);
         if (!key_pair || !peer) {

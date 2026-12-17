@@ -125,7 +125,7 @@ public:
                                CompletionToken&& completion_token) {
         return crypto::detail::complete_by_post(
             completion_executor, completion_token,
-            [key_bytes]() noexcept { return from_key(key_bytes); });
+            [key_bytes] noexcept { return from_key(key_bytes); });
     }
 
     /**
@@ -149,7 +149,7 @@ public:
                                CompletionToken&& completion_token) {
         return crypto::detail::complete_by_post(
             completion_executor, completion_token,
-            [this, nonce_bytes, data_bytes, initial_counter]() noexcept {
+            [this, nonce_bytes, data_bytes, initial_counter] noexcept {
                 return apply_keystream(nonce_bytes, data_bytes, initial_counter);
             });
     }

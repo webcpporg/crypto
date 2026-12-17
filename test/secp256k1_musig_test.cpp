@@ -626,7 +626,7 @@ void aggregate_verifies(std::span<musig::partial_signature const> parts,
 // The signers' order is BIP 327's KeySort; each signer finds its own key's place again.
 std::vector<std::size_t> sort_order(std::vector<secp::public_key> const& keys) {
     std::vector<std::size_t> order(keys.size());
-    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::iota(order, std::size_t{0});
     std::ranges::sort(order, [&](std::size_t a, std::size_t b) { return keys[a] < keys[b]; });
     return order;
 }

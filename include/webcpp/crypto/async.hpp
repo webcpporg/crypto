@@ -312,7 +312,7 @@ auto complete_by_post(Executor const& completion_executor, CompletionToken& comp
 template <class Result, class Executor, class CompletionToken>
 auto refused_by_engine(Executor const& completion_executor, CompletionToken& completion_token) {
     return complete_by_post(completion_executor, completion_token,
-                            []() noexcept { return Result(error::backend_failure); });
+                            [] noexcept { return Result(error::backend_failure); });
 }
 
 /**
@@ -658,12 +658,12 @@ auto initiate_from_secret(Executor const& completion_executor,
                 completion_executor, secret_bytes, std::forward<CompletionToken>(completion_token));
         } else {
             // Never compiled into a program: an assertion above stopped the build.
-            return complete_by_post(completion_executor, completion_token, []() noexcept {
+            return complete_by_post(completion_executor, completion_token, [] noexcept {
                 return boost::system::result<Keypair>(error::backend_failure);
             });
         }
     } else {
-        return complete_by_post(completion_executor, completion_token, [secret_bytes]() noexcept {
+        return complete_by_post(completion_executor, completion_token, [secret_bytes] noexcept {
             return Keypair::from_secret(secret_bytes);
         });
     }
@@ -700,7 +700,7 @@ auto initiate_from_key(Executor const& completion_executor, std::span<std::uint8
         }
     } else {
         return complete_by_post(completion_executor, completion_token,
-                                [key_bytes]() noexcept { return Cipher::from_key(key_bytes); });
+                                [key_bytes] noexcept { return Cipher::from_key(key_bytes); });
     }
 }
 
@@ -733,7 +733,7 @@ auto initiate_generate(Executor const& completion_executor, CompletionToken&& co
         }
     } else {
         return complete_by_post(completion_executor, completion_token,
-                                []() noexcept { return Keypair::generate(); });
+                                [] noexcept { return Keypair::generate(); });
     }
 }
 
@@ -781,7 +781,7 @@ auto initiate_sign(Executor const& completion_executor, Keypair const& key_pair,
         } else {
             return complete_by_post(
                 completion_executor, completion_token,
-                [&key_pair, signing_scheme, kept = kept_input(signing_input)]() noexcept {
+                [&key_pair, signing_scheme, kept = kept_input(signing_input)] noexcept {
                     return key_pair.sign(signing_scheme, kept);
                 });
         }
@@ -844,7 +844,7 @@ auto initiate_verify_ed25519(Executor const& completion_executor, Signature cons
     } else {
         return complete_by_post(
             completion_executor, completion_token,
-            [signature_value, kept = kept_input(signing_input), public_key]() noexcept {
+            [signature_value, kept = kept_input(signing_input), public_key] noexcept {
                 return public_key.template verify<Backend>(
                     Scheme{}, verification_policies::canonical, signature_value, kept);
             });
@@ -973,7 +973,7 @@ auto async_from_key(Executor const& completion_executor, std::span<std::uint8_t 
         // A stream cipher without the member: its synchronous from_key, posted.
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [key_bytes]() noexcept { return Cipher::from_key(key_bytes); });
+            [key_bytes] noexcept { return Cipher::from_key(key_bytes); });
     }
 }
 
@@ -1273,7 +1273,7 @@ auto async_apply_keystream(Executor const& completion_executor, Cipher& keyed_ci
         // A stream cipher without the member: its synchronous apply_keystream, posted.
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [&keyed_cipher, nonce_bytes, data_bytes, initial_counter]() noexcept {
+            [&keyed_cipher, nonce_bytes, data_bytes, initial_counter] noexcept {
                 return keyed_cipher.apply_keystream(nonce_bytes, data_bytes, initial_counter);
             });
     }
@@ -1323,7 +1323,7 @@ auto async_authenticate(Executor const& completion_executor,
     } else {
         // An authenticator without the member: its synchronous authenticate, posted.
         return detail::complete_by_post(
-            completion_executor, completion_token, [key_bytes, message_bytes]() noexcept {
+            completion_executor, completion_token, [key_bytes, message_bytes] noexcept {
                 return Authenticator::authenticate(key_bytes, message_bytes);
             });
     }
@@ -1366,11 +1366,10 @@ auto async_verify(Executor const& completion_executor, std::span<std::uint8_t co
                                            std::forward<CompletionToken>(completion_token));
     } else {
         // An authenticator without the member: its synchronous verify, posted.
-        return detail::complete_by_post(completion_executor, completion_token,
-                                        [key_bytes, message_bytes, tag_bytes]() noexcept {
-                                            return Authenticator::verify(key_bytes, message_bytes,
-                                                                         tag_bytes);
-                                        });
+        return detail::complete_by_post(
+            completion_executor, completion_token, [key_bytes, message_bytes, tag_bytes] noexcept {
+                return Authenticator::verify(key_bytes, message_bytes, tag_bytes);
+            });
     }
 }
 
@@ -1845,7 +1844,7 @@ auto ciphers::gcm<Cipher>::async_seal(Executor const& completion_executor,
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [this, nonce_bytes, associated_data_bytes, data_bytes]() noexcept {
+            [this, nonce_bytes, associated_data_bytes, data_bytes] noexcept {
                 return seal(nonce_bytes, associated_data_bytes, data_bytes);
             });
     }
@@ -1879,7 +1878,7 @@ auto ciphers::gcm<Cipher>::async_open(Executor const& completion_executor,
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [this, nonce_bytes, associated_data_bytes, data_bytes, tag_bytes]() noexcept {
+            [this, nonce_bytes, associated_data_bytes, data_bytes, tag_bytes] noexcept {
                 return open(nonce_bytes, associated_data_bytes, data_bytes, tag_bytes);
             });
     }
@@ -1896,7 +1895,7 @@ auto ciphers::basic_chacha20_poly1305<Family, Backend>::async_from_key(
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [key_bytes]() noexcept { return basic_chacha20_poly1305::from_key(key_bytes); });
+            [key_bytes] noexcept { return basic_chacha20_poly1305::from_key(key_bytes); });
     }
 }
 
@@ -1912,7 +1911,7 @@ auto ciphers::basic_chacha20_poly1305<Family, Backend>::async_seal(
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [this, nonce_bytes, associated_data_bytes, data_bytes]() noexcept {
+            [this, nonce_bytes, associated_data_bytes, data_bytes] noexcept {
                 return seal(nonce_bytes, associated_data_bytes, data_bytes);
             });
     }
@@ -1930,7 +1929,7 @@ auto ciphers::basic_chacha20_poly1305<Family, Backend>::async_open(
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [this, nonce_bytes, associated_data_bytes, data_bytes, tag_bytes]() noexcept {
+            [this, nonce_bytes, associated_data_bytes, data_bytes, tag_bytes] noexcept {
                 return open(nonce_bytes, associated_data_bytes, data_bytes, tag_bytes);
             });
     }
@@ -1947,7 +1946,7 @@ auto ciphers::basic_chacha20<Family, Backend>::async_from_key(
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [key_bytes]() noexcept { return basic_chacha20::from_key(key_bytes); });
+            [key_bytes] noexcept { return basic_chacha20::from_key(key_bytes); });
     }
 }
 
@@ -1961,11 +1960,11 @@ auto ciphers::basic_chacha20<Family, Backend>::async_apply_keystream(
     if constexpr (detail::asynchronous_backend_v<Backend>) {
         detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
-        return detail::complete_by_post(
-            completion_executor, completion_token,
-            [this, nonce_bytes, data_bytes, initial_counter]() noexcept {
-                return apply_keystream(nonce_bytes, data_bytes, initial_counter);
-            });
+        return detail::complete_by_post(completion_executor, completion_token,
+                                        [this, nonce_bytes, data_bytes, initial_counter] noexcept {
+                                            return apply_keystream(nonce_bytes, data_bytes,
+                                                                   initial_counter);
+                                        });
     }
 }
 
@@ -1979,7 +1978,7 @@ auto authenticators::poly1305<Backend>::async_authenticate(
         detail::refuse_on_asynchronous_backend<families::poly1305, Backend>();
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
-                                        [key_bytes, message_bytes]() noexcept {
+                                        [key_bytes, message_bytes] noexcept {
                                             return poly1305::authenticate(key_bytes, message_bytes);
                                         });
     }
@@ -1996,11 +1995,10 @@ auto authenticators::poly1305<Backend>::async_verify(Executor const& completion_
     if constexpr (detail::asynchronous_backend_v<Backend>) {
         detail::refuse_on_asynchronous_backend<families::poly1305, Backend>();
     } else {
-        return detail::complete_by_post(completion_executor, completion_token,
-                                        [key_bytes, message_bytes, tag_bytes]() noexcept {
-                                            return poly1305::verify(key_bytes, message_bytes,
-                                                                    tag_bytes);
-                                        });
+        return detail::complete_by_post(
+            completion_executor, completion_token, [key_bytes, message_bytes, tag_bytes] noexcept {
+                return poly1305::verify(key_bytes, message_bytes, tag_bytes);
+            });
     }
 }
 
@@ -2015,7 +2013,7 @@ auto secret_key_encryption::basic_secretbox<Family, Backend>::async_from_key(
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [key_bytes]() noexcept { return basic_secretbox::from_key(key_bytes); });
+            [key_bytes] noexcept { return basic_secretbox::from_key(key_bytes); });
     }
 }
 
@@ -2030,7 +2028,7 @@ auto secret_key_encryption::basic_secretbox<Family, Backend>::async_seal(
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [this, nonce_bytes, data_bytes]() noexcept { return seal(nonce_bytes, data_bytes); });
+            [this, nonce_bytes, data_bytes] noexcept { return seal(nonce_bytes, data_bytes); });
     }
 }
 
@@ -2045,7 +2043,7 @@ auto secret_key_encryption::basic_secretbox<Family, Backend>::async_open(
         detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
-                                        [this, nonce_bytes, data_bytes, tag_bytes]() noexcept {
+                                        [this, nonce_bytes, data_bytes, tag_bytes] noexcept {
                                             return open(nonce_bytes, data_bytes, tag_bytes);
                                         });
     }
@@ -2062,7 +2060,7 @@ auto public_key_encryption::basic_box<Family, Backend>::async_seal(
     } else {
         return detail::complete_by_post(
             completion_executor, completion_token,
-            [this, nonce_bytes, data_bytes]() noexcept { return seal(nonce_bytes, data_bytes); });
+            [this, nonce_bytes, data_bytes] noexcept { return seal(nonce_bytes, data_bytes); });
     }
 }
 
@@ -2077,7 +2075,7 @@ auto public_key_encryption::basic_box<Family, Backend>::async_open(
         detail::refuse_on_asynchronous_backend<Family, Backend>();
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
-                                        [this, nonce_bytes, data_bytes, tag_bytes]() noexcept {
+                                        [this, nonce_bytes, data_bytes, tag_bytes] noexcept {
                                             return open(nonce_bytes, data_bytes, tag_bytes);
                                         });
     }
@@ -2181,7 +2179,7 @@ auto curves::x25519::basic_keypair<Backend>::async_agree(Executor const& complet
         }
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
-                                        [this, &peer_key]() noexcept { return agree(peer_key); });
+                                        [this, &peer_key] noexcept { return agree(peer_key); });
     }
 }
 
@@ -2241,7 +2239,7 @@ auto curves::p256::basic_keypair<Backend>::async_agree(Executor const& completio
         }
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
-                                        [this, &peer_key]() noexcept { return agree(peer_key); });
+                                        [this, &peer_key] noexcept { return agree(peer_key); });
     }
 }
 
@@ -2274,7 +2272,7 @@ auto curves::p256::basic_public_key<Backend>::async_verify(
         return detail::complete_by_post(
             completion_executor, completion_token,
             [this, verification_policy, signature_value,
-             kept = detail::kept_input(signing_input)]() noexcept -> boost::system::result<void> {
+             kept = detail::kept_input(signing_input)] noexcept -> boost::system::result<void> {
                 return verify(signing_schemes::ecdsa_sha256, verification_policy, signature_value,
                               kept);
             });
@@ -3471,7 +3469,7 @@ auto hpke_complete(Executor const& completion_executor, Call synchronous_call,
             hpke_kept(std::get<Index>(forwarded))...};
         return complete_by_post(
             completion_executor, completion_token,
-            [kept = std::move(kept), synchronous_call]() mutable noexcept {
+            [kept = std::move(kept), synchronous_call] mutable noexcept {
                 return std::apply(
                     [&synchronous_call](auto const&... kept_arguments) noexcept {
                         return synchronous_call(hpke_unwrapped(kept_arguments)...);
@@ -3746,9 +3744,8 @@ auto public_key_encryption::hpke::suite<KeyEncapsulation, KeyDerivation, Cipher,
         return detail::hpke_launch<suite, detail::hpke_operations::derive_from_seed>(
             completion_executor, completion_token, std::move(call_inputs));
     } else {
-        return detail::complete_by_post(completion_executor, completion_token, [seed]() noexcept {
-            return suite::derive_from_seed(seed);
-        });
+        return detail::complete_by_post(completion_executor, completion_token,
+                                        [seed] noexcept { return suite::derive_from_seed(seed); });
     }
 }
 
@@ -3764,7 +3761,7 @@ auto public_key_encryption::hpke::sender_context<Suite>::async_seal(
                                                  plaintext, ciphertext, completion_token);
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
-                                        [this, associated_data, plaintext, ciphertext]() noexcept {
+                                        [this, associated_data, plaintext, ciphertext] noexcept {
                                             return seal(associated_data, plaintext, ciphertext);
                                         });
     }
@@ -3782,7 +3779,7 @@ auto public_key_encryption::hpke::recipient_context<Suite>::async_open(
                                                   ciphertext, plaintext, completion_token);
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
-                                        [this, associated_data, ciphertext, plaintext]() noexcept {
+                                        [this, associated_data, ciphertext, plaintext] noexcept {
                                             return open(associated_data, ciphertext, plaintext);
                                         });
     }
@@ -3811,7 +3808,7 @@ auto detail::hpke_access::async_begin_sending_with_ephemeral_seed(
             completion_executor, completion_token, std::move(call_inputs));
     } else {
         return detail::complete_by_post(completion_executor, completion_token,
-                                        [=, &recipient_public_key]() noexcept {
+                                        [=, &recipient_public_key] noexcept {
                                             return begin_sending_with_ephemeral_seed<Suite>(
                                                 ephemeral_seed, recipient_public_key,
                                                 application_info, pre_shared_key, sender_keypair);

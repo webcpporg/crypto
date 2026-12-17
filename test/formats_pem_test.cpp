@@ -404,10 +404,10 @@ void guard_for_a_private_format() {
         std::size_t const before = webcpp::test::timing_all_entries;
         webcpp::test::timing_first_entry = nullptr;
         call();
-        bool const entered = webcpp::test::timing_all_entries != before &&
-                             webcpp::test::timing_first_entry != nullptr &&
-                             std::string_view{webcpp::test::timing_first_entry}.find(
-                                 "webcpp::codecs::") != std::string_view::npos;
+        bool const entered =
+            webcpp::test::timing_all_entries != before &&
+            webcpp::test::timing_first_entry != nullptr &&
+            std::string_view{webcpp::test::timing_first_entry}.contains("webcpp::codecs::");
         webcpp::test::timing_first_entry = nullptr;
         return entered;
     };

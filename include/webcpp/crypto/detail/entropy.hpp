@@ -27,9 +27,9 @@
 // The test seam: a test defines the source, which returns 0, or -1 with
 // errno set, as getentropy does (lint-world: the call it stands in for, named, not made).
 extern "C" int webcpp_test_entropy(void* output_bytes, std::size_t byte_count);
-#elif defined(__EMSCRIPTEN__)
+#elifdef __EMSCRIPTEN__
 #include <emscripten/em_asm.h>
-#elif !defined(_WIN32)
+#elifndef _WIN32
 #include <sys/random.h>  // lint-world: getentropy, the system's entropy, this header's purpose
 #endif
 

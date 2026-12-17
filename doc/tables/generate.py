@@ -1098,11 +1098,12 @@ def condition(targets: List[str]) -> str:
 
 def opening(targets: List[str], first: bool = True) -> str:
     """The directive that opens, or with first false continues, a block that holds on the
-    targets: #ifdef for one target where it opens one, as clang-tidy's
-    readability-use-concise-preprocessor-directives asks."""
+    targets: #ifdef for one target where it opens one and, since C++23, #elifdef where it
+    continues one, as clang-tidy's readability-use-concise-preprocessor-directives asks."""
+    one = len(targets) == 1
     if not first:
-        return f'#elif {condition(targets)}'
-    if len(targets) == 1:
+        return f'#elifdef {TARGET_MACROS[targets[0]]}' if one else f'#elif {condition(targets)}'
+    if one:
         return f'#ifdef {TARGET_MACROS[targets[0]]}'
     return f'#if {condition(targets)}'
 

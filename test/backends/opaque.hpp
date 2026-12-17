@@ -425,7 +425,7 @@ struct async_engine<test::opaque_backend::opaque_async> {
     template <class Keypair, class Executor, class CompletionToken>
     static auto generate(Executor const& completion_executor, CompletionToken&& completion_token) {
         return complete_by_post(completion_executor, completion_token,
-                                []() noexcept { return async_access::generated<Keypair>(); });
+                                [] noexcept { return async_access::generated<Keypair>(); });
     }
 
     /**
@@ -444,7 +444,7 @@ struct async_engine<test::opaque_backend::opaque_async> {
                      std::span<std::uint8_t const> message_bytes,
                      CompletionToken&& completion_token) {
         return complete_by_post(
-            completion_executor, completion_token, [&key_pair, message_bytes]() noexcept {
+            completion_executor, completion_token, [&key_pair, message_bytes] noexcept {
                 return async_access::signed_digest(key_pair, sha256_of(message_bytes));
             });
     }
@@ -468,7 +468,7 @@ struct async_engine<test::opaque_backend::opaque_async> {
         curves::p256::basic_public_key<test::opaque_backend::opaque_async> const& public_key,
         CompletionToken&& completion_token) {
         return complete_by_post(completion_executor, completion_token,
-                                [signature_value, message_bytes, public_key]() noexcept {
+                                [signature_value, message_bytes, public_key] noexcept {
                                     return p256_verify<test::opaque_backend::opaque_async, Policy>(
                                         signature_value.bytes(), message_bytes,
                                         p_curve_access::point(public_key));
@@ -489,7 +489,7 @@ struct async_engine<test::opaque_backend::opaque_async> {
                       PeerKey const& peer_key, CompletionToken&& completion_token) {
         return complete_by_post(
             completion_executor, completion_token,
-            [&key_pair, peer_key]() noexcept { return async_access::agreed(key_pair, peer_key); });
+            [&key_pair, peer_key] noexcept { return async_access::agreed(key_pair, peer_key); });
     }
 };
 

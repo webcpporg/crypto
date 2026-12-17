@@ -265,7 +265,7 @@ inline bool openssl_defaults_installed() noexcept {
 #pragma detect_mismatch("webcpp_crypto_openssl_memory", "resource")
 #endif
 
-#elif defined(_MSC_VER)
+#elifdef _MSC_VER
 #pragma detect_mismatch("webcpp_crypto_openssl_memory", "openssl")
 #endif  // WEBCPP_CRYPTO_OPENSSL_MEMORY_RESOURCE
 

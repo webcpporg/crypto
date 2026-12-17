@@ -604,7 +604,7 @@ inline cpu_identity machine_identity() {
         static_cast<void>(std::fclose(file));
         identity = parse_cpuinfo(text);
     }
-#elif defined(__APPLE__)
+#elifdef __APPLE__
     std::array<char, 256> brand{};
     std::size_t size = brand.size();
     if (sysctlbyname("machdep.cpu.brand_string", brand.data(), &size, nullptr, 0) == 0 &&

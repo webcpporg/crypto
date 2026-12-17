@@ -58,7 +58,7 @@
 #ifdef WEBCPP_CRYPTO_SECP256K1_CANARY_CONFIGURATION
 /** The configuration the canary names: a test's, here. */
 #define WEBCPP_CRYPTO_DETAIL_SECP256K1_CONFIGURATION WEBCPP_CRYPTO_SECP256K1_CANARY_CONFIGURATION
-#elif defined(WEBCPP_CRYPTO_SECP256K1_SMALL_TABLES)
+#elifdef WEBCPP_CRYPTO_SECP256K1_SMALL_TABLES
 /** The configuration the canary names: the small tables third_party/Jamfile built. */
 #define WEBCPP_CRYPTO_DETAIL_SECP256K1_CONFIGURATION w2c2x5
 #else

@@ -165,8 +165,8 @@ template <class WorkExecutor, class CompletionToken>
 auto async_slow(WorkExecutor const& work, std::uint8_t value, CompletionToken&& completion_token) {
     WEBCPP_CRYPTO_DETAIL_REQUIRE_THREADS("async_slow", "slow");
     return crypto::detail::run_on_work(
-        work, [value]() noexcept { return slow_guards(value); },
-        [value]() noexcept { return slow(value); }, completion_token);
+        work, [value] noexcept { return slow_guards(value); },
+        [value] noexcept { return slow(value); }, completion_token);
 }
 
 /** A value whose destruction the test sees: the sentinel's last owner, empty by default. */
@@ -180,8 +180,8 @@ auto async_tracked(WorkExecutor const& work, std::shared_ptr<int> sentinel,
                    CompletionToken&& completion_token) {
     WEBCPP_CRYPTO_DETAIL_REQUIRE_THREADS("async_tracked", "tracked");
     return crypto::detail::run_on_work(
-        work, []() noexcept { return boost::system::result<void>(); },
-        [sentinel = std::move(sentinel)]() mutable noexcept {
+        work, [] noexcept { return boost::system::result<void>(); },
+        [sentinel = std::move(sentinel)] mutable noexcept {
             enter_work();
             return boost::system::result<tracked>(tracked{std::move(sentinel)});
         },

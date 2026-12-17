@@ -530,7 +530,7 @@ void async_coroutine(asio::io_context& context) {
     bool done = false;
     asio::co_spawn(
         context,
-        [&]() -> asio::awaitable<void> {
+        [&] -> asio::awaitable<void> {
             auto const executor = co_await asio::this_coro::executor;
             auto const& tested = rfc8032_cases[1];
             auto const seed = test::from_hex(tested.secret_key);

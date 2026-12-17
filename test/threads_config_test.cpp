@@ -27,19 +27,19 @@
 #ifdef WEBCPP_CRYPTO_HAS_THREADS
 #error "WEBCPP_CRYPTO_HAS_THREADS is defined on WASI"
 #endif
-#elif defined(WEBCPP_TARGET_EMSCRIPTEN)
+#elifdef WEBCPP_TARGET_EMSCRIPTEN
 #if defined(WEBCPP_CRYPTO_HAS_THREADS) != defined(__EMSCRIPTEN_PTHREADS__)
 #error "WEBCPP_CRYPTO_HAS_THREADS is not defined exactly with -pthread on Emscripten"
 #endif
-#elif defined(WEBCPP_CRYPTO_NO_THREADS)
+#elifdef WEBCPP_CRYPTO_NO_THREADS
 #ifdef WEBCPP_CRYPTO_HAS_THREADS
 #error "WEBCPP_CRYPTO_HAS_THREADS is defined though the program defines WEBCPP_CRYPTO_NO_THREADS"
 #endif
-#elif defined(WEBCPP_TEST_CRYPTO_THREADING_MULTI)
+#elifdef WEBCPP_TEST_CRYPTO_THREADING_MULTI
 #ifndef WEBCPP_CRYPTO_HAS_THREADS
 #error "WEBCPP_CRYPTO_HAS_THREADS is not defined with threading=multi"
 #endif
-#elif defined(WEBCPP_TEST_CRYPTO_THREADING_SINGLE)
+#elifdef WEBCPP_TEST_CRYPTO_THREADING_SINGLE
 #if defined(WEBCPP_CRYPTO_HAS_THREADS) != defined(BOOST_HAS_THREADS)
 #error "WEBCPP_CRYPTO_HAS_THREADS is not defined exactly when BOOST_HAS_THREADS is"
 #endif

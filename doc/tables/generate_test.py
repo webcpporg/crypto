@@ -1272,8 +1272,8 @@ def test_a_family_without_a_default_has_no_type(_: Path) -> None:
 
 def test_the_default_s_refusal_says_what_the_program_needs(_: Path) -> None:
     header = generate.capabilities_header(two_backends())
-    native, rest = header.split('#elif defined(WEBCPP_TARGET_WASIP2)\n', 1)
-    emscripten = rest.split('#elif defined(WEBCPP_TARGET_EMSCRIPTEN)\n', 1)[1].split('#endif')[0]
+    native, rest = header.split('#elifdef WEBCPP_TARGET_WASIP2\n', 1)
+    emscripten = rest.split('#elifdef WEBCPP_TARGET_EMSCRIPTEN\n', 1)[1].split('#endif')[0]
     sodium = '::webcpp::crypto::backends::sodium'
     # The default, not linked: what to add, and the type that names another backend.
     assert (f'static_assert(!std::is_same_v<Backend, {sodium}> || '
@@ -1292,7 +1292,7 @@ def test_the_default_s_refusal_says_what_the_program_needs(_: Path) -> None:
             'is in <webcpp/crypto/backends/sodium.hpp>') in native, native
     # Where no other backend has the family, there is no other type to name.
     data = small_table()
-    alone = generate.capabilities_header(data).split('#elif defined(WEBCPP_TARGET_EMSCRIPTEN)\n',
+    alone = generate.capabilities_header(data).split('#elifdef WEBCPP_TARGET_EMSCRIPTEN\n',
                                                      1)[1]
     assert ('"webcpp::crypto: Ed25519\'s default backend on this target is libsodium, which is '
             'not linked, and the one backend that has it there. Add '
@@ -1314,7 +1314,7 @@ def test_a_refusal_holds_on_its_target(_: Path) -> None:
     data = small_table()
     data['families'][0]['backends']['sodium']['targets'] = ['native']
     header = generate.capabilities_header(data)
-    native, rest = header.split('#elif defined(WEBCPP_TARGET_WASIP2)\n', 1)
+    native, rest = header.split('#elifdef WEBCPP_TARGET_WASIP2\n', 1)
     wasip2 = rest.split('#elif', 1)[0]
     # Natively sodium has Ed25519: a primary engine reached means its header is not included.
     assert 'sodium\'s Ed25519 is in <webcpp/crypto/backends/sodium.hpp>' in native, native

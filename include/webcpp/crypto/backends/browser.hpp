@@ -24,7 +24,7 @@
 #ifndef __EMSCRIPTEN__
 #error \
     "webcpp::crypto: backends::browser is WebCrypto in a browser or node, on Emscripten only; on this target use the family's default backend"
-#elif !defined(WEBCPP_CRYPTO_HAS_BROWSER)
+#elifndef WEBCPP_CRYPTO_HAS_BROWSER
 #error \
     "webcpp::crypto: the backend browser is used and not linked. In the program's Jamfile, add /webcpp/crypto//browser beside /webcpp/crypto//crypto. (without b2: define WEBCPP_CRYPTO_HAS_BROWSER=1 and link with --js-library src/browser/webcrypto.js, --js-library src/browser/suspension.js, -lembind, and -sJSPI or -sASYNCIFY)"
 #else
@@ -1631,7 +1631,7 @@ struct async_engine<backends::browser> {
                          CompletionToken&& completion_token) {
         using engine = browser_gcm_engine<Cipher::key_size>;
         return browser::async_settle<Cipher>(
-            completion_executor, [key_bytes]() noexcept { return engine::start_import(key_bytes); },
+            completion_executor, [key_bytes] noexcept { return engine::start_import(key_bytes); },
             [](browser::envelope const& settled, Cipher& made) noexcept {
                 auto const imported =
                     engine::finish_import(settled, async_access::engine_state(made));
@@ -1664,7 +1664,7 @@ struct async_engine<backends::browser> {
         return browser::async_settle<tag_type>(
             completion_executor,
             [&aead, nonce_bytes, associated_data_bytes,
-             data_bytes]() noexcept -> boost::system::result<std::uint32_t> {
+             data_bytes] noexcept -> boost::system::result<std::uint32_t> {
                 auto const guarded = async_access::guard_message(
                     aead, nonce_bytes, associated_data_bytes, data_bytes.size(), Aead::tag_size);
                 if (!guarded) {
@@ -1680,7 +1680,7 @@ struct async_engine<backends::browser> {
                 }
                 return sealed;
             },
-            [data_bytes]() noexcept { secure::erase_secret(data_bytes); },
+            [data_bytes] noexcept { secure::erase_secret(data_bytes); },
             std::forward<CompletionToken>(completion_token));
     }
 
@@ -1705,7 +1705,7 @@ struct async_engine<backends::browser> {
         return browser::async_settle<void>(
             completion_executor,
             [&aead, nonce_bytes, associated_data_bytes, data_bytes,
-             tag_bytes]() noexcept -> boost::system::result<std::uint32_t> {
+             tag_bytes] noexcept -> boost::system::result<std::uint32_t> {
                 auto const guarded = async_access::guard_message(
                     aead, nonce_bytes, associated_data_bytes, data_bytes.size(), tag_bytes.size());
                 if (!guarded) {
@@ -1722,7 +1722,7 @@ struct async_engine<backends::browser> {
                 }
                 return opened;
             },
-            [data_bytes]() noexcept { secure::erase_secret(data_bytes); },
+            [data_bytes] noexcept { secure::erase_secret(data_bytes); },
             std::forward<CompletionToken>(completion_token));
     }
 
@@ -1753,7 +1753,7 @@ struct async_engine<backends::browser> {
         return browser::async_settle<Keypair>(
             completion_executor,
             [der = std::move(der_secret),
-             public_bytes]() noexcept -> boost::system::result<std::uint32_t> {
+             public_bytes] noexcept -> boost::system::result<std::uint32_t> {
                 if (!public_bytes) {
                     return public_bytes.error();
                 }
@@ -1787,7 +1787,7 @@ struct async_engine<backends::browser> {
     static auto generate(Executor const& completion_executor, CompletionToken&& completion_token) {
         using engine = browser_ed25519_engine;
         return browser::async_settle<Keypair>(
-            completion_executor, []() noexcept { return engine::start_generate(); },
+            completion_executor, [] noexcept { return engine::start_generate(); },
             [](browser::envelope const& settled, Keypair& made) noexcept {
                 auto const generated =
                     engine::finish_generate(settled, async_access::engine_state(made));
@@ -1825,7 +1825,7 @@ struct async_engine<backends::browser> {
         return browser::async_settle<Keypair>(
             completion_executor,
             [der = std::move(der_secret),
-             public_bytes]() noexcept -> boost::system::result<std::uint32_t> {
+             public_bytes] noexcept -> boost::system::result<std::uint32_t> {
                 if (!public_bytes) {
                     return public_bytes.error();
                 }
@@ -1859,7 +1859,7 @@ struct async_engine<backends::browser> {
     static auto generate(Executor const& completion_executor, CompletionToken&& completion_token) {
         using engine = browser_x25519_engine;
         return browser::async_settle<Keypair>(
-            completion_executor, []() noexcept { return engine::start_generate(); },
+            completion_executor, [] noexcept { return engine::start_generate(); },
             [](browser::envelope const& settled, Keypair& made) noexcept {
                 auto const generated =
                     engine::finish_generate(settled, async_access::engine_state(made));
@@ -1889,7 +1889,7 @@ struct async_engine<backends::browser> {
         using shared_type = secure::secret<32>;
         return browser::async_settle<shared_type>(
             completion_executor,
-            [&key_pair, &peer_key]() noexcept {
+            [&key_pair, &peer_key] noexcept {
                 return engine::start_agree(async_access::engine_state(key_pair), peer_key.bytes());
             },
             [](browser::envelope const& settled, shared_type& shared_output) noexcept {
@@ -1961,7 +1961,7 @@ struct async_engine<backends::browser> {
         using signature_type = curves::p256::ecdsa_signature;
         return browser::async_settle<signature_type>(
             completion_executor,
-            [&key_pair, message_bytes]() noexcept {
+            [&key_pair, message_bytes] noexcept {
                 return engine::start_sign(async_access::engine_state(key_pair), message_bytes);
             },
             [](browser::envelope const& settled, signature_type& signature_output) noexcept {
@@ -1997,7 +1997,7 @@ struct async_engine<backends::browser> {
         using engine = browser_p256_engine;
         return browser::async_settle<void>(
             completion_executor,
-            [signature_value, message_bytes, public_key]() noexcept {
+            [signature_value, message_bytes, public_key] noexcept {
                 return engine::start_verify(p_curve_access::point(public_key), message_bytes,
                                             signature_value.bytes());
             },
@@ -2026,7 +2026,7 @@ struct async_engine<backends::browser> {
         using shared_type = secure::secret<32>;
         return browser::async_settle<shared_type>(
             completion_executor,
-            [&key_pair, &peer_key]() noexcept {
+            [&key_pair, &peer_key] noexcept {
                 return engine::start_agree(async_access::engine_state(key_pair),
                                            p_curve_access::point(peer_key));
             },
@@ -2054,7 +2054,7 @@ struct async_engine<backends::browser> {
         using signature_type = curves::ed25519::signature;
         return browser::async_settle<signature_type>(
             completion_executor,
-            [&key_pair, message_bytes]() noexcept {
+            [&key_pair, message_bytes] noexcept {
                 return engine::start_sign(async_access::engine_state(key_pair), message_bytes);
             },
             [](browser::envelope const& settled, signature_type& signature_output) noexcept {
@@ -2088,7 +2088,7 @@ struct async_engine<backends::browser> {
         using engine = browser_ed25519_engine;
         return browser::async_settle<void>(
             completion_executor,
-            [signature_value, message_bytes, public_key]() noexcept {
+            [signature_value, message_bytes, public_key] noexcept {
                 auto const key_bytes = public_key.bytes();
                 return engine::start_verify(key_bytes, message_bytes, signature_value.bytes());
             },
@@ -2165,7 +2165,7 @@ private:
         return browser::async_settle<Keypair>(
             completion_executor,
             [der = std::move(prepared.der),
-             point_bytes]() noexcept -> boost::system::result<std::uint32_t> {
+             point_bytes] noexcept -> boost::system::result<std::uint32_t> {
                 if (!point_bytes) {
                     return point_bytes.error();
                 }

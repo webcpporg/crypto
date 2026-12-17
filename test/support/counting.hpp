@@ -40,7 +40,7 @@
 
 #ifdef __APPLE__
 #include <malloc/malloc.h>
-#elif defined(__EMSCRIPTEN__)
+#elifdef __EMSCRIPTEN__
 #include <emscripten/heap.h>
 #endif
 
@@ -294,7 +294,7 @@ void free(void* p) WEBCPP_TEST_C_NOEXCEPT {
 }
 // NOLINTEND(readability-inconsistent-declaration-parameter-name,cert-dcl58-cpp)
 // NOLINTEND(misc-definitions-in-headers)
-#elif defined(__APPLE__)
+#elifdef __APPLE__
 // libsystem_malloc's hook, called on every allocation and release of the process.
 using webcpp_test_malloc_logger = void(std::uint32_t, std::uintptr_t, std::uintptr_t,
                                        std::uintptr_t, std::uintptr_t, std::uint32_t);

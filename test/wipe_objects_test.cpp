@@ -22,18 +22,18 @@
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
-#elif defined(WEBCPP_TEST_WIPE_CTAES)
+#elifdef WEBCPP_TEST_WIPE_CTAES
 #include <webcpp/crypto/backends/ctaes.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
-#elif defined(WEBCPP_TEST_WIPE_SECP256K1)
+#elifdef WEBCPP_TEST_WIPE_SECP256K1
 #include <webcpp/crypto/curves/secp256k1.hpp>
 #include <webcpp/crypto/curves/secp256k1/musig.hpp>
-#elif defined(WEBCPP_TEST_WIPE_OPENSSL)
+#elifdef WEBCPP_TEST_WIPE_OPENSSL
 #include <webcpp/crypto/backends/openssl.hpp>
 #include <webcpp/crypto/ciphers/aes.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/ciphers/gcm.hpp>
-#elif defined(WEBCPP_TEST_WIPE_SODIUM)
+#elifdef WEBCPP_TEST_WIPE_SODIUM
 #include <webcpp/crypto/backends/sodium.hpp>
 #include <webcpp/crypto/ciphers/chacha20_poly1305.hpp>
 #include <webcpp/crypto/public_key_encryption/box.hpp>
@@ -243,12 +243,12 @@ int main() {
         .size = sizeof(crypto::detail::aead_state<crypto::families::chacha20_poly1305,
                                                   crypto::backends::bearssl>),
     });
-#elif defined(WEBCPP_TEST_WIPE_CTAES)
+#elifdef WEBCPP_TEST_WIPE_CTAES
     // The state is the block cipher's first member: the expanded schedule.
     using type = crypto::ciphers::aes256<crypto::backends::ctaes>;
     check_wiped<type>(
         {.offset = 0, .size = sizeof(crypto::detail::block_state<crypto::backends::ctaes, 32>)});
-#elif defined(WEBCPP_TEST_WIPE_SECP256K1)
+#elifdef WEBCPP_TEST_WIPE_SECP256K1
     // After the resource's pointer and the context's, the key pair of libsecp256k1, which holds
     // the secret key. The context's pointer is not secret: the key engine's reset stores null to
     // it, a store an optimiser may drop at the end of an object's life, which is why the region
@@ -261,7 +261,7 @@ int main() {
     // signer's key, zero after the destructor and in the source of a move.
     check_wiped<crypto::curves::secp256k1::musig::secret_nonce>(
         {.offset = 0, .size = sizeof(secp256k1_musig_secnonce)}, &nonce_of);
-#elif defined(WEBCPP_TEST_WIPE_OPENSSL)
+#elifdef WEBCPP_TEST_WIPE_OPENSSL
     // OpenSSL cleanses the expanded key in EVP_CIPHER_CTX_free (its own, not webcpp's); what
     // webcpp holds is the pointers, which are null once the key is given up.
     check_wiped<crypto::ciphers::gcm<crypto::ciphers::aes256<crypto::backends::openssl>>>(
@@ -273,7 +273,7 @@ int main() {
         .size = sizeof(crypto::detail::aead_state<crypto::families::chacha20_poly1305,
                                                   crypto::backends::openssl>),
     });
-#elif defined(WEBCPP_TEST_WIPE_SODIUM)
+#elifdef WEBCPP_TEST_WIPE_SODIUM
     // libsodium takes the key per call, so webcpp keeps it: an AEAD's or a secret box's state
     // is aead's first member, the key; a box's is basic_box's first member, the key beforenm
     // agreed.

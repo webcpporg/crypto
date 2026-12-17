@@ -95,7 +95,7 @@ struct async_engine<stand_in_browser> {
         seen().key_pair = &key_pair;
         seen().peer_key = &peer_key;
         return complete_by_post(completion_executor, completion_token,
-                                []() noexcept -> boost::system::result<secure::secret<32>> {
+                                [] noexcept -> boost::system::result<secure::secret<32>> {
                                     secure::secret<32> agreed;
                                     agreed.writable()[0] = agreed_byte;
                                     agreed.writable()[31] = agreed_byte;

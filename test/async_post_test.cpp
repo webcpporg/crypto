@@ -128,21 +128,21 @@ boost::system::result<void> check(std::uint8_t value) noexcept {
 template <class Executor, class CompletionToken>
 auto async_key(Executor const& executor, std::uint8_t value, CompletionToken&& token) {
     return crypto::detail::complete_by_post(executor, token,
-                                            [value]() noexcept { return make_key(value); });
+                                            [value] noexcept { return make_key(value); });
 }
 
 /** A cheap operation completing with `void(error_code, std::array<std::uint8_t, 64>)`. */
 template <class Executor, class CompletionToken>
 auto async_block(Executor const& executor, std::uint8_t value, CompletionToken&& token) {
     return crypto::detail::complete_by_post(executor, token,
-                                            [value]() noexcept { return make_block(value); });
+                                            [value] noexcept { return make_block(value); });
 }
 
 /** A cheap operation completing with `void(error_code)`. */
 template <class Executor, class CompletionToken>
 auto async_check(Executor const& executor, std::uint8_t value, CompletionToken&& token) {
     return crypto::detail::complete_by_post(executor, token,
-                                            [value]() noexcept { return check(value); });
+                                            [value] noexcept { return check(value); });
 }
 
 /** Whether every byte of `bytes` is `value`. */
@@ -445,7 +445,7 @@ void post_awaitable_token(asio::io_context& context) {
     bool done = false;
     asio::co_spawn(
         context,
-        [&]() -> asio::awaitable<void> {
+        [&] -> asio::awaitable<void> {
             auto const coro = co_await asio::this_coro::executor;
             auto made_code_result =
                 co_await async_key(coro, 8, asio::as_tuple(asio::use_awaitable));
@@ -743,7 +743,7 @@ void post_gcm_awaitable_token(asio::io_context& context, gcm_fixture& fixture,
     bool done = false;
     asio::co_spawn(
         context,
-        [&]() -> asio::awaitable<void> {
+        [&] -> asio::awaitable<void> {
             auto const coro = co_await asio::this_coro::executor;
             auto made_code_result = co_await crypto::async_from_key<gcm_fixture::gcm>(
                 coro, std::span(fixture.key).first(31), asio::as_tuple(asio::use_awaitable));
@@ -1013,7 +1013,7 @@ void post_verify_tokens(asio::io_context& context) {
     bool done = false;
     asio::co_spawn(
         context,
-        [&]() -> asio::awaitable<void> {
+        [&] -> asio::awaitable<void> {
             auto const coro = co_await asio::this_coro::executor;
             auto [verify_code] =
                 co_await fixture.verify()(coro, asio::as_tuple(asio::use_awaitable));

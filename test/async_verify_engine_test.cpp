@@ -77,7 +77,7 @@ struct async_engine<stand_in_browser> {
                        CompletionToken&& completion_token) {
         ++engine_verifications();
         return complete_by_post(completion_executor, completion_token,
-                                []() noexcept -> boost::system::result<void> { return {}; });
+                                [] noexcept -> boost::system::result<void> { return {}; });
     }
 };
 

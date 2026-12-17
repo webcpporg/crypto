@@ -342,7 +342,7 @@ void async_coroutine(asio::io_context& context) {
     bool done = false;
     asio::co_spawn(
         context,
-        [&]() -> asio::awaitable<void> {
+        [&] -> asio::awaitable<void> {
             auto const executor = co_await asio::this_coro::executor;
             std::array<std::uint8_t, 32> const key{};
             std::array<std::uint8_t, 12> const nonce{};

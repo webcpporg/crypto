@@ -2,9 +2,9 @@
     "key": "crypto",
     "name": "crypto",
     "authors": ["R"],
-    "description": "Authenticated encryption, randomness and secp256k1 for C++20 on every target, over BearSSL, OpenSSL, ctaes and libsecp256k1.",
+    "description": "Authenticated encryption, randomness and secp256k1 for C++23 on every target, over BearSSL, OpenSSL, ctaes and libsecp256k1.",
     "category": ["Cryptography"],
     "maintainers": ["R <github.overboard312@passmail.net>"],
-    "cxxstd": "20",
+    "cxxstd": "23",
     "port-of": null
 }

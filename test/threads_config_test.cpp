@@ -13,7 +13,7 @@
 // Emscripten build with -pthread is the fixture threads_on_emscripten of
 // tools/test/crypto_jamfiles_test.py.
 //
-// threading=single does not take BOOST_HAS_THREADS away: Boost.Config (1.92) defines it on macOS
+// threading=single does not take BOOST_HAS_THREADS away: Boost.Config (1.93) defines it on macOS
 // (__APPLE__, boost/config/detail/suffix.hpp), on MSVC (_MT), with libstdc++ where it has gthreads
 // (boost/config/stdlib/libstdcpp3.hpp) and with libc++ always (boost/config/stdlib/libcpp.hpp), so
 // that a native build without WEBCPP_CRYPTO_NO_THREADS has threads. The single build checks the

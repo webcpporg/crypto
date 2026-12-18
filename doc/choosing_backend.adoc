@@ -97,7 +97,7 @@ removes one.
 The variants exist only in a build with threads, where
 `WEBCPP_CRYPTO_HAS_THREADS` is defined. A native build has threads unless the
 program defines `WEBCPP_CRYPTO_NO_THREADS`: the macro follows Boost.Config's
-`BOOST_HAS_THREADS`, which Boost 1.92 defines natively on Linux, macOS and
+`BOOST_HAS_THREADS`, which Boost 1.93 defines natively on Linux, macOS and
 Windows whatever b2's `threading` says, so `threading=single` alone does not
 remove them. On Emscripten a build has threads when it is compiled with
 `-pthread` (b2's `threading=multi`); on wasip2 and wasip3 it never has.

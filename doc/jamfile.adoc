@@ -185,3 +185,6 @@ and ciphertext, include
 16-byte IV for encryption, a 32-byte key and equal-sized, disjoint buffers of
 whole blocks. Authenticate before decrypting. The limit is 2,147,483,616 bytes.
 The adapter clears its own storage even if the upstream constructor fails.
+
+For the original design and scope, see the
+link:https://github.com/webcpporg/proposals/blob/main/libraries/crypto/openspec/changes/archive/2026-12-15-bitcoin-crypto-provider/proposal.md[archived Crypto proposal].

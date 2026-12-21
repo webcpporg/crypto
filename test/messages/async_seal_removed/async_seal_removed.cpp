@@ -8,8 +8,8 @@
 // D11): each call stops the build, although async.hpp, which brings
 // secret_key_encryption::aead::async_seal and async_open, is included: those two errors alone.
 // What clang offers after each is its typo correction, which differs by version and is not pinned:
-// Clang 18 and Apple Clang 17 offer secret_key_encryption::aead::async_seal and async_open, the
-// right forms, and the corrected calls compile; Clang 22 offers the box forms,
+// Clang 18 offers secret_key_encryption::aead::async_seal and async_open, the right forms, and
+// the corrected calls compile; Clang 22 and Apple Clang 21 offer the box forms,
 // secret_key_encryption::async_seal and async_open, whose arity is one less, and each corrected
 // call adds its own error, which may be absent (0-1). The program links AES-GCM's default backend,
 // as a program that calls it does. The object is a parameter: the calls are compiled, never run.
